@@ -1,7 +1,5 @@
 import { useMemo } from "react";
-import { useQuery } from "@rocicorp/zero/react";
-import { queries } from "@lictory/zero/queries";
-import type { AgentEntity } from "@lictory/core/factory/entities";
+import { useFactoryDirectory } from "@lictory/platform/components/factory/store";
 import {
   claimability,
   type Claimability,
@@ -52,21 +50,8 @@ export function useLiveClaims(): Map<string, ClaimEntity> {
 // The organization's agents by id (their names and avatars), without the
 // Factory's window of recent sessions: boards and items only draw who holds
 // work.
-export function useAgents(): ReadonlyMap<string, AgentEntity> {
-  const { organization } = useWorkspace();
-  const [rows] = useQuery(queries.factory({ organizationId: organization.id }));
-  return useMemo(
-    () =>
-      new Map(
-        (rows as readonly { type: string; data: unknown }[])
-          .filter((row) => row.type === "agent")
-          .map((row) => {
-            const agent = row.data as AgentEntity;
-            return [agent.id, agent];
-          }),
-      ),
-    [rows],
-  );
+export function useAgents() {
+  return useFactoryDirectory().agentById;
 }
 
 export function useAutonomy(projectId: string) {

@@ -35,6 +35,7 @@ void test("the dock recognizes where the person is from the route", () => {
     space: "handbook",
     pageId: "p1",
   });
+  assert.equal(pageOf("/acme/pay/items", false).label, "Tasks");
   assert.equal(pageOf("/acme/spaces/caf%C3%A9").space, "café");
   assert.deepEqual(pageOf("/acme/spaces/100%25off%/pages/p1"), {
     kind: "space-page",

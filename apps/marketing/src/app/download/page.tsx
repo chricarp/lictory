@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import {
   latestReleaseUrl,
   repositoryReleasesUrl,
@@ -7,29 +5,29 @@ import {
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import { DownloadHero } from "@lictory/marketing/components/download/download-hero";
 import {
+  Command,
+  FileRow,
+  Files,
+  Lead,
+  Section,
+  textLink,
+} from "@lictory/marketing/components/download/parts";
+import {
   Breadcrumbs,
   MarketingPage,
   PageHeading,
   TryLictory,
 } from "@lictory/marketing/components/marketing/page";
-import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
 import {
   checksumFiles,
   desktopDownloads,
   desktopSystems,
   releaseFilesKnown,
-  releaseName,
   releaseVersion,
-  runnerBinaries,
-  runnerFromSource,
-  runnerInstallCommands,
-  runnerInstallersAvailable,
-  runnerScripts,
 } from "@lictory/marketing/content/downloads";
 import {
   desktopDocsUrl,
   downloadPath,
-  runnerDocsUrl,
 } from "@lictory/marketing/lib/get-started";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
 import { absoluteUrl, publicPage } from "@lictory/marketing/lib/site";
@@ -40,140 +38,6 @@ import {
 } from "@lictory/marketing/lib/structured-data";
 
 export const metadata = publicPageMetadata(downloadPath);
-
-const tracking = {
-  cta: "download",
-  placement: "list",
-  page: "download",
-} as const;
-
-const textLink =
-  "text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground";
-
-const buttonLink =
-  "inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-card px-4 text-[13px] font-medium text-foreground shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(0_0_0/0.05)] transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60";
-
-/**
- * One file: what it is, its name, and a plain link to it, or why there is
- * none (the release does not carry it, so the link would 404).
- */
-function FileRow({
-  label,
-  detail,
-  file,
-  href,
-  available,
-  missing,
-}: {
-  label: string;
-  detail?: string;
-  file: string;
-  href: string;
-  available: boolean;
-  missing?: ReactNode;
-}) {
-  return (
-    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="min-w-0">
-        <p className="text-[15px] font-medium text-foreground">{label}</p>
-        {detail ? (
-          <p className="mt-1 text-sm leading-6 text-muted-foreground">
-            {detail}
-          </p>
-        ) : null}
-        <p className="mt-1 font-mono text-[12px] [overflow-wrap:anywhere] text-muted-foreground">
-          {file}
-        </p>
-      </div>
-      {available ? (
-        <TrackedLink href={href} tracking={tracking} className={buttonLink}>
-          Download<span className="sr-only"> {label}</span>
-        </TrackedLink>
-      ) : (
-        <p className="shrink-0 text-sm leading-6 text-muted-foreground sm:max-w-56 sm:text-right">
-          Not in {releaseName}.{missing ? <> {missing}</> : null}
-        </p>
-      )}
-    </li>
-  );
-}
-
-function Files({ children }: { children: ReactNode }) {
-  return (
-    <ul className="mt-4 divide-y divide-border border-y border-border">
-      {children}
-    </ul>
-  );
-}
-
-function Section({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-title`}
-      className="mt-16 scroll-mt-24"
-    >
-      <h2
-        id={`${id}-title`}
-        className="text-2xl font-semibold tracking-[-0.03em] sm:text-3xl"
-      >
-        {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Lead({ children }: { children: ReactNode }) {
-  return (
-    <p className="mt-4 text-[15px] leading-7 text-foreground/80 sm:text-base sm:leading-8">
-      {children}
-    </p>
-  );
-}
-
-// A command people copy: wrapped rather than clipped, so the whole command
-// is readable at any width and zoom without scrolling.
-function Command({ children }: { children: string }) {
-  return (
-    <pre className="mt-3 rounded-lg border border-border bg-muted/40 p-4 text-[13px] leading-6 break-all whitespace-pre-wrap">
-      <code>{children}</code>
-    </pre>
-  );
-}
-
-const runnerSource = (
-  <div id="runner-source" className="mt-8 scroll-mt-24">
-    <h3 className="text-lg font-medium">Build it from source</h3>
-    <Lead>
-      With{" "}
-      <a href="https://bun.sh" className={textLink}>
-        Bun
-      </a>{" "}
-      and git. The binary lands in <code>apps/runner/dist</code>; register it
-      with the token from <strong>Factory → Runners</strong>:{" "}
-      <code>
-        lictory-runner register --url &lt;server&gt; --token &lt;token&gt;
-      </code>
-      .
-    </Lead>
-    <Command>{runnerFromSource}</Command>
-  </div>
-);
-
-const fromSource = (
-  <a href="#runner-source" className={textLink}>
-    Build it from source
-  </a>
-);
 
 export default function DownloadPage() {
   const { title, description } = publicPage(downloadPath);
@@ -197,8 +61,9 @@ export default function DownloadPage() {
 
       <Section id="desktop" title="Desktop app">
         <Lead>
-          Your Lictory servers in one window, with native notifications and{" "}
-          <code>lictory://</code> links.{" "}
+          Your team’s Lictory in a window of its own, with native notifications
+          and <code>lictory://</code> links. If you use several servers, switch
+          between them from the <strong>Servers</strong> menu.{" "}
           <a href={desktopDocsUrl} className={textLink}>
             Install and connect it
           </a>
@@ -211,6 +76,7 @@ export default function DownloadPage() {
                 .filter((download) => download.os === os)
                 .map((download) => (
                   <FileRow
+                    page="download"
                     key={download.id}
                     {...download}
                     missing={
@@ -225,54 +91,6 @@ export default function DownloadPage() {
         ))}
       </Section>
 
-      <Section id="runner" title="lictory-runner">
-        <Lead>
-          Runs your agents’ sessions. The command in{" "}
-          <strong>Factory → Runners</strong> installs your server’s version and
-          registers the runner in one step.
-          {runnerInstallersAvailable
-            ? " Or install the newest stable release by hand:"
-            : null}
-        </Lead>
-        {runnerInstallersAvailable ? (
-          <>
-            {runnerInstallCommands.map(({ id, label, shell, command }) => (
-              <div key={id} className="mt-6">
-                <h3 className="text-[15px] font-medium">
-                  {label}{" "}
-                  <span className="font-normal text-muted-foreground">
-                    ({shell})
-                  </span>
-                </h3>
-                <Command>{command}</Command>
-              </div>
-            ))}
-            <Lead>
-              The installer verifies the checksum.{" "}
-              <a href={runnerDocsUrl} className={textLink}>
-                Register and run a runner
-              </a>
-            </Lead>
-          </>
-        ) : (
-          <Lead>
-            {releaseName} has no runner files yet. Build the runner from source.
-          </Lead>
-        )}
-        {/* The one path that works when the release has no runner files
-            comes first then, not under a list of files it lacks. */}
-        {runnerInstallersAvailable ? null : runnerSource}
-        <div className="mt-8">
-          <h3 className="text-lg font-medium">Binaries and installers</h3>
-          <Files>
-            {[...runnerBinaries, ...runnerScripts].map((file) => (
-              <FileRow key={file.file} {...file} missing={fromSource} />
-            ))}
-          </Files>
-        </div>
-        {runnerInstallersAvailable ? runnerSource : null}
-      </Section>
-
       <Section id="verify" title="Check a download">
         <Lead>
           <code>SHA256SUMS</code> lists every file’s SHA-256, signed by the
@@ -281,7 +99,7 @@ export default function DownloadPage() {
         <Command>sha256sum --check --ignore-missing SHA256SUMS</Command>
         <Files>
           {checksumFiles.map((file) => (
-            <FileRow key={file.file} {...file} />
+            <FileRow page="download" key={file.file} {...file} />
           ))}
         </Files>
         <Lead>
@@ -296,8 +114,8 @@ export default function DownloadPage() {
       </Section>
 
       <TryLictory page="download" title="No Lictory server yet?">
-        The app and runners connect to your team’s Lictory server. Try Lictory
-        on your computer first.
+        The app connects to your team’s Lictory server. Try Lictory on your
+        computer first.
       </TryLictory>
       <JsonLd
         data={publicPageStructuredData(downloadPath, {
@@ -307,7 +125,7 @@ export default function DownloadPage() {
               "@id": absoluteUrl(`${downloadPath}#desktop-app`),
               name: "Lictory desktop app",
               description:
-                "The Lictory desktop app: your team’s Lictory servers in one window, with native notifications, a badge and lictory:// links.",
+                "The Lictory desktop app: your team’s Lictory in a window of its own, with native notifications, a badge and lictory:// links.",
               applicationCategory: "BusinessApplication",
               operatingSystem: "macOS, Windows, Linux",
               downloadUrl: desktopDownloads

@@ -139,9 +139,11 @@ void test("an authorization request for another site is not a sign-in to this se
 });
 
 void test("new windows never open in the app", () => {
-  assert.deepEqual(decideWindowOpen(`${server}/acme`, context), {
-    kind: "allow",
-  });
+  // The live workspace is a page of the same server.
+  for (const path of ["/acme", "/_workspace/0a1b2c3d/"])
+    assert.deepEqual(decideWindowOpen(server + path, context), {
+      kind: "allow",
+    });
   assert.equal(
     decideWindowOpen("https://other.example.org/x", context).kind,
     "switch",
@@ -176,6 +178,8 @@ void test("pages get notifications and clipboard writes, media on request, nothi
     assert.equal(ask(permission), "deny", permission);
   assert.equal(ask("notifications", "https://idp.example.net"), "deny");
   assert.equal(ask("notifications", server, false), "deny");
+  assert.equal(ask("media", server, false), "deny");
+  assert.equal(ask("clipboard-sanitized-write", server, false), "allow");
 
   const check = (permission: string, mediaAllowed: boolean) =>
     checkPermission(

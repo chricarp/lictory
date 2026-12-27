@@ -41,7 +41,7 @@ body:
       label: Likely affected
       options:
         - label: Permissions or organization boundaries
-        - label: Factory (agents, responsibilities, runners, autonomy)
+        - label: Factory (agents, responsibilities, machines, autonomy)
         - label: Channels
         - label: Revisions, approvals or readiness
         - label: Native delivery

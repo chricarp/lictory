@@ -7,25 +7,23 @@ import {
   type ModelMessage,
   type ToolSet,
 } from "ai";
+import { allParts } from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import type {
   AnyCapability,
   CapabilityContext,
   Principal,
 } from "@lictory/core/capabilities/core";
+import { workModel } from "@lictory/core/ai/work-model";
 import { noEffects } from "@lictory/core/capabilities/core";
-import {
-  aiConfigured,
-  languageModel,
-  providerOptions,
-  requireModel,
-} from "@lictory/core/ai/provider";
+import { providerOptions } from "@lictory/core/ai/provider";
 import {
   describeProviderError,
   isProviderError,
 } from "@lictory/core/ai/analyzer";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database } from "@lictory/core/domain/service";
+import { projectScope } from "@lictory/core/factory/authority";
 import {
   hostedConfig,
   type HostedConfig,
@@ -53,19 +51,16 @@ import {
   replayable,
   runCapability,
 } from "@lictory/core/factory/hosted/tools";
+import { limits, hostedPhases } from "@lictory/core/factory/protocol";
 import {
-  limits,
-  runnerPhases,
-  tokenCount,
-  type SessionUsage,
-} from "@lictory/core/factory/protocol";
-import { heartbeat, type RunnerRow } from "@lictory/core/factory/runners";
+  renewHostedLease,
+  type RunnerRow,
+} from "@lictory/core/factory/runners";
 import {
-  appendRunnerEvents,
-  completeRun,
+  appendHostedEvents,
+  completeHostedRun,
   parkHostedSession,
-  runUsage,
-  startRun,
+  startHostedRun,
 } from "@lictory/core/factory/sessions";
 import type { SessionRow } from "@lictory/core/factory/store";
 import { steeringText } from "@lictory/core/factory/agents";
@@ -75,8 +70,7 @@ import {
 } from "@lictory/core/connectors/tools";
 
 // Executes one hosted session for as long as it has work: Lictory's worker
-// acting as the organization's hosted runner, through the same functions a
-// runner's HTTP calls reach (start, events with their sequences, complete),
+// renews the lease and writes events in sequence,
 // so statuses, fencing, the log, approval requests, cards, threads and
 // notifications are the Factory's own (docs/internals/factory.md#hosted-sessions).
 //
@@ -134,10 +128,6 @@ export async function runHostedSession(
   const config = options.config ?? hostedConfig();
   const started = Date.now();
   let sequence = work.session.runnerSequence;
-  // The run's usage after this execution's latest model step; every write
-  // after it carries it (the stored total survives parking).
-  let usage: SessionUsage | undefined;
-
   // The lease: renewed while the session runs; a cancel (or a lost lease)
   // aborts the step in flight. Writes are fenced by the lease anyway.
   const lost = new AbortController();
@@ -164,20 +154,14 @@ export async function runHostedSession(
       if (done.signal.aborted) return;
       try {
         if (Date.now() - renewedAt > 30_000) {
-          const result = await heartbeat(db, runner, {
-            os: runner.os,
-            arch: runner.arch,
-            version: runner.version,
-            hostname: runner.hostname,
-            harnesses: [],
-            labels: runner.labels,
-            maxSessions: runner.maxSessions,
-            isolation: "host",
-            sessions: [{ sessionId, leaseToken }],
-          });
+          const held = await renewHostedLease(
+            db,
+            runner,
+            sessionId,
+            leaseToken,
+          );
           renewedAt = Date.now();
-          runner.lastSeenAt = new Date();
-          if (!result.leases[0]?.held) lost.abort(new Lost());
+          if (!held) lost.abort(new Lost());
         } else {
           const [row] = await db
             .select({
@@ -203,7 +187,7 @@ export async function runHostedSession(
     }
   })();
 
-  // Appends runner events with this attempt's sequences.
+  // Appends hosted events with this attempt's sequences.
   const write = async (
     events: { type: string; data: Record<string, unknown> }[],
   ) => {
@@ -216,15 +200,7 @@ export async function runHostedSession(
       data: event.data,
     }));
     try {
-      return await appendRunnerEvents(
-        db,
-        runner,
-        sessionId,
-        leaseToken,
-        batch,
-        undefined,
-        usage,
-      );
+      return await appendHostedEvents(db, runner, sessionId, leaseToken, batch);
     } catch (error) {
       sequence -= batch.length;
       if (isLeaseLost(error)) throw new Lost();
@@ -236,13 +212,12 @@ export async function runHostedSession(
     text: { summary?: string; error?: string },
   ) => {
     try {
-      await completeRun(db, runner, sessionId, {
+      await completeHostedRun(db, runner, sessionId, {
         leaseToken,
         outcome,
         summary: text.summary?.slice(0, limits.text),
         error: text.error?.slice(0, 4000),
         lastSeq: sequence,
-        usage,
       });
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
@@ -256,14 +231,7 @@ export async function runHostedSession(
   };
   const park = async () => {
     try {
-      await parkHostedSession(
-        db,
-        runner,
-        sessionId,
-        leaseToken,
-        undefined,
-        usage,
-      );
+      await parkHostedSession(db, runner, sessionId, leaseToken);
     } catch (error) {
       if (isLeaseLost(error)) throw new Lost();
       throw error;
@@ -284,7 +252,7 @@ export async function runHostedSession(
   try {
     if (work.session.status === "assigned")
       try {
-        await startRun(db, runner, sessionId, leaseToken);
+        await startHostedRun(db, runner, sessionId, leaseToken);
       } catch (error) {
         if (isLeaseLost(error)) throw new Lost();
         throw error;
@@ -295,7 +263,7 @@ export async function runHostedSession(
       const run = state && rebuild(state);
       if (run && !run.pending.length && run.undelivered)
         await write([
-          { type: "status", data: { phase: runnerPhases.working } },
+          { type: "status", data: { phase: hostedPhases.working } },
         ]);
     }
     for (;;) {
@@ -308,11 +276,6 @@ export async function runHostedSession(
       if (session.leaseToken !== leaseToken) throw new Lost();
       if (session.status === "waiting") return await park();
       if (session.status !== "running") throw new Lost();
-      // Before any content is sent.
-      if (!aiConfigured())
-        return await fail(
-          `${agent.name} works with Lictory Intelligence, which has no usable AI model. An instance administrator fixes it at /admin/ai.`,
-        );
       if (agent.archivedAt)
         return await fail(`${agent.name} was archived, so it stopped.`);
       const capabilities = hostedCapabilities(principalFor(state));
@@ -333,7 +296,7 @@ export async function runHostedSession(
           {
             type: "status",
             data: {
-              phase: runnerPhases.awaitingMessage,
+              phase: hostedPhases.awaitingMessage,
               message: "Waiting for the next message.",
             },
           },
@@ -364,7 +327,20 @@ export async function runHostedSession(
       let step: Awaited<ReturnType<typeof modelStep>>;
       try {
         step = await modelStep({
-          model: options.model ?? (await modelFor(agent.model)),
+          model: (
+            await workModel(
+              {
+                db,
+                organizationId,
+                projectId: session.projectId,
+                requestedById: session.requestedById,
+                sessionId,
+                agentId: agent.id,
+                purpose: "hosted",
+              },
+              options.model,
+            )
+          ).model,
           system: hostedSystemPrompt({
             agent: {
               name: agent.name,
@@ -379,6 +355,7 @@ export async function runHostedSession(
             },
             owner: state.ownerName,
             organization: state.organization,
+            parts: state.parts,
             projects: state.projectKeys,
             workItem: state.workItem,
             context: session.context,
@@ -399,17 +376,6 @@ export async function runHostedSession(
             : `The model call failed: ${error instanceof Error ? error.message : String(error)}`,
         );
       }
-      // This execution's latest total, or the stored one when it has
-      // none yet (a step's usage may still wait for its first write).
-      const before = usage ?? runUsage(session);
-      usage = {
-        inputTokens: (before?.inputTokens ?? 0) + step.usage.inputTokens,
-        outputTokens: (before?.outputTokens ?? 0) + step.usage.outputTokens,
-        turns: (before?.turns ?? 0) + 1,
-        ...((step.usage.model ?? before?.model)
-          ? { model: step.usage.model ?? before?.model }
-          : {}),
-      };
       const calls: ToolCall[] = [];
       const events: { type: string; data: Record<string, unknown> }[] = [];
       if (step.reasoning.trim())
@@ -701,8 +667,17 @@ async function readState(
         .where(eq(s.user.id, agent.ownerId))
         .then((r) => r[0]),
       db
-        .select({ name: s.organization.name, slug: s.organization.slug })
+        .select({
+          name: s.organization.name,
+          slug: s.organization.slug,
+          work: s.organizationParts.work,
+          factory: s.organizationParts.factory,
+        })
         .from(s.organization)
+        .leftJoin(
+          s.organizationParts,
+          eq(s.organizationParts.organizationId, s.organization.id),
+        )
         .where(eq(s.organization.id, organizationId))
         .then((r) => r[0]),
       session.workItemId
@@ -740,7 +715,14 @@ async function readState(
     events,
     carried: carriedByRetry(carried.map((m) => m.data)),
     ownerName: owner?.name ?? "A member",
-    organization: organization ?? { name: "", slug: "" },
+    organization: {
+      name: organization?.name ?? "",
+      slug: organization?.slug ?? "",
+    },
+    parts: {
+      work: organization?.work ?? allParts.work,
+      factory: organization?.factory ?? allParts.factory,
+    },
     workItem: item
       ? { key: `${item.key}-${item.number}`, title: item.title }
       : null,
@@ -788,19 +770,14 @@ function principalFor(state: State): Principal {
       name: agent.name,
       handle: agent.handle,
       access,
-      projectIds: agent.projectIds ?? null,
+      projectIds: projectScope(agent, session),
       sessionId: session.id,
     },
+    parts: state.parts,
   };
 }
 
 // --------------------------------------------------------------- the model
-
-// The instance's provider, with the agent's model when it names one.
-async function modelFor(model: string | null) {
-  const config = requireModel();
-  return languageModel(model ? { ...config, model } : config);
-}
 
 type StepCall = {
   callId: string;
@@ -894,17 +871,7 @@ async function modelStep(input: {
       "unavailable",
       "The AI provider cut the agent's answer short. Retry the session.",
     );
-  // Lictory prices nothing: tokens and the model only.
-  const [total, response] = await Promise.all([
-    result.totalUsage,
-    result.response,
-  ]);
-  const usage = {
-    inputTokens: tokenCount(total.inputTokens),
-    outputTokens: tokenCount(total.outputTokens),
-    model: response.modelId ? response.modelId.slice(0, 200) : undefined,
-  };
-  return { text, reasoning, calls, usage };
+  return { text, reasoning, calls };
 }
 
 // The model sees a connector tool's description and input, never its

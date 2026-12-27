@@ -61,8 +61,7 @@ export function BranchEntry({
     <div className="my-6 overflow-hidden rounded-lg border text-[13px]">
       <div className="flex flex-wrap items-center gap-2 bg-muted/20 px-3 py-2">
         <GitBranch className="size-4 text-muted-foreground" />
-        <span className="font-medium">Revision {item.revisionNumber}</span>
-        <span className="text-muted-foreground">current specification</span>
+        <span className="font-medium">Current specification</span>
         {item.mainProtected && (
           <Badge>
             <LockKeyhole className="size-3" />

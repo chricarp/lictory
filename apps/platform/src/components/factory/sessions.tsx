@@ -11,16 +11,16 @@ import {
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import {
-  FactoryPage,
+  AgentsPage,
   SessionRow,
 } from "@lictory/platform/components/factory/parts";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
 
-// Every session the Factory keeps in view (the most recent ones), newest
-// started first, narrowed by where it stands, by agent and by who started
-// it: the place to find yesterday's run or the sessions that failed. The
-// overview shows what needs attention now.
+// Everything the agents worked on (the most recent sessions), newest started
+// first, narrowed by where it stands, by agent and by who started it: the
+// place to find yesterday's run or one that failed. Home shows what needs
+// attention now.
 
 const filterValues = [
   "all",
@@ -125,7 +125,7 @@ export function FactorySessions() {
   const narrowed = agentId !== ANY || starterId !== ANY;
   const label = filters.find((f) => f.value === filter)?.label ?? "All";
   return (
-    <FactoryPage>
+    <AgentsPage>
       <div className="flex flex-wrap items-center gap-2">
         <div className="-mx-1 max-w-full overflow-x-auto px-1 pb-0.5">
           <Segmented
@@ -134,7 +134,7 @@ export function FactorySessions() {
               setFilter(next);
               setShown(PAGE);
             }}
-            aria-label="Show sessions"
+            aria-label="Show"
           >
             {filters.map((f) => (
               <SegmentedItem key={f.value} value={f.value}>
@@ -191,18 +191,16 @@ export function FactorySessions() {
         )}
       </div>
       {!complete && !sessions.length ? (
-        <LoadingState label="Loading sessions" />
+        <LoadingState label="Loading activity" />
       ) : (
         <Panel
-          title={filter === "all" ? "Sessions" : `${label} sessions`}
+          title={filter === "all" ? "Activity" : label}
           icon={<Bot />}
           count={listed.length}
           empty={
-            narrowed
-              ? "No matching sessions"
-              : filter === "all"
-                ? "No sessions yet"
-                : `No ${label.toLowerCase()} sessions`
+            narrowed || filter !== "all"
+              ? "Nothing matches"
+              : "Nothing yet. What agents work on shows here."
           }
         >
           {listed.slice(0, shown).map((session) => (
@@ -226,6 +224,6 @@ export function FactorySessions() {
           </Button>
         </div>
       )}
-    </FactoryPage>
+    </AgentsPage>
   );
 }

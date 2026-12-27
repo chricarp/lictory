@@ -80,7 +80,7 @@ const server = createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
-  if (pathname.startsWith("/api/") || pathname.startsWith("/relay/"))
+  if (/^\/(?:api|relay|_workspace)\//.test(pathname))
     return proxy.web(req, res, { target: api });
   const file =
     req.method === "GET" || req.method === "HEAD" ? staticFile(pathname) : null;
@@ -116,6 +116,14 @@ const server = createServer((req, res) => {
 server.on("upgrade", (req, socket, head) => {
   forwardedFor(req);
   const pathname = new URL(req.url ?? "/", "http://edge").pathname;
+  // The API checks the origin of workspaces and sign-ins. A machine presents
+  // its credential instead and a browser Origin is forbidden there.
+  if (
+    pathname.startsWith("/_workspace/") ||
+    pathname === "/api/machine/v1/tunnel" ||
+    pathname === "/api/machine/sign-in"
+  )
+    return proxy.ws(req, socket, head, { target: api });
   const origin = `http://${req.headers.host}`;
   if (req.headers.origin !== origin) socket.destroy();
   else if (pathname.startsWith("/zero/"))

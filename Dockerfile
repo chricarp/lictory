@@ -20,6 +20,9 @@
 # lazy-load their chunks during and after a deploy. Release automation passes
 # the currently deployed proxy image; the default carries no assets.
 ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
+# The engine whose page the API serves as a session's live workspace: the image
+# that machines run (apps/machine/src/release.ts; a test holds both together).
+ARG ENGINE_IMAGE=ghcr.io/chricarp/lictory-engine:0.1.17-a5902c459bc5@sha256:88e0da4d1aa5e88fd1b08bf2e4cb8f010cda26ada2d8aafd85878a956ef08246
 
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
 
@@ -28,6 +31,8 @@ FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3
 FROM bun AS manifests
 COPY package.json /src/package.json
 COPY apps/platform/package.json /src/apps/platform/package.json
+COPY apps/machine/package.json /src/apps/machine/package.json
+COPY packages/machine-protocol/package.json /src/packages/machine-protocol/package.json
 COPY apps/api/package.json /src/apps/api/package.json
 COPY apps/marketing/package.json /src/apps/marketing/package.json
 COPY apps/worker/package.json /src/apps/worker/package.json
@@ -58,6 +63,11 @@ ENV VITE_APP_VERSION=$APP_VERSION
 RUN bun scripts/inject-release-version.ts "$APP_VERSION" \
  && bun run --filter @lictory/platform build \
  && test -f apps/platform/dist/index.html
+
+FROM source AS machine-build
+ARG APP_VERSION
+RUN bun scripts/inject-release-version.ts "$APP_VERSION" \
+ && bun run --cwd apps/machine build
 
 FROM source AS server-build
 RUN bun run --filter @lictory/api build \
@@ -145,6 +155,12 @@ RUN mkdir -p /srv/platform/current/assets
 
 FROM ${PREVIOUS_PROXY_IMAGE} AS previous-assets
 
+FROM --platform=$BUILDPLATFORM ${ENGINE_IMAGE} AS engine
+FROM bun AS workspace-client
+COPY --from=engine /opt/engine/apps/server/dist/client /workspace
+RUN test -s /workspace/workspace.json && test -s /workspace/index.html \
+ || { echo "This engine image has no page for Lictory. Pin one that does." >&2; exit 1; }
+
 # ------------------------------------------------------------ runtime images
 # The servers' runtime: Debian and the node binary of the node image, without
 # its npm, corepack, yarn and C headers (31 MB on disk that no server process
@@ -155,13 +171,27 @@ COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
 RUN groupadd --gid 1000 node \
  && useradd --uid 1000 --gid node --shell /bin/bash --create-home node
 
+# The laptop machine uses the daemon on the computer, never a nested daemon.
+FROM docker:29-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS docker-client
+FROM node-target AS machine
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git git-lfs openssh-client util-linux \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=docker-client /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker-client /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/local/libexec/docker/cli-plugins/docker-buildx
+WORKDIR /opt/lictory
+RUN --mount=type=bind,from=machine-build,source=/src/apps/machine/dist,target=/bundle \
+    tar -xzf /bundle/machine.tar.gz && node machine.mjs version
+ENV HOME=/machine LICTORY_MACHINE_DIR=/machine LICTORY_MACHINE_UPDATES=false LICTORY_MACHINE_CONTAINER=1
+ENTRYPOINT ["node", "/opt/lictory/machine.mjs"]
+CMD ["start"]
+
 # API, worker and collaboration service: node apps/api/dist/index.js |
 # node apps/worker/dist/index.js | node apps/collaboration/dist/index.js
 FROM runtime AS api
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
-ENV NODE_ENV=production PORT=3002 PLATFORM_DIST_DIR=/app/platform
+ENV NODE_ENV=production PORT=3002 PLATFORM_DIST_DIR=/app/platform WORKSPACE_CLIENT_DIR=/app/workspace
 WORKDIR /app
 COPY --from=server-dependencies /deps/node_modules ./node_modules
 # The servers load the native packages with their first use, so prove here,
@@ -169,12 +199,14 @@ COPY --from=server-dependencies /deps/node_modules ./node_modules
 # stage's node image), that each one loads.
 RUN --mount=type=bind,source=deploy/docker/src/native-packages.mjs,target=/tmp/native-packages.mjs \
     node --input-type=module -e "import { createRequire } from 'node:module'; import { nativePackages } from '/tmp/native-packages.mjs'; const load = createRequire('/app/index.js'); for (const name of nativePackages) load(name); console.log('Native packages load in the runtime image.')"
+COPY --from=machine-build /src/apps/machine/dist ./apps/machine/dist
 COPY --from=server-build /src/apps/api/dist ./apps/api/dist
 COPY --from=server-build /src/apps/worker/dist ./apps/worker/dist
 COPY --from=server-build /src/apps/collaboration/dist ./apps/collaboration/dist
 # The API renders the SPA's index.html as the document; the proxy serves every
 # other file of the build (apps/api/src/routes/public.ts).
 COPY --from=platform-build /src/apps/platform/dist/index.html ./platform/index.html
+COPY --from=workspace-client /workspace ./workspace
 # The health checks of the three services (bash, not a Node start).
 COPY --chmod=0755 deploy/docker/healthcheck /usr/local/bin/lictory-healthcheck
 USER node

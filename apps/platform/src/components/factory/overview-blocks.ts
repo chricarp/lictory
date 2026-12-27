@@ -29,12 +29,14 @@ const finishedAt = (s: Pick<SessionEntity, "completedAt" | "updatedAt">) =>
 // the agents in Home's and the Inbox's "Waiting on you", so they always
 // count the same sessions.
 export function waitsOnMe(
-  session: Pick<SessionEntity, "status" | "requestedById" | "agentId">,
+  session: Pick<SessionEntity, "status" | "requestedById" | "agentId"> &
+    Partial<Pick<SessionEntity, "waitingForTasks">>,
   agentById: ReadonlyMap<string, Pick<AgentEntity, "ownerId">>,
   userId: string,
 ) {
   return (
     session.status === "waiting" &&
+    !session.waitingForTasks &&
     (session.requestedById === userId ||
       agentById.get(session.agentId)?.ownerId === userId)
   );
@@ -88,7 +90,8 @@ export function overviewBlocks(
   for (const session of sessions) {
     if (!moving.has(session.status)) recent.push(session);
     else if (waitsOnMe(session, agentById, userId)) needsYou.push(session);
-    else if (session.status === "waiting") waitingOnOthers.push(session);
+    else if (session.status === "waiting" && !session.waitingForTasks)
+      waitingOnOthers.push(session);
     else running.push(session);
   }
   waitingOnOthers.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));

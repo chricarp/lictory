@@ -1,4 +1,14 @@
 {
   "title": "Factory",
-  "pages": ["index", "agents", "responsibilities", "runners", "autonomy"]
+  "pages": [
+    "index",
+    "agents",
+    "crew",
+    "responsibilities",
+    "machines",
+    "models",
+    "spend",
+    "environment",
+    "autonomy"
+  ]
 }

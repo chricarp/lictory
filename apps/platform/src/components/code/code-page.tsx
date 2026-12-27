@@ -51,6 +51,7 @@ import {
   providerLabels,
   webhookRefusal,
 } from "@lictory/platform/components/code/parts";
+import { useChangePlace } from "@lictory/platform/components/code/change-href";
 import { WriteStatus } from "@lictory/platform/components/code/write-status";
 import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
 import {
@@ -68,7 +69,7 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 type Tab = "pull-requests" | "issues" | "repositories";
 
 // Phones (under Tailwind's `sm`): the header keeps the title and the tabs
-// take a row of their own, as on the Factory. One tab list, placed by width.
+// take a row of their own, as in the Inbox. One tab list, placed by width.
 const phoneQuery = "(max-width: 639px)";
 function usePhone() {
   return useSyncExternalStore(
@@ -96,11 +97,11 @@ export function CodePage() {
       : searchParams.get("tab") === "repositories"
         ? "repositories"
         : "pull-requests";
-  const { connections, complete } = useCodeHosts();
+  const { connections, repositories, complete } = useCodeHosts();
   const phone = usePhone();
   const header = (tabs?: React.ReactNode) => (
     <PageHeader
-      title="Code"
+      title="Changes"
       icon={<GitPullRequest />}
       tabs={tabs}
       actions={
@@ -116,7 +117,7 @@ export function CodePage() {
       }
     />
   );
-  if (complete && connections.length === 0)
+  if (complete && connections.length === 0 && !repositories.length)
     return (
       <div className="flex h-full flex-col">
         {/* The page keeps its heading before a host is connected, like every
@@ -145,9 +146,9 @@ export function CodePage() {
     );
   const tabs = (
     <PageTabs
-      label="Code view"
+      label="Changes view"
       tabs={[
-        { value: "pull-requests", label: "Pull requests" },
+        { value: "pull-requests", label: "Changes" },
         { value: "issues", label: "Issues" },
         { value: "repositories", label: "Repositories" },
       ]}
@@ -230,7 +231,7 @@ function ItemChips({ links }: { links: CodeLinkRef[] }) {
 }
 
 // The lists sit in the same centred column as every other index (Home,
-// Factory), so a row's state is not a screen's width from its title.
+// Inbox), so a row's state is not a screen's width from its title.
 const column = "mx-auto w-full max-w-5xl";
 
 function Toolbar({ children }: { children: React.ReactNode }) {
@@ -351,15 +352,15 @@ function PullRequests() {
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!complete && rows.length === 0 ? (
-          <LoadingState label="Loading pull requests" />
+          <LoadingState label="Loading changes" />
         ) : shown.length === 0 ? (
-          <EmptyState title={`No ${state} pull requests`}>
+          <EmptyState title={`No ${state} changes`}>
             {(who === "mine" || who === "review") &&
               "Set your code host login in Organization settings → Code hosts."}
           </EmptyState>
         ) : (
           <ul
-            aria-label="Pull requests"
+            aria-label="Changes"
             className={cn(column, "divide-y divide-border/70")}
           >
             {shown.map((p) => (
@@ -380,13 +381,13 @@ function PullRequestRow({
   // Members by their code host login (lowercase).
   owners: ReadonlyMap<string, string>;
 }) {
-  const { organization } = useWorkspace();
+  const place = useChangePlace()(p);
   const { agentById } = useFactory();
   const agent = p.agentId ? agentById.get(p.agentId) : undefined;
   const author = owners.get(p.authorLogin?.toLowerCase() ?? "") ?? p.openedById;
   return (
     <ListRow
-      href={codePaths.pullRequest(organization.slug, p.id)}
+      href={place.href}
       className="[contain-intrinsic-size:auto_52px] [content-visibility:auto]"
       leading={<PullRequestIcon state={p.state} draft={p.draft} />}
       title={p.title}
@@ -638,6 +639,15 @@ function RepositoryRow({
   const { organization, projects, isAdmin, capabilitiesIn } = useWorkspace();
   const canRefresh =
     isAdmin || r.projectIds.some((id) => capabilitiesIn(id).changeProperties);
+  if (r.provider === "lictory")
+    return (
+      <li className="px-4 py-3 text-[13px]">
+        <p className="font-medium">{r.fullName}</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Kept in Lictory · Tested on your machine
+        </p>
+      </li>
+    );
   const host = providerLabels[r.provider];
   const refresh = async () => {
     try {

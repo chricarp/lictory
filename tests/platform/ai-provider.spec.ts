@@ -45,7 +45,7 @@ test("members see where content goes and an instance administrator checks the pr
   await page.goto(`/${seeded.slug}/settings/intelligence`);
   const settings = page.locator("#ai");
   await expect(
-    settings.getByText(/OpenAI models through the operator's gateway/),
+    settings.getByText(/OpenAI models through a gateway or proxy/),
   ).toBeVisible();
   await expect(settings.getByText("e2e-scripted")).toBeVisible();
   await expect(settings.getByText("Not offered on this server.")).toBeVisible();

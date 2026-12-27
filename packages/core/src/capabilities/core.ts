@@ -1,5 +1,6 @@
 import type { VerifiedMembership } from "@lictory/core/domain/agent-reads";
 import { z } from "zod";
+import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
 import type * as s from "@lictory/core/db/schema";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { CodeHostProviders } from "@lictory/core/code/registry";
@@ -75,6 +76,7 @@ export type HumanOnly = {
 export type Principal = {
   userId: string;
   surface: Surface;
+  loginId?: string;
   // Personal access token used by an MCP client.
   tokenId?: string | null;
   // Read tokens may only invoke queries.
@@ -87,6 +89,9 @@ export type Principal = {
   // A Factory agent the token is bound to: the call runs as its owner
   // (`userId`) narrowed by the agent's scope (factory/authority.ts).
   agent?: AgentScope | null;
+  // The parts the agent's organization uses, so it is offered only their
+  // operations. Absent for people: their token spans organizations.
+  parts?: OrganizationParts;
 };
 
 // Process-level side effects owned by the hosting runtime (API, tests,
@@ -210,6 +215,12 @@ export type Capability<I extends z.ZodType = z.ZodType, O = unknown> = {
   // Required when an agent surface (mcp, agent) is excluded: why the operation
   // stays with the person and where they do it.
   humanOnly?: HumanOnly;
+  // The part of Lictory it belongs to (docs/internals/parts.md): refused in
+  // an organization that has the part off. Absent: both parts use it.
+  part?: Part;
+  // Another part it cannot work without (a claim's question is a discussion
+  // on a specification).
+  alsoPart?: Part;
   // An organization scheduled for deletion is locked; "owners" lets its
   // owners still call this (export the data, cancel the deletion).
   whileDeletionScheduled?: "owners";

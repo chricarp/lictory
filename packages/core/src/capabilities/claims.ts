@@ -182,6 +182,7 @@ const askQuestionCapability = defineCapability({
   kind: "command",
   surfaces: everywhere,
   idempotent: true,
+  alsoPart: "work",
   input: z.object({
     organizationId,
     claimId,

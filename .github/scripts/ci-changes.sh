@@ -27,9 +27,9 @@ while IFS= read -r path || [ -n "$path" ]; do
     deploy/try.sh | tests/try/* | .github/actions/trial/*) trial=true ;;
   esac
   case "$path" in
-    # The runner and desktop packages, built for every target as each
+    # The machine and desktop packages, built for every target as each
     # release builds them, and the contract they are checked against.
-    apps/desktop/* | apps/runner/* | .github/workflows/release-clients.yml | \
+    apps/desktop/* | apps/machine/* | packages/machine-protocol/* | .github/workflows/release-clients.yml | \
       packages/core/src/release/clients.ts | packages/core/src/release/downloads.ts | \
       scripts/check-client-downloads.ts) clients=true ;;
   esac
@@ -38,8 +38,7 @@ while IFS= read -r path || [ -n "$path" ]; do
     .github/workflows/ci.yml | .github/actions/* | .github/scripts/*)
       unit=true e2e=true ;;
     # The desktop shell: its unit tests run with the domain tests and its
-    # package is built above; no browser workflow loads it. The runner is
-    # different: the @smoke factory workflow runs it against the server.
+    # package is built above; no browser workflow loads it.
     apps/desktop/*) unit=true ;;
     # Rendered by the applications, even when written as Markdown.
     apps/marketing/* | apps/platform/* | packages/*)

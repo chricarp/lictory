@@ -381,7 +381,7 @@ test("changes between revisions mark only the words that changed, and any two re
   );
   await signIn(page, seeded.owner.email);
   await page.goto(path);
-  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await page.getByRole("button", { name: "Compare revisions" }).click();
   await expect(page).toHaveURL(/[?&]history=/);
   const selected = page.getByRole("region", { name: "Selected revision" });
   await expect(selected.getByRole("heading", { level: 2 }).first()).toHaveText(

@@ -7,7 +7,6 @@ import {
   setLaunchAtLogin,
 } from "./login-item";
 import { installMenu } from "./menu";
-import { createPersonalRunner } from "./runner";
 import { Shell } from "./shell";
 import { createJsonStore } from "./store";
 import { createTray } from "./tray";
@@ -106,13 +105,6 @@ function main() {
     });
     shell = current;
 
-    const runner = createPersonalRunner({
-      servers: () => current.servers,
-      serverId: () => current.settings.runner.serverId,
-      setServerId: (serverId) =>
-        current.updateSettings({ runner: { serverId } }),
-      onChange: () => current.changed(),
-    });
     const updater = createUpdater({
       autoDownload: () => current.settings.autoUpdate,
       onChange: () => current.changed(),
@@ -127,8 +119,6 @@ function main() {
       update: updater.state,
       checkForUpdates: () => updater.check(),
       installUpdate: () => void updater.install(),
-      runner: () => runner.state(),
-      serversChanged: (state) => runner.serversChanged(state),
     };
     tray = createTray(
       current,
@@ -138,27 +128,14 @@ function main() {
       },
       { launchAtLoginSupported },
     );
-    current.registerIpc({
-      runner: (command) => runner.command(command),
-      runnerLogs: () => runner.logs(),
-    });
+    current.registerIpc();
     current.createWindow();
     for (const link of early.splice(0)) void current.openDeepLink(link);
     updater.start();
-    void runner.startWithApp(current.settings.runner.startWithApp);
 
     app.on("activate", () => current.show());
 
-    // Quitting stops the runner first, so its sessions end cleanly.
-    let stopped = false;
-    app.on("before-quit", (event) => {
-      current.quit();
-      if (stopped) return;
-      event.preventDefault();
-      stopped = true;
-      const timeout = new Promise((resolve) => setTimeout(resolve, 12_000));
-      void Promise.race([runner.stop(), timeout]).finally(() => app.quit());
-    });
+    app.on("before-quit", () => current.quit());
   });
 
   app.on("window-all-closed", () => {

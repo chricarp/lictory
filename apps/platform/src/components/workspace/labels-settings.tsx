@@ -40,7 +40,15 @@ export function LabelsAndMilestones({
   project: Project;
   canEdit: boolean;
 }) {
-  const { labels, milestones, mutate, items } = useWorkspace();
+  const {
+    organization: {
+      parts: { work },
+    },
+    labels,
+    milestones,
+    mutate,
+    items,
+  } = useWorkspace();
   const [error, setError] = useState<string>();
   const projectLabels = labels.filter((l) => l.projectId === project.id);
   const projectMilestones = milestones.filter(
@@ -59,8 +67,12 @@ export function LabelsAndMilestones({
     }
   };
   return (
-    <SettingsSection id="labels" icon={<Tags />} title="Labels & milestones">
-      <SettingsSubheading>Labels</SettingsSubheading>
+    <SettingsSection
+      id="labels"
+      icon={<Tags />}
+      title={work ? "Labels & milestones" : "Labels"}
+    >
+      {work && <SettingsSubheading>Labels</SettingsSubheading>}
       <SettingsList isEmpty={projectLabels.length === 0} empty="No labels yet.">
         {projectLabels.map((l) => (
           <LabelRow
@@ -85,35 +97,37 @@ export function LabelsAndMilestones({
         </div>
       )}
 
-      <div className="border-t border-border">
-        <SettingsSubheading>Milestones</SettingsSubheading>
-        <SettingsList
-          isEmpty={projectMilestones.length === 0}
-          empty="No milestones yet."
-        >
-          {projectMilestones.map((m) => (
-            <MilestoneRow
-              key={m.id}
-              milestone={m}
-              canEdit={canEdit}
-              count={usage((i) => i.milestoneId === m.id)}
-              update={(patch) =>
-                save({
-                  type: "updateMilestone",
-                  projectId: project.id,
-                  milestoneId: m.id,
-                  ...patch,
-                })
-              }
-            />
-          ))}
-        </SettingsList>
-        {canEdit && (
-          <div className="px-5 pt-2 pb-4">
-            <NewMilestone projectId={project.id} />
-          </div>
-        )}
-      </div>
+      {work && (
+        <div className="border-t border-border">
+          <SettingsSubheading>Milestones</SettingsSubheading>
+          <SettingsList
+            isEmpty={projectMilestones.length === 0}
+            empty="No milestones yet."
+          >
+            {projectMilestones.map((m) => (
+              <MilestoneRow
+                key={m.id}
+                milestone={m}
+                canEdit={canEdit}
+                count={usage((i) => i.milestoneId === m.id)}
+                update={(patch) =>
+                  save({
+                    type: "updateMilestone",
+                    projectId: project.id,
+                    milestoneId: m.id,
+                    ...patch,
+                  })
+                }
+              />
+            ))}
+          </SettingsList>
+          {canEdit && (
+            <div className="px-5 pt-2 pb-4">
+              <NewMilestone projectId={project.id} />
+            </div>
+          )}
+        </div>
+      )}
       {error && (
         <div className="border-t border-border px-5 py-3">
           <InlineError>{error}</InlineError>

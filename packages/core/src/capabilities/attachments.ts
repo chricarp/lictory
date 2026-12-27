@@ -1,6 +1,7 @@
 import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
+import { requirePart } from "@lictory/core/domain/parts";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { spaceLevelAtLeast } from "@lictory/core/contracts/protocol";
 import { pageAccess } from "@lictory/core/spaces/access";
@@ -78,6 +79,7 @@ async function requirePageAccess(
   level: "view" | "comment",
   missing = "Page not found.",
 ) {
+  await requirePart(db, organizationId, "work");
   const row = await pageAccess(db, { organizationId, userId }, pageId);
   if (!row?.level) throw new CapabilityError("not_found", missing);
   if (level === "comment") {
@@ -106,6 +108,7 @@ async function requireChannelAccess(
   level: "read" | "post",
   missing = "Channel not found.",
 ) {
+  await requirePart(db, organizationId, "work");
   if (
     !(await readableChannelIds(db, organizationId, userId, [channelId])).has(
       channelId,

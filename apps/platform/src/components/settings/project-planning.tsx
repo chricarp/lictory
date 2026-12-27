@@ -40,9 +40,9 @@ export function ProjectPlanning({
   return (
     <SettingsSection id="planning" icon={<CalendarRange />} title="Planning">
       <SettingsBody className="space-y-5">
-        <Field label="Iterations">
+        <Field label="Sprints or cycles">
           <Choice
-            label="Iterations"
+            label="Sprints or cycles"
             value={project.iterationMode}
             disabled={!canEdit}
             onChange={(iterationMode) => update({ iterationMode })}
@@ -68,7 +68,7 @@ export function ProjectPlanning({
               <DropdownSelect
                 disabled={!canEdit}
                 className="mt-1 w-full"
-                aria-label="Iteration length"
+                aria-label="Sprint length"
                 value={project.iterationWeeks}
                 onValueChange={(value) =>
                   update({ iterationWeeks: Number(value) })

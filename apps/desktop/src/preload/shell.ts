@@ -19,6 +19,7 @@ const api: ShellApi = {
   selectServer: (id) => ipcRenderer.send(SHELL.selectServer, id),
   serverMenu: (id) => ipcRenderer.send(SHELL.serverMenu, id),
   showScreen: (screen) => ipcRenderer.send(SHELL.showScreen, screen),
+  appMenu: (x, y) => ipcRenderer.send(SHELL.appMenu, x, y),
   retry: (id) => ipcRenderer.send(SHELL.retry, id),
   removeServer: (id) => ipcRenderer.send(SHELL.removeServer, id),
   back: () => ipcRenderer.send(SHELL.back),
@@ -26,8 +27,6 @@ const api: ShellApi = {
   updateSettings: (patch) => ipcRenderer.invoke(SHELL.updateSettings, patch),
   checkForUpdates: () => ipcRenderer.send(SHELL.checkForUpdates),
   installUpdate: () => ipcRenderer.send(SHELL.installUpdate),
-  runner: (command) => ipcRenderer.invoke(SHELL.runner, command),
-  runnerLogs: () => ipcRenderer.invoke(SHELL.runnerLogs),
 };
 
 if (window.location.href.startsWith("lictory-app://shell/"))

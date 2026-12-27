@@ -47,7 +47,7 @@ test("search engines and AI assistants can discover the public website", async (
   expect(full).toContain("| Run agents |");
   expect(full).toContain("- **Autopilot**:");
   expect(full).toContain("## Agents at work");
-  expect(full).toContain("- **Lictory Factory**:");
+  expect(full).toContain("- **Factory**:");
 });
 
 test("guides and comparisons have Markdown versions for AI assistants", async ({
@@ -222,14 +222,14 @@ test("guides and comparisons are linked, indexable and described", async ({
   for (const path of [
     "/guides",
     "/guides/definition-of-ready",
-    "/guides/coding-agents-on-your-own-runners",
+    "/guides/coding-agents-on-your-own-machines",
     "/compare/linear",
     "/compare/slack-and-jira",
   ])
     expect(sitemap).toContain(`${path}</loc>`);
 });
 
-test("the stack comparison and the runners guide are pages of their own", async ({
+test("the stack comparison and the machines guide are pages of their own", async ({
   page,
   request,
 }) => {
@@ -266,9 +266,9 @@ test("the stack comparison and the runners guide are pages of their own", async 
     "| A service the vendor hosts for you | No | Yes |",
   );
 
-  await page.goto("/guides/coding-agents-on-your-own-runners");
+  await page.goto("/guides/coding-agents-on-your-own-machines");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Running coding agents on your own runners",
+    "Running coding agents on your own machines",
   );
   await expect(
     page.getByRole("heading", {
@@ -277,9 +277,9 @@ test("the stack comparison and the runners guide are pages of their own", async 
     }),
   ).toBeVisible();
   const guide = await request.get(
-    "/guides/coding-agents-on-your-own-runners.md",
+    "/guides/coding-agents-on-your-own-machines.md",
   );
   expect(guide.headers().link).toMatch(
-    /^<https?:\/\/[^/]+\/guides\/coding-agents-on-your-own-runners>; rel="canonical"$/,
+    /^<https?:\/\/[^/]+\/guides\/coding-agents-on-your-own-machines>; rel="canonical"$/,
   );
 });

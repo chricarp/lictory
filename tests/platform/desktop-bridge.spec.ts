@@ -14,6 +14,7 @@ type Recorded = {
   notified: { title: string; body: string; path?: string; tag?: string }[];
   badges: number[];
   organizations: (string | null)[];
+  screens: string[];
   navigate: (path: string) => void;
 };
 
@@ -28,6 +29,7 @@ async function installBridge(page: Page) {
       notified: [] as unknown[],
       badges: [] as number[],
       organizations: [] as (string | null)[],
+      screens: [] as string[],
       navigate: (path: string) => {
         for (const listener of listeners) listener(path);
       },
@@ -41,6 +43,8 @@ async function installBridge(page: Page) {
         setBadge: (count: number) => recorded.badges.push(count),
         setOrganizationName: (name: string | null) =>
           recorded.organizations.push(name),
+        showServers: () => recorded.screens.push("servers"),
+        showSettings: () => recorded.screens.push("settings"),
         onNavigate: (listener: (path: string) => void) => {
           listeners.add(listener);
           return () => listeners.delete(listener);
@@ -58,6 +62,7 @@ const recorded = (page: Page) =>
       notified: r.notified,
       badges: r.badges,
       organizations: r.organizations,
+      screens: r.screens,
     };
   });
 
@@ -74,6 +79,10 @@ test("@smoke an assignment reaches the desktop notification; the badge counts wh
   });
   const ana = seeded.users[1]!;
   await installBridge(page);
+  await page.setViewportSize({ width: 1600, height: 900 });
+  // The app's servers are one click away before signing in, too.
+  await page.goto("/sign-in");
+  await page.getByRole("button", { name: "Use another server" }).click();
   await signIn(page, ana.email);
   await page.goto(`/${seeded.slug}/inbox`);
 
@@ -84,6 +93,20 @@ test("@smoke an assignment reaches the desktop notification; the badge counts wh
   await expect
     .poll(async () => (await recorded(page)).organizations)
     .toEqual([`Desktop ${run}`]);
+
+  // Nothing stands left of the sidebar for one organization on one server;
+  // the menus open the app's servers and settings.
+  await expect(
+    page.getByRole("navigation", { name: "Organizations" }),
+  ).toHaveCount(0);
+  await page
+    .getByLabel("Sidebar", { exact: true })
+    .getByRole("button", { name: `Desktop ${run}`, exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Servers…" }).click();
+  await page.getByRole("button", { name: /^Account menu/ }).click();
+  await page.getByRole("menuitem", { name: "Desktop app settings" }).click();
+  expect((await recorded(page)).screens).toEqual(["servers", "settings"]);
 
   // The owner assigns Ana a new story.
   const workItemId = crypto.randomUUID();

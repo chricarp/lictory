@@ -37,6 +37,7 @@ export function MergeBox({
   requirements,
   blocked,
   readySummary,
+  ready,
   note,
   noteId,
   action,
@@ -57,6 +58,9 @@ export function MergeBox({
   blocked?: boolean;
   // Said under "Ready to merge".
   readySummary?: ReactNode;
+  // Nothing blocks it, but nothing proves it either ("Ready to merge without
+  // checks"): said instead of "Ready to merge", and never green.
+  ready?: string;
   // Beside the merge button: what merging does, or why this person cannot
   // merge ("Merging here needs …"). Always say one of them.
   note?: ReactNode;
@@ -81,6 +85,7 @@ export function MergeBox({
     isBlocked &&
     missing > 0 &&
     !requirements.some((r) => r.state === "failure");
+  const unproven = !isBlocked && ready !== undefined;
   const Heading = headingLevel === 2 ? "h2" : "h3";
   const words =
     verb === "apply"
@@ -103,10 +108,18 @@ export function MergeBox({
   return (
     <section
       aria-labelledby={id}
-      data-merge-box={waiting ? "waiting" : isBlocked ? "blocked" : "ready"}
+      data-merge-box={
+        waiting
+          ? "waiting"
+          : isBlocked
+            ? "blocked"
+            : unproven
+              ? "unproven"
+              : "ready"
+      }
       className={cn(
         "overflow-hidden rounded-xl bg-card shadow-(--shadow-border)",
-        !isBlocked && "ring-1 ring-success/40",
+        !isBlocked && !unproven && "ring-1 ring-success/40",
         className,
       )}
     >
@@ -115,7 +128,7 @@ export function MergeBox({
           aria-hidden
           className={cn(
             "grid size-8 shrink-0 place-items-center rounded-full",
-            waiting
+            waiting || unproven
               ? "bg-muted text-muted-foreground"
               : isBlocked
                 ? "bg-warning/12 text-warning"
@@ -130,7 +143,11 @@ export function MergeBox({
         </span>
         <div className="min-w-0">
           <Heading id={id} className="text-sm leading-5 font-semibold">
-            {waiting ? words.waiting : isBlocked ? words.blocked : words.ready}
+            {waiting
+              ? words.waiting
+              : isBlocked
+                ? words.blocked
+                : (ready ?? words.ready)}
           </Heading>
           <p className="text-xs text-muted-foreground">
             {waiting
@@ -172,12 +189,14 @@ export function MergeBox({
       {children && <div className="border-t p-4">{children}</div>}
       {(note ?? action) && (
         <div className="flex flex-wrap items-center gap-3 border-t bg-muted/30 px-4 py-3">
-          <p
-            id={noteId}
-            className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground"
-          >
-            {note}
-          </p>
+          {note && (
+            <p
+              id={noteId}
+              className="min-w-0 flex-1 basis-56 text-xs text-muted-foreground"
+            >
+              {note}
+            </p>
+          )}
           {action && (
             <div className="flex flex-wrap items-center gap-1.5">{action}</div>
           )}

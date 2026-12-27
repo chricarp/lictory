@@ -27,10 +27,10 @@ export async function GET(
     // 84 px puts "People decide." on its own line.
     titleSize: marketing ? 84 : 72,
     subtitle: marketing
-      ? "Talk, specify, plan, build, review and ship: your team and its agents in one product, on your own server."
+      ? "Plan software together, run a crew of coding agents, or do both. On your own server and machines."
       : "Sign in with an account that has access to see the details.",
     footer: marketing
-      ? ["Talk → Agree → Build → Ship", new URL(siteUrl).host]
+      ? ["Work & Spaces + Factory", new URL(siteUrl).host]
       : [siteCardTagline, "Access stays with your team."],
     headers: {
       "Cache-Control": "public, max-age=86400",

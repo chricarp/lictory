@@ -18,7 +18,8 @@ import { intelligenceRoutes } from "@lictory/api/routes/intelligence";
 import { documentRoutes, relayRoutes } from "@lictory/api/routes/public";
 import { DEFAULT_BODY_LIMIT, webRoutes } from "@lictory/api/routes/web";
 import { adminRoutes } from "@lictory/api/routes/admin";
-import { runnerRoutes } from "@lictory/api/routes/runner";
+import { machineRoutes } from "@lictory/api/routes/machine";
+import { modelGatewayRoutes } from "@lictory/api/routes/model-gateway";
 import { codeWebhookRoutes } from "@lictory/api/routes/code";
 import { slackRoutes } from "@lictory/api/routes/slack";
 import { tokenBuckets } from "@lictory/api/token-bucket";
@@ -44,7 +45,7 @@ function rpcError(
 // places are named the same way in both.
 const mcpChallenge = {
   "WWW-Authenticate":
-    'Bearer realm="lictory", error="invalid_token", error_description="Use an agent\'s token from Factory > Agents > the agent > Connection, or a personal access token from Account settings > Access tokens."',
+    'Bearer realm="lictory", error="invalid_token", error_description="Use an agent\'s token from Agents > the agent > Connection, or a personal access token from Account settings > Access tokens."',
 };
 
 // JSON-RPC messages per access token on /api/mcp.
@@ -55,7 +56,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
 
   // Per access token, counted in JSON-RPC messages (a batch counts each),
   // so a looping client cannot hammer the write path; a busy agent stays far
-  // below it. In-process, like the runner protocol's buckets.
+  // below it. In-process, like the machine protocol's buckets.
   const mcpRequests = tokenBuckets(MCP_RATE);
 
   app.get("/healthz", (c) => c.text("ok"));
@@ -99,7 +100,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
     if (!token)
       return rpcError(
         401,
-        "A valid Lictory access token is required. An agent's token comes from Factory → Agents → the agent → Connection (a new token is shown once); a person's own from Account settings → Access tokens. Revoked and expired tokens are refused.",
+        "A valid Lictory access token is required. An agent's token comes from Agents → the agent → Connection (a new token is shown once); a person's own from Account settings → Access tokens. Revoked and expired tokens are refused.",
         mcpChallenge,
       );
     let payload: unknown;
@@ -149,6 +150,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
         tokenId: token.tokenId,
         agentName: token.name,
         agent: token.agent,
+        parts: token.parts,
         access: token.access,
         client: request.headers.get("user-agent"),
       },
@@ -217,8 +219,10 @@ export function createApp(options: { draining?: () => boolean } = {}) {
     return c.json(await zero.mutate(c.req.raw, userID));
   });
 
-  // The runner protocol: bearer runner credentials, its own body limits.
-  app.route("/", runnerRoutes());
+  // The machine protocol: a machine's own credential, its own body limits.
+  app.route("/", machineRoutes());
+  // The model gateway: the attempt's own key, its own body limit.
+  app.route("/", modelGatewayRoutes());
   // Code host webhooks: their own body limit, signature authentication.
   app.route("/", codeWebhookRoutes());
   // Slack's Events API, interactivity and OAuth redirect: signed by Slack.

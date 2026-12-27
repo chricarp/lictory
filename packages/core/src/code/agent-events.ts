@@ -21,6 +21,7 @@ export async function queuePullRequestTransitions(
   before: PullRequestRow,
   after: CodePullRequestInfo,
 ) {
+  if (!repository.connectionId) return;
   const changes: {
     kind:
       | "code_pull_request_decided"

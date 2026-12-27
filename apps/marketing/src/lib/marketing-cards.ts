@@ -14,7 +14,7 @@ export function guideCard(slug: string) {
     eyebrow: "Lictory guide",
     title: guide.headline,
     titleSize: guide.headline.length > 48 ? 60 : 68,
-    subtitle: "From product intent to shipped code, with people and agents.",
+    subtitle: "Practical advice for software teams and their coding agents.",
     footer: [siteCardTagline, `${host}/guides`],
   });
 }

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { IntelligenceMark } from "@lictory/ui/intelligence-mark";
@@ -23,6 +23,32 @@ function useLitto() {
 
 const pill =
   "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 outline-none focus-ring active:scale-[0.97]";
+
+// ⌘J / Ctrl+J opens and closes the side sheet from anywhere. It lives in the
+// shell, not in the sheet: that loads late, and a shortcut pressed before
+// would be lost with what is typed after it. The sheet takes the request as
+// soon as it is there.
+export function LittoShortcut({ onUse }: { onUse: () => void }) {
+  const store = useDock();
+  useEffect(() => {
+    if (!store) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.shiftKey ||
+        event.altKey ||
+        event.key.toLowerCase() !== "j"
+      )
+        return;
+      event.preventDefault();
+      onUse();
+      store.open({ toggle: true });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [store, onUse]);
+  return null;
+}
 
 // Opens and closes Litto's side sheet from a page header. `PageHeader`
 // draws it last in every header, so the assistant is always in the same

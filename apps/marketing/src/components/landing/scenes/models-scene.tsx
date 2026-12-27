@@ -124,14 +124,14 @@ function ProviderMenu({ s }: { s: S }) {
       data-hover={s.hover === i || undefined}
     >
       {label}
-      {hosted ? <span className="md-tag">Self-hosted</span> : null}
+      {hosted ? <span className="md-tag">Your own server</span> : null}
     </span>
   );
   return (
     <div className="md-menu" data-open={s.open || undefined} aria-hidden>
       <span className="md-group">Cloud</span>
       {CLOUD.map((label, i) => option(label, i, false))}
-      <span className="md-group">Self-hosted</span>
+      <span className="md-group">Your own server</span>
       {SELF_HOSTED.map((label, i) => option(label, OLLAMA + i, true))}
     </div>
   );
@@ -180,7 +180,7 @@ function ConsoleWindow({ s, layout }: { s: S; layout: Layout }) {
                   ),
                   ollama: (
                     <span className="md-chosen">
-                      Ollama <span className="md-tag">Self-hosted</span>
+                      Ollama <span className="md-tag">Your own server</span>
                     </span>
                   ),
                 }}
@@ -223,7 +223,7 @@ function ConsoleWindow({ s, layout }: { s: S; layout: Layout }) {
                 whisper: (
                   <span className="md-chosen">
                     Speaches (faster-whisper){" "}
-                    <span className="md-tag">Self-hosted</span>
+                    <span className="md-tag">Your own server</span>
                   </span>
                 ),
               }}

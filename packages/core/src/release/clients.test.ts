@@ -16,9 +16,6 @@ import {
   checksumsName,
   latestDesktopInstallers,
   latestDownloadUrl,
-  runnerAsset,
-  runnerInstallers,
-  runnerTargets,
 } from "@lictory/core/release/downloads";
 import {
   GitHubFixture,
@@ -53,10 +50,15 @@ let directories = 0;
 async function downloads() {
   const directory = await mkdtemp(join(scratch, `set-${++directories}-`));
   const body = (name: string) => `contents of ${name}\n`;
-  const files: Record<string, string> = {};
-  for (const target of runnerTargets)
-    files[runnerAsset(target)] = body(runnerAsset(target));
-  for (const name of Object.keys(runnerInstallers)) files[name] = body(name);
+  const files: Record<string, string> = {
+    "machine.tar.gz": body("machine.tar.gz"),
+    "machine-install.sh.in": body("machine-install.sh.in"),
+    "machine-release.json": JSON.stringify({
+      version: version + "-123456789abc",
+      image: "example.test/engine@sha256:" + "f".repeat(64),
+      sha256: createHash("sha256").update(body("machine.tar.gz")).digest("hex"),
+    }),
+  };
   for (const [update, installers] of Object.entries(
     desktopInstallers(version),
   )) {
@@ -76,18 +78,6 @@ async function downloads() {
 }
 
 void test("client downloads have contract names that the dialog and installers use", () => {
-  assert.deepEqual(runnerTargets.map(runnerAsset), [
-    "lictory-runner-linux-x64",
-    "lictory-runner-linux-arm64",
-    "lictory-runner-darwin-x64",
-    "lictory-runner-darwin-arm64",
-    "lictory-runner-windows-x64.exe",
-    "lictory-runner-windows-arm64.exe",
-  ]);
-  assert.deepEqual(Object.keys(runnerInstallers), [
-    "lictory-runner-install.sh",
-    "lictory-runner-install.ps1",
-  ]);
   // GitHub renames asset names with spaces; none has one.
   for (const names of Object.values(desktopInstallers("1.5.0-nightly.1.2")))
     for (const name of names) assert.match(name, /^[\w.+-]+$/, name);
@@ -129,7 +119,7 @@ void test("the version-free installers are copies of this version's", async () =
 void test("SHA256SUMS lists every download in sha256sum's format", async () => {
   const directory = await downloads();
   const assets = await writeChecksums(directory, version);
-  assert.equal(assets.length, 6 + 2 + 4 + 7 + 6 + 1);
+  assert.equal(assets.length, 3 + 4 + 7 + 6 + 1);
   const written = await readFile(join(directory, checksumsName), "utf8");
   assert.equal(written, checksums(assets));
   // `sha256sum -c` accepts it: the installers and operators check with it.
@@ -142,7 +132,10 @@ void test("SHA256SUMS lists every download in sha256sum's format", async () => {
   );
   // Read again (publication), it must still describe the files exactly.
   assert.deepEqual(await clientAssets(directory, version), assets);
-  await writeFile(join(directory, "lictory-runner-linux-x64"), "changed");
+  await writeFile(
+    join(directory, `Lictory-${version}-windows-setup.exe.blockmap`),
+    "changed",
+  );
   await assert.rejects(
     clientAssets(directory, version),
     /SHA256SUMS does not list the client files as they are/,
@@ -150,12 +143,18 @@ void test("SHA256SUMS lists every download in sha256sum's format", async () => {
 });
 
 void test("incomplete, unexpected or mismatched downloads block the release", async () => {
+  const tampered = await downloads();
+  await writeFile(join(tampered, "machine.tar.gz"), "changed");
+  await assert.rejects(
+    writeChecksums(tampered, version),
+    /Rebuild the machine bundle/,
+  );
   const missing = await downloads();
-  await unlink(join(missing, "lictory-runner-windows-arm64.exe"));
+  await unlink(join(missing, "machine.tar.gz"));
   await unlink(join(missing, "latest-mac.yml"));
   await assert.rejects(
     writeChecksums(missing, version),
-    /incomplete; missing: lictory-runner-windows-arm64\.exe, latest-mac\.yml/,
+    /incomplete; missing: machine\.tar\.gz, latest-mac\.yml/,
   );
 
   const extra = await downloads();
@@ -235,7 +234,7 @@ void test("binary downloads attach once, and a re-run's rebuild replaces them on
   const fixture = new GitHubFixture();
   const manifest = stable();
   const reserved = await fixture.github.reserve(manifest);
-  const name = "lictory-runner-linux-x64";
+  const name = "machine.tar.gz";
   const attach = (bytes: Uint8Array<ArrayBuffer>, replaceInDraft = false) =>
     fixture.github.attach(
       manifest,

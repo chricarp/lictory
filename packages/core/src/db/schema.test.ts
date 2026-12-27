@@ -50,6 +50,7 @@ before(async () => {
     const journal = JSON.parse(
       await readFile("drizzle/meta/_journal.json", "utf8"),
     ) as { entries: { tag: string }[] };
+    const through89 = journal.entries.slice(0, 90);
     journal.entries = journal.entries.slice(0, 1);
     const first = journal.entries[0];
     assert.ok(first);
@@ -78,7 +79,28 @@ before(async () => {
       value: "verification",
       expiresAt: new Date(Date.now() + 60000),
     });
+    for (const { tag } of through89.slice(1))
+      await copyFile(`drizzle/${tag}.sql`, join(baseline, `${tag}.sql`));
+    await writeFile(
+      join(baseline, "meta/_journal.json"),
+      JSON.stringify({ ...journal, entries: through89 }),
+    );
+    await migrate(db, { migrationsFolder: baseline });
+    await client`insert into organization (id,name,slug,created_at) values ('factory-upgrade','Factory','factory-upgrade',now())`;
+    await client`insert into organization_parts (organization_id,work,factory) values ('factory-upgrade',false,true)`;
+    await client`insert into project (id,organization_id,name,slug,key,created_by_id) values ('factory-project','factory-upgrade','Store','store','ST',${legacyUserId})`;
     await migrate(db, { migrationsFolder: "drizzle" });
+    const [upgraded] =
+      await client`select work,factory,task_limits,independent_approval,allow_personal_machines from organization_parts join project using(organization_id) where organization_id='factory-upgrade'`;
+    assert.deepEqual(upgraded, {
+      work: false,
+      factory: true,
+      task_limits: null,
+      independent_approval: false,
+      allow_personal_machines: false,
+    });
+    await client`delete from project where id='factory-project'`;
+    await client`delete from organization where id='factory-upgrade'`;
     await migrate(db, { migrationsFolder: "drizzle" });
   } finally {
     await rm(baseline, { recursive: true, force: true });
@@ -905,14 +927,7 @@ void test("the Story/Task hierarchy migration moves type levels by role and keep
       );
     // Acme's work: every pair valid on the previous scale.
     const projectId = crypto.randomUUID();
-    await upgradeDb.insert(s.project).values({
-      id: projectId,
-      organizationId: acme,
-      name: "Payments",
-      slug: "payments",
-      key: "PAY",
-      createdById: userId,
-    });
+    await upgradeClient`INSERT INTO project (id, organization_id, name, slug, key, created_by_id) VALUES (${projectId}, ${acme}, 'Payments', 'payments', 'PAY', ${userId})`;
     const [status] = await upgradeDb
       .insert(s.workflowStatus)
       .values({

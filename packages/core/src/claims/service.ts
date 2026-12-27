@@ -50,7 +50,11 @@ import {
 import { isTopLevel } from "@lictory/core/lib/work-items";
 import { mentionToken } from "@lictory/core/notifications/mentions";
 import { queueNotifications } from "@lictory/core/notifications/events";
-import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import {
+  DomainError,
+  partOffError,
+  requireStep,
+} from "@lictory/core/domain/errors";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { writeProjections } from "@lictory/core/domain/projections";
 import {
@@ -180,7 +184,7 @@ function agentOf(actor: Actor) {
   if (actor.surface === "agent")
     throw new DomainError(
       "forbidden",
-      "Litto does not claim delivery work. Start a runner agent's session, or claim it from an external agent with its own access token.",
+      "Litto does not claim delivery work. Start an agent's session, or claim it from an external agent with its own access token.",
       undefined,
       "agent_required",
     );
@@ -373,7 +377,11 @@ export async function projectFacts(
     key,
     category: (id) => statuses.get(id)?.category,
     statusName: (id) => statuses.get(id)?.name,
-    hasSpecification: (id) => types.get(id)?.hasSpecification ?? false,
+    // Without Work & Spaces nobody accepts a specification, so an item that
+    // has one is claimed as plain work.
+    hasSpecification: (id) =>
+      roster.parts?.work !== false &&
+      (types.get(id)?.hasSpecification ?? false),
     container: (id) => {
       const type = types.get(id);
       return type ? isTopLevel(type) : false;
@@ -444,19 +452,25 @@ async function lineage(tx: Tx, organizationId: string, itemId: string) {
   return [...rows].map((row) => row.id);
 }
 
-// A pull request a person opened keeps the factory off the item, not a
-// person: an agent whose session a person started on this very item may
-// claim it although one is linked. Every other refusal still holds.
+// An agent whose session a person started on this very item may claim it
+// although a person's pull request is linked, which keeps only the factory
+// off it, or although it is started: starting the session started it. Every
+// other refusal still holds.
 async function startedOnItemByPerson(
   tx: Tx,
   actor: Actor,
   organizationId: string,
   workItemId: string,
+  started: boolean,
   verdict: Claimability,
 ) {
   if (
     !actor.agentSessionId ||
-    verdict.reasons.some((r) => r.code !== "pull_request_linked")
+    verdict.reasons.some(
+      (r) =>
+        r.code !== "pull_request_linked" &&
+        !(r.code === "status_not_claimable" && started),
+    )
   )
     return false;
   const [session] = await tx
@@ -925,6 +939,7 @@ export async function claimItem(
           actor,
           organizationId,
           item.id,
+          facts.facts.category(item.statusId) === "started",
           verdict,
         ))
       )
@@ -1047,7 +1062,7 @@ export async function releaseClaim(
       const holder = holds(actor, claim);
       if (!holder) {
         const capabilities = capabilitiesOf(
-          roster.disciplines,
+          roster,
           actor.userId,
           claim.projectId,
         );
@@ -1434,7 +1449,7 @@ export async function retryDispatch(
       if (!item)
         throw new DomainError("not_found", "This item is unavailable.");
       if (
-        !capabilitiesOf(roster.disciplines, actor.userId, item.projectId)
+        !capabilitiesOf(roster, actor.userId, item.projectId)
           .changeProperties &&
         !canManageProject(roster, actor.userId, admin, item.projectId)
       )
@@ -1513,6 +1528,18 @@ export async function setAutonomyPolicy(
         projectId,
         "the autonomy policy",
       );
+      if (
+        policy.level !== "assist" &&
+        (await claimPorts().evidence.manualOnly?.(
+          tx,
+          organizationId,
+          projectId,
+        ))
+      )
+        throw new DomainError(
+          "validation",
+          "Only a person can start a task in the sample project.",
+        );
       const project = roster.projects.find((p) => p.id === projectId)!;
       const agents = await claimPorts().agents.agents(tx, organizationId);
       for (const agentId of policy.implementerAgentIds) {
@@ -1520,22 +1547,19 @@ export async function setAutonomyPolicy(
         if (!agent)
           throw new DomainError(
             "validation",
-            `Agent ${agentId} is not available in this organization. Choose a runner agent under Factory.`,
+            `Agent ${agentId} is not available in this organization. Choose an agent that works on machines in Agents.`,
           );
         if (!agent.dispatchable)
           throw new DomainError(
             "validation",
-            `${agent.name} is not a runner agent; the dispatcher can only start sessions of runner agents.`,
+            `${agent.name} does not work on a machine; the dispatcher can only start sessions of agents that do.`,
           );
         if (agent.projectIds && !agent.projectIds.includes(projectId))
           throw new DomainError(
             "validation",
             `${agent.name}'s scope does not include ${project.key}.`,
           );
-        if (
-          !capabilitiesOf(roster.disciplines, agent.ownerId, projectId)
-            .changeProperties
-        )
+        if (!capabilitiesOf(roster, agent.ownerId, projectId).changeProperties)
           throw new DomainError(
             "validation",
             `${agent.name} acts for ${roster.members.find((m) => m.id === agent.ownerId)?.name ?? "its owner"}, who cannot change properties in ${project.key}, so it cannot start work there.`,
@@ -1558,14 +1582,6 @@ export async function setAutonomyPolicy(
           "validation",
           "Autopilot requires the reviewer agent's approval: choose a reviewer agent.",
         );
-      const reportingChannelId = policy.reportingChannelId ?? null;
-      if (reportingChannelId)
-        await requireReportingChannel(
-          tx,
-          organizationId,
-          actor.userId,
-          reportingChannelId,
-        );
       const [current] = await tx
         .select()
         .from(s.autonomyPolicy)
@@ -1574,6 +1590,17 @@ export async function setAutonomyPolicy(
             eq(s.autonomyPolicy.organizationId, organizationId),
             eq(s.autonomyPolicy.projectId, projectId),
           ),
+        );
+      const reportingChannelId = policy.reportingChannelId ?? null;
+      if (roster.parts?.work === false) {
+        if (reportingChannelId !== (current?.reportingChannelId ?? null))
+          throw partOffError("work");
+      } else if (reportingChannelId)
+        await requireReportingChannel(
+          tx,
+          organizationId,
+          actor.userId,
+          reportingChannelId,
         );
       const version = current?.version ?? 0;
       if (
@@ -2059,9 +2086,7 @@ async function recordDoneDecision(
               : `Only people holding a discipline in this project can sign off “${check.label}”.`,
           );
       } else if (
-        !canOverrideDoneCheck(
-          capabilitiesOf(roster.disciplines, actor.userId, projectId),
-        )
+        !canOverrideDoneCheck(capabilitiesOf(roster, actor.userId, projectId))
       )
         throw new DomainError(
           "forbidden",
@@ -2240,9 +2265,19 @@ export async function followDefinitionOfDone(
   const now = new Date();
   for (const evaluation of evaluations.values()) {
     const { entity } = evaluation;
-    if (entity.passed && evaluation.accountableId) {
+    if (entity.passed ? !evaluation.accountableId : !evaluation.claimId)
+      continue;
+    // Evidence is still recorded while the Factory is off; nothing acts on it.
+    if ((await rosterOf()).parts?.factory === false) break;
+    if (entity.passed) {
       const done = firstStatus(await rosterOf(), entity.projectId, "done");
       if (!done) continue;
+      // Its checks completed it once, so a person moved it back: theirs to move.
+      if (
+        evaluation.unstarted &&
+        (await completedBefore(tx, organizationId, entity.workItemId))
+      )
+        continue;
       try {
         await tx.transaction(async (inner) => {
           await recordActivity(inner, {
@@ -2300,16 +2335,34 @@ export async function followDefinitionOfDone(
       }
       continue;
     }
-    if (evaluation.claimId && !entity.passed)
-      merges += await requestAutopilotMerge(
-        tx,
-        organizationId,
-        evaluation,
-        await rosterOf(),
-        now,
-      );
+    merges += await requestAutopilotMerge(
+      tx,
+      organizationId,
+      evaluation,
+      await rosterOf(),
+      now,
+    );
   }
   return { evaluated: evaluations.size, completed, merges };
+}
+
+async function completedBefore(
+  tx: Tx,
+  organizationId: string,
+  workItemId: string,
+) {
+  const [row] = await tx
+    .select({ id: s.activity.id })
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.organizationId, organizationId),
+        eq(s.activity.workItemId, workItemId),
+        eq(s.activity.action, "definition_of_done_passed"),
+      ),
+    )
+    .limit(1);
+  return Boolean(row);
 }
 
 // Autopilot: when everything but the merge passes on a claimed item's one
@@ -2322,6 +2375,7 @@ async function requestAutopilotMerge(
   roster: Roster,
   now: Date,
 ) {
+  if (roster.agentsStopped || roster.parts?.factory === false) return 0;
   const { entity } = evaluation;
   const [policy] = await tx
     .select()
@@ -2389,6 +2443,9 @@ async function requestAutopilotMerge(
         reason:
           "The administrator who set Autopilot no longer administers this project. A project administrator saves the autonomy policy again to confirm it.",
       };
+  // An approval may still arrive for this commit. A recorded refusal would
+  // prevent Autopilot from reconsidering it until the next push.
+  if (!result.requested && result.waitingForApproval) return 0;
   await tx.insert(s.autopilotMerge).values({
     organizationId,
     projectId: entity.projectId,
@@ -2606,27 +2663,6 @@ export async function dispatchState(
   return db.transaction(
     async (tx) => {
       await authorize(tx, userId, input.organizationId);
-      const [stored] = await tx
-        .select()
-        .from(s.autonomyPolicy)
-        .where(
-          and(
-            eq(s.autonomyPolicy.organizationId, input.organizationId),
-            eq(s.autonomyPolicy.projectId, input.projectId),
-          ),
-        );
-      const policy = effectiveAutonomy(stored);
-      const implementers =
-        policy.level === "assist"
-          ? []
-          : (
-              await claimPorts().agents.agents(
-                tx,
-                input.organizationId,
-                undefined,
-                [input.projectId],
-              )
-            ).filter((a) => policy.implementerAgentIds.includes(a.id));
       const rows = await tx
         .select({
           workItemId: s.dispatchBackoff.workItemId,
@@ -2658,10 +2694,6 @@ export async function dispatchState(
           lastError: r.lastError,
           updatedAt: r.updatedAt.toISOString(),
         })),
-        waiting: implementers.flatMap((a) => {
-          const reason = a.waits?.[input.projectId];
-          return reason ? [{ agentId: a.id, agentName: a.name, reason }] : [];
-        }),
       };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

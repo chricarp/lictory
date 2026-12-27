@@ -18,7 +18,7 @@ export type CtaPageType =
 
 export type CtaTracking = {
   cta: "get_started" | "install_server" | "github" | "download";
-  /** `list`: the list of every download on /download. */
+  /** `list`: the list of files on a download page. */
   placement: "header" | "hero" | "final" | "open_source" | "list";
   page: CtaPageType;
 };

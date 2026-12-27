@@ -232,7 +232,7 @@ prepare() {
       LICTORY_VERSION) [[ "$value" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] ;;
       LICTORY_GIT_SHA) [[ "$value" =~ ^[0-9a-f]{40}$|^local$ ]] ;;
       LICTORY_CHANNEL) [[ "$value" =~ ^(stable|nightly|local)$ ]] ;;
-      API_IMAGE | MARKETING_IMAGE | PROXY_IMAGE | MIGRATE_IMAGE | OPS_IMAGE)
+      API_IMAGE | MARKETING_IMAGE | PROXY_IMAGE | MIGRATE_IMAGE | OPS_IMAGE | MACHINE_IMAGE)
         [[ "$value" =~ ^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+(@sha256:[a-f0-9]{64}|:[A-Za-z0-9._-]+)$ ]] ;;
       *) false ;;
     esac || { rm -f "$tmp"; die "Rejected release line: $key"; }
@@ -251,8 +251,12 @@ prepare() {
   if [ "$(setting LICTORY_ALLOW_LOCAL_IMAGES)" != true ]; then
     registry=$(setting LICTORY_IMAGE_REGISTRY)
     [ -n "$registry" ] || { rm -f "$tmp"; die "Set LICTORY_IMAGE_REGISTRY in $home/.env."; }
-    for key in API_IMAGE MARKETING_IMAGE PROXY_IMAGE MIGRATE_IMAGE OPS_IMAGE; do
+    for key in API_IMAGE MARKETING_IMAGE PROXY_IMAGE MIGRATE_IMAGE OPS_IMAGE MACHINE_IMAGE; do
+      if [ "$key" = MACHINE_IMAGE ] && ! grep -q '^MACHINE_IMAGE=' "$tmp"; then continue; fi
       value=$(env_value "$tmp" "$key")
+      if [ "$key" = MACHINE_IMAGE ]; then
+        [[ "$value" == "$registry/lictory-machine@sha256:"* ]] || { rm -f "$tmp"; die "Invalid machine image."; }
+      fi
       [[ "$value" == "$registry/"*"@sha256:"* ]] || { rm -f "$tmp"; die "$key must be a digest in $registry."; }
     done
   fi
@@ -429,13 +433,10 @@ verify() { # verify <dir>
   local url port code
   if [ "$scheme" = http ]; then port=$(setting HTTP_PORT); port="${port:-80}";
   else port=$(setting HTTPS_PORT); port="${port:-443}"; fi
-  for url in "$scheme://$app/healthz"; do
-    local host="${url#*://}"
-    host="${host%%/*}"
-    curl -fsS "${insecure[@]+"${insecure[@]}"}" -m 15 --retry 5 --retry-delay 2 --retry-all-errors \
-      --resolve "$host:${port}:127.0.0.1" -o /dev/null "${url/$host/$host:$port}" ||
-      { log "Verification failed: $url"; return 1; }
-  done
+  url="$scheme://$app:$port/healthz"
+  curl -fsS "${insecure[@]+"${insecure[@]}"}" -m 15 --retry 5 --retry-delay 2 --retry-all-errors \
+    --resolve "$app:${port}:127.0.0.1" -o /dev/null "$url" ||
+    { log "Verification failed: $url"; return 1; }
   # A fixed, public handshake key (base64 of "lictory-deploy!!"), not a
   # credential: the probes only check that each upgrade is routed.
   local ws_key

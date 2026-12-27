@@ -1,6 +1,10 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import {
+  allParts,
+  type OrganizationParts,
+} from "@lictory/core/contracts/parts";
 import * as s from "@lictory/core/db/schema";
 import {
   CapabilityError,
@@ -11,7 +15,7 @@ import {
   type Database,
 } from "@lictory/core/capabilities/core";
 import { recordAccountAuditEvent } from "@lictory/core/domain/audit";
-import type { AgentScope } from "@lictory/core/factory/authority";
+import { projectScope, type AgentScope } from "@lictory/core/factory/authority";
 
 // Personal access tokens: a script or tool (an MCP client) acting as the
 // person, in every organization they belong to. A token's name and id
@@ -36,6 +40,8 @@ export type AuthenticatedToken = {
   access: "read" | "write";
   // The Factory agent the token is bound to, with its scope.
   agent: AgentScope | null;
+  // The parts that agent's organization uses.
+  parts?: OrganizationParts;
 };
 
 const activeSessionStatuses = ["assigned", "running", "waiting"];
@@ -53,10 +59,18 @@ export async function authenticateAccessToken(
       deactivatedAt: s.user.deactivatedAt,
       agent: s.agent,
       sessionStatus: s.agentSession.status,
+      projectId: s.agentSession.projectId,
+      steeredBy: s.agentSession.steeredBy,
+      work: s.organizationParts.work,
+      factory: s.organizationParts.factory,
     })
     .from(s.accessToken)
     .innerJoin(s.user, eq(s.user.id, s.accessToken.userId))
     .leftJoin(s.agent, eq(s.agent.id, s.accessToken.agentId))
+    .leftJoin(
+      s.organizationParts,
+      eq(s.organizationParts.organizationId, s.agent.organizationId),
+    )
     .leftJoin(
       s.agentSession,
       eq(s.agentSession.id, s.accessToken.agentSessionId),
@@ -106,10 +120,18 @@ export async function authenticateAccessToken(
             name: agent.name,
             handle: agent.handle,
             access: agent.access === "read" ? "read" : "write",
-            projectIds: agent.projectIds ?? null,
+            projectIds: projectScope(agent, row.agentSessionId ? found : null),
             sessionId: row.agentSessionId ?? null,
           }
         : null,
+    ...(agent && row.agentId
+      ? {
+          parts: {
+            work: found.work ?? allParts.work,
+            factory: found.factory ?? allParts.factory,
+          },
+        }
+      : {}),
   };
 }
 
@@ -151,7 +173,7 @@ const listAccessTokens = defineCapability({
       .where(
         and(
           eq(s.accessToken.userId, ctx.principal.userId),
-          // Agent tokens are listed with their agent (Factory → Agents).
+          // Agent tokens are listed with their agent (Agents).
           isNull(s.accessToken.agentId),
         ),
       )

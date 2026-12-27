@@ -22,7 +22,7 @@ List work item summaries with review, readiness, child counts and lifecycle stag
 | `statusId`        | string                                                                                                        |          | Workflow status id (from getWorkspace).                                                   |
 | `assigneeId`      | string or null                                                                                                |          | A member id, or null for unassigned items.                                                |
 | `parentId`        | string                                                                                                        |          | Only direct children of this work item.                                                   |
-| `iterationId`     | string                                                                                                        |          | Iteration id (from getWorkspace).                                                         |
+| `iterationId`     | string                                                                                                        |          | Sprint id (from getWorkspace).                                                            |
 | `refinementState` | `"draft"`, `"refinement"`, `"in_review"`, `"ready"`                                                           |          | Only items in this refinement state.                                                      |
 | `lifecycle`       | `"proposal"`, `"refinement"`, `"review"`, `"ready"`, `"committed"`, `"underway"`, `"completed"`, `"canceled"` |          | Only items at this lifecycle stage; ready means checks pass and delivery has not started. |
 | `query`           | string                                                                                                        |          | Text to search for.                                                                       |
@@ -40,7 +40,7 @@ List work item summaries with review, readiness, child counts and lifecycle stag
 
 **Get work item.** Query (read tokens too)
 
-A work item with its current specification (Markdown, once, under specification), readiness checks, reviews and approvals, discussions with messages, suggestions, branches, pull requests, relations, Lictory Intelligence runs and recent activity. The item names its type, status, assignee, team and iteration (`names`) beside their ids, so no [getWorkspace](/reference/mcp/organization#getworkspace) lookup is needed to read it. Identify it by id or by key (e.g. PAY-142). Revision contents are included only with includeRevisionContent.
+A work item with its current specification (Markdown, once, under specification), readiness checks, reviews and approvals, discussions with messages, suggestions, branches, pull requests, relations, Lictory Intelligence runs and recent activity. The item names its type, status, assignee, team and sprint (`names`) beside their ids, so no [getWorkspace](/reference/mcp/organization#getworkspace) lookup is needed to read it. Identify it by id or by key (e.g. PAY-142). Revision contents are included only with includeRevisionContent.
 
 | Field                    | Type    | Required | Description                                                          |
 | ------------------------ | ------- | -------- | -------------------------------------------------------------------- |
@@ -113,6 +113,30 @@ Organization administrators: problems the server knows about in this organizatio
 }
 ```
 
+### `setTerminalAccess`
+
+**Set terminal access.** Command · retry key `mutationId`
+
+Project administrators: allow or stop a project member opening a terminal in the live workspaces of this project's agents. A terminal can do whatever the agent can. Project and organization administrators always have it. Stopping it closes the terminals they have open.
+
+| Field            | Type    | Required | Description                                                                      |
+| ---------------- | ------- | -------- | -------------------------------------------------------------------------------- |
+| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations.                            |
+| `mutationId`     | id      |          | Idempotency key. Retrying with the same value never applies the command twice.   |
+| `projectId`      | string  | Yes      | Project id (from getWorkspace).                                                  |
+| `userId`         | string  | Yes      | A member's user id (from getWorkspace or searchMembers).                         |
+| `allowed`        | boolean | Yes      | true lets the member open a terminal in the workspaces of this project's agents. |
+
+```json title="setTerminalAccess arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "projectId": "3b0f6c1e-5d2a-4e8b-9f61-2a7c4d9e8b10",
+  "userId": "6ccb2121-4ffd-40b0-ac2c-1607cf6a05be",
+  "allowed": true
+}
+```
+
 ### `createWorkItem`
 
 **Create work item.** Command · retry key `mutationId`
@@ -131,7 +155,7 @@ Create a work item (Epic, Story, Task, Bug, Subtask or a custom type enabled in 
 | `title`          | string         | Yes      | Work item title.                                                                                                   |
 | `description`    | string         |          | Specification or description, in Markdown.                                                                         |
 | `statusId`       | string         |          | Workflow status id (from getWorkspace).                                                                            |
-| `iterationId`    | string or null |          | Iteration id (from getWorkspace).                                                                                  |
+| `iterationId`    | string or null |          | Sprint id (from getWorkspace).                                                                                     |
 | `assigneeId`     | string or null |          | User id of the person to assign (from searchMembers); null unassigns.                                              |
 | `source`         | object         |          | The committed page content the item is created from, \{ pageId, commitId, blockId?, quote? \}, kept with the item. |
 
@@ -150,7 +174,7 @@ Create a work item (Epic, Story, Task, Bug, Subtask or a custom type enabled in 
 
 **Update work item properties.** Command · retry key `mutationId`
 
-Change non-material properties: status, refinement state (draft, refinement, in_review; `ready` is derived from readiness checks), type, team (or null), priority, assignee, parent, milestone, iteration, estimate, labels. An estimate must be one of the project's scale (Fibonacci, linear, or T-shirt points). Moving a ready item back is rejected while its readiness checks still pass. Never creates a revision or stales approvals. Requires change-properties in the item's project.
+Change non-material properties: status, refinement state (draft, refinement, in_review; `ready` is derived from readiness checks), type, team (or null), priority, assignee, parent, milestone, sprint, estimate, labels. An estimate must be one of the project's scale (Fibonacci, linear, or T-shirt points). Moving a ready item back is rejected while its readiness checks still pass. Never creates a revision or stales approvals. Requires change-properties in the item's project.
 
 | Field             | Type                                                | Required | Description                                                                           |
 | ----------------- | --------------------------------------------------- | -------- | ------------------------------------------------------------------------------------- |
@@ -165,7 +189,7 @@ Change non-material properties: status, refinement state (draft, refinement, in_
 | `assigneeId`      | string or null                                      |          | User id of the person to assign (from searchMembers); null unassigns.                 |
 | `parentId`        | string or null                                      |          | New parent work item id; null detaches it.                                            |
 | `milestoneId`     | string or null                                      |          | Milestone id (from listMilestones).                                                   |
-| `iterationId`     | string or null                                      |          | Iteration id (from getWorkspace).                                                     |
+| `iterationId`     | string or null                                      |          | Sprint id (from getWorkspace).                                                        |
 | `estimate`        | integer or null                                     |          | Estimate as a number in the project's estimate scale (getWorkspace); null clears it.  |
 | `labelIds`        | list of string                                      |          | Label ids (from listLabels).                                                          |
 
@@ -1150,5 +1174,113 @@ Delete a saved view: your own personal view, or a view shared with its project (
   "organizationId": "acme",
   "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
   "viewId": "2feedcfb-1e1e-474e-a7a4-19145bc6a8ea"
+}
+```
+
+### `listCodingAgents`
+
+**List coding tools on machines.** Query (read tokens too)
+
+Claude Code, Codex and the other coding tools machines install: how each is updated, the version machines are to have, the vendor's newest, one that was stopped because a machine could not run it, and what each machine has.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="listCodingAgents arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `getAgentSessionResult`
+
+**Get an agent session's change and files.** Query (read tokens too)
+
+What a session on a machine made: its change against the base branch (each file with its diff, `live` while the agent still works), the files the agent handed over, and whether its newest work still has to be published (`mayPublish`, see [publishAgentSession](/reference/mcp/work-items#publishagentsession)).
+
+| Field            | Type    | Required | Description                                           |
+| ---------------- | ------- | -------- | ----------------------------------------------------- |
+| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations. |
+| `sessionId`      | string  | Yes      | Agent session id (see listAgentSessions).             |
+| `patch`          | boolean |          | Also the whole change as a patch for `git am`.        |
+
+```json title="getAgentSessionResult arguments"
+{
+  "organizationId": "acme",
+  "sessionId": "09724085-1664-4183-a554-bacab2816579"
+}
+```
+
+### `publishAgentSession`
+
+**Publish an agent session's saved work again.** Command · no retry key: read before repeating
+
+Bring work the code host did not take to its branch again, without the agent. Publish the saved work again while the agent session is completed (it becomes queued).
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| `sessionId`      | string | Yes      | Agent session id (see listAgentSessions).             |
+
+```json title="publishAgentSession arguments"
+{
+  "organizationId": "acme",
+  "sessionId": "09724085-1664-4183-a554-bacab2816579"
+}
+```
+
+### `listModelConnections`
+
+**List model connections.** Query (read tokens too)
+
+Models for Litto, Work & Spaces and agents. Includes the installation model when provided, provider keys, model servers and signed-in plans, with their models, prices (dollars per million tokens) and what is wrong with each. Includes the caller's own connections; keys are never returned.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="listModelConnections arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `listBudgets`
+
+**List budgets.** Query (read tokens too)
+
+Daily or monthly model budgets across Lictory and machines, how much is spent, and which agents wait because their price is unknown. Administrators see every budget, others those of their own agents.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="listBudgets arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `getSpend`
+
+**Get spend.** Query (read tokens too)
+
+Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model, session or task, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.
+
+| Field            | Type                                                                                       | Required | Description                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------- |
+| `organizationId` | string                                                                                     | Yes      | Exact organization id or slug from listOrganizations.                             |
+| `group`          | `"purpose"`, `"day"`, `"project"`, `"agent"`, `"person"`, `"model"`, `"session"`, `"task"` |          | `session` and `task`: the 200 that cost most.                                     |
+| `from`           | date                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
+| `to`             | date                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
+| `projectId`      | string                                                                                     |          | Project id (from getWorkspace).                                                   |
+| `agentId`        | string                                                                                     |          | Limit spend to this agent.                                                        |
+| `sessionId`      | string                                                                                     |          | Limit spend to this session.                                                      |
+| `tasks`          | boolean                                                                                    |          | With `sessionId`: also the sessions that continue it and every task they started. |
+
+```json title="getSpend arguments"
+{
+  "organizationId": "acme"
 }
 ```

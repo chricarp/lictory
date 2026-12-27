@@ -20,6 +20,7 @@ import { Badge } from "@lictory/ui/primitives";
 import { toast } from "@lictory/ui/toast";
 import { SlackMark } from "@lictory/platform/components/identity/slack-mark";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { isLocalAddress } from "@lictory/platform/lib/local-address";
 import { useRouter, useSearchParams } from "@lictory/platform/lib/navigation";
 import {
   InlineError,
@@ -555,22 +556,9 @@ function CredentialField({
 // a public HTTPS address (plain HTTP, localhost, a private or link-local
 // address, a .local or .internal name); null when it may be reachable.
 function notPublicHttps(address: string) {
-  let url: URL;
-  try {
-    url = new URL(address);
-  } catch {
-    return null;
-  }
-  const host = url.hostname.replace(/^\[|\]$/g, "");
-  const local =
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host === "::1" ||
-    /^(127|10)\./.test(host) ||
-    host.startsWith("192.168.") ||
-    host.startsWith("169.254.") ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-  return url.protocol !== "https:" || local ? url.origin : null;
+  if (!URL.canParse(address)) return null;
+  const url = new URL(address);
+  return url.protocol !== "https:" || isLocalAddress(address)
+    ? url.origin
+    : null;
 }

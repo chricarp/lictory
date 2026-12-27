@@ -1,0 +1,61 @@
+@font-face {
+  font-family: Geist;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/geist.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/geist-mono.woff2") format("woff2");
+}
+
+:root {
+  --font-sans: Geist, ui-sans-serif, system-ui, sans-serif !important;
+  --font-mono: "Geist Mono", ui-monospace, monospace !important;
+  --control-radius: 999px;
+}
+
+[data-chat-header] {
+  border-bottom: 1px solid var(--border);
+}
+[data-slot="sidebar-wrapper"]:has([data-app-sidebar]) {
+  background: var(--sidebar);
+}
+@media (min-width: 768px) {
+  [data-slot="sidebar-wrapper"][data-sidebar-state="expanded"]:has(
+      [data-app-sidebar]
+    )
+    [data-slot="sidebar-inset"] {
+    height: calc(100dvh - 16px);
+    margin: 8px 8px 8px 0;
+    border-radius: 16px;
+    box-shadow: 0 0 0 1px var(--border);
+  }
+}
+
+.agent-tile {
+  --tile-color: #3b5bdb;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 28%;
+  background: color-mix(in oklab, var(--tile-color) 22%, var(--background));
+  color: color-mix(in oklab, var(--tile-color) 85%, var(--foreground));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--tile-color) 45%, transparent);
+  font-size: 10px;
+  font-weight: 600;
+}
+.agent-tile[data-lead="true"] {
+  --tile-color: #087f5b;
+}
+.dark .agent-tile {
+  background: color-mix(in oklab, var(--tile-color) 34%, var(--background));
+  color: color-mix(in oklab, var(--tile-color) 20%, var(--foreground));
+  box-shadow: inset 0 0 0 1px
+    color-mix(in oklab, var(--tile-color) 60%, transparent);
+}

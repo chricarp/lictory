@@ -582,6 +582,111 @@
       "when": 1798008900193,
       "tag": "0082_session_steering",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798198872915,
+      "tag": "0083_organization_parts",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1798198982078,
+      "tag": "0084_session_work_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1798202590137,
+      "tag": "0085_machines",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1798206585896,
+      "tag": "0086_project_environment",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1798210261422,
+      "tag": "0087_crew",
+      "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1798210327363,
+      "tag": "0088_workspace_inputs",
+      "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1798215853394,
+      "tag": "0089_retire_runner",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1798218598144,
+      "tag": "0090_task_tree",
+      "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1798221192506,
+      "tag": "0091_member_work_restore",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1798223753791,
+      "tag": "0092_shared_models",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1798224080644,
+      "tag": "0093_factory_safeguards",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1798228268157,
+      "tag": "0094_held_code",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1798232697976,
+      "tag": "0095_keyless_work_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1798277858037,
+      "tag": "0096_chosen_model_and_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1798282146651,
+      "tag": "0097_terminal_access",
+      "breakpoints": true
     }
   ]
 }

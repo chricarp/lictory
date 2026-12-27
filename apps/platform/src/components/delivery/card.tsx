@@ -29,6 +29,8 @@ import {
   PriorityIcon,
   TypeIcon,
 } from "@lictory/platform/components/items/icons";
+import { WorkLine } from "@lictory/platform/components/items/work-line";
+import type { RowWork } from "@lictory/platform/components/items/work-states";
 import {
   RefinementIcon,
   StatusIcon,
@@ -90,6 +92,7 @@ export const ItemCard = memo(function ItemCard({
   item,
   project,
   teamName,
+  planned = true,
   delivery,
   orgSlug,
   showStatus,
@@ -101,6 +104,7 @@ export const ItemCard = memo(function ItemCard({
   onDragEnd,
   claim,
   claimAgent,
+  work,
   pullRequests,
   move,
   menu,
@@ -110,6 +114,7 @@ export const ItemCard = memo(function ItemCard({
   project: Project | undefined;
   // Shown when the board is not narrowed to one team.
   teamName?: string;
+  planned?: boolean;
   delivery: Delivery;
   orgSlug: string;
   showStatus?: boolean;
@@ -124,6 +129,9 @@ export const ItemCard = memo(function ItemCard({
   // The agent claim holding the item, and the agent's identity.
   claim?: ClaimEntity;
   claimAgent?: AgentIdentity;
+  // Where the work an agent does on it stands; it names the agent, so the
+  // claim is not said beside it.
+  work?: RowWork;
   // Its open pull requests, newest first.
   pullRequests?: readonly CodePullRequestEntity[];
   // "Move" without dragging, where the person may move it.
@@ -183,7 +191,9 @@ export const ItemCard = memo(function ItemCard({
           {item.title}
         </Link>
       )}
-      {claim && (
+      {work ? (
+        <WorkLine work={work} className="mt-1.5 max-w-full" />
+      ) : claim ? (
         // Who holds it and its state on one line that wraps, so the state
         // ("Waiting on Amara") is never cut beside a long key.
         <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -199,7 +209,7 @@ export const ItemCard = memo(function ItemCard({
             withAgent={false}
           />
         </div>
-      )}
+      ) : null}
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         {item.priority !== "none" && <PriorityIcon priority={item.priority} />}
         {teamName && (
@@ -207,7 +217,7 @@ export const ItemCard = memo(function ItemCard({
             {teamName}
           </span>
         )}
-        {estimate && (
+        {planned && estimate && (
           <span
             title={estimateSpoken(project, estimate)}
             className="rounded-full bg-muted px-2 text-[11px] font-medium tabular-nums"
@@ -220,7 +230,7 @@ export const ItemCard = memo(function ItemCard({
             <span className="sr-only">{estimateSpoken(project, estimate)}</span>
           </span>
         )}
-        {item.refinementState && (
+        {planned && item.refinementState && (
           <span
             className={cn(
               "inline-flex h-5 items-center gap-1 rounded-full px-1.5 ring-1 ring-inset",
@@ -242,7 +252,7 @@ export const ItemCard = memo(function ItemCard({
               ` · ${item.readinessPassed}/${item.readinessTotal} checks`}
           </span>
         )}
-        {item.blockingThreads > 0 && (
+        {planned && item.blockingThreads > 0 && (
           <span
             className="inline-flex h-5 items-center gap-1 rounded-full bg-destructive/8 px-1.5 text-destructive ring-1 ring-destructive/20 ring-inset"
             title="Open blocking discussions"

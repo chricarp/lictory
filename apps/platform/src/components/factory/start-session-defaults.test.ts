@@ -7,27 +7,25 @@ import {
   chosenRepository,
   claimabilityNotice,
   DEFAULT,
-  defaultWorkItemPrompt,
   OTHER,
   repositoryChoices,
   startableAgents,
+  wordsOf,
 } from "@lictory/platform/components/factory/start-session-defaults";
 
-void test("defaultWorkItemPrompt matches the dispatcher phrasing and avoids double periods", () => {
+void test("starting again brings back a person's words, not the line that names the item", () => {
+  assert.equal(wordsOf("Work on PAY-142: Partial refunds.", "PAY-142"), "");
   assert.equal(
-    defaultWorkItemPrompt("PAY-142", "Partial refunds"),
-    "Work on PAY-142: Partial refunds.",
+    wordsOf("Work on PAY-14: Refunds.", "PAY-142"),
+    "Work on PAY-14: Refunds.",
   );
   assert.equal(
-    defaultWorkItemPrompt("PAY-142", "  Partial refunds.  "),
-    "Work on PAY-142: Partial refunds.",
+    wordsOf(
+      "Keep the old route.\n\n[plan.txt](/api/factory/sessions/s1/files/f1)",
+      "PAY-142",
+    ),
+    "Keep the old route.",
   );
-  assert.equal(defaultWorkItemPrompt("PAY-142", "   "), "Work on PAY-142.");
-  assert.equal(
-    defaultWorkItemPrompt(undefined, "Partial refunds"),
-    "Work on Partial refunds.",
-  );
-  assert.equal(defaultWorkItemPrompt(undefined, "  "), "");
 });
 
 void test("claimabilityNotice stays silent when claimable or outside delivery and keeps blockers", () => {

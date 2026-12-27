@@ -396,6 +396,7 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
           <li className="space-y-3 px-3.5 py-3">
             {creating && (
               <WebhookForm
+                agentOrganization={organization}
                 placeholder={`${agent.name}'s routine`}
                 pending={pending === "create"}
                 onSubmit={async (input) => {

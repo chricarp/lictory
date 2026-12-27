@@ -157,7 +157,14 @@ export function SpecDiscussionPanel({
   const discussions = useSpecDiscussions();
   const { readOnly } = useItem();
   const headingId = useId();
-  const [showResolved, setShowResolved] = useState(false);
+  const [showResolved, setShowResolved] = useState(() =>
+    Boolean(
+      discussions?.located.some(
+        (l) =>
+          l.thread.status === "resolved" && l.thread.id === discussions.active,
+      ),
+    ),
+  );
   if (!discussions) return null;
   const {
     located,

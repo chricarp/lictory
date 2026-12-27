@@ -1,3 +1,4 @@
+import type { TaskLimits } from "@lictory/core/factory/task-limits";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -49,6 +50,31 @@ export const organizationSecurityPolicy = pgTable(
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at").defaultNow().notNull(),
   },
+);
+
+// The parts of Lictory the organization uses (docs/internals/parts.md). No row
+// means both. Changes are recorded in the audit log
+// (`organization.parts_changed`).
+export const organizationParts = pgTable(
+  "organization_parts",
+  {
+    organizationId: text("organization_id")
+      .primaryKey()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    work: boolean("work").notNull(),
+    factory: boolean("factory").notNull(),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+    // An administrator stopped every agent, and none begins until somebody
+    // resumes (`factory/stop.ts`).
+    agentsStoppedAt: timestamp("agents_stopped_at", { withTimezone: true }),
+    taskLimits: jsonb("task_limits").$type<TaskLimits>(),
+    independentApproval: boolean("independent_approval")
+      .default(false)
+      .notNull(),
+    agentsStoppedBy: text("agents_stopped_by"),
+  },
+  (t) => [check("organization_parts_one_on", sql`${t.work} or ${t.factory}`)],
 );
 
 // Append-only record of security-relevant events in an organization:
@@ -213,6 +239,7 @@ export const instanceAiSetting = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
+    machines: boolean("machines").notNull().default(false),
     secrets: text("secrets"),
     version: integer("version").notNull().default(1),
     updatedById: text("updated_by_id"),

@@ -1,3 +1,4 @@
+import { workModel } from "@lictory/core/ai/work-model";
 import {
   convertToModelMessages,
   isStepCount,
@@ -13,7 +14,6 @@ import {
 import type { Directory } from "@lictory/core/contracts/protocol";
 import {
   assistantTools,
-  chatModel,
   systemPrompt,
 } from "@lictory/core/intelligence/chat/assistant";
 import {
@@ -52,15 +52,22 @@ const substituted = {
 } as const;
 
 export function chatGenerator(
-  source: () =>
+  source?: () =>
     | LanguageModel
     | { model: LanguageModel; config: AiProviderConfig }
     | Promise<
         LanguageModel | { model: LanguageModel; config: AiProviderConfig }
-      > = chatModel,
+      >,
 ): ChatGenerator {
   return async function* ({ messages, roster, owner, ctx, signal }) {
-    const resolved = await source();
+    const resolved = source
+      ? await source()
+      : await workModel({
+          db: ctx.db,
+          organizationId: owner.organizationId,
+          requestedById: owner.userId,
+          purpose: "litto",
+        });
     // Every SDK model declares its specification version; a configured pair
     // does not (SDK models may have a `config` of their own).
     const { model, config } =

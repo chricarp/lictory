@@ -92,11 +92,7 @@ const getWorkspace = defineCapability({
             scoped.projectMembers.find(
               (m) => m.projectId === p.id && m.userId === ctx.principal.userId,
             )?.role ?? null,
-          capabilities: capabilitiesOf(
-            scoped.disciplines,
-            ctx.principal.userId,
-            p.id,
-          ),
+          capabilities: capabilitiesOf(scoped, ctx.principal.userId, p.id),
         })),
       },
     };

@@ -472,7 +472,7 @@ test("a knowledge row opens each version the item relies on, never the latest in
   });
   await jump.click();
   await expect(knowledge(page)).toBeFocused();
-  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await page.getByRole("button", { name: "Compare revisions" }).click();
   await expect(knowledge(page)).toHaveCount(0);
   await jump.click();
   await expect(page.getByRole("dialog")).toContainText("Batch settlement");
@@ -590,7 +590,7 @@ test("delivery surfaces keep context pages and an iteration gets notes", async (
     .getByRole("button", { name: /^Context pages of Sprint 1$/ })
     .click();
   await page
-    .getByRole("button", { name: "Create iteration notes", exact: true })
+    .getByRole("button", { name: "Create sprint notes", exact: true })
     .click();
   const form = page.getByRole("dialog");
   await expect(form.getByLabel("Title")).toHaveValue("Sprint 1 notes");

@@ -4,6 +4,7 @@ import {
   type ResponsibilityTrigger,
   type ScheduleTrigger,
 } from "@lictory/core/contracts/responsibilities";
+import type { Part } from "@lictory/core/contracts/parts";
 import { handleProblem } from "@lictory/core/lib/handles";
 
 // Roles you can hire (docs/internals/agents-at-work.md#roles-you-can-hire):
@@ -56,14 +57,16 @@ export type RoleTemplate = {
   steering: string;
   responsibilities: RoleResponsibility[];
   needs: RoleNeed[];
+  // The part of Lictory the role's work is in, besides the Factory.
+  part?: Part;
 };
 
 export const roleTemplates = [
   {
     id: "developer",
-    version: 1,
+    version: 2,
     title: "Developer",
-    summary: "Implements ready work on a runner and opens pull requests.",
+    summary: "Implements ready work on a machine and opens pull requests.",
     workplace: "runner",
     name: "Forge",
     handle: "forge",
@@ -71,11 +74,11 @@ export const roleTemplates = [
     description: "Implements ready work and opens pull requests",
     access: "write",
     steering: [
-      "Work only on the item you were given. Read its approved specification and acceptance criteria before you change code.",
+      "Work only on the item you were given. Read it, and everything agreed for it, before you change code.",
       "Keep changes small and in the style of the code around them. Add tests for the behavior you change and run them before you commit.",
       "Open one pull request per item, linked to it, and say what you changed and how you verified it.",
-      "When the specification is unclear or contradicts the code, ask with askQuestion instead of guessing.",
-      "Never merge your own pull request, force-push a shared branch, or change the specification.",
+      "When what was asked is unclear or contradicts the code, ask instead of guessing.",
+      "Never merge your own pull request, force-push a shared branch, or change what was agreed.",
     ].join("\n\n"),
     // The autonomy policy's dispatcher hands developers ready work, so the
     // role needs no responsibility of its own.
@@ -84,17 +87,17 @@ export const roleTemplates = [
   },
   {
     id: "reviewer",
-    version: 1,
+    version: 2,
     title: "Reviewer",
     summary: "Reviews pull requests against the item they deliver.",
     workplace: "runner",
     name: "Lens",
     handle: "lens",
     avatar: "🔍",
-    description: "Reviews pull requests against their specification",
+    description: "Reviews pull requests against what was agreed",
     access: "write",
     steering: [
-      "Review against the linked item's approved specification first, code quality second.",
+      "Review against what the linked item asks for first, code quality second.",
       "Check that the tests cover the acceptance criteria and the failure behavior. Run them.",
       "Comment on specific lines. Separate what blocks the merge from what is a suggestion.",
       "Approve only when you would ship it. Say what you did not check.",
@@ -104,7 +107,7 @@ export const roleTemplates = [
       {
         key: "review-pull-requests",
         title: "Review new pull requests",
-        task: "Review the pull request that was opened: read the linked item and its specification, run the tests, and record your review. If no item is linked, review the code alone and say so.",
+        task: "Review the pull request that was opened: read the linked item and everything agreed for it, run the tests, and record your review. If no item is linked, review the code alone and say so.",
         trigger: { kind: "event", event: "pull_request.opened" },
       },
     ],
@@ -164,6 +167,7 @@ export const roleTemplates = [
       },
     ],
     needs: [],
+    part: "work",
   },
   {
     id: "on-call",
@@ -251,6 +255,7 @@ export const roleTemplates = [
       },
     ],
     needs: [],
+    part: "work",
   },
 ] as const satisfies readonly RoleTemplate[];
 

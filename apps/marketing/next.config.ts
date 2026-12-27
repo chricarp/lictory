@@ -37,6 +37,24 @@ const nextConfig: NextConfig = {
         destination: `${siteOrigin}/:path*`,
         permanent: true,
       },
+      { source: "/shift", destination: "/", permanent: true },
+      { source: "/shift/download", destination: "/download", permanent: true },
+      { source: "/shift.md", destination: "/llms.txt", permanent: true },
+      {
+        source: "/shift/download.md",
+        destination: "/download",
+        permanent: true,
+      },
+      {
+        source: "/guides/coding-agents-on-your-own-runners",
+        destination: "/guides/coding-agents-on-your-own-machines",
+        permanent: true,
+      },
+      {
+        source: "/guides/coding-agents-on-your-own-runners.md",
+        destination: "/guides/coding-agents-on-your-own-machines.md",
+        permanent: true,
+      },
       { source: "/home", destination: "/", permanent: true },
     ];
   },

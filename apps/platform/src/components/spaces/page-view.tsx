@@ -33,7 +33,10 @@ import {
   useSpacePages,
 } from "@lictory/platform/components/spaces/store";
 import { useSpace } from "@lictory/platform/components/spaces/space-gate";
-import { usePageActions } from "@lictory/platform/components/spaces/page-actions";
+import {
+  startsInEditor,
+  usePageActions,
+} from "@lictory/platform/components/spaces/page-actions";
 import { PageTree } from "@lictory/platform/components/spaces/page-tree";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { SpaceIcon } from "@lictory/platform/components/spaces/space-meta";
@@ -283,7 +286,10 @@ function PageArticle({
   const parentArchived = ancestors.some((a) => a.archivedAt);
   // Main opens as published; Edit switches to its live draft. A branch I
   // write to opens in its draft directly.
-  const [editingMain, setEditingMain] = useState(false);
+  const [editingMain, setEditingMain] = useState(() =>
+    startsInEditor.has(page.id),
+  );
+  useEffect(() => () => void startsInEditor.delete(page.id), [page.id]);
   const editing =
     line.writable && (!line.isMain || editingMain) && !line.viewed;
   // Where the live draft puts Close editor and Publish: the toolbar, the
@@ -305,7 +311,7 @@ function PageArticle({
       />
       <CommentsToggle
         space={space}
-        lineName={lineName}
+        lineName={discussions.branched ? lineName : undefined}
         counts={discussions.counts}
         open={commentsOpen}
         onToggle={() => onCommentsOpenChange(!commentsOpen)}

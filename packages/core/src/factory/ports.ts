@@ -1,3 +1,4 @@
+import type { Assignment } from "@lictory/machine-protocol/protocol";
 import type { Tx } from "@lictory/core/domain/service";
 import type { SessionStatus } from "@lictory/core/factory/entities";
 
@@ -101,6 +102,15 @@ export type SessionWorkspaceResolver = {
       repositoryUrl: string | null;
     },
   ): Promise<string | null>;
+  // A linked repository. Lictory holds the history or knows how to reach its host.
+  known(
+    tx: Tx,
+    session: Parameters<SessionWorkspaceResolver["address"]>[1],
+  ): Promise<{
+    id: string;
+    defaultBranch: string;
+    held?: Assignment["repository"]["held"];
+  } | null>;
 };
 
 const explicitRepository: SessionWorkspaceResolver = {
@@ -114,6 +124,7 @@ const explicitRepository: SessionWorkspaceResolver = {
         }
       : null,
   address: async (_tx, session) => session.repositoryUrl,
+  known: async () => null,
 };
 let workspaceResolver: SessionWorkspaceResolver = explicitRepository;
 
@@ -134,14 +145,16 @@ export function sessionRepositoryAddress(
 ) {
   return workspaceResolver.address(...input);
 }
+export const knownSessionRepository = (
+  ...input: Parameters<SessionWorkspaceResolver["known"]>
+) => workspaceResolver.known(...input);
 
 // A repository a person names in their own words when they ask an agent
 // (`@forge fix the retry in acme/payments`): the Code module says which of
 // its repositories that is, in the message's transaction (reads only). When
 // the message names none, the only repository linked to `homeProjectId`
-// (the item's project, else the channel's) is the default, so an ask in a
-// project's channel does not end in a scratch workspace whose work is
-// discarded. Text only chooses where the session works; the workspace
+// (the item's project, else the channel's) is the default.
+// Text only chooses where the session works. The workspace
 // resolver still checks that the agent's owner may work with it. None by
 // default.
 export type SessionRepositoryNamer = {

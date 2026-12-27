@@ -1,4 +1,10 @@
-import type { NotificationKind } from "@lictory/core/notifications/catalog";
+import type { Part } from "@lictory/core/contracts/parts";
+import {
+  isNotificationKind,
+  notificationKindList,
+  partOfKind,
+  type NotificationKind,
+} from "@lictory/core/notifications/catalog";
 
 // The agent event catalog (docs/internals/agent-events.md): what an external
 // agent can be woken for. Every type is *addressed*: it names something
@@ -31,6 +37,23 @@ export const isAgentOnlyKind = (kind: string): kind is AgentOnlyKind =>
   (agentOnlyKinds as readonly string[]).includes(kind);
 
 type SourceKind = NotificationKind | AgentOnlyKind;
+
+const agentOnlyParts: Record<AgentOnlyKind, Part> = {
+  agent_mentioned: "work",
+  claim_question_resolved: "factory",
+  claim_released: "factory",
+  page_pull_request_decided: "work",
+  code_pull_request_decided: "factory",
+  code_pull_request_merged: "factory",
+  code_pull_request_unmergeable: "factory",
+};
+// The part of Lictory a notice belongs to; null when both parts have it.
+export const partOfNotice = (kind: SourceKind) =>
+  isNotificationKind(kind) ? partOfKind(kind) : agentOnlyParts[kind];
+export const noticeKindsOf = (part: Part): SourceKind[] =>
+  [...notificationKindList, ...agentOnlyKinds].filter(
+    (kind) => partOfNotice(kind) === part,
+  );
 
 type Definition = {
   label: string;

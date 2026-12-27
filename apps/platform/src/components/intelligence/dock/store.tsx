@@ -156,12 +156,24 @@ export function reviewState(review: DockReview) {
 
 const DockContext = createContext<DockStore | null>(null);
 
-export function DockProvider({ children }: { children: ReactNode }) {
+// Litto works on proposals and pages, so it leaves with Work & Spaces.
+export function DockProvider({
+  enabled,
+  children,
+}: {
+  enabled: boolean;
+  children: ReactNode;
+}) {
   const [store] = useState(() => new DockStore());
-  return <DockContext.Provider value={store}>{children}</DockContext.Provider>;
+  return (
+    <DockContext.Provider value={enabled ? store : null}>
+      {children}
+    </DockContext.Provider>
+  );
 }
 
-// Null outside the workspace shell; callers treat the dock as absent.
+// Null outside the workspace shell and without Work & Spaces; callers treat
+// the dock as absent.
 export function useDock() {
   return useContext(DockContext);
 }

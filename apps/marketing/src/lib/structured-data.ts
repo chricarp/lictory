@@ -66,7 +66,7 @@ export const applicationNode = {
   description: siteSummary,
   applicationCategory: "BusinessApplication",
   applicationSubCategory:
-    "Team chat, requirements review, project management and coding agent orchestration",
+    "Coding agent orchestration, requirements review, project management and documentation",
   operatingSystem:
     "Linux (server, Docker); used in a web browser or the desktop app for macOS, Windows and Linux",
   license: "https://opensource.org/license/mit",

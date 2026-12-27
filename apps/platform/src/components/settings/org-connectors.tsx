@@ -81,7 +81,7 @@ export function OrganizationConnectors() {
         id="connectors"
         icon={<Plug />}
         title="Connectors"
-        description="Calls use the organization's token."
+        description="Agents that work in Lictory use the organization’s token for these calls."
         learnMore="connectors"
         action={
           isAdmin &&

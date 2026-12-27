@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useStableValue } from "@lictory/platform/data/rows";
 import { useQuery } from "@rocicorp/zero/react";
+import { allParts } from "@lictory/core/contracts/parts";
 import type { Directory } from "@lictory/core/contracts/protocol";
 import type { OrganizationProfile } from "@lictory/core/contracts/projection";
 import { queries } from "@lictory/zero/queries";
@@ -31,6 +32,7 @@ export function useMemberships() {
                       ...(profile.logos ?? { mark: null, full: null }),
                     },
                     brandColor: profile.brandColor ?? null,
+                    parts: profile.parts ?? allParts,
                     deletion: profile.deletion ?? null,
                   },
                 ]

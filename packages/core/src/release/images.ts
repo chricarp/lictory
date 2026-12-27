@@ -7,7 +7,13 @@ import { z } from "zod";
 import type { Manifest } from "@lictory/core/release/model";
 
 // Images of one release (deploy/docker-bake.hcl). The API image also runs the worker.
-export const imageNames = ["api", "proxy", "migrate", "ops"] as const;
+export const imageNames = [
+  "api",
+  "proxy",
+  "migrate",
+  "ops",
+  "machine",
+] as const;
 export type ImageName = (typeof imageNames)[number];
 export type Images = Record<ImageName, string> & { marketing?: string };
 
@@ -112,6 +118,7 @@ export function releaseFile(manifest: Manifest, images: Images): string {
     `PROXY_IMAGE=${images.proxy}`,
     `MIGRATE_IMAGE=${images.migrate}`,
     `OPS_IMAGE=${images.ops}`,
+    `MACHINE_IMAGE=${images.machine}`,
     "",
   ].join("\n");
 }

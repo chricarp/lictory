@@ -14,6 +14,11 @@ of third-party dependencies or a guarantee of copyright in generated artwork.
 | Stageshow kit used by the website's illustrations | `apps/marketing/src/vendor/stageshow` | [Benji Taylor's Stageshow kit](https://github.com/benjitaylor/skills/tree/main/stageshow), MIT; license alongside the copy |
 | UI primitives adapted through shadcn              | `packages/ui/src`                     | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt)                                         |
 
+The engine image that sessions run in, and the page of their live workspace, are
+built from [T3 Code](https://github.com/pingdotgg/t3code) (MIT) at the commit in
+`engine/upstream.json`. Its source is not in this repository. The image keeps its
+license, and the workspace shows it under **Notices**.
+
 Third-party agent skills are not vendored. `skills-lock.json` records their
 sources and content fingerprints so they can be restored locally with the skills
 CLI; see [agent setup](docs/operations/development.md#agents).

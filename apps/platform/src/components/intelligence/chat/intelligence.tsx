@@ -46,6 +46,7 @@ import { MessageScrollerProvider } from "@lictory/ui/ai/message-scroller";
 import { popupContainer } from "@lictory/ui/popup";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Drawer, DrawerBackdrop, DrawerContent } from "@ui-sdk/react/drawer";
+import { newChatKeys } from "@lictory/platform/lib/shortcuts";
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
@@ -197,7 +198,7 @@ function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
             variant="ghost"
             size="sm"
             onClick={newChat}
-            title="New conversation (⌘⇧O)"
+            title={`New conversation (${newChatKeys})`}
           >
             <SquarePen className="size-3.5" /> New conversation
           </Button>
@@ -273,13 +274,17 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       prompt: "What is waiting for my review, and what is blocking it?",
       send: true,
     },
-    {
-      icon: <Bot className="size-4" />,
-      title: "What are agents working on?",
-      prompt:
-        "What are the agents working on, and which of them wait on a person?",
-      send: true,
-    },
+    ...(organization.parts.factory
+      ? [
+          {
+            icon: <Bot className="size-4" />,
+            title: "What are agents working on?",
+            prompt:
+              "What are the agents working on, and which of them wait on a person?",
+            send: true,
+          },
+        ]
+      : []),
     {
       icon: <Search className="size-4" />,
       title: "Find gaps in a specification",
@@ -290,8 +295,8 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
       icon: <Zap className="size-4" />,
       title: team ? `How is ${team.name} doing?` : "Sprint status",
       prompt: team
-        ? `Summarize the active iteration for ${team.name}: progress, risks and blocked items.`
-        : "Summarize the active iteration: progress, risks and blocked items.",
+        ? `Summarize the active sprint for ${team.name}: progress, risks and blocked items.`
+        : "Summarize the active sprint: progress, risks and blocked items.",
       send: true,
     },
   ].slice(0, 4);

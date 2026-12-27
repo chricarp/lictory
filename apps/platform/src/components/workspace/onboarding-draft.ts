@@ -1,12 +1,15 @@
 import { z } from "zod";
+import { organizationPartsSchema } from "@lictory/core/contracts/parts";
 
 // Browser-only setup progress, partitioned by user and organization. Setup
-// asks only what a team must decide before its first day (its first project,
-// who joins); planning and readiness start from the project defaults and are
-// changed in the project's settings once the team has met them.
+// asks only what a team must decide before its first day (what it uses
+// Lictory for, its first project, who joins); planning and readiness start
+// from the project defaults and are changed in the project's settings once
+// the team has met them.
 export const steps = {
-  project: 0,
-  people: 1,
+  parts: 0,
+  project: 1,
+  people: 2,
 } as const;
 // A new project starts with these disciplines (see the domain's
 // `defaultDisciplines`); an invitation can place someone in one of them.
@@ -16,7 +19,12 @@ export type InviteDiscipline = (typeof inviteDisciplineNames)[number] | "";
 // writes; the choice is shown on every invitation and can be changed.
 export const defaultInviteDiscipline: InviteDiscipline = "Engineering";
 export const draftSchema = z.object({
-  step: z.number().int().min(0).max(1),
+  step: z.number().int().min(0).max(2),
+  // Null until chosen here: what the organization uses now.
+  parts: organizationPartsSchema.nullable().default(null),
+  // The project was named with the organization, so setup asks only when
+  // the person goes back to it.
+  named: z.boolean().default(false),
   name: z.string().max(120),
   key: z.string().max(10),
   keyTouched: z.boolean(),
@@ -30,7 +38,9 @@ export const draftSchema = z.object({
 });
 export type Draft = z.infer<typeof draftSchema>;
 export const emptyDraft: Draft = {
-  step: steps.project,
+  step: steps.parts,
+  parts: null,
+  named: false,
   name: "",
   key: "",
   keyTouched: false,
@@ -53,7 +63,7 @@ export function seedSetupDraft(
         ...emptyDraft,
         ...project,
         keyTouched: true,
-        step: steps.people,
+        named: true,
       } satisfies Draft),
     );
   } catch {

@@ -23,7 +23,11 @@ export function HeaderGetStartedLinks({ page }: { page: CtaPageType }) {
     <>
       <CtaLink
         href={repositoryUrl}
-        tracking={{ cta: "github", placement: "header", page }}
+        tracking={{
+          cta: "github",
+          placement: "header",
+          page,
+        }}
         variant="ghost"
         className="h-9 px-3.5"
       >
@@ -31,7 +35,11 @@ export function HeaderGetStartedLinks({ page }: { page: CtaPageType }) {
       </CtaLink>
       <CtaLink
         href={tryUrl}
-        tracking={{ cta: "get_started", placement: "header", page }}
+        tracking={{
+          cta: "get_started",
+          placement: "header",
+          page,
+        }}
         className="h-9 px-4 shadow-none"
       >
         {getStartedLabel}
@@ -89,8 +97,8 @@ export function RepositoryCta({
 }
 
 /**
- * Under the trial button: what the trial needs (Lictory always runs with a
- * model), then the step after it, the server installation guide.
+ * Under the trial button: what the trial needs, then the step after it, the
+ * server installation guide.
  */
 export function InstallServerLink({
   placement,
@@ -103,7 +111,7 @@ export function InstallServerLink({
 }) {
   return (
     <p className={className}>
-      Needs Docker and a model: an API key, or Ollama.
+      One command on your computer. Needs Docker and access to a language model.
       <br />
       Ready for your team?{" "}
       <TrackedLink

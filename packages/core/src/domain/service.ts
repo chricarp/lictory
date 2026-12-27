@@ -33,6 +33,7 @@ import {
   ScopeReads,
   type Entry,
 } from "@lictory/core/domain/scope-reads";
+import { allParts, type Part } from "@lictory/core/contracts/parts";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import {
   PROTOCOL,
@@ -43,6 +44,8 @@ import {
   entityKey,
   entitySchema,
   estimateOptions,
+  commandPart,
+  projectSettingsSchema,
   isKnowledgeCommand,
   isChannelCommand,
   isProjectConfigurationCommand,
@@ -134,6 +137,7 @@ import {
   draftEntity,
   type ProjectedDraftRow,
 } from "@lictory/core/domain/specification-drafts";
+import { workSelection } from "@lictory/core/gateway/models";
 import { signalSpaceAccess } from "@lictory/core/spaces/signals";
 import { becameMergeable } from "@lictory/core/contracts/merge-readiness";
 import { notifyItemActivity } from "@lictory/core/notifications/server";
@@ -151,7 +155,11 @@ import {
 
 export type Database = PostgresJsDatabase<typeof s>;
 export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
-import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import {
+  DomainError,
+  partOffError,
+  requireStep,
+} from "@lictory/core/domain/errors";
 import { applyChannelCommand } from "@lictory/core/channels/commands";
 import { applySavedViewCommand } from "@lictory/core/domain/saved-views";
 import {
@@ -226,7 +234,8 @@ function serializeSuggestion(row: SuggestionRow): Entity {
 }
 // Membership counts only while the organization's two-factor requirement is
 // met (see two-factor-policy.ts) and the organization is not scheduled for
-// deletion (organization-access.ts); one query answers all three.
+// deletion (organization-access.ts); one query answers all three, and which
+// parts the organization uses (docs/internals/parts.md).
 const membershipRead = compiledRead("membership", (q, p) =>
   q
     .select({
@@ -235,6 +244,8 @@ const membershipRead = compiledRead("membership", (q, p) =>
       twoFactorEnabled: s.user.twoFactorEnabled,
       deleteAfter: s.organizationDeletion.deleteAfter,
       organizationName: s.organization.name,
+      work: s.organizationParts.work,
+      factory: s.organizationParts.factory,
     })
     .from(s.member)
     .innerJoin(s.user, eq(s.user.id, s.member.userId))
@@ -247,6 +258,10 @@ const membershipRead = compiledRead("membership", (q, p) =>
       s.organizationDeletion,
       eq(s.organizationDeletion.organizationId, s.member.organizationId),
     )
+    .leftJoin(
+      s.organizationParts,
+      eq(s.organizationParts.organizationId, s.member.organizationId),
+    )
     .where(
       and(
         eq(s.member.organizationId, p.organizationId!),
@@ -258,10 +273,14 @@ export async function authorize(
   tx: Database | Tx,
   userId: string,
   organizationId: string,
+  // Refuses when the organization has this part of Lictory off.
+  part?: Part,
 ) {
-  return admitted(
+  const membership = admitted(
     await readOne(tx, membershipRead, { organizationId, userId }),
   );
+  if (part && !membership.parts[part]) throw partOffError(part);
+  return membership;
 }
 // The start of a writer that keeps receipts of its own outside
 // `applyMutation` (claims), after it took the lock: membership, the receipt
@@ -298,7 +317,13 @@ function admitted(rows: (typeof membershipRead)["row"][]) {
       row.deleteAfter,
       isOwnerRole(row.member.role),
     );
-  return row.member;
+  return {
+    ...row.member,
+    parts: {
+      work: row.work ?? allParts.work,
+      factory: row.factory ?? allParts.factory,
+    },
+  };
 }
 export async function lock(tx: Tx, organizationId: string) {
   // A writer that runs commands through `applyMutation` in its own
@@ -321,14 +346,14 @@ export async function directory(
   // and deletion lock in the same transaction (`authorize`).
   options: { accessChecked?: boolean } = {},
 ) {
-  const [joined, logos, colors, ...shared] = await readAll(
+  const [joined, logos, colors, parts, ...shared] = await readAll(
     db,
     organizationId
       ? [...userOrganizationReads, ...directoryReads]
       : userOrganizationReads,
     { userId, organizationId: organizationId ?? null },
   );
-  const organizations = userOrganizations(joined, logos, colors);
+  const organizations = userOrganizations(joined, logos, colors, parts);
   if (!organizationId)
     return {
       organizations,
@@ -413,14 +438,34 @@ const userOrganizationReads = [
         ),
       ),
   ),
+  compiledRead("organizationParts", (q, p) =>
+    q
+      .select({
+        organizationId: s.organizationParts.organizationId,
+        work: s.organizationParts.work,
+        factory: s.organizationParts.factory,
+      })
+      .from(s.organizationParts)
+      .where(
+        inArray(
+          s.organizationParts.organizationId,
+          q
+            .select({ id: s.member.organizationId })
+            .from(s.member)
+            .where(eq(s.member.userId, p.userId!)),
+        ),
+      ),
+  ),
 ] as const;
 type UserOrganizationRows = RowsOf<typeof userOrganizationReads>;
 function userOrganizations(
   joined: UserOrganizationRows[0],
   logos: UserOrganizationRows[1],
   colors: UserOrganizationRows[2],
+  parts: UserOrganizationRows[3],
 ) {
   return joined.map((o) => {
+    const chosen = parts.find((p) => p.organizationId === o.id);
     const url = (kind: LogoKind) => {
       const logo = logos.find(
         (l) => l.organizationId === o.id && l.kind === kind,
@@ -432,6 +477,7 @@ function userOrganizations(
       logos: { mark: url("mark"), full: url("full"), icon: url("icon") },
       brandColor:
         colors.find((c) => c.organizationId === o.id)?.brandColor ?? null,
+      parts: chosen ? { work: chosen.work, factory: chosen.factory } : allParts,
     };
   });
 }
@@ -566,6 +612,30 @@ const directoryReads = [
       .where(eq(s.readinessRevision.organizationId, p.organizationId!))
       .orderBy(s.readinessRevision.projectId, desc(s.readinessRevision.number)),
   ),
+  compiledRead("directory.workModel", (q, p) =>
+    q
+      .select({
+        provider: s.modelConnection.provider,
+        model: s.modelConnection.workModel,
+        custom: typedSql<boolean>(
+          "boolean",
+          sql`${s.modelConnection.baseUrl} is not null`,
+        ),
+      })
+      .from(s.modelConnection)
+      .where(workSelection(p.organizationId!)),
+  ),
+  compiledRead("directory.parts", (q, p) =>
+    q
+      .select({
+        work: s.organizationParts.work,
+        factory: s.organizationParts.factory,
+        stoppedAt: s.organizationParts.agentsStoppedAt,
+        stoppedBy: s.organizationParts.agentsStoppedBy,
+      })
+      .from(s.organizationParts)
+      .where(eq(s.organizationParts.organizationId, p.organizationId!)),
+  ),
 ] as const;
 type DirectoryRows = RowsOf<typeof directoryReads>;
 
@@ -594,6 +664,8 @@ function assembleDirectory([
   typeRows,
   iterationRows,
   readinessRows,
+  [workModel],
+  [parts],
 ]: DirectoryRows): DirectoryProjection {
   const projects = projectRows.map((row) =>
     serialize("project", row),
@@ -609,7 +681,12 @@ function assembleDirectory([
   // Project and discipline memberships never outlive organization membership.
   const projectMembers = projectMemberRows
     .filter((m) => memberIds.has(m.userId))
-    .map((m) => ({ projectId: m.projectId, userId: m.userId, role: m.role }));
+    .map(({ projectId, userId, role, terminalAccess }) => ({
+      projectId,
+      userId,
+      role,
+      terminalAccess,
+    }));
   const projectMemberKeys = new Set(
     projectMembers.map((m) => `${m.projectId}:${m.userId}`),
   );
@@ -642,6 +719,13 @@ function assembleDirectory([
   );
   const latestReadiness = new Map(readinessRows.map((r) => [r.projectId, r]));
   return {
+    parts: parts ? { work: parts.work, factory: parts.factory } : allParts,
+    ...(parts?.stoppedAt && {
+      agentsStopped: {
+        at: parts.stoppedAt.toISOString(),
+        byId: parts.stoppedBy,
+      },
+    }),
     projects,
     members,
     formerMembers,
@@ -651,7 +735,7 @@ function assembleDirectory([
     readiness: projects.map((p) =>
       readinessRevisionSummary(p.id, latestReadiness.get(p.id)),
     ),
-    ai: aiServerState(),
+    ai: aiServerState(workModel),
   };
 }
 
@@ -1115,6 +1199,7 @@ function knownDirectory(
       slug: own.slug,
       logos: own.logos,
       brandColor: own.brandColor,
+      parts: own.parts,
       deletion: null,
     },
   };
@@ -3316,6 +3401,7 @@ export async function applyMutation(
       joined,
       logos,
       colors,
+      parts,
       ...shared
     ] = await readAll(
       tx,
@@ -3344,9 +3430,30 @@ export async function applyMutation(
     stored = storedDirectory;
     const membership = admitted(memberships);
     const roster: Directory = {
-      organizations: userOrganizations(joined, logos, colors),
+      organizations: userOrganizations(joined, logos, colors, parts),
       ...assembleDirectory(shared),
     };
+    const uses = roster.parts ?? allParts;
+    const part = commandPart(c.type);
+    if (part && !uses[part]) throw partOffError(part);
+    if (
+      !uses.work &&
+      ((c.type === "setProjectType" &&
+        roster.types.some((t) => t.id === c.typeId && t.hasSpecification)) ||
+        (c.type === "updateProject" &&
+          Object.keys(c).some((key) =>
+            Object.hasOwn(projectSettingsSchema.shape, key),
+          )) ||
+        (c.type === "createWorkItem" &&
+          (c.source || c.teamId || c.iterationId)) ||
+        (c.type === "updateWorkItem" &&
+          (c.teamId !== undefined ||
+            c.iterationId !== undefined ||
+            c.milestoneId !== undefined ||
+            c.refinementState !== undefined ||
+            c.estimate !== undefined)))
+    )
+      throw partOffError("work");
     const previous = receipts[0];
     if (previous) {
       replayed = true;
@@ -3522,7 +3629,7 @@ export async function applyMutation(
           organizationId,
           userId,
           admin,
-          capabilities: capabilitiesOf(roster.disciplines, userId, c.projectId),
+          capabilities: capabilitiesOf(roster, userId, c.projectId),
           roster,
         },
         c,
@@ -3633,7 +3740,7 @@ export async function applyMutation(
     const capabilities =
       c.type === "createProject"
         ? noCapabilities
-        : capabilitiesOf(roster.disciplines, userId, projectId);
+        : capabilitiesOf(roster, userId, projectId);
     const projectManager =
       c.type !== "createProject" &&
       canManageProject(roster, userId, admin, projectId);
@@ -4053,7 +4160,7 @@ export async function applyMutation(
         roster.iterations.find(
           (i) => i.id === iterationId && i.projectId === projectId,
         ),
-        "The iteration is unavailable in this project.",
+        "The sprint is unavailable in this project.",
       );
       requireStep(iterationMachine, found.state, "plan", "validation");
       return found;
@@ -4061,8 +4168,11 @@ export async function applyMutation(
     // Starting or completing a specification without an agreed revision
     // records that agreement implicitly. People may do that in one step;
     // agents ask for the explicit, confirmable acceptDeliveryScope decision.
+    // While Work & Spaces is off nobody can review or accept a specification,
+    // so one that is already there holds nothing back.
     const agentCannotCommit = (typeId: string) => {
       if (
+        uses.work &&
         typeOf(typeId).hasSpecification &&
         actor.surface &&
         actor.surface !== "web"
@@ -4078,7 +4188,7 @@ export async function applyMutation(
       parentId = item?.parentId ?? null,
     ) => {
       const spec = typeOf(typeId).hasSpecification;
-      if (spec && state === "ready") return [];
+      if (!uses.work || (spec && state === "ready")) return [];
       let ancestor: EntityOf<"workItem"> | undefined;
       if (!spec) {
         // Plain implementation work inherits the nearest specification's
@@ -4487,6 +4597,8 @@ export async function applyMutation(
         // needs the right to shape the project's delivery.
         if (type.hasSpecification || !capabilities.changeProperties)
           requireCapability(capabilities, "editSpecifications");
+        // Specified work is written and reviewed in Work & Spaces.
+        if (type.hasSpecification && !uses.work) throw partOffError("work");
         if (type.archivedAt)
           throw new DomainError(
             "validation",
@@ -4666,6 +4778,7 @@ export async function applyMutation(
               "validation",
               `${projectRow!.name} does not use ${to.name} items.`,
             );
+          if (to.hasSpecification && !uses.work) throw partOffError("work");
           await validateParent(item!.parentId, to.id);
           const children = await tx
             .select({ typeId: s.workItem.typeId })
@@ -4731,6 +4844,7 @@ export async function applyMutation(
           if (
             to.category === "started" &&
             from?.category !== "started" &&
+            uses.work &&
             typeOf(typeId).hasSpecification &&
             item!.refinementState !== "ready" &&
             // Accepting the scope applied the policy to the agreed revision;
@@ -5435,6 +5549,9 @@ export async function applyMutation(
         break;
       }
       case "updateSpecification":
+        // Plain work's text is everyone's; a specification is Work & Spaces'.
+        if (!uses.work && typeOf(item!.typeId).hasSpecification)
+          throw partOffError("work");
         requireCapability(capabilities, "editSpecifications");
         if (item!.mainProtected)
           throw new DomainError(
@@ -6870,6 +6987,7 @@ function leavesItemsUnchanged(c: ProjectConfigurationCommand) {
     case "updateStatus":
       return c.category === undefined;
     case "createStatus":
+    case "setTerminalAccess":
     case "createTeam":
     case "updateTeam":
     case "createIteration":
@@ -7117,7 +7235,7 @@ export async function iterationReport(
             ),
           )
       )[0],
-      "The iteration is unavailable.",
+      "The sprint is unavailable.",
     );
     const { series, totals } = await iterationReportRows(
       tx,
