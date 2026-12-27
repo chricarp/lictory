@@ -1,4 +1,15 @@
+import { claim as machineClaim } from "@lictory/core/factory/machines/claim";
+import { connectMachine } from "@lictory/core/factory/machine.test-helper";
+import {
+  run as runMachine,
+  sha,
+  sessionOf,
+} from "@lictory/core/factory/machines/machines.test-helper";
+import type { Machine } from "@lictory/core/factory/machines/base";
+import { gitCredential } from "@lictory/core/factory/machines/work";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -7,6 +18,7 @@ import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import { drainNotifications } from "@lictory/core/notifications/drain.test-helper";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   directory,
@@ -27,23 +39,12 @@ import { claimPorts, resetClaimPorts } from "@lictory/core/claims/ports";
 import { runDispatcher } from "@lictory/core/claims/dispatcher";
 import { defaultAutonomyPolicy } from "@lictory/core/claims/contracts";
 import {
+  retryDispatch,
   followDefinitionOfDone,
   setAutonomyPolicy,
   setDefinitionOfDone,
 } from "@lictory/core/claims/service";
-import {
-  authenticateRunner,
-  registerRunner,
-  type RunnerRow,
-} from "@lictory/core/factory/runners";
-import {
-  claimSession,
-  completeRun,
-  continueSession,
-  sessionWorkspace,
-  startRun,
-  startSession,
-} from "@lictory/core/factory/sessions";
+import { continueSession, startSession } from "@lictory/core/factory/sessions";
 import {
   sessionPushed,
   setSessionCompletionListener,
@@ -258,22 +259,10 @@ async function fixture() {
     ).agent;
   const forge = await agent(ada, "Forge", "forge");
   const hawk = await agent(bo, "Hawk", "hawk");
-  const { token } = (await invoke(web(ada), "createRunnerRegistration", {
-    organizationId,
-    personal: false,
-  })) as { token: string };
-  const registered = await registerRunner(db, {
-    os: "linux",
-    arch: "x64",
-    version: "0.1.0",
-    hostname: "build-1",
-    harnesses: [{ id: "claude-code", version: "2.1.0" }],
-    maxSessions: 12,
-    isolation: "host",
-    token,
-    name: "build-1",
+  const runner = await connectMachine(db, organizationId, ada, {
+    codeHost: true,
+    slots: 12,
   });
-  const runner = (await authenticateRunner(db, registered.credential))!;
   const channelId = crypto.randomUUID();
   await run({
     type: "createChannel",
@@ -425,8 +414,13 @@ async function fixture() {
     number: number,
     sha: string,
     state: "success" | "failure" | "pending",
+    ...more: string[]
   ) => {
-    host.setChecks(repo.externalId, sha, [{ name: "ci", state, url: null }]);
+    host.setChecks(
+      repo.externalId,
+      sha,
+      ["ci", ...more].map((name) => ({ name, state, url: null })),
+    );
     await deliver("check_suite", {
       repository: host.repositoryPayload(repo.externalId),
       check_suite: { head_sha: sha, pull_requests: [{ number }] },
@@ -442,6 +436,7 @@ async function fixture() {
     run,
     repos,
     repositoryIds,
+    connectionId: connected.connectionId,
     service,
     outbox,
     deliver,
@@ -468,16 +463,20 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 // The runner claims the next session and starts it; returns its lease and
 // the session's own token as an MCP principal.
-async function claimAndStart(runner: RunnerRow, agentId?: string) {
-  let assignment = (await claimSession(db, runner))!;
-  assert.ok(assignment, "the runner claims a session");
-  // Sessions of other agents (a reviewer's for an older head) stay with
-  // the runner, unstarted.
-  for (let i = 0; agentId && assignment.agent.id !== agentId && i < 5; i++)
-    assignment = (await claimSession(db, runner))!;
-  if (agentId) assert.equal(assignment.agent.id, agentId);
-  await startRun(db, runner, assignment.sessionId, assignment.leaseToken);
-  const token = (await authenticateAccessToken(db, assignment.lictory.token))!;
+async function claimAndStart(runner: Machine, agentId?: string) {
+  let attempt = await runMachine(db, runner);
+  for (
+    let i = 0;
+    agentId &&
+    (await sessionOf(db, attempt.given.job.id)).agentId !== agentId &&
+    i < 5;
+    i++
+  )
+    attempt = await runMachine(db, runner);
+  if (agentId)
+    assert.equal((await sessionOf(db, attempt.given.job.id)).agentId, agentId);
+  const assignment = { ...attempt.given, ...attempt };
+  const token = (await authenticateAccessToken(db, assignment.lictory!.token))!;
   const principal: Principal = {
     userId: token.userId,
     surface: "mcp",
@@ -493,23 +492,16 @@ async function claimAndStart(runner: RunnerRow, agentId?: string) {
 // branch on the host and completes: the branch becomes a pull request.
 async function implement(f: Fixture, repo: { externalId: string }) {
   const { assignment } = await claimAndStart(f.runner, f.forge.id);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
   assert.ok(repository, "the session works in a repository");
   host.pushBranch(repo.externalId, repository.branch);
-  await completeRun(db, f.runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.end("completed", {
     summary: "Refunds reuse the original transaction id.",
-    branch: repository.branch,
-    lastSeq: 0,
+    pushed: { files: [], branch: repository.branch, headSha: sha(2) },
   });
   await f.outbox.processDue();
-  return { sessionId: assignment.sessionId, branch: repository.branch };
+  return { sessionId: assignment.job.id, branch: repository.branch };
 }
 
 void test("the workspace is the session's repository, else the project's default, else its first, with a credential for it", async () => {
@@ -521,7 +513,13 @@ void test("the workspace is the session's repository, else the project's default
     .set({ maxConcurrentSessions: 10 })
     .where(eq(s.agent.id, f.forge.id));
   const item = await f.task("Refunds over the API");
-  const start = (input: { repositoryId?: string; agentId?: string } = {}) =>
+  const start = (
+    input: {
+      repositoryId?: string;
+      repositoryUrl?: string;
+      agentId?: string;
+    } = {},
+  ) =>
     startSession(
       db,
       { userId: input.agentId === f.hawk.id ? f.bo : f.ada },
@@ -531,18 +529,17 @@ void test("the workspace is the session's repository, else the project's default
         prompt: "Implement the refund endpoint.",
         workItemId: item,
         repositoryId: input.repositoryId,
+        repositoryUrl: input.repositoryUrl,
       },
     );
   const workspace = async () => {
     const { assignment } = await claimAndStart(f.runner);
     return {
-      sessionId: assignment.sessionId,
-      ...(await sessionWorkspace(
-        db,
-        f.runner,
-        assignment.sessionId,
-        assignment.leaseToken,
-      )),
+      sessionId: assignment.job.id,
+      repository: {
+        ...assignment.repository,
+        auth: await gitCredential(db, f.runner, assignment.lease, "read"),
+      },
     };
   };
 
@@ -551,7 +548,7 @@ void test("the workspace is the session's repository, else the project's default
   const a = await workspace();
   assert.equal(a.sessionId, first.id);
   assert.equal(
-    a.repository?.url,
+    a.repository?.cloneUrl,
     `https://github.example/${f.repos.pay.fullName}.git`,
   );
   assert.equal(a.repository?.baseBranch, "main");
@@ -586,18 +583,25 @@ void test("the workspace is the session's repository, else the project's default
   });
   await start();
   assert.equal(
-    (await workspace()).repository?.url,
+    (await workspace()).repository?.cloneUrl,
     `https://github.example/${f.repos.web.fullName}.git`,
   );
   // A session that names a repository works there.
   await start({ repositoryId: f.repositoryIds.pay });
   assert.equal(
-    (await workspace()).repository?.url,
+    (await workspace()).repository?.cloneUrl,
     `https://github.example/${f.repos.pay.fullName}.git`,
   );
   // A repository that does not serve the item's project is refused.
-  await start({ repositoryId: f.repositoryIds.ops });
-  await assert.rejects(workspace(), refusal("validation", /does not serve/));
+  await assert.rejects(
+    start({ repositoryId: f.repositoryIds.ops }),
+    refusal("validation", /does not serve/),
+  );
+  // So is its address, which a runner might open with access of its own.
+  await assert.rejects(
+    start({ repositoryUrl: `https://github.example/${f.repos.ops.fullName}` }),
+    refusal("validation", /does not serve/),
+  );
   // The agent's owner must be able to work with the code: Cy's agent
   // (no "Change properties" in Payments) gets no credential.
   const scout = await f.agent(f.cy, "Scout", "scout");
@@ -611,7 +615,7 @@ void test("the workspace is the session's repository, else the project's default
       workItemId: item,
     },
   );
-  await assert.rejects(workspace(), refusal("forbidden", /cannot work/));
+  await assert.rejects(workspace(), /cannot work/);
   // The projection says which repository is the default.
   const [row] = await db
     .select({ data: s.codeEntity.data })
@@ -638,19 +642,12 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
     },
   );
   const { assignment } = await claimAndStart(f.runner);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
-  host.pushBranch(f.repos.pay.externalId, repository!.branch);
-  await completeRun(db, f.runner, started.id, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
+  host.pushBranch(f.repos.pay.externalId, repository.branch);
+  await assignment.end("completed", {
     summary: "Refunds reuse the original transaction id.",
-    branch: repository!.branch,
-    lastSeq: 0,
+    pushed: { files: [], branch: repository.branch, headSha: sha(2) },
   });
   // The completion hook runs again (a retried call, a second worker): the
   // same write is reused.
@@ -668,7 +665,7 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
     repositoryId: row.repositoryId,
     repositoryUrl: null,
     baseBranch: null,
-    branch: repository!.branch,
+    branch: repository.branch,
     title: row.title,
     summary: row.resultSummary,
     attempt: row.attempts,
@@ -689,7 +686,7 @@ void test("a pushed branch becomes one pull request, linked to the item and the 
   const prs = await f.pullRequests();
   assert.equal(prs.length, 1);
   const [pr] = prs;
-  assert.equal(pr!.headBranch, repository!.branch);
+  assert.equal(pr!.headBranch, repository.branch);
   assert.equal(pr!.agentSessionId, started.id);
   assert.equal(pr!.agentId, f.forge.id);
   assert.equal(pr!.openedById, f.ada);
@@ -880,6 +877,7 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
   assert.equal(review.requestedById, f.bo);
   assert.equal(review.repositoryId, pr.repositoryId);
   assert.equal(review.branch, pr.headBranch);
+  assert.equal(review.readOnly, true);
   assert.match(review.prompt, new RegExp(`Review pull request ${pr.id}`));
   assert.match(review.prompt, new RegExp(pr.headSha));
   await f.deliver("pull_request", {
@@ -942,7 +940,7 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
     refusal("forbidden", /its own pull request/),
   );
   // Hawk reviews from its session, for the head it read.
-  const { principal } = await claimAndStart(f.runner, f.hawk.id);
+  const { principal, assignment } = await claimAndStart(f.runner, f.hawk.id);
   assert.equal(principal.agent?.id, f.hawk.id);
   await assert.rejects(
     invoke(context(principal), "reviewCodePullRequest", {
@@ -961,6 +959,10 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
     expectedHeadSha: pr.headSha,
   });
   assert.equal(await f.passing(story.workItemId, "code_review_approved"), true);
+  await assignment.end("completed");
+  const finishedReview = await f.session(assignment.job.id);
+  assert.equal(finishedReview.branch, pr.headBranch);
+  assert.equal(finishedReview.headSha, null);
   // The verdict is on the host, signed.
   await f.outbox.processDue();
   assert.ok(
@@ -1035,6 +1037,24 @@ void test("Build: the reviewer agent reviews each head, the Definition of Done f
 void test("Build: failing checks and the reviewer's requested changes send the implementer back to its own pull request, once per head", async () => {
   const f = await fixture();
   const story = await f.agreedStory("Refund retries");
+  const retry = async () => {
+    await db.insert(s.dispatchBackoff).values({
+      organizationId: f.organizationId,
+      workItemId: story.workItemId,
+      failures: 1,
+      lastError: "No slot.",
+      nextAttemptAt: new Date(Date.now() + 60_000),
+    });
+    await retryDispatch(
+      db,
+      { userId: f.ada },
+      {
+        organizationId: f.organizationId,
+        workItemId: story.workItemId,
+      },
+    );
+  };
+  await retry();
   await f.policy("build");
   await runDispatcher(db);
   const implemented = await implement(f, f.repos.pay);
@@ -1052,6 +1072,14 @@ void test("Build: failing checks and the reviewer's requested changes send the i
     body,
     expectedHeadSha: pr.headSha,
   });
+  await invoke(web(f.bo), "reviewCodePullRequest", {
+    organizationId: f.organizationId,
+    pullRequestId: pr.id,
+    decision: "request_changes",
+    body: "Include the transaction date.",
+    expectedHeadSha: pr.headSha,
+  });
+  await retry();
   await f.ci(f.repos.pay, pr.number, pr.headSha, "failure");
   assert.equal((await runDispatcher(db)).followUps, 1);
   assert.equal((await runDispatcher(db)).followUps, 0, "once per head");
@@ -1063,6 +1091,40 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   const followUp = followUps[0]!;
   // Forge for Ada, on the pull request's branch, started by Ada's policy.
   assert.equal(followUp.requestedById, f.ada);
+  // Bo asked for changes in a review, so Bo may still approve the result.
+  assert.deepEqual(followUp.steeredBy, [f.ada]);
+  // Before activation the API wrote neither the column nor the synced field.
+  await client`update agent_session set steered_by = default where organization_id = ${f.organizationId} and id = ${followUp.id}`;
+  const key = `session:${followUp.id}`;
+  const backfill = fileURLToPath(
+    import.meta.resolve("../../../../scripts/backfills/session-steering.ts"),
+  );
+  await client`update factory_entity set data = data - 'steeredBy', updated_at = '2020-01-01T00:00:00Z' where organization_id = ${f.organizationId} and key = ${key}`;
+  for (let i = 0; i < 2; i++) {
+    execFileSync("bun", [backfill], {
+      env: {
+        ...process.env,
+        DATABASE_MIGRATION_TARGET: "test",
+        DATABASE_MIGRATION_URL: url.toString(),
+      },
+    });
+    const [row] = await client<
+      { data: { steeredBy: string[] }; unchanged: boolean }[]
+    >`select data, updated_at = '2020-01-01T00:00:00Z' as unchanged from factory_entity where organization_id = ${f.organizationId} and key = ${key}`;
+    assert.deepEqual(
+      {
+        initial: (await f.session(implemented.sessionId)).steeredBy,
+        recovered: new Set(row!.data.steeredBy),
+      },
+      { initial: [f.ada], recovered: new Set([f.ada]) },
+    );
+    assert.deepEqual(
+      new Set((await f.session(followUp.id)).steeredBy),
+      new Set([f.ada]),
+    );
+    // The recent sessions list sorts by this timestamp.
+    assert.equal(row!.unchanged, true);
+  }
   assert.equal(followUp.workItemId, story.workItemId);
   assert.equal(followUp.repositoryId, pr.repositoryId);
   assert.equal(followUp.branch, pr.headBranch);
@@ -1158,21 +1220,14 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   // update the pull request, no second one opens, and the claim holds the
   // item for delivery again.
   const { assignment } = await claimAndStart(f.runner, f.forge.id);
-  assert.equal(assignment.sessionId, followUp.id);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
+  assert.equal(assignment.job.id, followUp.id);
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
   assert.equal(repository?.branch, pr.headBranch);
   const moved = host.pushBranch(f.repos.pay.externalId, pr.headBranch);
-  await completeRun(db, f.runner, assignment.sessionId, {
-    leaseToken: assignment.leaseToken,
-    outcome: "completed",
+  await assignment.end("completed", {
     summary: "Retries reuse the original transaction id.",
-    branch: pr.headBranch,
-    lastSeq: 0,
+    pushed: { files: [], branch: pr.headBranch, headSha: sha(2) },
   });
   await f.outbox.processDue();
   assert.equal((await f.pullRequests()).length, 1);
@@ -1222,14 +1277,11 @@ void test("Build: failing checks and the reviewer's requested changes send the i
   // Her session pushes a head that fails too: the next follow-up continues
   // her session, and hers used no round.
   const second = await claimAndStart(f.runner, f.forge.id);
-  assert.equal(second.assignment.sessionId, byAda.id);
+  assert.equal(second.assignment.job.id, byAda.id);
   const pushed = host.pushBranch(f.repos.pay.externalId, pr.headBranch);
-  await completeRun(db, f.runner, byAda.id, {
-    leaseToken: second.assignment.leaseToken,
-    outcome: "completed",
+  await second.assignment.end("completed", {
     summary: "Logged the retried id.",
-    branch: pr.headBranch,
-    lastSeq: 0,
+    pushed: { files: [], branch: pr.headBranch, headSha: sha(2) },
   });
   await f.outbox.processDue();
   assert.equal((await f.pullRequests()).length, 1);
@@ -1336,6 +1388,29 @@ void test("Autopilot merges once per head, attributed to the policy, and refuses
   });
   assert.equal(refused.requested, false);
   assert.match((refused as { reason: string }).reason, /new commits/);
+
+  const rule = (required: boolean) =>
+    invoke(web(f.ada), "setFactoryApproval", {
+      organizationId: f.organizationId,
+      required,
+    });
+  await rule(true);
+  await assert.rejects(approve(moved), /started or steered/);
+  const waiting = await db.transaction(async (tx) => {
+    await lock(tx, f.organizationId);
+    return claimPorts().merges.requestMerge(tx, {
+      organizationId: f.organizationId,
+      projectId: f.projectId,
+      workItemId: story.workItemId,
+      pullRequestId: pr!.id,
+      headSha: moved,
+      policyVersion: 1,
+      authorizedById: f.bo,
+      idempotencyKey: "waiting",
+    });
+  });
+  assert.ok(!waiting.requested && waiting.waitingForApproval);
+  await rule(false);
 
   // Hawk approves the new head: Autopilot merges it, once.
   await approve(moved);
@@ -1477,21 +1552,32 @@ void test("nothing crosses organizations: evidence, workspaces and reviews stay 
   assert.ok(found?.connected && found.pullRequests[0]?.id === pr.id);
   // A session in the other organization cannot name this one's repository.
   const theirItem = await g.task("Rotate keys");
-  await startSession(
-    db,
-    { userId: g.ada },
-    {
-      organizationId: g.organizationId,
-      agentId: g.forge.id,
-      prompt: "Rotate keys.",
-      workItemId: theirItem,
-      repositoryId: f.repositoryIds.pay,
-    },
-  );
-  const { assignment } = await claimAndStart(g.runner);
+  const ask = (repositoryId?: string) =>
+    startSession(
+      db,
+      { userId: g.ada },
+      {
+        organizationId: g.organizationId,
+        agentId: g.forge.id,
+        prompt: "Rotate keys.",
+        workItemId: theirItem,
+        repositoryId,
+      },
+    );
   await assert.rejects(
-    sessionWorkspace(db, g.runner, assignment.sessionId, assignment.leaseToken),
+    ask(f.repositoryIds.pay),
     refusal("validation", /does not serve/),
+  );
+  // Nor does its workspace open one that got there anyway.
+  const stray = await ask();
+  await db
+    .update(s.agentSession)
+    .set({ repositoryId: f.repositoryIds.pay })
+    .where(eq(s.agentSession.id, stray.id));
+  assert.equal(await machineClaim(db, g.runner), null);
+  assert.match(
+    (await g.session(stray.id)).waitingFor?.text ?? "",
+    /does not serve/,
   );
   // Nor review its pull request.
   await assert.rejects(
@@ -1549,14 +1635,10 @@ void test("a person who names a repository when asking an agent in a channel get
   // to the repository (Ada works in Operations too).
   await claimAndStart(f.runner);
   const { assignment } = await claimAndStart(f.runner);
-  const { repository } = await sessionWorkspace(
-    db,
-    f.runner,
-    assignment.sessionId,
-    assignment.leaseToken,
-  );
+  const { repository } = assignment;
+  await gitCredential(db, f.runner, assignment.lease, "read");
   assert.equal(
-    repository?.url,
+    repository?.cloneUrl,
     `https://github.example/${f.repos.ops.fullName}.git`,
   );
 });
@@ -1600,4 +1682,293 @@ void test("an agent asked in a project's channel works in that project's only re
     started.map((x) => x.repositoryId),
     [f.repositoryIds.ops, f.repositoryIds.web, null],
   );
+});
+
+// ---- the Factory without Work & Spaces (docs/internals/parts.md)
+
+// An organization that uses only the Factory, and Cy, a member who holds no
+// discipline, whose tasks a shared agent runs.
+async function factoryOnly() {
+  const f = await fixture();
+  await invoke(web(f.ada), "setOrganizationParts", {
+    organizationId: f.organizationId,
+    work: false,
+    factory: true,
+  });
+  await invoke(web(f.ada), "updateAgent", {
+    organizationId: f.organizationId,
+    agentId: f.forge.id,
+    shared: true,
+  });
+  const call = <T>(userId: string, name: string, input: object) =>
+    invoke(web(userId), name, {
+      organizationId: f.organizationId,
+      ...input,
+    }) as Promise<T>;
+  const start = () =>
+    call<{ workItemId: string; session: { id: string } }>(f.cy, "startTask", {
+      agentId: f.forge.id,
+      prompt: "Retry failed refunds once.",
+      repositoryId: f.repositoryIds.pay,
+    });
+  return { ...f, call, start };
+}
+type SentBack = { session: { id: string; parentSessionId: string | null } };
+
+void test("Factory only: a member's task runs, is sent back from its diff onto the same pull request, and their merge without checks completes it", async () => {
+  const f = await factoryOnly();
+  const task = await f.start();
+  const first = await implement(f, f.repos.pay);
+  assert.equal(first.sessionId, task.session.id);
+  const [pr] = await f.pullRequests();
+  assert.ok(pr);
+
+  // Cy points at a line: the agent continues, told what and where.
+  const sendBack = {
+    pullRequestId: pr.id,
+    text: "Do not retry a declined card.",
+    lines: [
+      {
+        path: "src/refunds.ts",
+        line: 12,
+        side: "new",
+        quote: "  return retry(charge)",
+      },
+    ],
+    mutationId: crypto.randomUUID(),
+  };
+  const sent = await f.call<SentBack>(f.cy, "sendBackTask", sendBack);
+  assert.equal(sent.session.parentSessionId, first.sessionId);
+  const { prompt, workItemId } = await f.session(sent.session.id);
+  assert.match(prompt, /^Do not retry a declined card\./);
+  assert.match(prompt, /src\/refunds\.ts, line 12: `return retry\(charge\)`/);
+  assert.equal(workItemId, task.workItemId);
+
+  // Said again while that run is queued, it is a message to it, once.
+  const message = {
+    workItemId: task.workItemId,
+    text: "And add a test.",
+    mutationId: crypto.randomUUID(),
+  };
+  for (const input of [message, message, sendBack])
+    assert.equal(
+      (await f.call<SentBack>(f.cy, "sendBackTask", input)).session.id,
+      sent.session.id,
+    );
+  const messages = await db
+    .select({ data: s.agentSessionInput.data })
+    .from(s.agentSessionInput)
+    .where(eq(s.agentSessionInput.sessionId, sent.session.id));
+  assert.deepEqual(
+    messages.map((m) => m.data.text),
+    ["And add a test."],
+  );
+
+  const second = await implement(f, f.repos.pay);
+  assert.equal(second.sessionId, sent.session.id);
+  const prs = await f.pullRequests();
+  assert.deepEqual(
+    prs.map((p) => p.id),
+    [pr.id],
+  );
+
+  // The repository has no CI. Nothing says it passed, and only a person
+  // decides that none is needed.
+  const ci = (await f.doneChecks(task.workItemId)).find(
+    (c) => c.kind === "checks_passed",
+  )!;
+  assert.equal(ci.passed, false);
+  assert.match(ci.detail, /a person can merge without checks/);
+  const merge = {
+    pullRequestId: pr.id,
+    expectedHeadSha: prs[0]!.headSha,
+  };
+  await assert.rejects(
+    f.call(f.cy, "mergeCodePullRequest", merge),
+    /reported no checks/,
+  );
+  await assert.rejects(
+    f.service.merge(
+      { userId: f.cy, surface: "mcp" },
+      { organizationId: f.organizationId, ...merge, withoutChecks: true },
+    ),
+    refusal("forbidden", /Only a person merges without checks/),
+  );
+  await f.call(f.cy, "mergeCodePullRequest", { ...merge, withoutChecks: true });
+  await f.outbox.processDue();
+  assert.equal((await f.item(task.workItemId)).category, "done");
+  const [audited] = await db
+    .select()
+    .from(s.auditEvent)
+    .where(
+      and(
+        eq(s.auditEvent.organizationId, f.organizationId),
+        eq(s.auditEvent.action, "code.merged_without_checks"),
+      ),
+    );
+  assert.equal(audited?.actorId, f.cy);
+  // Merged work is not sent back.
+  await assert.rejects(
+    f.call(f.cy, "sendBackTask", { ...sendBack, mutationId: undefined }),
+    /already merged/,
+  );
+});
+
+void test("a repository with CI keeps the check: a merge without it is passed by hand, never green", async () => {
+  const f = await factoryOnly();
+  // CI reported on an earlier pull request of the repository.
+  const earlier = await f.start();
+  await implement(f, f.repos.pay);
+  const [first] = await f.pullRequests();
+  await f.ci(f.repos.pay, first!.number, first!.headSha, "success");
+  assert.equal(await f.passing(earlier.workItemId, "checks_passed"), true);
+
+  const task = await f.start();
+  await implement(f, f.repos.pay);
+  const pr = (await f.pullRequests()).find((p) => p.id !== first!.id)!;
+  assert.equal(await f.passing(task.workItemId, "checks_passed"), false);
+  await f.call(f.cy, "mergeCodePullRequest", {
+    pullRequestId: pr.id,
+    expectedHeadSha: pr.headSha,
+    withoutChecks: true,
+  });
+  await f.outbox.processDue();
+  assert.equal((await f.item(task.workItemId)).category, "done");
+  const [passed] = await db
+    .select({ detail: s.activity.detail })
+    .from(s.activity)
+    .where(
+      and(
+        eq(s.activity.workItemId, task.workItemId),
+        eq(s.activity.action, "definition_of_done_passed"),
+      ),
+    );
+  const checks = passed!.detail!.checks as {
+    key: string;
+    overridden: boolean;
+  }[];
+  assert.equal(checks.find((c) => c.key === "checks_passed")?.overridden, true);
+});
+
+void test("a task whose session failed or was canceled stays in progress and is retried", async () => {
+  const f = await factoryOnly();
+  const task = await f.start();
+  const { assignment } = await claimAndStart(f.runner, f.forge.id);
+  await assignment.end("failed", {
+    error: "The tests need a database.",
+  });
+  assert.equal((await f.item(task.workItemId)).category, "started");
+  await f.call(f.cy, "retryAgentSession", { sessionId: task.session.id });
+  await f.call(f.cy, "cancelAgentSession", { sessionId: task.session.id });
+  assert.equal((await f.item(task.workItemId)).category, "started");
+  await f.call(f.cy, "retryAgentSession", { sessionId: task.session.id });
+  await implement(f, f.repos.pay);
+  assert.equal((await f.pullRequests()).length, 1);
+});
+
+void test("while the Factory is off, code is mirrored but nothing is dispatched, reviewed, completed or told; turning it on goes on from there", async () => {
+  const f = await fixture();
+  const parts = (factory: boolean) =>
+    invoke(web(f.ada), "setOrganizationParts", {
+      organizationId: f.organizationId,
+      work: true,
+      factory,
+    });
+  const story = await f.agreedStory("Refund retries");
+  await f.policy("build");
+  await runDispatcher(db);
+  await implement(f, f.repos.pay);
+  // The policy's reviewer took the pull request; it is done with it.
+  const hawk = await claimAndStart(f.runner, f.hawk.id);
+  await hawk.assignment.end("completed", {
+    summary: "Looks right.",
+  });
+  const [pr] = await f.pullRequests();
+  const next = await f.agreedStory("Refund reports");
+  const before = await f.sessions();
+  const told = () =>
+    db
+      .select({ id: s.notification.id })
+      .from(s.notification)
+      .where(eq(s.notification.organizationId, f.organizationId));
+  await drainNotifications(db);
+  const inbox = await told();
+
+  await parts(false);
+  // A new head, which would ask for a review, then green and merged by hand.
+  const headSha = host.pushBranch(f.repos.pay.externalId, pr!.headBranch);
+  host.updatePullRequest(f.repos.pay.externalId, pr!.number, { headSha });
+  await f.deliver("pull_request", {
+    action: "synchronize",
+    repository: host.repositoryPayload(f.repos.pay.externalId),
+    pull_request: { number: pr!.number },
+  });
+  await f.ci(f.repos.pay, pr!.number, headSha, "success");
+  host.mergeOnHost(f.repos.pay.externalId, pr!.number);
+  await f.deliver("pull_request", {
+    action: "closed",
+    repository: host.repositoryPayload(f.repos.pay.externalId),
+    pull_request: { number: pr!.number },
+  });
+  assert.equal((await runDispatcher(db)).started, 0);
+  await drainNotifications(db);
+  const [mirrored] = await f.pullRequests();
+  assert.deepEqual([mirrored!.state, mirrored!.headSha], ["merged", headSha]);
+  assert.equal((await f.item(story.workItemId)).category, "started");
+  assert.equal((await f.sessions()).length, before.length);
+  assert.deepEqual(await told(), inbox);
+
+  await parts(true);
+  assert.equal((await runDispatcher(db)).started, 1);
+  assert.equal((await f.item(story.workItemId)).category, "done");
+  assert.equal((await f.item(next.workItemId)).category, "started");
+});
+
+void test("independent approval covers steering, the current head and merging without checks", async () => {
+  const f = await factoryOnly();
+  await f.start();
+  const first = await implement(f, f.repos.pay);
+  const [pr] = await f.pullRequests();
+  assert.ok(pr);
+  const change = { pullRequestId: pr.id, expectedHeadSha: pr.headSha };
+  const review = (who: string) =>
+    f.call(who, "reviewCodePullRequest", { ...change, decision: "approve" });
+  const merge = (who: string) =>
+    f.call(who, "mergeCodePullRequest", { ...change, withoutChecks: true });
+  const rule = (who: string, required: boolean) =>
+    f.call(who, "setFactoryApproval", { required });
+  await assert.rejects(rule(f.cy, true), /administrator/);
+  await rule(f.ada, true);
+  await assert.rejects(review(f.cy), /started or steered/);
+  await assert.rejects(merge(f.bo), /started or steered/);
+  await review(f.bo);
+  await assert.rejects(merge(f.cy), /started or steered/);
+  // The host can already have an open pull request for the session's branch.
+  await db
+    .update(s.codePullRequest)
+    .set({ agentId: null, agentSessionId: null })
+    .where(eq(s.codePullRequest.id, pr.id));
+  await assert.rejects(review(f.cy), /started or steered/);
+  await db
+    .update(s.agentSession)
+    .set({ steeredBy: [f.cy, f.bo] })
+    .where(eq(s.agentSession.id, first.sessionId));
+  await assert.rejects(merge(f.ada), /started or steered/);
+  await assert.rejects(review(f.bo), /started or steered/);
+  await review(f.ada);
+  await merge(f.ada);
+  const queued = (await f.writes()).find((w) => w.kind === "merge");
+  assert.ok(queued);
+  await f.call(f.ada, "reviewCodePullRequest", {
+    ...change,
+    decision: "request_changes",
+  });
+  assert.equal(await f.outbox.send(f.organizationId, queued.id), "failed");
+  await review(f.ada);
+  await assert.rejects(
+    f.call(f.cy, "retryCodeWrite", { writeId: queued.id }),
+    /started or steered/,
+  );
+  await f.call(f.ada, "retryCodeWrite", { writeId: queued.id });
+  await rule(f.ada, false);
 });

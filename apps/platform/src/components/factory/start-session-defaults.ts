@@ -1,6 +1,7 @@
 import type { Claimability } from "@lictory/core/claims/claimability";
 import type { CodeRepositoryEntity } from "@lictory/core/code/entities";
 import type { AgentEntity } from "@lictory/core/factory/entities";
+import { splitFiles } from "@lictory/machine-protocol/files";
 
 // The agents this person may start: runner and hosted agents they own or
 // that are shared, not archived (the server's `assertCanStart` decides).
@@ -21,8 +22,7 @@ export function startableAgents(
 // `fallback` is where the session works unless the person picks another:
 // the project's default (or its only repository), the server's own choice
 // for an item. `only` is the one repository linked at all, chosen up front
-// for a session with no item, so the default is not a scratch workspace
-// whose work is discarded; the person can still pick None.
+// for a session with no item.
 export function repositoryChoices(
   repositories: readonly CodeRepositoryEntity[],
   projectId: string | null,
@@ -40,20 +40,41 @@ export function repositoryChoices(
   return { repositories: serving, fallback, only };
 }
 
-// Default task when starting a session for a work item, matching the
-// dispatcher's phrasing (packages/core/src/factory/loop.ts).
-export function defaultWorkItemPrompt(
-  itemKey: string | undefined,
-  title: string,
-): string {
-  const trimmed = title.trim();
-  const body = itemKey
-    ? trimmed
-      ? `${itemKey}: ${trimmed}`
-      : itemKey
-    : trimmed;
-  if (!body) return "";
-  return `Work on ${body.endsWith(".") ? body : `${body}.`}`;
+// The menu's entries that are not a linked repository.
+export const DEFAULT = "default";
+export const OTHER = "other";
+
+// Where the session will work, from what the person picked and typed: the
+// menu entry in effect, the address to send (empty: the server's own
+// choice) and whether nothing will be cloned. With no linked repository at
+// all there is no menu, only the address field.
+export function chosenRepository(
+  choices: ReturnType<typeof repositoryChoices>,
+  linked: boolean,
+  picked: string | null,
+  address: string,
+) {
+  const wanted = linked ? (picked ?? choices.only?.id ?? DEFAULT) : OTHER;
+  const repository = choices.repositories.find((r) => r.id === wanted);
+  // A repository that does not serve the item's project falls back.
+  const choice = wanted === OTHER || repository ? wanted : DEFAULT;
+  const url = choice === OTHER ? address.trim() : (repository?.webUrl ?? "");
+  return {
+    choice,
+    url,
+    none: !url && (choice === OTHER || !choices.fallback),
+  };
+}
+
+// What a person wrote for an earlier session, to start from again: an item
+// given without a word has only the line that names it.
+export function wordsOf(prompt: string, itemKey: string | undefined) {
+  const { text } = splitFiles(prompt);
+  const named =
+    !!itemKey &&
+    !text.includes("\n") &&
+    text.startsWith(`Work on ${itemKey}: `);
+  return named ? "" : text;
 }
 
 // Outside native delivery (or archived) agents claim nothing, and when an

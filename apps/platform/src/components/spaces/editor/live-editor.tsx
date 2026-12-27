@@ -45,6 +45,7 @@ import type { SpacePage } from "@lictory/platform/data/spaces";
 import { documentExtensions } from "@lictory/platform/components/spaces/editor/document";
 import { personColor } from "@lictory/platform/components/spaces/editor/colors";
 import { RemoteSelection } from "@lictory/platform/components/spaces/editor/remote-selection";
+import { TemplateHint } from "@lictory/platform/components/spaces/editor/template-hint";
 import { touchTarget } from "@lictory/platform/components/spaces/touch";
 import {
   DraftSession,
@@ -420,6 +421,7 @@ function DraftEditor({
         }),
         Collaboration.configure({ document: session.doc, field: "default" }),
         RemoteSelection,
+        TemplateHint,
         CollaborationCaret.configure({
           provider: session.provider,
           user,
@@ -499,9 +501,10 @@ function DraftEditor({
     };
   }, [editor, editable]);
 
-  // Reopening removed the focused button: once the new session can be
-  // edited, focus returns to the editor, unless it went somewhere else.
-  const focusWhenEditable = useRef(reopened);
+  // Edit (main opens for editing only when asked) and reopening removed the
+  // focused button: once the session can be edited, focus goes to the
+  // editor, unless it went somewhere else.
+  const focusWhenEditable = useRef(reopened || line.isMain);
   useEffect(() => {
     if (!focusWhenEditable.current || !editor || !editable) return;
     // Tiptap's view is ready for focus once the editor is created.
@@ -510,7 +513,9 @@ function DraftEditor({
       if (!editor.isInitialized || !editor.isEditable) return;
       focusWhenEditable.current = false;
       const active = document.activeElement;
-      if (!active || active === document.body) editor.commands.focus("end");
+      if (active && active !== document.body) return;
+      if (reopened) editor.commands.focus("end");
+      else editor.commands.focus("start", { scrollIntoView: false });
     };
     focus();
     editor.on("create", focus);
@@ -519,7 +524,7 @@ function DraftEditor({
       editor.off("create", focus);
       editor.off("mount", focus);
     };
-  }, [editor, editable]);
+  }, [editor, editable, reopened]);
 
   // Leaving with edits the service has not stored would lose them.
   useEffect(() => {

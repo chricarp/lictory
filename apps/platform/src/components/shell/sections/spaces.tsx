@@ -61,5 +61,6 @@ export const spacesSection: NavSection = {
   label: "Spaces",
   icon: Library,
   href: paths.spaces,
+  part: "work",
   Section: SpacesSection,
 };

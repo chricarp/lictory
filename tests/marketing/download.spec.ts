@@ -11,14 +11,6 @@ const files = [
   "Lictory-linux-arm64.AppImage",
   "lictory_amd64.deb",
   "lictory_arm64.deb",
-  "lictory-runner-darwin-arm64",
-  "lictory-runner-darwin-x64",
-  "lictory-runner-linux-x64",
-  "lictory-runner-linux-arm64",
-  "lictory-runner-windows-x64.exe",
-  "lictory-runner-windows-arm64.exe",
-  "lictory-runner-install.sh",
-  "lictory-runner-install.ps1",
   "SHA256SUMS",
   "SHA256SUMS.sigstore.json",
 ];
@@ -37,12 +29,6 @@ async function expectEveryDownload(page: Page) {
     "https://github.com/chricarp/lictory/releases/latest",
   );
   const main = page.getByRole("main");
-  await expect(main).toContainText(
-    `curl -fsSLO ${latest}lictory-runner-install.sh && sh lictory-runner-install.sh`,
-  );
-  await expect(main).toContainText(
-    `irm ${latest}lictory-runner-install.ps1 | iex`,
-  );
   // This build was not told which files the release carries (the deploy
   // passes NEXT_PUBLIC_RELEASE_ASSETS), so it offers every file and links
   // the release to check, without telling visitors how the site was built.

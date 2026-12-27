@@ -14,6 +14,10 @@ export type AuditCategory = (typeof auditCategories)[number];
 // and a past-tense label) before recording them; the audit view and CSV use
 // the label, filters use the category.
 export const auditActions = {
+  "sample.removed": {
+    category: "organization",
+    label: "Removed the sample project",
+  },
   "organization.created": {
     category: "organization",
     label: "Created the organization",
@@ -96,10 +100,71 @@ export const auditActions = {
   },
   "runner.registration_created": {
     category: "access",
-    label: "Created a runner registration token",
+    label: "Created a machine registration token",
   },
-  "runner.registered": { category: "access", label: "Registered a runner" },
-  "runner.revoked": { category: "access", label: "Revoked a runner" },
+  "runner.registered": { category: "access", label: "Connected a machine" },
+  "runner.revoked": { category: "access", label: "Removed a machine" },
+  // Machines (docs/internals/factory.md#machines).
+  "runner.drained": { category: "access", label: "Drained a machine" },
+  "runner.resumed": {
+    category: "access",
+    label: "Put a machine back in service",
+  },
+  "runner.quarantined": {
+    category: "access",
+    label: "Took a machine out of service",
+  },
+  "factory.approval_changed": {
+    category: "agent",
+    label: "Changed who can approve agent work",
+  },
+  "factory.task_limits_changed": {
+    category: "agent",
+    label: "Changed task limits",
+  },
+  "coding_agent.changed": {
+    category: "agent",
+    label: "Changed a coding agent's version",
+  },
+  // Lictory itself: a version some machine could not run.
+  "coding_agent.stopped": {
+    category: "agent",
+    label: "Stopped a coding agent's version",
+  },
+  // What agents find around a project's repository. Names, never values.
+  "project.environment_changed": {
+    category: "access",
+    label: "Changed a project's environment for agents",
+  },
+  "project.secret_set": {
+    category: "access",
+    label: "Set a project's secret",
+  },
+  "project.secret_deleted": {
+    category: "access",
+    label: "Deleted a project's secret",
+  },
+  "agent_session.secrets_assigned": {
+    category: "access",
+    label: "Gave a machine a project's secrets",
+  },
+  // Lictory itself: the machine of a live session asked after a crash.
+  "agent_session.secrets_reread": {
+    category: "access",
+    label: "Gave a machine a project's secrets again",
+  },
+  "organization.agents_stopped": {
+    category: "agent",
+    label: "Stopped all agents",
+  },
+  "organization.agents_resumed": {
+    category: "agent",
+    label: "Let agents work again",
+  },
+  "organization.parts_changed": {
+    category: "access",
+    label: "Changed what the organization uses",
+  },
   "two_factor.requirement_changed": {
     category: "access",
     label: "Changed the two-factor requirement",
@@ -168,12 +233,57 @@ export const auditActions = {
     category: "access",
     label: "Changed an agent's connectors",
   },
+  // Model connections and budgets (docs/internals/models-and-money.md):
+  // whose models agents use, and what that may cost.
+  "model_connection.added": {
+    category: "access",
+    label: "Added a model connection",
+  },
+  "model_connection.work": {
+    category: "access",
+    label: "Chose the model for Litto and Work & Spaces",
+  },
+  "model_connection.updated": {
+    category: "access",
+    label: "Changed a model connection",
+  },
+  "model_connection.removed": {
+    category: "access",
+    label: "Removed a model connection",
+  },
+  "agent_session.workspace_opened": {
+    category: "access",
+    label: "Opened a session workspace",
+  },
+  "model_connection.sign_in_started": {
+    category: "access",
+    label: "Opened a plan sign-in terminal",
+  },
+  "model_connection.signed_in": {
+    category: "access",
+    label: "Signed in to a plan on a machine",
+  },
+  "model_connection.signed_out": {
+    category: "access",
+    label: "Signed out of a plan",
+  },
+  "agent.model_changed": {
+    category: "agent",
+    label: "Chose an agent's model",
+  },
+  "budget.set": { category: "agent", label: "Set a budget for agents" },
+  "budget.removed": { category: "agent", label: "Removed a budget for agents" },
   // Autopilot (docs/internals/claims.md#the-dispatcher): Lictory merged an
   // agent's pull request under a project's autonomy policy. The actor is
   // the administrator whose policy authorized it.
   "autopilot.merged": {
     category: "agent",
     label: "Autopilot merged a pull request",
+  },
+  // A person merged a commit the code host reported no checks for.
+  "code.merged_without_checks": {
+    category: "agent",
+    label: "Merged a pull request without checks",
   },
   // The Definition of Done (docs/internals/claims.md): a person passed a
   // check without its evidence, or withdrew that. Sign-offs are evidence

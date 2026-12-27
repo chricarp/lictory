@@ -9,6 +9,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { agentsMayWork } from "@lictory/core/domain/parts";
 import type { Database } from "@lictory/core/domain/service";
 import {
   runHostedSession,
@@ -17,7 +18,7 @@ import {
 } from "@lictory/core/factory/hosted/executor";
 import { ensureHostedRunner } from "@lictory/core/factory/runners";
 import {
-  claimSession,
+  claimHostedSession,
   takeHostedSession,
 } from "@lictory/core/factory/sessions";
 
@@ -54,6 +55,7 @@ async function parkedWork(db: Database) {
         isNull(s.agentSession.leaseExpiresAt),
         isNotNull(s.agentSession.leaseToken),
         inArray(s.agentSession.status, ["assigned", "running", "waiting"]),
+        agentsMayWork(s.agentSession.organizationId),
         sql`(${s.agentSession.status} <> 'waiting' or (
           not exists (
             select 1 from ${s.agentApproval} a
@@ -81,6 +83,7 @@ async function queuedOrganizations(db: Database) {
     .where(
       and(
         eq(s.agentSession.status, "queued"),
+        agentsMayWork(s.agentSession.organizationId),
         eq(s.agent.kind, "hosted"),
         isNull(s.agent.archivedAt),
       ),
@@ -110,19 +113,8 @@ export async function nextHostedWork(
   }
   for (const { organizationId } of await queuedOrganizations(db)) {
     const runner = await ensureHostedRunner(db, organizationId);
-    const assignment = await claimSession(db, runner, now);
-    if (!assignment) continue;
-    const [session] = await db
-      .select()
-      .from(s.agentSession)
-      .where(
-        and(
-          eq(s.agentSession.organizationId, organizationId),
-          eq(s.agentSession.id, assignment.sessionId),
-        ),
-      );
-    if (session?.leaseToken === assignment.leaseToken)
-      return { runner, session, leaseToken: assignment.leaseToken };
+    const work = await claimHostedSession(db, runner, now);
+    if (work) return work;
   }
   return null;
 }

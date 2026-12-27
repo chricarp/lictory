@@ -135,9 +135,9 @@ stateDiagram-v2
   pending --> denied: answer
   pending --> answered: answer
   pending --> expired: expire (automatic)
-  approved --> [*]
-  denied --> [*]
-  answered --> [*]
+  approved --> pending: reopen (automatic)
+  denied --> pending: reopen (automatic)
+  answered --> pending: reopen (automatic)
   expired --> [*]
 ```
 
@@ -161,10 +161,10 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-  queued --> assigned: assign (automatic)
+  queued --> assigned: assign (automatic), readopt (automatic)
   assigned --> running: start (automatic)
   running --> waiting: wait (automatic)
-  waiting --> running: resume (automatic)
+  waiting --> running: resume (automatic), readopt (automatic)
   assigned --> completed: finish (automatic)
   running --> completed: finish (automatic)
   waiting --> completed: finish (automatic)
@@ -174,16 +174,19 @@ stateDiagram-v2
   assigned --> queued: requeue (automatic)
   running --> queued: requeue (automatic)
   waiting --> queued: requeue (automatic)
+  waiting --> assigned: readopt (automatic)
+  queued --> running: readopt (automatic)
+  queued --> waiting: readopt (automatic)
   queued --> canceled: cancel
   assigned --> canceled: cancel
   running --> canceled: cancel
   waiting --> canceled: cancel
   failed --> queued: retry
   canceled --> queued: retry
-  completed --> [*]
+  completed --> queued: publish
 ```
 
-Steps that keep the state: `sendMessage`, `interrupt`, `answerApproval`, `continue`.
+Steps that keep the state: `sendMessage`, `interruptMember`, `interrupt`, `answerApproval`, `continue`.
 
 ### claim (`claim`)
 
@@ -241,6 +244,17 @@ stateDiagram-v2
 ```
 
 Steps that keep the state: `plan`.
+
+### machine (`machine`)
+
+```mermaid
+stateDiagram-v2
+  active --> draining: drain
+  draining --> active: resume
+  quarantined --> active: resume
+  active --> quarantined: quarantine
+  draining --> quarantined: quarantine
+```
 
 ### page pull request (`pagePullRequest`)
 

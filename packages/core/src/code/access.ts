@@ -2,9 +2,9 @@ import { and, eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
   canManageProject,
-  capabilitiesOf,
   type Directory,
 } from "@lictory/core/contracts/protocol";
+import { canReviewCode } from "@lictory/core/code/merge-rules";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   authorize,
@@ -75,13 +75,7 @@ export function requireRepositoryLinker(access: CodeAccess, projectId: string) {
 }
 
 export function canWorkWithCode(access: CodeAccess, projectId: string) {
-  const project = access.roster.projects.find((p) => p.id === projectId);
-  return (
-    !!project &&
-    !project.archivedAt &&
-    capabilitiesOf(access.roster.disciplines, access.userId, projectId)
-      .changeProperties
-  );
+  return canReviewCode(access.roster, access.userId, [projectId]);
 }
 
 export function requireCodeWorker(

@@ -5,7 +5,6 @@ import {
   ClipboardCheck,
   FileCheck2,
   Bot,
-  MessagesSquare,
 } from "lucide-react";
 import {
   doneCheckLabel,
@@ -42,7 +41,6 @@ import {
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
-import { shortSha } from "@lictory/platform/components/code/parts";
 import { deliveredEvidence } from "@lictory/platform/components/claims/claim-state";
 
 // Beside a code pull request, the evidence a person merges on: what the
@@ -71,7 +69,6 @@ export function PullRequestEvidence({ pr }: { pr: CodePullRequestEntity }) {
           <LinkedItem key={item.id} item={item} project={project} />
         ))}
       </Panel>
-      <LictoryReviews pr={pr} />
     </>
   );
 }
@@ -304,64 +301,5 @@ function AgentSession({ sessionId }: { sessionId: string }) {
         }
       />
     </Panel>
-  );
-}
-
-// Reviews recorded in Lictory (people's and agents'), bound to the head
-// commit they read: a review of an older head no longer counts.
-function LictoryReviews({ pr }: { pr: CodePullRequestEntity }) {
-  const { agentById } = useFactory();
-  return (
-    <Panel
-      title="Reviews in Lictory"
-      icon={<MessagesSquare />}
-      count={pr.reviews.length}
-    >
-      {pr.reviews.map((review) => {
-        const agent = review.agentId ? agentById.get(review.agentId) : null;
-        return (
-          <li key={review.id} className="px-3.5 py-2.5 text-[13px] leading-5">
-            <p className="flex min-w-0 flex-wrap items-center gap-x-1.5">
-              {agent ? (
-                <AgentActor
-                  agent={agent}
-                  ownerId={review.reviewerId}
-                  size={16}
-                />
-              ) : (
-                <ReviewerName id={review.reviewerId} name={review.agentName} />
-              )}
-              <span className="text-muted-foreground">
-                {review.decision === "approve"
-                  ? "approved"
-                  : "requested changes"}
-              </span>
-              <code className="font-mono text-xs text-muted-foreground">
-                {shortSha(review.headSha)}
-              </code>
-              {!review.current && (
-                <span className="text-xs text-muted-foreground">
-                  · an older head
-                </span>
-              )}
-            </p>
-            {review.body && (
-              <p className="mt-0.5 line-clamp-3 text-xs text-muted-foreground">
-                {review.body}
-              </p>
-            )}
-          </li>
-        );
-      })}
-    </Panel>
-  );
-}
-
-function ReviewerName({ id, name }: { id: string; name: string | null }) {
-  const { memberName } = useWorkspace();
-  return (
-    <span className="font-medium">
-      {name ? `${name} via ${memberName(id)}` : memberName(id)}
-    </span>
   );
 }

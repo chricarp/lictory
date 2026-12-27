@@ -93,7 +93,7 @@ export function createCodeReconciler(
           ),
         )
         .returning();
-      if (!claimed) return "skipped" as const;
+      if (!claimed?.connectionId) return "skipped" as const;
       const [row] = await db
         .select()
         .from(s.codeConnection)

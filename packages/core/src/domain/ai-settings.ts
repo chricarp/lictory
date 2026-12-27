@@ -12,6 +12,7 @@
 //   (`aiState()`); a save announces itself on `lictory_ai_settings`, so
 //   `watchAiSettings` loads the new version at once and refreshes the
 //   organizations' directories.
+import { machineAccess } from "@lictory/core/gateway/models";
 import { eq, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -398,6 +399,7 @@ export async function saveAiSettings(
     .insert(s.instanceAiSetting)
     .values({
       id: ROW,
+      machines: input.machines,
       settings: plain,
       secrets: encrypted,
       version: 1,
@@ -406,6 +408,7 @@ export async function saveAiSettings(
     .onConflictDoUpdate({
       target: s.instanceAiSetting.id,
       set: {
+        machines: input.machines,
         settings: plain,
         secrets: encrypted,
         version: sqlIncrement,
@@ -438,6 +441,7 @@ export async function saveAiSettings(
               }
             : null,
       // Which secrets changed, never their values.
+      machines: input.machines,
       keysChanged: changedSecrets(input),
       // The keys stored before could not be decrypted and were replaced.
       ...(keysUnreadable ? { unreadableKeysReplaced: true } : {}),
@@ -461,6 +465,29 @@ export async function saveAiSettings(
   return next;
 }
 
+// This permission also applies when the provider itself comes from the environment.
+export async function setMachineAccess(
+  db: Database,
+  actor: InstanceActor,
+  machines: boolean,
+) {
+  const values = {
+    machines,
+    updatedById: actor.user?.id ?? null,
+    updatedAt: new Date(),
+  };
+  await db
+    .insert(s.instanceAiSetting)
+    .values({ id: ROW, ...values })
+    .onConflictDoUpdate({ target: s.instanceAiSetting.id, set: values });
+  await recordInstanceAudit(
+    db,
+    actor,
+    "ai.configured",
+    { type: "ai", id: ROW, label: "AI provider" },
+    { machines },
+  );
+}
 const sqlIncrement = sql`${s.instanceAiSetting.version} + 1`;
 
 function originOf(url: string | undefined) {
@@ -511,6 +538,7 @@ export async function aiSettingsView(db: Database) {
   };
   return {
     source: environment.source === "environment" ? "environment" : "console",
+    machines: await machineAccess(db),
     editable:
       environment.source !== "environment" && environment.consoleAllowed,
     consoleAllowed: environment.consoleAllowed,

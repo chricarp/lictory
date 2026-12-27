@@ -1,6 +1,6 @@
 ---
 title: Page templates
-description: Start a page from a template (product requirements, design doc, runbook, decision record, retrospective or iteration notes) and know what each one gives you.
+description: Start a page from a template (product requirements, design doc, runbook, decision record, retrospective or sprint notes) and know what each one gives you.
 ---
 
 A template gives a new page headings, a short prompt under each, and,
@@ -33,9 +33,9 @@ the page tree, or **New subpage** in a page's actions
 </Step>
 <Step>
 
-**Choose an iteration** (iteration notes and retrospectives in a project
-space). The optional **Iteration** field offers the project's uncompleted
-iterations, the active one preselected. **No live list** leaves the list
+**Choose a sprint** (sprint notes and retrospectives in a project
+space). The optional **Sprint** field offers the project's uncompleted
+sprints, the active one preselected. **No live list** leaves the list
 out.
 
 </Step>
@@ -50,29 +50,30 @@ it with **Edit** in a Direct space or **Start a branch** in a Reviewed one
 
 ## The templates
 
-| Template                 | Sections                                                                                                               | Live work list                                                   |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| **Blank**                | An empty page                                                                                                          | None                                                             |
-| **Product requirements** | Problem, Goals, Non-goals, Requirements, Open questions                                                                | **Related work**: the items the page mentions                    |
-| **Design doc**           | Context, Proposal, Alternatives considered, Risks and failure behavior, Rollout, Decisions                             | **Related work**: the items the page mentions                    |
-| **Runbook**              | When to use this runbook, Before you start (tasks: access you need, who to tell), Steps, Verify, Roll back, Escalation | None                                                             |
-| **Decision record**      | Status (_Proposed_), Context, Decision, Options considered, Consequences                                               | None                                                             |
-| **Retrospective**        | What went well, What did not go well, What we learned, Actions                                                         | **Work in the iteration**, when you chose an iteration           |
-| **Iteration notes**      | Goal, Work, Risks, Notes, Retrospective (What went well, What to change), Follow-ups                                   | The iteration's work under **Work**, when you chose an iteration |
+| Template                 | Sections                                                                                                               | Live work list                                            |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Blank**                | An empty page                                                                                                          | None                                                      |
+| **Product requirements** | Problem, Goals, Non-goals, Requirements, Open questions                                                                | **Related work**: the items the page mentions             |
+| **Design doc**           | Context, Proposal, Alternatives considered, Risks and failure behavior, Rollout, Decisions                             | **Related work**: the items the page mentions             |
+| **Runbook**              | When to use this runbook, Before you start (tasks: access you need, who to tell), Steps, Verify, Roll back, Escalation | None                                                      |
+| **Decision record**      | Status (_Proposed_), Context, Decision, Options considered, Consequences                                               | None                                                      |
+| **Retrospective**        | What went well, What did not go well, What we learned, Actions                                                         | **Work in the sprint**, when you chose a sprint           |
+| **Sprint notes**         | Goal, Work, Risks, Notes, Retrospective (What went well, What to change), Follow-ups                                   | The sprint's work under **Work**, when you chose a sprint |
 
 An italic prompt under each heading says what belongs there (_Describe the
-expected behavior, including failure cases._); replace it as you write. The
+expected behavior, including failure cases._). Write over it: your own text is
+not italic. The
 design doc and decision record prompts suggest `/` → **Decision** to show a
 decision recorded on a work item; the requirements prompt suggests creating
 a work item from a selected requirement.
 
-## Iteration notes from the board or backlog
+## Sprint notes from the board or backlog
 
-**Create iteration notes** in an iteration's context pages (on the board,
-the backlog or the iteration report) creates the page from this template in
+**Create sprint notes** in a sprint's context pages (on the board,
+the backlog or the sprint report) creates the page from this template in
 a space you can edit, with the goal filled in, and keeps it as the
-iteration's context page. See
-[context pages](/knowledge/context-pages#create-iteration-notes).
+sprint's context page. See
+[context pages](/knowledge/context-pages#create-sprint-notes).
 
 ## What to watch for
 
@@ -81,8 +82,8 @@ iteration's context page. See
 - **Live lists show today's work.** A work list stores its query, not its
   items, so an old version shows the items as they are now. See
   [live work lists](/spaces/blocks#live-work-lists).
-- **The iteration list needs a project.** Only pages in project or team
-  spaces offer **Iteration**, for uncompleted iterations. Without it, add a
+- **The sprint list needs a project.** Only pages in project or team
+  spaces offer **Sprint**, for uncompleted sprints. Without it, add a
   list later with `/` → **Work list**.
 - **Templates are fixed.** You cannot add or change templates. To reuse your
   own structure, keep an example page and copy from it.
@@ -95,5 +96,5 @@ iteration's context page. See
 - Start product requirements in a page when the problem spans several items,
   then **Create work item** from each requirement: every item keeps a quote
   of the exact version it came from.
-- Give each sprint a notes page from **Create iteration notes**: goal, live
+- Give each sprint a notes page from **Create sprint notes**: goal, live
   work and retrospective in one place.

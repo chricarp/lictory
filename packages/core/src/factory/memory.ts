@@ -176,7 +176,7 @@ export async function rememberNote(
   if (!caller)
     throw new DomainError(
       "forbidden",
-      "Only an agent keeps memory notes. Add a note to an agent's memory on its page (Factory → Agents → the agent → Memory).",
+      "Only an agent keeps memory notes. Add a note to an agent's memory on its page (Agents → the agent → Memory).",
     );
   const content = noteContent(input.content);
   return factoryWrite(db, organizationId, async (tx) => {

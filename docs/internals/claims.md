@@ -42,26 +42,26 @@ claim back with `alreadyHeld` instead of a conflict; nothing moves twice.
 The dispatcher sweeps claims whose lease ended and releases them
 (`expired`); until the sweep, the holder can still renew. A new claim of the
 same item sweeps an expired one first. A claim whose session is still
-queued (every runner busy, or none online) is renewed before either sweep
-(`renewQueuedSessionClaims`): waiting for a runner is not a failed
+queued (every machine busy, or none online) is renewed before either sweep
+(`renewQueuedSessionClaims`): waiting for a machine is not a failed
 attempt. It still ends with its session (canceled, failed), when a
 person releases it, or by its lease once the session is no longer queued.
 
 **People do not claim.** Claims are agents' leases (`agent_required`
 otherwise); people assign items to themselves. Litto does not claim delivery
 work. External MCP agents claim with their access token as the agent
-identity, so external agents use the same loop as runner agents.
+identity, so external agents use the same loop as machine agents.
 
 ### Claimability
 
 `claimability(item, facts)` in `claims/claimability.ts` is the one rule. The
-claim transaction enforces it, `listClaimableItems` and the Factory queue
-show it, and the browser computes it from its synchronized store with the
-same function. `listClaimableItems` gathers its facts in one statement from
-the stored projections and the domain's relations and backoffs
-(`readClaimable` in `domain/agent-reads.ts`) instead of a snapshot per
-project; `benchmarks/read-path.test.ts` holds its answer equal to the
-snapshot path (`listClaimable`). An item is claimable when:
+claim transaction enforces it, `listClaimableItems` and the project's Agent
+queue show it, and the browser computes it from its synchronized store with the
+same function. `listClaimableItems` gathers its facts in one statement from the
+stored projections and the domain's relations and backoffs (`readClaimable` in
+`domain/agent-reads.ts`) instead of a snapshot per project;
+`benchmarks/read-path.test.ts` holds its answer equal to the snapshot path
+(`listClaimable`). An item is claimable when:
 
 - its project delivers natively (`external_delivery` otherwise: the delivery
   tool owns execution);
@@ -85,9 +85,9 @@ snapshot path (`listClaimable`). An item is claimable when:
   linked: #12 by Ada"). Pull requests an agent session of this factory
   opened do not count, so work whose agent's claim ended can be taken
   again. Only an agent whose session a person started on that very item
-  may claim it anyway: people can still start an agent explicitly. The
-  rule reads the Code module's mirror through the `DeliveryEvidenceSource`
-  port, only for items otherwise claimable;
+  may claim it anyway, also when it is started already: people can still
+  start an agent explicitly. The rule reads the Code module's mirror through
+  the `DeliveryEvidenceSource` port, only for items otherwise claimable;
 - the workflow has an active started status;
 - its type is not a container (`isTopLevel`, Epic by default): a container
   groups implementation work, and agents take its children. An agreed
@@ -114,6 +114,13 @@ for its owner, so the readiness policy, accepted scope, iteration events,
 activity and notifications apply exactly as for a person's board move. The
 owner needs `changeProperties` in the project; an agent never has more access
 than its person.
+
+A session a person starts on an item (`startSessionOnItem`) moves it the same
+way, attributed to the person and without a claim, and assigns it to them when
+nobody has it: the board, pages and channels then show who works on it, and its
+Definition of Done can complete it. An item whose scope is not agreed stays
+where it is, as with a read-only session or a person who may not move it; the
+session starts all the same.
 
 Whatever moves the item afterwards, the claim follows (`followItemClaim`,
 called by `applyMutation` for every item command): Done completes it,
@@ -164,7 +171,7 @@ One row per project (`autonomy_policy`; none means Assist):
 | Field                   | Meaning                                                                                      |
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | `level`                 | Assist (people start every session), Build (the dispatcher starts sessions), Autopilot       |
-| `implementerAgentIds`   | Runner agents the dispatcher starts sessions for                                             |
+| `implementerAgentIds`   | Machine agents the dispatcher starts sessions for                                            |
 | `reviewerAgentId`       | The agent whose approval of a pull request's head commit counts as code review               |
 | `maxConcurrentSessions` | Most live claims the dispatcher fills the project up to (agents' own claims count too)       |
 | `reportingChannelId`    | Optional channel where dispatched sessions post their card and agent questions are announced |
@@ -178,28 +185,29 @@ Only project and organization administrators set it, in the browser
 its own autonomy). Every change writes the configuration audit with the
 previous policy, and the settings page restores an earlier version as a new
 one. Saving validates against the Factory's agents: implementers must be
-runner agents whose scope includes the project, acting for people who can
+machine agents whose scope includes the project, acting for people who can
 change properties there. Optimistic concurrency (`expectedVersion`) refuses
 a save over a newer policy.
 
 **Lowering autonomy releases nothing.** Claims in flight continue; people
-release them from the Factory queue or the item. The dispatcher stops
+release them from the Agent queue or the item. The dispatcher stops
 starting new sessions.
 
 ## Definition of Done
 
 The delivery twin of the Definition of Ready, per project
 (`definition_of_done`; none means Lictory's defaults: a linked pull request
-merged and required checks passed). Kinds:
+merged and, where the repository has CI, required checks passed). Kinds:
 
 - `pull_request_merged`: a linked code pull request is merged and none is
   still open;
-- `checks_passed`: the code host's required checks passed on the head
-  commit. A commit the host reported no checks for (or none of whose
-  reported checks it marks required) does not pass: an absent check is no
-  evidence that CI passed, and the detail says so ("The code host has
-  reported no checks for the head commit of …"). A project without CI
-  removes the check;
+- `checks_passed`: the code host's required checks passed on the head commit. A
+  commit the host reported no checks for (or none of whose reported checks it
+  marks required) does not pass: an absent check is no evidence that CI passed,
+  and the detail says so ("The code host has reported no checks for the head
+  commit of …"). A project without CI removes the check. When a person merges a
+  commit without checks ([code hosts](code-hosts.md)), their merge passes this
+  check by hand and the record says so;
 - `code_review_approved`: the reviewer agent approved the head commit (any
   reviewer when the policy names none). An agent's approval is a review
   recorded in Lictory for that commit (`reviewCodePullRequest`, see
@@ -219,15 +227,19 @@ evidence that agents' work is done is never recorded by an agent.
 
 `evaluateDefinitionOfDone` (`claims/definition-of-done.ts`) is pure: checks,
 code evidence, the reviewer agent and sign-offs in, one result per check
-out. It is evaluated for native items in progress or claimed and projected as
-`doneEvaluation` in the item's scope. A Done item leaves the projection; the
+out. It is evaluated for native items in progress or claimed, and for items
+whose pull request merged before anybody started them. It is
+projected as `doneEvaluation` in the item's scope. A Done item leaves the projection; the
 `definition_of_done_passed` activity that moved it keeps each check (with its
 evidence sentence) and the pull requests it read, and the item and its pull
 requests show that record while the item stays in that Done. When every check passes (and there is
 at least one), the item moves to the project's first Done status through
 `updateWorkItem`, attributed to the accountable person (the live claim's
-owner, else the assignee) with `automation: definition_of_done`, and records
-the delivered revision. A passing item that cannot move says why (`held`):
+owner, else the assignee, else who opened the merged pull request) with
+`automation: definition_of_done`, and records
+the delivered revision. An item whose checks
+completed it once and that a person moved back before "started" is not moved
+again: that was their decision. A passing item that cannot move says why (`held`):
 no accepted scope, nobody accountable, or the accountable person cannot
 change properties. An empty definition means people always move work to Done
 themselves.
@@ -243,11 +255,11 @@ work.
 
 `runDispatcher` (`claims/dispatcher.ts`) is deterministic worker code (the
 `factory` job, every `WORKER_FACTORY_INTERVAL_MS`, default one minute, while
-there are live claims or a Build or Autopilot project with a runner online,
+there are live claims or a Build or Autopilot project with a machine online,
 and woken by the `factory` work signal: policy and claim changes, and
 accepting an item's delivery scope, so accepted work is dispatched within
 seconds rather than at the next round). It only visits organizations with
-live claims, or a project on Build or Autopilot and a runner online
+live claims, or a project on Build or Autopilot and a machine online
 (`AgentDirectory.mayRun`; without one nothing could be reserved), so idle
 organizations cost nothing. Per organization, under its lock:
 
@@ -259,12 +271,12 @@ organizations cost nothing. Per organization, under its lock:
    fails.
 4. For each Build or Autopilot project: reserve claimable items in rank
    order up to `maxConcurrentSessions`, each for the least busy implementer,
-   as `starting` claims. Only implementers an online runner can run are
-   chosen (the `AgentDirectory`'s `runnable`: the runner side's own rule,
+   as `starting` claims. Only implementers an online machine can run are
+   chosen (the `AgentDirectory`'s `runnable`: the machine side's own rule,
    `runnerCanRun`); with none, nothing is reserved and the items wait in the
-   queue rather than being started and backed off. Runner capacity is not
+   queue rather than being started and backed off. Machine capacity is not
    counted: the policy's limit is the cap, and a session queued behind busy
-   runners keeps its claim until a slot frees. Nor is an implementer chosen
+   machines keeps its claim until a slot frees. Nor is an implementer chosen
    once its queued and working sessions reach its own limit of sessions at
    once (`spareSessions`, [factory limits](factory.md#limits)); follow-ups
    (step 3) draw on the same count first. Work a person owns stays theirs: an item assigned
@@ -301,7 +313,7 @@ back (`claims/follow-up.ts`), so the factory does not stop where a person
 would push a fix. A claim gets a follow-up when, at a dispatcher run:
 
 - its project is on **Build or Autopilot** and the policy still names its
-  agent as an implementer it can start, which an online runner can run
+  agent as an implementer it can start, which an online machine can run
   (Assist: people start every session, by hand as before);
 - the claim is `active` and its session has completed, and so has the
   newest session continuing it, if a person continued it (none is queued,
@@ -334,7 +346,7 @@ person's continuation is not a round: rounds count only the dispatcher's
 `claim_follow_up` entries, so the head that continuation pushes is followed
 up like any other. Its commits update the same pull request (Code opens nothing
 for another session's branch). The started session becomes the claim's
-session, so the claim follows it: renewed while it is queued for a runner
+session, so the claim follows it: renewed while it is queued for a machine
 (like a first dispatch, waiting is not a failure, plans no other follow-up
 and uses no round), kept for delivery when it completes, released when it
 fails or a person cancels it. Like any dispatched session, a failed or
@@ -352,7 +364,7 @@ canceled follow-up is retried from the factory queue, not in place.
   a head and count on every head.
 - **At most three per claim** (`MAX_FOLLOW_UPS`). A fourth failing head
   holds the item (`dispatch_backoff`, `claim_follow_up_held`): the claim
-  keeps the item and says why, the factory queue shows "Follow-ups held"
+  keeps the item and says why, the Agent queue shows "Follow-ups held"
   with Retry, and a person pushes the fix, releases the claim or retries.
   Retrying starts a fresh count. A refused start backs off like a failed
   dispatch (`claim_dispatch_failed`).
@@ -381,11 +393,11 @@ per head.
 ## Ports
 
 Claims own the loop's rules; the Factory and Code modules implement the
-boundaries in `claims/ports.ts` and install them with
-`configureClaimPorts` at process start. The defaults keep Lictory working
-with neither module: nothing is dispatched ("No runner agents are
-configured"), code checks read as not satisfied with the reason ("No code
-host is connected"), nothing is merged.
+boundaries in `claims/ports.ts` and install them with `configureClaimPorts` at
+process start. The defaults keep Lictory working with neither module: nothing is
+dispatched ("No agents that work on machines are configured"), code checks read
+as not satisfied with the reason ("No code host is connected"), nothing is
+merged.
 
 | Port                     | Implemented by | Called                                                                  |
 | ------------------------ | -------------- | ----------------------------------------------------------------------- |
@@ -409,7 +421,7 @@ network service. The Factory's implementations are described in
 The other direction is not a port: the Factory calls
 `claims/session-follow.ts` after its own writes commit (claims take the
 exclusive lock its shared-lock writes never upgrade to).
-`renewSessionClaims` keeps the claim of a session whose runner renewed its
+`renewSessionClaims` keeps the claim of a session whose machine renewed its
 lease (at most every five minutes). `followSessionEnd` releases the claim of
 a failed (`session_failed`, a failed dispatch attempt) or canceled
 (`session_canceled`, held until someone retries) session and returns the

@@ -35,7 +35,7 @@ export const capabilityMeta: Record<
   changeProperties: {
     label: "Change properties",
     description:
-      "Status, priority, owner, parent, labels, milestones, iterations and ordering.",
+      "Status, priority, owner, parent, labels, milestones, sprints and ordering.",
   },
   requestReviews: {
     label: "Request reviews",
@@ -202,7 +202,7 @@ export function People() {
           version={invitesVersion}
         />
       )}
-      <OrganizationAgents />
+      {organization.parts.factory && <OrganizationAgents />}
     </>
   );
 }
@@ -222,7 +222,7 @@ function PendingInvitations({
   organizationId: string;
   version: number;
 }) {
-  const { directory } = useWorkspace();
+  const { directory, organization } = useWorkspace();
   const [invitations, setInvitations] = useState<PendingInvitation[]>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -272,16 +272,17 @@ function PendingInvitations({
                   {directory.projects.find(
                     (p) => p.id === i.placement?.projectId,
                   )?.name ?? "unavailable project"}
-                  {i.placement.disciplineIds
-                    .map(
-                      (id) =>
-                        directory.disciplines.find(
-                          (d) => d.id === id && !d.archivedAt,
-                        )?.name,
-                    )
-                    .filter(Boolean)
-                    .map((name) => ` · ${name}`)
-                    .join("")}
+                  {organization.parts.work &&
+                    i.placement.disciplineIds
+                      .map(
+                        (id) =>
+                          directory.disciplines.find(
+                            (d) => d.id === id && !d.archivedAt,
+                          )?.name,
+                      )
+                      .filter(Boolean)
+                      .map((name) => ` · ${name}`)
+                      .join("")}
                 </p>
               )}
             </div>
@@ -324,7 +325,8 @@ function Invite({
   organizationId: string;
   onSent: () => void;
 }) {
-  const { directory, isAdmin, userId } = useWorkspace();
+  const { directory, isAdmin, userId, organization } = useWorkspace();
+  const { work } = organization.parts;
   const projects = directory.projects.filter((p) => !p.archivedAt);
   const eligible = projects.filter(
     (p) =>
@@ -359,7 +361,14 @@ function Invite({
             body: JSON.stringify({
               organizationId,
               recipient,
-              ...(projectId ? { placement: { projectId, disciplineIds } } : {}),
+              ...(projectId
+                ? {
+                    placement: {
+                      projectId,
+                      disciplineIds: work ? disciplineIds : [],
+                    },
+                  }
+                : {}),
             }),
           });
           const result = (await response.json()) as {
@@ -399,9 +408,9 @@ function Invite({
               setRecipient(e.target.value);
               setUrl(undefined);
             }}
-            placeholder="Email or @username"
+            placeholder="Email or @handle"
             required
-            aria-label="Teammate email or username"
+            aria-label="Teammate email or handle"
           />
           <Button
             type="submit"
@@ -436,7 +445,8 @@ function Invite({
             ))}
           </DropdownSelect>
         </label>
-        {projectId &&
+        {work &&
+          projectId &&
           directory.disciplines
             .filter((d) => d.projectId === projectId && !d.archivedAt)
             .map((d) => (
@@ -456,9 +466,11 @@ function Invite({
               </label>
             ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Project and disciplines are optional.
-      </p>
+      {work && (
+        <p className="text-xs text-muted-foreground">
+          Project and disciplines are optional.
+        </p>
+      )}
       <InlineError>{error}</InlineError>
       {url && (
         <label

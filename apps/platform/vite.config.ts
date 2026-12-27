@@ -397,6 +397,7 @@ export default defineConfig(({ mode }) => {
     "/zero": { target: zeroOrigin, ws: true, changeOrigin: true },
     // The browser's Origin is kept: the service accepts only PLATFORM_URL.
     "/collaboration": { target: collaborationOrigin, ws: true },
+    "/_workspace": { target: apiOrigin, ws: true, xfwd: true },
   };
   const port = Number(setting("PORT", "3120"));
   return {
@@ -418,7 +419,7 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: [
         {
-          find: /^@lictory\/(core|ui|zero)\/(.*)$/,
+          find: /^@lictory\/(core|ui|zero|machine-protocol)\/(.*)$/,
           replacement: workspace("packages/$1/src/$2"),
         },
         {

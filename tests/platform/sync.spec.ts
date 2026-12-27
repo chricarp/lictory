@@ -238,7 +238,7 @@ test("a description saved against an outdated revision is refused by the server 
     // Ben's view still shows revision 1, so his edit is based on it.
     await ben.page.getByRole("button", { name: "Edit", exact: true }).click();
     const draft = "# Behavior\n\nPayouts run weekly on Fridays.";
-    await fillMarkdown(ben.page, "Specification", draft);
+    await fillMarkdown(ben.page, "Description", draft);
     await ben.page.getByRole("button", { name: /Save revision 2/ }).click();
     zero.restore();
     const toast = ben.page.locator('[data-slot="toast"]', {

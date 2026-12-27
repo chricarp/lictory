@@ -347,26 +347,26 @@ export const iteration = stateMachine({
   name: "iteration",
   states: {
     planned: "Not started; work can be planned into it.",
-    active: "Underway. One iteration per project is active at a time.",
+    active: "Underway. One sprint per project is active at a time.",
     completed: "Finished; its report is frozen.",
   },
   steps: {
     plan: {
       does: "Plan work into it",
       from: ["planned", "active"],
-      refused: "That iteration is completed. Choose an active or planned one.",
+      refused: "That sprint is completed. Choose an active or planned one.",
     },
     start: {
       does: "Start",
       from: ["planned"],
       to: "active",
-      refused: "Only a planned iteration can be started.",
+      refused: "Only a planned sprint can be started.",
     },
     complete: {
       does: "Complete",
       from: ["active"],
       to: "completed",
-      refused: "Only the active iteration can be completed.",
+      refused: "Only the active sprint can be completed.",
     },
   },
 });
@@ -529,23 +529,23 @@ export const pagePullRequest = stateMachine({
 export const agentSession = stateMachine({
   name: "agent session",
   states: {
-    queued: "Waiting for a runner that may run its agent.",
-    assigned: "Claimed by a runner, which is preparing the workspace.",
+    queued: "Waiting for a machine that may run its agent.",
+    assigned: "Claimed by a machine, which is preparing the workspace.",
     running: "The agent is working.",
     waiting:
       "The agent waits on a person: a decision it asked for, or the next message.",
     completed: "The agent finished; its result is a claim, not proof.",
     failed:
-      "Stopped by an error, after its runner was lost too often, or after working longer than its agent allows.",
+      "Stopped by an error, after its machine was lost too often, or after working longer than its agent allows.",
     canceled: "Stopped by a person.",
   },
   steps: {
     assign: {
-      does: "Be claimed by a runner",
+      does: "Be claimed by a machine",
       from: ["queued"],
       to: "assigned",
       automatic: true,
-      refused: "This session is not waiting for a runner.",
+      refused: "This session is not waiting for a machine.",
     },
     start: {
       does: "Start working",
@@ -553,7 +553,7 @@ export const agentSession = stateMachine({
       to: "running",
       idempotent: true,
       automatic: true,
-      refused: "This session is not assigned to a runner.",
+      refused: "This session is not assigned to a machine.",
     },
     wait: {
       does: "Wait for a person's decision or next message",
@@ -579,11 +579,19 @@ export const agentSession = stateMachine({
       refused: "This session is no longer active.",
     },
     requeue: {
-      does: "Return to the queue when its runner is lost",
+      does: "Return to the queue when its machine is lost",
       from: ["assigned", "running", "waiting"],
       to: ["queued", "failed"],
       automatic: true,
-      refused: "This session is not held by a runner.",
+      refused: "This session is not held by a machine.",
+    },
+    // Only for a machine that came back with the work nobody took over.
+    readopt: {
+      does: "Go on where its machine came back",
+      from: ["queued", "waiting"],
+      to: ["assigned", "running", "waiting"],
+      automatic: true,
+      refused: "Another machine has this session, or it is over.",
     },
     overrun: {
       does: "Fail after working longer than its agent allows",
@@ -600,6 +608,11 @@ export const agentSession = stateMachine({
           ? "This session is completed. Continue it in a new session."
           : `This session is ${state}. Retry it or start a new session.`,
     },
+    interruptMember: {
+      does: "Stop one active thread in a live session",
+      from: ["running", "waiting"],
+      refused: "Only a live session has an agent to stop.",
+    },
     interrupt: {
       does: "Stop the agent's current turn; it waits for the next message",
       // A waiting agent has no turn to stop: it already waits on a person.
@@ -613,7 +626,7 @@ export const agentSession = stateMachine({
     },
     answerApproval: {
       does: "Approve or deny what the agent asked for",
-      from: ["waiting"],
+      from: ["queued", "running", "waiting"],
       refused: (state) =>
         `This session is ${state}; nothing is waiting for an answer.`,
     },
@@ -633,6 +646,13 @@ export const agentSession = stateMachine({
           ? "A completed session is history. Continue it in a new session instead."
           : "Only a failed or canceled session can be retried.",
     },
+    publish: {
+      does: "Publish the saved work again",
+      from: ["completed"],
+      to: "queued",
+      refused:
+        "Only work that is done and that the code host does not have can be published again. Retry a session that failed.",
+    },
     // The parent stays as it is: a new session, on its branch, carries on.
     continue: {
       does: "Continue in a new session on the same branch",
@@ -641,6 +661,40 @@ export const agentSession = stateMachine({
         state === "failed" || state === "canceled"
           ? "Only a completed session can be continued. Retry this one."
           : "Only a completed session can be continued. Message it while it is active.",
+    },
+  },
+});
+
+// What an administrator has a machine of the Factory do. Revoking it ends its
+// credential and is not a state.
+export const machine = stateMachine({
+  name: "machine",
+  states: {
+    active: "Takes sessions.",
+    draining: "Finishes what it has and takes nothing new.",
+    quarantined: "Lost what it had. Nothing it sends counts.",
+  },
+  steps: {
+    drain: {
+      does: "Drain",
+      from: ["active"],
+      to: "draining",
+      idempotent: true,
+      refused: "This machine is out of service. Put it back in service first.",
+    },
+    resume: {
+      does: "Put back in service",
+      from: ["draining", "quarantined"],
+      to: "active",
+      idempotent: true,
+      refused: "This machine is in service.",
+    },
+    quarantine: {
+      does: "Take out of service at once",
+      from: ["active", "draining"],
+      to: "quarantined",
+      idempotent: true,
+      refused: "This machine is out of service.",
     },
   },
 });
@@ -656,7 +710,7 @@ export const agentApproval = stateMachine({
     approved: "Approved by a person.",
     denied: "Denied by a person.",
     answered: "Answered in words by a person (a question, not a permission).",
-    expired: "The session ended before anyone answered.",
+    expired: "The session ended or the machine closed the request.",
   },
   steps: {
     answer: {
@@ -666,11 +720,18 @@ export const agentApproval = stateMachine({
       refused: (state) => `This request was already ${state}.`,
     },
     expire: {
-      does: "Expire when its session ends",
+      does: "Expire when its session ends or the machine closes the request",
       from: ["pending"],
       to: "expired",
       automatic: true,
       refused: "This request was already answered.",
+    },
+    reopen: {
+      does: "Ask again when the answer did not reach the agent",
+      from: ["approved", "denied", "answered"],
+      to: "pending",
+      automatic: true,
+      refused: "Nobody answered this request.",
     },
   },
 });
@@ -988,6 +1049,16 @@ export const statusColumns: Record<string, AnyStateMachine | StatusOwner> = {
     owner: "intelligence/chat/runs.ts",
   },
   agent_session_status: declared(agentSession),
+  "session_attempt.state": {
+    moves: "job",
+    owner:
+      "claimed, reported and ended in factory/machines, fenced by its lease",
+  },
+  "runner.state": declared(machine),
+  "machine_sign_in.state": {
+    moves: "consequence",
+    owner: "what a machine reports of its sign-ins, in gateway/sign-ins.ts",
+  },
   agent_approval_status: declared(agentApproval),
   slack_installation_status: {
     moves: "consequence",

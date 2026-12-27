@@ -46,9 +46,9 @@ agent ids and handles, naming the agent an authenticated call executes as
 (from the token's agent scope), and two in-transaction hooks: `mentioned`
 when a message mentions agents and `replied` for every thread reply. The
 Factory registers it: a mention by a person who may use the agent starts a
-session whose thread is the message's thread, and a reply by the session's
-requester or the agent's owner steers it; see
-[sessions in channels](factory.md#sessions-in-channels). The hooks only
+session whose thread is the message's thread, and a reply by someone who may
+steer the session steers it; see
+[who may steer](factory.md#who-may-steer). The hooks only
 write rows (sessions, inputs, cards) in the message's transaction; the
 events say who wrote the message and whether through an agent or a token,
 because only a person's own words start or steer work. With no directory registered, agents are
@@ -391,7 +391,7 @@ this is a data scope, off by default, not an AI switch. Otherwise
 embedded agent's surface withhold their text and files (`ai-access.ts`), so
 Slack content never reaches the AI provider. A person's own MCP client reads
 what the person reads. Any new feature that sends channel text to an AI
-provider (summaries, the Factory's built-in harness) must apply
+provider (summaries, hosted agents) must apply
 `intelligenceMayReadSlack` to Slack-written rows. The Factory does for the
 thread it quotes when a mention starts a session; the mention (and a
 steering reply) is the mapped person's own request to that agent and is

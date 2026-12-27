@@ -36,6 +36,7 @@ import {
   renewQueuedSessionClaims,
 } from "@lictory/core/claims/service";
 import { requireStep } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import {
   applyMutation,
   lock,
@@ -82,7 +83,8 @@ async function activeOrganizations(db: Database, now: Date) {
         where state in ('starting', 'active', 'waiting')
       union all
       select organization_id, false from ${s.autonomyPolicy}
-        where level <> 'assist') active
+        where level <> 'assist'
+          and ${partOn(s.autonomyPolicy.organizationId, "factory")}) active
     group by organization_id`,
   );
   const mayRun = rows.some((r) => !r.claims)
@@ -171,7 +173,7 @@ async function reserve(
         item.assigneeId
           ? implementers.filter((a) => a.ownerId === item.assigneeId)
           : implementers
-      ).filter((a) => (spare.get(a.id) ?? 0) > 0);
+      ).filter((a) => (spare.get(a.id)?.left ?? 0) > 0);
       if (!eligible.length) continue;
       // The least busy implementer; ties go to the policy's order.
       const agent = [...eligible].sort(
@@ -194,7 +196,7 @@ async function reserve(
         })
         .returning();
       load.set(agent.id, (load.get(agent.id) ?? 0) + 1);
-      spare.set(agent.id, (spare.get(agent.id) ?? 0) - 1);
+      spare.get(agent.id)!.left--;
       capacity--;
       reservations.push({
         claimId: claim!.id,
@@ -541,6 +543,9 @@ export async function runDispatcher(
         );
         result.completed += followed.completed;
         result.merges += followed.merges;
+        // With the Factory off or stopped, claims still expire but nothing starts.
+        if (roster.agentsStopped || roster.parts?.factory === false)
+          return { followUps: [], reservations: [] };
         // Follow-ups and new work draw on one count of the sessions each
         // agent can still take; claimed work goes first.
         const agents = await dispatchAgents(tx, organizationId, now);

@@ -50,7 +50,7 @@ export const capabilityMeta: Record<
   changeProperties: {
     label: "Change properties",
     description:
-      "Status, priority, owner, parent, labels, milestones, iterations, ordering and archiving.",
+      "Status, priority, owner, parent, labels, milestones, sprints, ordering and archiving.",
   },
   requestReviews: {
     label: "Request reviews",

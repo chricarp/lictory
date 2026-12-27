@@ -83,3 +83,40 @@ export function decryptCredential<T>(
   ]);
   return JSON.parse(plain.toString("utf8")) as T;
 }
+
+// Files and conversations of agent sessions, with the same key. The row and
+// what it is are bound too: a ciphertext never opens as another row's.
+const boundTo = (organizationId: string, purpose: string, id: string) =>
+  Buffer.from(JSON.stringify([organizationId, purpose, id]));
+
+export function sealBytes(
+  organizationId: string,
+  purpose: string,
+  id: string,
+  value: Uint8Array,
+) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key(), iv);
+  cipher.setAAD(boundTo(organizationId, purpose, id));
+  const data = Buffer.concat([cipher.update(value), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), data]);
+}
+
+export function openBytes(
+  organizationId: string,
+  purpose: string,
+  id: string,
+  sealed: Buffer,
+) {
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    key(),
+    sealed.subarray(0, 12),
+  );
+  decipher.setAAD(boundTo(organizationId, purpose, id));
+  decipher.setAuthTag(sealed.subarray(12, 28));
+  return Buffer.concat([
+    decipher.update(sealed.subarray(28)),
+    decipher.final(),
+  ]);
+}

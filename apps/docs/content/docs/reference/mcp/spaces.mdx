@@ -135,18 +135,18 @@ Space administrators: archive (archived: true) or restore a space. Archived spac
 
 Editors of a space: create a page, optionally under `parentId` in the same space, placed between sibling pages `afterId` and `beforeId` (both omitted: last). The page starts with its title and an empty document as its first published commit on `main`.
 
-| Field            | Type           | Required | Description                                                                                                                             |
-| ---------------- | -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.                                                                                   |
-| `mutationId`     | id             |          | Idempotency key. Retrying with the same value never applies the command twice.                                                          |
-| `spaceId`        | string         | Yes      | Space id (from listSpaces).                                                                                                             |
-| `pageId`         | id             |          | Identifier for the new entity. Omit to have one assigned.                                                                               |
-| `parentId`       | string or null |          | Page to create it under, in the same space; omitted or null: top level.                                                                 |
-| `title`          | string         | Yes      | Page title.                                                                                                                             |
-| `content`        | object         |          | Starting content as canonical page JSON (a Tiptap document), such as a template; omitted: an empty page.                                |
-| `contextLink`    | object         |          | Also keep the new page as a context page of a project (\{ projectId, linkId \}), one of its teams (teamId) or iterations (iterationId). |
-| `afterId`        | string or null |          | Place it directly after this sibling (same list). Omit both beforeId and afterId to place it last.                                      |
-| `beforeId`       | string or null |          | Place it directly before this sibling (same list). Omit both beforeId and afterId to place it last.                                     |
+| Field            | Type           | Required | Description                                                                                                                          |
+| ---------------- | -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `organizationId` | string         | Yes      | Exact organization id or slug from listOrganizations.                                                                                |
+| `mutationId`     | id             |          | Idempotency key. Retrying with the same value never applies the command twice.                                                       |
+| `spaceId`        | string         | Yes      | Space id (from listSpaces).                                                                                                          |
+| `pageId`         | id             |          | Identifier for the new entity. Omit to have one assigned.                                                                            |
+| `parentId`       | string or null |          | Page to create it under, in the same space; omitted or null: top level.                                                              |
+| `title`          | string         | Yes      | Page title.                                                                                                                          |
+| `content`        | object         |          | Starting content as canonical page JSON (a Tiptap document), such as a template; omitted: an empty page.                             |
+| `contextLink`    | object         |          | Also keep the new page as a context page of a project (\{ projectId, linkId \}), one of its teams (teamId) or sprints (iterationId). |
+| `afterId`        | string or null |          | Place it directly after this sibling (same list). Omit both beforeId and afterId to place it last.                                   |
+| `beforeId`       | string or null |          | Place it directly before this sibling (same list). Omit both beforeId and afterId to place it last.                                  |
 
 ```json title="createPage arguments"
 {
@@ -727,7 +727,7 @@ Remove a page attachment from a work item (`attachmentId` from [getWorkItemKnowl
 
 **Link context page.** Command · retry key `mutationId`
 
-Keep a page as context of a project (board and backlog), one of its teams (`teamId`) or one of its iterations (`iterationId`: goals, notes, retrospectives), placed between the context pages `afterId` and `beforeId` of that list (both omitted: last). Project administrators and members whose discipline changes item properties manage context pages; the page must be readable by you, and only its readers see the link. Returns `linkId`. Reverse with [unlinkContextPage](/reference/mcp/spaces#unlinkcontextpage).
+Keep a page as context of a project (board and backlog), one of its teams (`teamId`) or one of its sprints (`iterationId`: goals, notes, retrospectives), placed between the context pages `afterId` and `beforeId` of that list (both omitted: last). Project administrators and members whose discipline changes item properties manage context pages; the page must be readable by you, and only its readers see the link. Returns `linkId`. Reverse with [unlinkContextPage](/reference/mcp/spaces#unlinkcontextpage).
 
 | Field            | Type           | Required | Description                                                                                         |
 | ---------------- | -------------- | -------- | --------------------------------------------------------------------------------------------------- |
@@ -737,7 +737,7 @@ Keep a page as context of a project (board and backlog), one of its teams (`team
 | `linkId`         | id             |          | Identifier for the new entity. Omit to have one assigned.                                           |
 | `pageId`         | string         | Yes      | Page id (from listPages).                                                                           |
 | `teamId`         | string or null |          | Team id (from getWorkspace).                                                                        |
-| `iterationId`    | string or null |          | Iteration id (from getWorkspace).                                                                   |
+| `iterationId`    | string or null |          | Sprint id (from getWorkspace).                                                                      |
 | `afterId`        | string or null |          | Place it directly after this sibling (same list). Omit both beforeId and afterId to place it last.  |
 | `beforeId`       | string or null |          | Place it directly before this sibling (same list). Omit both beforeId and afterId to place it last. |
 
@@ -754,7 +754,7 @@ Keep a page as context of a project (board and backlog), one of its teams (`team
 
 **Unlink context page.** Command · retry key `mutationId`
 
-Remove a context page from its project, team or iteration list (`linkId` from [listContextPages](/reference/mcp/spaces#listcontextpages)). The page itself is unchanged; link it again to restore it.
+Remove a context page from its project, team or sprint list (`linkId` from [listContextPages](/reference/mcp/spaces#listcontextpages)). The page itself is unchanged; link it again to restore it.
 
 | Field            | Type   | Required | Description                                                                    |
 | ---------------- | ------ | -------- | ------------------------------------------------------------------------------ |
@@ -938,7 +938,7 @@ Discussions on a page with all their messages, oldest first: status, blocking, t
 
 **List work on a page.** Query (read tokens too)
 
-The work a page you can read knows about: `references` (work items its published version mentions, with block ids), `citedBy` (items whose specification revisions cite it), `attachedTo` (items it is attached to), `createdItems` (items created from its content, with the quoted block), `branchOrigins` (branches of this page proposed from work items), `contexts` (projects, teams and iterations that keep it as context) and `referencedByPages` (other pages you can read whose published version links here). Items carry key, title and current revision id; read their status with [getWorkItem](/reference/mcp/work-items#getworkitem).
+The work a page you can read knows about: `references` (work items its published version mentions, with block ids), `citedBy` (items whose specification revisions cite it), `attachedTo` (items it is attached to), `createdItems` (items created from its content, with the quoted block), `branchOrigins` (branches of this page proposed from work items), `contexts` (projects, teams and sprints that keep it as context) and `referencedByPages` (other pages you can read whose published version links here). Items carry key, title and current revision id; read their status with [getWorkItem](/reference/mcp/work-items#getworkitem).
 
 | Field            | Type   | Required | Description                                           |
 | ---------------- | ------ | -------- | ----------------------------------------------------- |
@@ -956,15 +956,15 @@ The work a page you can read knows about: `references` (work items its published
 
 **List context pages.** Query (read tokens too)
 
-Context pages of a project you can read, in order: the project's own list (board and backlog) by default, a team's with `teamId`, an iteration's (goals, notes, retrospectives) with `iterationId`, or every list of the project with `all: true`. Each entry has the page, its space, its published title and `linkId` (for [unlinkContextPage](/reference/mcp/spaces#unlinkcontextpage) and [moveContextPage](/reference/mcp/spaces#movecontextpage)).
+Context pages of a project you can read, in order: the project's own list (board and backlog) by default, a team's with `teamId`, a sprint's (goals, notes, retrospectives) with `iterationId`, or every list of the project with `all: true`. Each entry has the page, its space, its published title and `linkId` (for [unlinkContextPage](/reference/mcp/spaces#unlinkcontextpage) and [moveContextPage](/reference/mcp/spaces#movecontextpage)).
 
-| Field            | Type    | Required | Description                                                                             |
-| ---------------- | ------- | -------- | --------------------------------------------------------------------------------------- |
-| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations.                                   |
-| `projectId`      | string  | Yes      | Project id (from getWorkspace).                                                         |
-| `teamId`         | string  |          | Team id (from getWorkspace).                                                            |
-| `iterationId`    | string  |          | Iteration id (from getWorkspace).                                                       |
-| `all`            | boolean |          | true lists every context list of the project (its own, its teams' and its iterations'). |
+| Field            | Type    | Required | Description                                                                          |
+| ---------------- | ------- | -------- | ------------------------------------------------------------------------------------ |
+| `organizationId` | string  | Yes      | Exact organization id or slug from listOrganizations.                                |
+| `projectId`      | string  | Yes      | Project id (from getWorkspace).                                                      |
+| `teamId`         | string  |          | Team id (from getWorkspace).                                                         |
+| `iterationId`    | string  |          | Sprint id (from getWorkspace).                                                       |
+| `all`            | boolean |          | true lists every context list of the project (its own, its teams' and its sprints'). |
 
 ```json title="listContextPages arguments"
 {

@@ -1,11 +1,12 @@
 import { h, icon, icons, logo } from "./dom";
+import { renderServers } from "./servers";
 import { renderSettings } from "./settings";
-import type { Screen, ShellServer, ShellState } from "../shared/ipc";
+import type { Screen, ShellState } from "../shared/ipc";
 
-// The shell page: the top bar, the server switcher on the left and the local
-// screens (welcome, add a server, settings, a server that cannot load). A
-// server's page is a separate view the main process places over the content
-// area, so this page never sees it.
+// The shell page: the top bar and the local screens (welcome, servers, add a
+// server, settings, a server that cannot load). A server's page is a separate
+// view the main process places over the content area, so this page never sees
+// it.
 
 const api = window.lictoryShell!;
 const root = document.getElementById("app")!;
@@ -14,137 +15,92 @@ let state: ShellState | null = null;
 let screenKey = "";
 let screenUpdate: ((state: ShellState) => void) | null = null;
 
-const shortcutLabel = (state: ShellState, digit: string) =>
-  state.platform === "darwin" ? `⌘${digit}` : `Ctrl+${digit}`;
+const isLocal = (state: ShellState) =>
+  state.screen.kind === "servers" ||
+  state.screen.kind === "add-server" ||
+  state.screen.kind === "settings";
 
-function serverButton(server: ShellServer, current: ShellState) {
-  const active =
-    server.id === current.activeId &&
-    current.screen.kind !== "add-server" &&
-    current.screen.kind !== "settings";
-  const unread = server.unread > 99 ? "99+" : String(server.unread);
-  // The name read out starts with the initials shown, so a person using
-  // voice control can say what they see (WCAG 2.5.3).
-  const label = [
-    server.initials ? `${server.initials} ${server.name}` : server.name,
-    server.unread ? `${unread} unread` : null,
-    server.shortcut ? shortcutLabel(current, server.shortcut) : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return h(
-    "li",
-    { class: "server-item" },
-    h(
-      "button",
-      {
-        type: "button",
-        class: "server",
-        "data-key": `server:${server.id}`,
-        title: `${server.name} (${server.host})`,
-        "aria-label": label,
-        "aria-current": active ? "page" : undefined,
-        style: `--hue: ${server.hue}`,
-        on: {
-          click: () => api.selectServer(server.id),
-          contextmenu: (event) => {
-            event.preventDefault();
-            api.serverMenu(server.id);
-          },
-          keydown: (event) => {
-            if (
-              event.key === "ContextMenu" ||
-              (event.shiftKey && event.key === "F10")
-            ) {
-              event.preventDefault();
-              api.serverMenu(server.id);
-            }
-          },
-        },
-      },
-      server.initials
-        ? h(
-            "span",
-            { class: "server-initials", "aria-hidden": "true" },
-            server.initials,
-          )
-        : icon(icons.server, 18),
-    ),
-    // Beside the button, drawn over its corner: its digits are not part of
-    // the button's visible name (the name says "3 unread").
-    server.unread
-      ? h("span", { class: "server-badge", "aria-hidden": "true" }, unread)
-      : null,
+const count = (unread: number) => (unread > 99 ? "99+" : String(unread));
+
+// News on a server that is not in front shows only while there is some: it
+// opens that server, or the list when several have news.
+function elsewhere(current: ShellState) {
+  const others = current.servers.filter(
+    (s) => s.id !== current.activeId && s.unread,
   );
-}
-
-function rail(current: ShellState) {
-  const local = current.screen.kind;
+  const [first] = others;
+  if (!first || isLocal(current)) return null;
+  const single = others.length === 1;
+  const total = count(others.reduce((sum, s) => sum + s.unread, 0));
+  const name = single ? first.name : "Other servers";
   return h(
-    "nav",
-    { class: "rail", "aria-label": "Servers" },
+    "button",
+    {
+      type: "button",
+      class: "topbar-elsewhere",
+      "data-key": "elsewhere",
+      on: {
+        click: () =>
+          single ? api.selectServer(first.id) : api.showScreen("servers"),
+      },
+    },
+    h("span", { class: "topbar-elsewhere-name" }, name),
+    " ",
     h(
-      "ul",
-      { class: "rail-servers" },
-      current.servers.map((s) => serverButton(s, current)),
-    ),
-    h(
-      "div",
-      { class: "rail-actions" },
-      h(
-        "button",
-        {
-          type: "button",
-          class: "rail-action",
-          "data-key": "add",
-          title: "Add a server",
-          "aria-label": "Add a server",
-          "aria-current": local === "add-server" ? "page" : undefined,
-          on: { click: () => api.showScreen("add-server") },
-        },
-        icon(icons.plus, 18),
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          class: "rail-action",
-          "data-key": "settings",
-          title: "Settings",
-          "aria-label": "Settings",
-          "aria-current": local === "settings" ? "page" : undefined,
-          on: {
-            click: () =>
-              api.showScreen(local === "settings" ? "server" : "settings"),
-          },
-        },
-        icon(icons.settings, 18),
-      ),
+      "span",
+      { class: "count" },
+      total,
+      h("span", { class: "sr-only" }, " unread"),
     ),
   );
 }
 
 function topBar(current: ShellState) {
   const onServer = current.screen.kind === "server";
+  // A local screen opened over a server: Back returns to it.
+  const over = isLocal(current) && current.servers.length > 0;
   const active = current.servers.find((s) => s.id === current.activeId);
   const title =
     current.screen.kind === "settings"
       ? "Settings"
-      : current.screen.kind === "add-server" ||
-          current.screen.kind === "welcome"
-        ? "Add a server"
-        : current.screen.kind === "error"
-          ? (active?.name ?? "Lictory")
-          : current.title;
+      : current.screen.kind === "servers"
+        ? "Servers"
+        : current.screen.kind === "add-server" ||
+            current.screen.kind === "welcome"
+          ? "Add a server"
+          : current.screen.kind === "error"
+            ? (active?.name ?? "Lictory")
+            : current.title;
   return h(
     "header",
     { class: `topbar platform-${current.platform}` },
-    // Back and forward belong to a server's pages; elsewhere (first
-    // launch, settings, adding a server) they would be dead arrows, so
-    // they keep their place but are not shown.
+    // Windows draws no menu bar under a title bar of our own.
+    current.platform === "win32"
+      ? h(
+          "button",
+          {
+            type: "button",
+            class: "icon-button",
+            "data-key": "menu",
+            "aria-label": "Menu",
+            "aria-haspopup": "menu",
+            title: "Menu",
+            on: {
+              click: (event) => {
+                const button = event.currentTarget as HTMLElement;
+                const box = button.getBoundingClientRect();
+                api.appMenu(box.left, box.bottom);
+              },
+            },
+          },
+          icon(icons.menu),
+        )
+      : null,
+    // On first launch, or when a server cannot load, there is nowhere to go:
+    // the arrows keep their place but are not shown.
     h(
       "div",
-      { class: onServer ? "topbar-nav" : "topbar-nav idle" },
+      { class: onServer || over ? "topbar-nav" : "topbar-nav idle" },
       h(
         "button",
         {
@@ -153,8 +109,10 @@ function topBar(current: ShellState) {
           "data-key": "back",
           "aria-label": "Back",
           title: "Back",
-          disabled: !onServer || !current.canGoBack,
-          on: { click: () => api.back() },
+          disabled: !over && (!onServer || !current.canGoBack),
+          on: {
+            click: () => (over ? api.showScreen("server") : api.back()),
+          },
         },
         icon(icons.back),
       ),
@@ -202,13 +160,14 @@ function topBar(current: ShellState) {
           "Offline",
         )
       : null,
+    elsewhere(current),
   );
 }
 
 const offlineText =
   "This computer is offline. Lictory reconnects when the network is back.";
 
-// One live region for the bars, which are rebuilt on every change: says
+// One live region for the top bar, which is rebuilt on every change: says
 // when the server in front loses or gets back its network.
 const announcer = h("p", { class: "sr-only", role: "status" });
 let announcedOffline = false;
@@ -366,9 +325,9 @@ function errorScreen(
           {
             type: "button",
             class: "button",
-            on: { click: () => api.removeServer(screen.serverId) },
+            on: { click: () => api.showScreen("servers") },
           },
-          "Remove server…",
+          "Servers…",
         ),
         retry,
       ),
@@ -404,7 +363,7 @@ function serverScreen(current: ShellState) {
 
 function renderScreen(current: ShellState) {
   const screen = current.screen;
-  // Settings update in place; the others are rebuilt when they change.
+  // Servers and settings update in place; the others are rebuilt when they change.
   const key =
     screen.kind === "error"
       ? `error:${screen.serverId}:${screen.message}`
@@ -424,6 +383,11 @@ function renderScreen(current: ShellState) {
       return welcomeScreen(current, false);
     case "error": {
       const view = errorScreen(current, screen);
+      screenUpdate = view.update;
+      return view.element;
+    }
+    case "servers": {
+      const view = renderServers(current, api);
       screenUpdate = view.update;
       return view.element;
     }
@@ -453,15 +417,11 @@ function render(next: ShellState) {
     layout.querySelector<HTMLElement>(".content") ??
     h("div", { class: "content" });
   if (screen) content.replaceChildren(screen);
-  // The bars are rebuilt; keyboard focus on one of their buttons stays.
+  // The top bar is rebuilt; keyboard focus on one of its buttons stays.
   const focused = document.activeElement
     ?.closest("[data-key]")
     ?.getAttribute("data-key");
-  layout.replaceChildren(
-    topBar(next),
-    next.servers.length ? rail(next) : h("div", { class: "rail empty" }),
-    content,
-  );
+  layout.replaceChildren(topBar(next), content);
   if (!announcer.isConnected) root.append(announcer);
   announce(next);
   if (focused)
@@ -475,11 +435,6 @@ api.onChange(render);
 
 // Escape leaves a local screen for the current server.
 document.addEventListener("keydown", (event) => {
-  if (
-    event.key === "Escape" &&
-    state &&
-    (state.screen.kind === "settings" || state.screen.kind === "add-server") &&
-    state.servers.length
-  )
+  if (event.key === "Escape" && state && isLocal(state) && state.servers.length)
     api.showScreen("server");
 });

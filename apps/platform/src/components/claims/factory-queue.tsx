@@ -94,6 +94,7 @@ function Queue({ project }: { project: Project }) {
   const label = useAgentLabel();
   const { policy, stored } = useAutonomy(project.id);
   const [dispatch, setDispatch] = useState<Map<string, Dispatch>>(new Map());
+  // Agents of the policy that could not start anything here now.
   const [releasing, setReleasing] = useState<ClaimEntity>();
   const canAct =
     capabilitiesIn(project.id).changeProperties || canManage(project.id);
@@ -111,11 +112,10 @@ function Queue({ project }: { project: Project }) {
       organizationId: organization.id,
       projectId: project.id,
     })
-      .then(
-        (result) =>
-          current &&
-          setDispatch(new Map(result.items.map((d) => [d.workItemId, d]))),
-      )
+      .then((result) => {
+        if (!current) return;
+        setDispatch(new Map(result.items.map((d) => [d.workItemId, d])));
+      })
       .catch(() => current && setDispatch(new Map()));
     return () => {
       current = false;
@@ -175,8 +175,8 @@ function Queue({ project }: { project: Project }) {
     const queued = queuedOf(claim);
     if (!queued) return null;
     return queued.noRunner
-      ? `Queued: no online runner can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
-      : "Queued for a runner";
+      ? `Queued: no online machine can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
+      : "Queued for a machine";
   };
   // Work a person owns stays theirs: the dispatcher gives an assigned item
   // only to an implementer acting for its assignee.
@@ -258,7 +258,7 @@ function Queue({ project }: { project: Project }) {
     0;
   const header = (
     <PageHeader
-      title="Factory queue"
+      title="Agent queue"
       icon={<ListChecks />}
       breadcrumbs={[
         {
@@ -329,15 +329,21 @@ function Queue({ project }: { project: Project }) {
                   variant="secondary"
                   render={
                     <Link
-                      href={paths.backlog(organization.slug, project.key)}
+                      href={
+                        organization.parts.work
+                          ? paths.backlog(organization.slug, project.key)
+                          : paths.items(organization.slug, project.key)
+                      }
                     />
                   }
                 >
-                  Open the backlog
+                  {organization.parts.work ? "Open the backlog" : "Open tasks"}
                 </Button>
               }
             >
-              Ready work with accepted scope appears here.
+              {organization.parts.work
+                ? "Ready work with accepted scope appears here."
+                : "Tasks ready for agents appear here."}
             </MissingState>
           )}
         </div>

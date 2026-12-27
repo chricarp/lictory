@@ -215,6 +215,21 @@ export const queries = defineQueries({
         .orderBy("updatedAt", "desc")
         .limit(args.limit),
   ),
+  // Every session that worked on one item, or on any of a list, newest
+  // first.
+  workItemSessions: defineQuery(
+    z.object({
+      organizationId: z.string().min(1),
+      workItemIds: z.array(z.string().min(1)).max(100),
+    }),
+    ({ args, ctx }) =>
+      zql.factoryEntity
+        .where("organizationId", args.organizationId)
+        .where("workItemId", "IN", args.workItemIds)
+        .where("type", "session")
+        .whereExists("members", (m) => m.where("userId", ctx.userID))
+        .orderBy("updatedAt", "desc"),
+  ),
   // One session's summary.
   factorySession: defineQuery(
     z.object({
@@ -228,16 +243,32 @@ export const queries = defineQueries({
         .whereExists("members", (m) => m.where("userId", ctx.userID))
         .one(),
   ),
+  factorySessionMembers: defineQuery(
+    z.object({
+      organizationId: z.string().min(1),
+      sessionId: z.string().min(1),
+    }),
+    ({ args, ctx }) =>
+      zql.factoryEntity
+        .where("organizationId", args.organizationId)
+        .where("sessionId", args.sessionId)
+        .where("type", "sessionMember")
+        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+  ),
   // The latest `limit` events of one session's log (newest first); the
   // transcript widens the window to read earlier events.
   factorySessionEvents: defineQuery(
     z.object({
       organizationId: z.string().min(1),
       sessionId: z.string().min(1),
+      memberId: z.string().min(1).optional(),
       limit: z.number().int().min(1).max(2000),
     }),
     ({ args, ctx }) =>
-      zql.agentSessionEvent
+      (args.memberId
+        ? zql.agentSessionEvent.where("memberId", args.memberId)
+        : zql.agentSessionEvent
+      )
         .where("organizationId", args.organizationId)
         .where("sessionId", args.sessionId)
         .whereExists("members", (m) => m.where("userId", ctx.userID))
@@ -422,6 +453,23 @@ export const queries = defineQueries({
       zql.codeEntity
         .where("organizationId", args.organizationId)
         .where("key", `codePullRequest:${args.pullRequestId}`)
+        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+  ),
+  // Pull requests by their ids, whatever their state: those of one work
+  // item, or the finished ones behind a list of work.
+  codePullRequests: defineQuery(
+    z.object({
+      organizationId: z.string().min(1),
+      pullRequestIds: z.array(z.string().min(1)).max(100),
+    }),
+    ({ args, ctx }) =>
+      zql.codeEntity
+        .where("organizationId", args.organizationId)
+        .where(
+          "key",
+          "IN",
+          args.pullRequestIds.map((id) => `codePullRequest:${id}`),
+        )
         .whereExists("members", (m) => m.where("userId", ctx.userID)),
   ),
   // Writes Lictory queued for code hosts that have not succeeded yet.

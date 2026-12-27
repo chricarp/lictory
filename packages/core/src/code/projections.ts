@@ -99,7 +99,7 @@ async function repositoryContext(db: Database | Tx, organizationId: string) {
       archivedAt: s.codeConnection.archivedAt,
     })
     .from(s.codeRepository)
-    .innerJoin(
+    .leftJoin(
       s.codeConnection,
       and(
         eq(s.codeConnection.organizationId, s.codeRepository.organizationId),
@@ -110,7 +110,10 @@ async function repositoryContext(db: Database | Tx, organizationId: string) {
   return new Map(
     repositories
       .filter((r) => !r.archivedAt)
-      .map((r) => [r.repository.id, { ...r.repository, provider: r.provider }]),
+      .map((r) => [
+        r.repository.id,
+        { ...r.repository, provider: r.provider ?? ("lictory" as const) },
+      ]),
   );
 }
 

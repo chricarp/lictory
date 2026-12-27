@@ -81,9 +81,9 @@ async function rejectOverlappingIteration(
   if (!overlap) return;
   const label = overlap.name?.trim()
     ? overlap.name.trim()
-    : `Iteration ${overlap.number}`;
+    : `Sprint ${overlap.number}`;
   fail(
-    `These dates overlap ${label} (${day(overlap.startsAt)}–${day(overlap.endsAt)}). Choose a range that does not overlap another open iteration.`,
+    `These dates overlap ${label} (${day(overlap.startsAt)}–${day(overlap.endsAt)}). Choose a range that does not overlap another open sprint.`,
   );
 }
 const blank = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
@@ -332,7 +332,7 @@ export async function applyProjectCommand(
     if (planningCommands.has(c.type)) {
       if (!manager && !ctx.capabilities.changeProperties)
         fail(
-          "Your disciplines cannot plan iterations in this project.",
+          "Your disciplines cannot plan sprints in this project.",
           "forbidden",
         );
     } else if (!manager)
@@ -445,6 +445,27 @@ export async function applyProjectCommand(
           );
       await tx
         .delete(s.projectMember)
+        .where(
+          and(
+            eq(s.projectMember.organizationId, organizationId),
+            eq(s.projectMember.projectId, project.id),
+            eq(s.projectMember.userId, c.userId),
+          ),
+        );
+      return;
+    }
+    case "setTerminalAccess": {
+      const current = found(
+        roster.projectMembers.find(
+          (m) => m.projectId === project.id && m.userId === c.userId,
+        ),
+        "That person is not a member of this project.",
+      );
+      if (current.role === "admin" || member(c.userId).role === "admin")
+        fail("Administrators always have terminal access.", "conflict");
+      await tx
+        .update(s.projectMember)
+        .set({ terminalAccess: c.allowed })
         .where(
           and(
             eq(s.projectMember.organizationId, organizationId),
@@ -823,13 +844,13 @@ export async function applyProjectCommand(
     case "createIteration": {
       if (project.iterationMode === "off")
         fail(
-          `${project.name} does not use iterations. Enable sprints or cycles in project settings.`,
+          `${project.name} uses neither sprints nor cycles. Turn them on in project settings.`,
         );
       if (project.iterationMode === "automatic")
         fail(`${project.name} schedules cycles automatically.`);
       const startsAt = new Date(`${c.startsAt}T00:00:00.000Z`);
       const endsAt = new Date(`${c.endsAt}T00:00:00.000Z`);
-      if (endsAt <= startsAt) fail("An iteration must end after it starts.");
+      if (endsAt <= startsAt) fail("A sprint must end after it starts.");
       await rejectOverlappingIteration(
         tx,
         organizationId,
@@ -854,17 +875,17 @@ export async function applyProjectCommand(
         roster.iterations.find(
           (i) => i.id === c.iterationId && i.projectId === project.id,
         ),
-        "The iteration is unavailable.",
+        "The sprint is unavailable.",
       );
       if (it.state === "completed")
-        fail("Completed iterations cannot be changed.");
+        fail("Completed sprints cannot be changed.");
       const startsAt = c.startsAt
         ? new Date(`${c.startsAt}T00:00:00.000Z`)
         : new Date(it.startsAt);
       const endsAt = c.endsAt
         ? new Date(`${c.endsAt}T00:00:00.000Z`)
         : new Date(it.endsAt);
-      if (endsAt <= startsAt) fail("An iteration must end after it starts.");
+      if (endsAt <= startsAt) fail("A sprint must end after it starts.");
       await rejectOverlappingIteration(
         tx,
         organizationId,
@@ -889,7 +910,7 @@ export async function applyProjectCommand(
         roster.iterations.find(
           (i) => i.id === c.iterationId && i.projectId === project.id,
         ),
-        "The iteration is unavailable.",
+        "The sprint is unavailable.",
       );
       requireStep(iterationMachine, it.state, "start", "validation");
       const active = roster.iterations.find(
@@ -897,7 +918,7 @@ export async function applyProjectCommand(
       );
       if (active)
         fail(
-          `${project.name} already has an active iteration (${active.name ?? `Iteration ${active.number}`}). Complete it first.`,
+          `${project.name} already has an active sprint (${active.name ?? `Sprint ${active.number}`}). Complete it first.`,
           "conflict",
         );
       await tx

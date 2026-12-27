@@ -11,6 +11,7 @@ import {
   sql,
 } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { agentsMayWork, requirePart } from "@lictory/core/domain/parts";
 import {
   describeTrigger,
   RESPONSIBILITY_DEFAULT_PER_HOUR,
@@ -26,9 +27,10 @@ import {
   responsibilityState,
 } from "@lictory/core/contracts/state-machines";
 import { readChannelAccess } from "@lictory/core/channels/access";
-import { aiConfigured } from "@lictory/core/domain/ai";
+import { modelForWork } from "@lictory/core/gateway/models";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import {
   authorize,
   type Database,
@@ -41,6 +43,7 @@ import {
   type ResponsibilityEntity,
 } from "@lictory/core/factory/entities";
 import { harnessLabels, type HarnessId } from "@lictory/core/factory/protocol";
+import { inService } from "@lictory/core/factory/retired";
 import {
   startSession,
   type SessionActor,
@@ -172,7 +175,12 @@ function parseTrigger(trigger: unknown): ResponsibilityTrigger {
   return parsed.data;
 }
 
-async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
+async function validate(
+  tx: Tx,
+  agent: AgentRow,
+  input: ResponsibilityInput,
+  previousChannel: string | null = null,
+) {
   const organizationId = agent.organizationId;
   const title = input.title.trim();
   if (!title) throw new DomainError("validation", "Name the responsibility.");
@@ -190,6 +198,12 @@ async function validate(tx: Tx, agent: AgentRow, input: ResponsibilityInput) {
       `Keep the task under ${MAX_TASK.toLocaleString("en")} characters; link to a page for the rest.`,
     );
   const trigger = parseTrigger(input.trigger);
+  if (
+    (trigger.kind === "event" &&
+      responsibilityEventMeta[trigger.event].part === "work") ||
+    (input.reportChannelId ?? null) !== previousChannel
+  )
+    await requirePart(tx, organizationId, "work");
   const maxPerHour = input.maxPerHour ?? RESPONSIBILITY_DEFAULT_PER_HOUR;
   if (
     !Number.isInteger(maxPerHour) ||
@@ -399,7 +413,7 @@ export async function updateResponsibility(
       allowOverlap: input.allowOverlap ?? current.allowOverlap,
       maxPerHour: input.maxPerHour ?? current.maxPerHour,
     };
-    const values = await validate(tx, agent, merged);
+    const values = await validate(tx, agent, merged, current.reportChannelId);
     const changed =
       values.title !== current.title ||
       values.task !== current.task ||
@@ -763,16 +777,17 @@ async function refusalReason(
         and(
           eq(s.runner.organizationId, agent.organizationId),
           isNull(s.runner.revokedAt),
+          inService,
           or(isNull(s.runner.ownerId), eq(s.runner.ownerId, agent.ownerId)),
         ),
       );
     if (!runners.some((r) => r.harnesses.some((h) => h.id === agent.harness)))
-      return `No runner can run ${harnessLabels[agent.harness as HarnessId] ?? agent.harness ?? "its harness"} for ${agent.name}. Register a runner that has it.`;
+      return `No machine can run ${harnessLabels[agent.harness as HarnessId] ?? agent.harness ?? "its harness"} for ${agent.name}. Connect a machine that has it.`;
     return null;
   }
   // Every other workplace runs in Lictory, on Lictory Intelligence.
-  if (!aiConfigured())
-    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. An instance administrator fixes it at /admin/ai.`;
+  if (!(await modelForWork(db, agent.organizationId)))
+    return `Lictory Intelligence has no usable AI model, so ${agent.name} cannot run in Lictory. Ask an administrator to choose one in Organization settings → Models.`;
   return null;
 }
 
@@ -990,7 +1005,9 @@ async function fireDueSchedules(db: Database, now: Date, limit: number) {
       and(
         eq(s.agentResponsibility.state, "active"),
         isNull(s.agentResponsibility.archivedAt),
+        agentsMayWork(s.agentResponsibility.organizationId),
         lte(s.agentResponsibility.nextRunAt, now),
+        partOn(s.agentResponsibility.organizationId, "factory"),
       ),
     )
     .orderBy(asc(s.agentResponsibility.nextRunAt))
@@ -1219,6 +1236,8 @@ async function matchEvents(db: Database, now: Date, limit: number) {
             eq(s.agentResponsibility.organizationId, organizationId),
             eq(s.agentResponsibility.state, "active"),
             isNull(s.agentResponsibility.archivedAt),
+            // Events that happen while the Factory is off fire nothing.
+            partOn(s.agentResponsibility.organizationId, "factory"),
             inArray(s.agentResponsibility.eventType, [
               ...new Set(events.map((e) => e.event)),
             ]),
@@ -1274,7 +1293,9 @@ async function startPending(db: Database, now: Date, limit: number) {
       .where(
         and(
           eq(s.agentResponsibilityFiring.status, "pending"),
+          agentsMayWork(s.agentResponsibilityFiring.organizationId),
           lte(s.agentResponsibilityFiring.leaseUntil, now),
+          partOn(s.agentResponsibilityFiring.organizationId, "factory"),
         ),
       )
       .orderBy(asc(s.agentResponsibilityFiring.createdAt))

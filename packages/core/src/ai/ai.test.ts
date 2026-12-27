@@ -221,7 +221,7 @@ void test("Lictory Intelligence review needs no organization setting, analyses t
   process.env.OPENAI_API_KEY = "";
   try {
     await assert.rejects(request(), (error: Error & { kind?: string }) => {
-      assert.match(error.message, /no AI model connected/);
+      assert.match(error.message, /Organization settings → Models/);
       return true;
     });
     assert.equal(
@@ -583,7 +583,7 @@ void test("provider failures are recorded as actionable errors and never block h
   }
   const [stopped] = await f.runs(f.storyId);
   assert.equal(stopped!.status, "failed");
-  assert.match(stopped!.error!, /no AI model connected/);
+  assert.match(stopped!.error!, /Organization settings → Models/);
   assert.equal(analyzer.calls, before);
   const rows = await db
     .select()

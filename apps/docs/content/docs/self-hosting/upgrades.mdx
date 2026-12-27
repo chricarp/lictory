@@ -43,14 +43,14 @@ server, `/srv/lictory/production/current/release.env` is the active one).
 Set the release and the workflow that published it:
 
 ```sh
-version=0.25.0
+version=0.29.0
 workflow=release.yml  # nightly.yml for a nightly
 ref=refs/heads/main   # refs/heads/release/X.Y for a nightly of a maintenance branch
 
 images=
 curl -fsSL -o "lictory-$version.env" \
   "https://github.com/chricarp/lictory/releases/download/v$version/release.env" &&
-  images=$(sed -nE 's/^(API|PROXY|MIGRATE|OPS)_IMAGE=//p' "lictory-$version.env")
+  images=$(sed -nE 's/^(API|PROXY|MIGRATE|OPS|MACHINE)_IMAGE=//p' "lictory-$version.env")
 
 # With cosign (no GitHub account needed)
 (set -e; for image in ${images:?release.env lists no images}; do
@@ -139,6 +139,14 @@ for about two seconds; open browser tabs reconnect on their own. Replacing
 the collaboration service pauses live editing for a few seconds: saved edits
 are stored, and unsaved edits are sent again on reconnect.
 
+## Changes in the release that brings machines
+
+- **Computers connected before this release** no longer take work, and Lictory
+  no longer lists them. Connect them again as machines.
+- **Agents that run in Lictory** no longer have a model of their own. They all
+  use the model chosen for Work & Spaces in **Organization settings →
+  Models**, also those for which you had chosen another.
+
 ## One-time maintenance after an upgrade
 
 Some releases need a one-time **backfill** after the upgrade to bring existing
@@ -163,6 +171,15 @@ nothing.
 
 ```sh
 sudo /srv/lictory/bin/deploy.sh production backfill <version> rebuild-knowledge-index
+```
+
+Installations that ran agents before the release that brings machines run
+`session-usage` once. Until then, **Spend** leaves out what those earlier
+sessions used. The job adds each session once, on the day it began; running it
+again changes nothing.
+
+```sh
+sudo /srv/lictory/bin/deploy.sh production backfill <version> session-usage
 ```
 
 Use your environment's name instead of `production`. If it stops with an

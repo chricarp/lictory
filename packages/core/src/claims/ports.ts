@@ -157,7 +157,12 @@ export type CodePullRequestEvidence = {
     failing: string[];
     pending: string[];
     reported?: number;
+    // False when the host never reported a check for any commit of the
+    // repository: it has no CI. Read only for a head with no check.
+    expected?: boolean;
   };
+  // A person merged it although the host reported no checks.
+  mergedWithoutChecks?: { by: string; at: string } | null;
   // Approving reviews of the head commit: an agent (by agent id) or a
   // person (by user id), recorded in Lictory; or an approval on the host
   // (its `login`, with the person who set it as their login, if any).
@@ -204,6 +209,18 @@ export type CodeEvidence =
   | { connected: true; pullRequests: CodePullRequestEvidence[] };
 
 export type DeliveryEvidenceSource = {
+  manualOnly?(
+    tx: Tx,
+    organizationId: string,
+    projectId: string,
+  ): Promise<boolean>;
+  // Which of these items have a merged pull request linked. Read before the
+  // evidence, for items nobody started; optional like the fields above.
+  merged?(
+    tx: Tx,
+    organizationId: string,
+    workItemIds: string[],
+  ): Promise<string[]>;
   evidence(
     tx: Tx,
     organizationId: string,
@@ -223,7 +240,8 @@ export type MergeRequest = {
   idempotencyKey: string;
 };
 export type MergeRequestResult =
-  { requested: true } | { requested: false; reason: string };
+  | { requested: true }
+  | { requested: false; reason: string; waitingForApproval?: boolean };
 
 // Queues a merge on the code host (Code module), in the caller's
 // transaction; the Code worker performs it.
@@ -249,7 +267,7 @@ export const defaultClaimPorts: ClaimPorts = {
       Promise.resolve({
         started: false,
         reason:
-          "No runner agents are configured. Add a runner and an agent under Factory before choosing Build or Autopilot.",
+          "No agents that work on machines are configured. Connect a machine in Machines and add an agent in Agents before choosing Build or Autopilot.",
         retryable: true,
       }),
   },

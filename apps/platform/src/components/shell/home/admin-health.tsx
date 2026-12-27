@@ -13,9 +13,9 @@ import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { SlackMark } from "@lictory/platform/components/identity/slack-mark";
 
-// What the organization's administrators must fix for the factory to keep
-// working, on their Home: organization runners that are offline or were
-// never started, queued sessions no runner can take, and code host or Slack
+// What the organization's administrators must fix for work to go on, on
+// their Home: machines of the organization that are offline or were never
+// started, queued sessions no machine can take, and code host or Slack
 // connections that stopped working. The instance's monitor alerts its
 // operator about the same things (docs/operations/deployment.md); the
 // administrator who can fix them is often someone else, so the product says
@@ -49,24 +49,30 @@ export function AdminHealthCard() {
 
 function Health() {
   const { organization, projects } = useWorkspace();
+  const { parts } = organization;
   const { runners, sessions, agentById } = useFactory();
   const { connections } = useCodeHosts();
-  const slack = useSlackHealth();
+  const slack = useSlackHealth(parts.work);
   const server = useServerHealth();
   const org = organization.slug;
   // A minute is precise enough for "offline": a stable snapshot of the
   // clock, read again with synchronized changes.
   const now = useSyncExternalStore(noSubscribe, currentMinute, () => 0);
   const down = runners.filter((runner) => {
+    if (!parts.factory) return false;
     if (runner.revokedAt || runner.personal || runnerOnline(runner, now))
       return false;
     const started = runner.lastSeenAt !== runner.registeredAt;
     return started || now - Date.parse(runner.registeredAt) > NOT_STARTED_GRACE;
   });
-  const stranded = sessions.filter((s) =>
-    waitsForRunner(s, agentById.get(s.agentId), runners, now),
+  const stranded = sessions.filter(
+    (s) =>
+      parts.factory &&
+      waitsForRunner(s, agentById.get(s.agentId), runners, now),
   );
-  const brokenHosts = connections.filter((c) => c.status === "invalid");
+  const brokenHosts = connections.filter(
+    (c) => parts.factory && c.status === "invalid",
+  );
   const rows = [
     ...down.map((runner) => {
       const started = runner.lastSeenAt !== runner.registeredAt;
@@ -82,12 +88,12 @@ function Health() {
       return (
         <ListRow
           key={`runner:${runner.id}`}
-          href={factoryPaths.runners(org)}
+          href={factoryPaths.machines(org)}
           leading={<CircleOff aria-hidden className="text-destructive" />}
           title={
             started
-              ? `Runner ${runner.name} is offline`
-              : `Runner ${runner.name} was never started`
+              ? `${runner.name} is offline`
+              : `${runner.name} was never started`
           }
           meta={
             started && runner.lastSeenAt
@@ -98,7 +104,7 @@ function Health() {
                       ? "1 session waits until it is back."
                       : `${held} sessions wait until it is back.`
                 }`
-              : "Start lictory-runner on the machine."
+              : "Run its start command on that machine."
           }
         />
       );
@@ -106,14 +112,14 @@ function Health() {
     stranded.length > 0 && (
       <ListRow
         key="stranded"
-        href={factoryPaths.overview(org)}
+        href={factoryPaths.machines(org)}
         leading={<Server aria-hidden className="text-warning" />}
         title={
           stranded.length === 1
-            ? "1 queued session waits for a runner"
-            : `${stranded.length} queued sessions wait for a runner`
+            ? "1 queued session waits for a machine"
+            : `${stranded.length} queued sessions wait for a machine`
         }
-        meta="No online runner has the agent's harness. Start or add one."
+        meta="No machine that can run its agent is online. Start or connect one."
       />
     ),
     ...brokenHosts.map((connection) => (
@@ -190,10 +196,11 @@ function useServerHealth() {
 
 // The Slack connection's state is read once, not synchronized: it changes
 // rarely, and only administrators read it.
-function useSlackHealth() {
+function useSlackHealth(enabled: boolean) {
   const { organization } = useWorkspace();
   const [health, setHealth] = useState<SlackHealth | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
     callCapability<{ connection: SlackHealth }>("getSlackConnection", {
       organizationId: organization.id,
@@ -205,6 +212,6 @@ function useSlackHealth() {
     return () => {
       live = false;
     };
-  }, [organization.id]);
-  return health;
+  }, [organization.id, enabled]);
+  return enabled ? health : null;
 }

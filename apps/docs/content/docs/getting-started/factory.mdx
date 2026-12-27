@@ -1,0 +1,117 @@
+---
+title: Only the Factory
+description: Give an agent a task on a sample project or in your own repository. Review the change and approve it or send it back.
+---
+
+Use this path when you have work for coding agents and want to stay in charge
+of what they change. In setup, choose **Factory** and leave **Work & Spaces**
+off.
+
+You need one [machine](/factory/machines) and one [model](/factory/models). The
+machine can be a Linux server or your own computer with Docker. For the model,
+connect a provider with an API key or sign in to a coding plan on the machine.
+
+## Try a sample project
+
+On **Home**, choose **Try it on a sample project**. Daylight is a small
+walk planner with a failing test. Creating it uses no model time. When you
+choose **Start**, your usual model rates or plan limits apply.
+
+1. Start **Fix the failing test** and watch the agent in **Activity**.
+2. Open **Changes**. Read the diff and the result of the tests your machine ran.
+   If the agent shared a screenshot, you’ll see it here too. Select lines to
+   send feedback or choose **Approve and merge**.
+3. Return to **Home**. Have a second agent review a golden hour reminder, or
+   compare two designs for a daylight meter. Both agents can use the same model.
+
+Lictory keeps the approved code, so you can switch machines between tasks.
+If two tasks start together, send the second change back to include the first
+and rerun the tests before approving it.
+
+Choose **Connect your own code** when you're ready. **Remove sample** deletes
+Daylight, its tasks, sessions and code. Audit and usage records stay.
+
+## Work in your own repository
+
+Use a repository on GitHub, GitLab or Bitbucket.
+
+<Steps>
+<Step>
+
+### Connect a repository
+
+In **Organization settings → Code hosts**, connect your code host, add the
+webhook it shows and link your repository to the project
+([code hosts](/integrations/code-hosts)).
+
+</Step>
+<Step>
+
+### Connect a model
+
+Open **Organization settings → Models**. [Connect a provider key or a coding
+plan](/factory/models). A plan also needs a sign-in on the machine that runs
+the coding tool.
+
+</Step>
+<Step>
+
+### Connect a machine
+
+Open **Machines** and choose **Connect a machine**, for everyone or only for
+you. Run the command it shows on that machine. The machine appears as
+**Ready** ([machines](/factory/machines)).
+
+</Step>
+<Step>
+
+### Add an agent
+
+Choose **Add an agent** on **Home** to start with the **Developer** role.
+Check the coding tool and model, then choose **Create agent**. It acts with your permissions,
+and its work reads **Forge via Ada** ([agents](/factory/agents)).
+
+</Step>
+<Step>
+
+### Give it a task
+
+On **Home**, answer **What should we build?** in your own words, as you would
+ask a colleague:
+
+> Let customers download their invoices as PDF. Use the layout of the email.
+
+Check the agent and the repository below the text and choose **Start**. The
+task opens on **Activity**, where you see what the agent does. Write to it at
+any time.
+
+</Step>
+<Step>
+
+### Approve the change, or send it back
+
+When the agent finishes, Lictory opens a pull request and the task says so. Open
+**Changes** and read it next to what you asked for.
+
+- **Not right yet?** Select the lines, say what to change and send it back. The
+  same agent continues on the same pull request.
+- **Right?** Merge it. The task moves to **Done**.
+
+See [review and send back](/factory#review-the-change).
+
+</Step>
+</Steps>
+
+## What you see
+
+**Home**, **Inbox**, the project's **Tasks**, **Board** and **Changes**,
+**Agents** and **Machines**. Nothing else is in the way: no specifications, no
+readiness checks, no disciplines. Every member can give tasks and review.
+
+## Next
+
+- Let agents take work by themselves: [autonomy](/factory/autonomy).
+- Have an agent review each pull request, or run a task every morning:
+  [responsibilities](/factory/responsibilities).
+- Agree on larger work before anyone builds it: turn on **Work & Spaces** and
+  continue with [both](/getting-started/both).

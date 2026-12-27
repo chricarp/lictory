@@ -49,7 +49,7 @@ void test("a claim whose session waits on an approval waits on its owner, never 
   );
 });
 
-void test("a claim whose session is still queued waits for a runner, never 'Running'", () => {
+void test("a claim whose session is still queued waits for a machine, never 'Running'", () => {
   const busy = claimState(claim("active"), "Ada Lovelace", {
     noRunner: false,
   });
@@ -60,11 +60,11 @@ void test("a claim whose session is still queued waits for a runner, never 'Runn
     "Forge · queued",
   );
   const none = claimState(claim("active"), "Ada Lovelace", { noRunner: true });
-  assert.equal(none.label, "No runner");
+  assert.equal(none.label, "No machine");
   assert.equal(none.tone, "attention");
   assert.equal(
     claimBadgeLabel(claim("active"), "Ada Lovelace", { noRunner: true }),
-    "Forge · no runner",
+    "Forge · no machine",
   );
   // Waiting on people outranks a queued session.
   assert.equal(

@@ -1,47 +1,15 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { machineFor } from "../helpers/machine";
+import { eq } from "drizzle-orm";
 import { test, expect } from "@playwright/test";
+import * as s from "@lictory/core/db/schema";
 import { createAgent } from "@lictory/core/factory/agents";
-import {
-  authenticateRunner,
-  createRunnerRegistration,
-  registerRunner,
-} from "@lictory/core/factory/runners";
-import {
-  claimSession,
-  completeRun,
-  startRun,
-  startSession,
-} from "@lictory/core/factory/sessions";
+import { startSession } from "@lictory/core/factory/sessions";
 import { seedWorkspace, signIn, withDb } from "../helpers/seed";
 import { fillMarkdown } from "../helpers/editor";
 
-// The Factory end to end: a person registers a real `lictory-runner`
-// process (running the scripted test harness), creates an agent, starts a
-// session, watches it work live, steers it with a message, answers its
-// approval request and sees it complete.
-
-const cli = join(process.cwd(), "apps", "runner", "src", "cli.ts");
-let runner: ChildProcess | undefined;
-let home: string | undefined;
-let output = "";
-
-test.afterEach(async () => {
-  const child = runner;
-  if (child?.exitCode === null) {
-    child.kill("SIGTERM");
-    await new Promise((resolve) => child.once("exit", resolve));
-  }
-  runner = undefined;
-  if (home) rmSync(home, { recursive: true, force: true });
-  home = undefined;
-});
-
-test("a person runs an agent on their own runner, steers it and approves what it asks @smoke", async ({
+test("a person runs an agent on their own machine, steers it and approves what it asks @smoke", async ({
   page,
-  baseURL,
 }) => {
   test.slow();
   const seeded = await seedWorkspace({
@@ -74,72 +42,20 @@ test("a person runs an agent on their own runner, steers it and approves what it
     );
   await signIn(page, seeded.owner.email);
 
-  // Add a runner: the dialog shows a one-time token in the commands.
-  await page.goto(`/${seeded.slug}/factory/runners`);
-  // The Factory's own tabs (the sidebar has the same destinations).
-  const tabs = page.getByRole("navigation", { name: "Factory" });
-  await expect(
-    tabs.getByRole("link", { name: "Runners", exact: true }),
-  ).toHaveAttribute("aria-current", "page");
-  await page.getByRole("button", { name: "Add runner" }).first().click();
-  const dialog = page.getByRole("dialog", { name: "Add a runner" });
-  await dialog.getByRole("button", { name: /Organization runner/ }).click();
-  await dialog
-    .getByRole("button", { name: "Create registration token" })
-    .click();
-  const commands = await dialog
-    .getByLabel("Install and register commands")
-    .textContent();
-  const token = /lrt_[\w-]+/.exec(commands ?? "")?.[0];
-  expect(token, commands ?? "").toBeTruthy();
-  // The one-time token is valid for an hour, and says so.
-  await expect(dialog.getByText(/expires in 60 minutes/)).toBeVisible();
-  await dialog.getByRole("button", { name: "Done" }).click();
-
-  // Register and start the real runner with the scripted harness.
-  home = mkdtempSync(join(tmpdir(), "lictory-runner-e2e-"));
-  const env = { ...process.env, LICTORY_RUNNER_HOME: home };
-  const registered = spawnSync(
-    "bun",
-    [
-      cli,
-      "register",
-      "--url",
-      baseURL!,
-      "--token",
-      token!,
-      "--name",
-      "e2e-runner",
-    ],
-    { env, encoding: "utf8" },
-  );
-  expect(registered.status, registered.stderr + registered.stdout).toBe(0);
-  runner = spawn("bun", [cli, "start", "--test-harness", "default"], { env });
-  runner.stdout?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  runner.stderr?.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  await expect(page.getByText("e2e-runner")).toBeVisible();
-  await expect(page.getByText("Online", { exact: true })).toBeVisible();
-  // Its row opens what the runner reported: machine, version, isolation.
-  const runnerRow = page.getByRole("button", {
-    name: "e2e-runner",
+  const take = await machineFor(seeded);
+  await page.goto(`/${seeded.slug}/factory/machines`);
+  const sidebar = page.getByRole("navigation", {
+    name: "Workspace",
     exact: true,
   });
-  await runnerRow.click();
-  await expect(runnerRow).toHaveAttribute("aria-expanded", "true");
-  const detail = page.locator("[data-runner-detail]");
-  await expect(detail.getByText("Isolation")).toBeVisible();
-  await expect(detail.getByText(/in its own git worktree/)).toBeVisible();
-  await expect(detail.getByText("No sessions on it yet.")).toBeVisible();
-  await runnerRow.click();
-  await expect(detail).toBeHidden();
-
+  await expect(page.getByText("node-1").first()).toBeVisible();
   // Create an agent the person owns.
-  await tabs.getByRole("link", { name: "Agents", exact: true }).click();
+  await sidebar.getByRole("link", { name: "Agents", exact: true }).click();
   await page.getByRole("button", { name: "New agent" }).first().click();
   const agentDialog = page.getByRole("dialog", { name: "New agent" });
   await agentDialog.getByRole("button", { name: "Start from scratch" }).click();
-  // A new agent works in Lictory unless the person picks a runner.
-  await agentDialog.getByText("On a runner", { exact: true }).click();
+  // A new agent works in Lictory unless the person picks a machine.
+  await agentDialog.getByText("On a machine", { exact: true }).click();
   await agentDialog.getByLabel("Name", { exact: true }).fill("Forge");
   await expect(agentDialog.getByLabel("Handle", { exact: true })).toHaveValue(
     "forge",
@@ -152,46 +68,51 @@ test("a person runs an agent on their own runner, steers it and approves what it
   const agentPage = page.url();
   await page.getByRole("link", { name: "Back to agents" }).click();
 
-  // Start a session from the overview.
-  await tabs.getByRole("link", { name: "Overview", exact: true }).click();
-  await page.getByRole("button", { name: "Start session" }).click();
-  const start = page.getByRole("dialog", { name: "Start an agent session" });
-  await start
-    .getByLabel("What should it do?")
-    .fill("Add a changelog for refunds.");
-  // No code host is connected: the dialog says, before it starts, that
-  // what the agent changes will not be kept.
-  await expect(
-    start.getByText(
-      "No repository: changed files are discarded when the session ends.",
-    ),
-  ).toBeVisible();
-  await start.getByRole("button", { name: "Start session" }).click();
-  await expect(page).toHaveURL(/\/factory\/sessions\//);
+  // A session that belongs to no work item, as an MCP client starts it.
+  const session = await withDb(async (db) => {
+    const [agent] = await db
+      .select({ id: s.agent.id })
+      .from(s.agent)
+      .where(eq(s.agent.organizationId, seeded.organizationId));
+    return startSession(
+      db,
+      { userId: seeded.owner.id },
+      {
+        organizationId: seeded.organizationId,
+        agentId: agent!.id,
+        prompt: "Add a changelog for refunds.",
+        repositoryUrl: "https://code.example.test/acme/payments.git",
+      },
+    );
+  });
+  const sessionPath = `/${seeded.slug}/factory/sessions/${session.id}`;
+  await page.goto(sessionPath);
 
-  // The transcript fills in live: the runner claims it and the agent works.
+  const attempt = await take();
+  await attempt.message("Reading the task and the repository.");
+  await attempt.idle();
+  // The transcript fills in live: the machine claims it and the agent works.
   const transcript = page.getByRole("list", { name: "Session transcript" });
   await expect(
     transcript.getByText("Add a changelog for refunds."),
   ).toBeVisible();
   await expect(
-    transcript.getByText("e2e-runner claimed the session."),
-  ).toBeVisible();
-  await expect(
     transcript.getByText("Reading the task and the repository."),
   ).toBeVisible();
-  await expect(transcript.getByText("$ npm test")).toBeVisible();
-  await expect(
-    transcript.getByText("Ready for your instructions."),
-  ).toBeVisible();
-
-  // Steer it with a message, in the shared rich composer.
   const steer = await fillMarkdown(
     page,
     "Message the agent",
     "Mention the v2 API.",
   );
   await steer.press("Enter");
+  await expect
+    .poll(() => attempt.hear())
+    .toContainEqual(expect.objectContaining({ text: "Mention the v2 API." }));
+  await attempt.message("Got it: Mention the v2 API.");
+  await attempt.ask("Run the database migration", {
+    kind: "Bash",
+    command: "bun run db:migrate",
+  });
   await expect(
     transcript.getByText("Got it: Mention the v2 API."),
   ).toBeVisible();
@@ -200,22 +121,19 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await expect(
     page.locator("[data-page-header]").getByText("Waiting on you"),
   ).toBeVisible();
-  const session = page.url();
   // The sidebar counts it, and Home lists the question with everything else
   // waiting on me; it opens the session, where it is answered.
   await expect(
     page
       .getByRole("navigation", { name: "Workspace", exact: true })
-      .getByRole("link", { name: "Factory", exact: true }),
+      .getByRole("link", { name: "Agents", exact: true }),
   ).toHaveAccessibleDescription(/1 waiting on you, from an agent/);
   await expect.poll(badge).toBe(1);
   await page.goto(`/${seeded.slug}`);
   const asks = page.getByRole("region", { name: "Waiting on you" });
   await expect(asks).toBeVisible();
-  // The session is listed once: it waits on me, so it is not also "at work".
-  await expect(
-    page.getByRole("region", { name: /^Agents (at work|waiting)/ }),
-  ).toBeHidden();
+  // The session is listed once: it waits on me, so it is not also in progress.
+  await expect(page.getByRole("region", { name: "In progress" })).toBeHidden();
   // A request is reviewed with its context before it can be approved.
   await expect(asks.getByText(/Run the database migration/)).toBeVisible();
   // The row names the exact action, not only the agent's title for it.
@@ -223,15 +141,10 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await expect(asks.getByRole("button", { name: "Approve" })).toHaveCount(0);
   await asks.getByRole("button", { name: "Review" }).click();
   await expect(asks.getByRole("button", { name: "Approve" })).toBeVisible();
-  // No repository: before approving a command, it says the work is
-  // thrown away and what the command changes elsewhere stays changed.
-  await expect(
-    asks.getByText(/Changes elsewhere, such as a database, stay/),
-  ).toBeVisible();
   await asks
     .getByRole("link", { name: "Add a changelog for refunds." })
     .click();
-  await expect(page).toHaveURL(session);
+  await expect(page).toHaveURL(new RegExp(`${sessionPath}$`));
   // The request waits above the composer, with its context.
   await page
     .getByRole("region", { name: "Waiting on you" })
@@ -240,53 +153,42 @@ test("a person runs an agent on their own runner, steers it and approves what it
   await expect(
     transcript.getByText(/approved “Run the database migration”/),
   ).toBeVisible();
-  await expect(
-    transcript.getByText("Approved: Run the database migration."),
-  ).toBeVisible();
+  await attempt.ask("Which API should I document?");
+  const waiting = page.getByRole("region", { name: "Waiting on you" });
+  await waiting
+    .getByRole("textbox", { name: /Your answer to/ })
+    .fill("Version two");
+  await expect(waiting.getByText(/Nothing to approve/)).toHaveCount(0);
+  await expect(waiting.getByRole("button", { name: /^Dismiss/ })).toBeVisible();
+  await waiting.getByRole("button", { name: /Send answer/ }).click();
+  await expect(waiting).toBeHidden();
+  await attempt.handOver("refunds.txt", "Refunds over the v2 API");
+  await attempt.end("Added CHANGES.md describing refunds over the API.", {
+    usage: { inputTokens: 41000, cachedInputTokens: 0, outputTokens: 900 },
+  });
   await expect.poll(badge).toBe(0);
-
-  // It completes with its summary; nothing is left to steer. With no
-  // repository the file it wrote was discarded, so the outcome reads as
-  // work not kept, and the summary as the agent's report.
-  await expect(
-    page
-      .locator("[data-page-header]")
-      .getByText("Work not kept", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("The agent reports it is done, but its work was not kept"),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/the file it changed was discarded/),
-  ).toBeVisible();
   await expect(
     page.getByText("Added CHANGES.md describing refunds over the API.").first(),
   ).toBeVisible();
-  await expect(page.getByText("CHANGES.md").first()).toBeVisible();
-  // What the run used, as the harness reported it.
-  await expect(
-    page.getByText("41K tokens · 12 turns · $0.42", { exact: true }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Message the agent")).toBeHidden();
-  // Not a dead end: the same task starts again, with a repository to pick.
-  await page
-    .getByRole("button", { name: "Start again with a repository…" })
-    .click();
-  const again = page.getByRole("dialog", { name: "Start an agent session" });
-  await expect(again.getByLabel("What should it do?")).toHaveValue(
-    "Add a changelog for refunds.",
+  const file = transcript.getByRole("link", { name: "refunds.txt" });
+  await expect(file).toBeVisible();
+  const download = page.waitForEvent("download");
+  await file.click();
+  const result = await download;
+  expect(result.suggestedFilename()).toBe("refunds.txt");
+  expect(await readFile(await result.path(), "utf8")).toBe(
+    "Refunds over the v2 API",
   );
-  await again.getByRole("button", { name: "Cancel" }).click();
-  await expect(again).toBeHidden();
-
-  // The overview shows it among recent sessions, and so does the Sessions
-  // list, narrowed by where sessions stand. (The workspace announcer's live
-  // region also says "Forge finished …", so the session is found as a link.)
-  await page.getByRole("link", { name: "Back to the Factory" }).click();
-  await expect(
-    page.getByRole("link", { name: "Add a changelog for refunds." }),
-  ).toBeVisible();
-  await tabs.getByRole("link", { name: "Sessions", exact: true }).click();
+  // What the run used, as the harness reported it.
+  await expect(page.getByText(/41\.9K tokens/)).toBeVisible();
+  await expect(page.getByLabel("Message the agent")).toHaveAttribute(
+    "placeholder",
+    "Ask Forge for more…",
+  );
+  // Agents' activity lists it, narrowed by where sessions stand. (The
+  // workspace announcer's live region also says "Forge finished …", so the
+  // session is found as a link.)
+  await page.getByRole("link", { name: "Back to agent activity" }).click();
   await expect(page).toHaveURL(/\/factory\/sessions$/);
   await page.getByRole("radio", { name: "Completed" }).click();
   await expect(
@@ -310,23 +212,17 @@ test("a person runs an agent on their own runner, steers it and approves what it
     page.getByRole("link", { name: "Add a changelog for refunds." }),
   ).toBeVisible();
   await page.getByRole("radio", { name: "Failed" }).click();
-  await expect(page.getByText("No failed sessions")).toBeVisible();
-  // The runner's log says how the session ended, not only that it did.
-  await expect
-    .poll(() => output)
-    .toMatch(
-      /Session \S+ completed after .+ \(no repository linked: nothing pushed\)\./,
-    );
+  await expect(page.getByText("Nothing matches")).toBeVisible();
   // The agent's page sums its sessions of the week.
   await page.goto(agentPage);
   await expect(
     page
       .getByRole("complementary", { name: "About Forge" })
-      .getByText("41K tokens · 12 turns · $0.42", { exact: true }),
+      .getByText(/41\.9K tokens/),
   ).toBeVisible();
 });
 
-test("a person continues a completed session in a new one on its branch, linked both ways", async ({
+test("a person asks a completed session for more, in the same conversation and on its branch", async ({
   page,
 }) => {
   const seeded = await seedWorkspace({
@@ -336,7 +232,7 @@ test("a person continues a completed session in a new one on its branch, linked 
   });
   const ownerId = seeded.owner.id;
   const organizationId = seeded.organizationId;
-  // A session that completed on a runner, recorded as the runner would.
+  const take = await machineFor(seeded);
   const parent = await withDb(async (db) => {
     const agent = await createAgent(db, ownerId, organizationId, {
       name: "Forge",
@@ -345,24 +241,6 @@ test("a person continues a completed session in a new one on its branch, linked 
       harness: "claude-code",
       access: "write",
     });
-    const { token } = await createRunnerRegistration(
-      db,
-      ownerId,
-      organizationId,
-      { personal: false },
-    );
-    const { credential } = await registerRunner(db, {
-      token,
-      name: "build-1",
-      os: "linux",
-      arch: "x64",
-      version: "0.1.0",
-      hostname: "build-1",
-      harnesses: [{ id: "claude-code", version: "2.1.0" }],
-      maxSessions: 1,
-      isolation: "host",
-    });
-    const machine = (await authenticateRunner(db, credential))!;
     const session = await startSession(
       db,
       { userId: ownerId },
@@ -373,51 +251,44 @@ test("a person continues a completed session in a new one on its branch, linked 
         repositoryUrl: "https://git.example.test/acme/pay.git",
       },
     );
-    const lease = (await claimSession(db, machine))!;
-    await startRun(db, machine, session.id, lease.leaseToken);
-    await completeRun(db, machine, session.id, {
-      leaseToken: lease.leaseToken,
-      outcome: "completed",
-      summary: "Added CHANGES.md.",
-      branch: session.branch!,
-      lastSeq: 0,
-    });
     return session;
+  });
+  const attempt = await take();
+  await attempt.message("Preparing the changelog.");
+  await attempt.end("Added CHANGES.md.", {
+    pushed: {
+      files: ["CHANGES.md"],
+      branch: parent.branch!,
+      headSha: "a".repeat(40),
+    },
   });
   await signIn(page, seeded.owner.email);
   await page.goto(`/${seeded.slug}/factory/sessions/${parent.id}`);
   const header = page.locator("[data-page-header]");
-  // A completed session is not messaged; it is continued.
-  await expect(page.getByLabel("Message the agent")).toBeHidden();
-  await header.getByRole("button", { name: "Continue…" }).click();
-  const dialog = page.getByRole("dialog", { name: "Continue the session" });
-  await expect(dialog.getByText(parent.branch!)).toBeVisible();
-  const next = dialog.getByLabel("What should Forge do next?");
-  await expect(next).toBeFocused();
-  await next.fill("Also mention partial refunds.");
-  await next.press("Control+Enter");
-  await expect(dialog).toBeHidden();
-  await expect(page).not.toHaveURL(new RegExp(parent.id));
-  const continued = page.url();
-  const transcript = page.getByRole("list", { name: "Session transcript" });
+  // Asking for more continues it: one conversation, on the same branch.
+  const more = await fillMarkdown(
+    page,
+    "Message the agent",
+    "Also mention partial refunds.",
+  );
+  await more.press("Enter");
   await expect(
-    transcript.getByText("Also mention partial refunds."),
+    page
+      .getByRole("list", { name: "Session transcript", exact: true })
+      .getByText("Also mention partial refunds."),
   ).toBeVisible();
-  const meta = page.locator("[data-session-meta]");
-  await expect(meta).toContainText(parent.branch!);
+  await expect(
+    page
+      .getByRole("list", { name: "Earlier session transcript" })
+      .getByText("Preparing the changelog."),
+  ).toBeVisible();
+  await expect(page.getByText(/^Continued/)).toBeVisible();
+  await expect(page.locator("[data-session-meta]")).toContainText(
+    parent.branch!,
+  );
 
-  // Both pages link to each other; the earlier one is continued once.
-  await meta.getByRole("link", { name: "Continues earlier session" }).click();
-  await expect(page).toHaveURL(new RegExp(parent.id));
-  await expect(header.getByRole("button", { name: "Continue…" })).toBeHidden();
-  await meta.getByRole("link", { name: "Continued in newer session" }).click();
-  await expect(page).toHaveURL(continued);
-
-  // The reverse: the new session is canceled like any other.
-  await header.getByRole("button", { name: "Cancel…" }).click();
-  await page
-    .getByRole("alert")
-    .getByRole("button", { name: "Cancel session" })
-    .click();
+  // The reverse: the new session is stopped like any other.
+  await header.getByRole("button", { name: "Stop" }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Stop" }).click();
   await expect(header.getByText("Canceled", { exact: true })).toBeVisible();
 });

@@ -112,7 +112,7 @@ test("a typed or picked agent mention is stored once, and the session shows the 
     page.getByText(`@${handle} draft the refund webhook docs`, { exact: true }),
   ).toHaveCount(2);
   const context = page.getByRole("button", {
-    name: /Context Forge received/,
+    name: /What Forge was told/,
   });
   await expect(context).toBeVisible();
   await context.click();

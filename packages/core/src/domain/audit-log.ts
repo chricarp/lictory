@@ -1,3 +1,4 @@
+import { partIds, partNames } from "@lictory/core/contracts/parts";
 import { sql, type SQL } from "drizzle-orm";
 import {
   auditActions,
@@ -291,6 +292,12 @@ function describeConfiguration(
           ? `Removed ${person} from ${project}`
           : `Set ${person}'s role in ${project} to ${command.role === "admin" ? "admin" : "member"}`;
       break;
+    case "setTerminalAccess":
+      if (project)
+        return command.allowed === true
+          ? `Gave ${person} terminal access in ${project}`
+          : `Took ${person}'s terminal access in ${project} away`;
+      break;
     case "setSpaceGrant": {
       const space = names.space ?? "a space";
       const level = typeof command.level === "string" ? command.level : null;
@@ -360,6 +367,12 @@ function describeEvent(row: Row, detail: Record<string, unknown>) {
           ? ` (version ${detail.policyVersion})`
           : ""
       } this person set`;
+    case "code.merged_without_checks":
+      return `Merged ${row.target_label ?? "a pull request"}${
+        typeof detail.headSha === "string"
+          ? ` at ${detail.headSha.slice(0, 7)}`
+          : ""
+      } without checks: the code host reported none`;
     case "done_check.overridden":
     case "done_check.override_withdrawn": {
       const check =
@@ -400,6 +413,12 @@ function describeEvent(row: Row, detail: Record<string, unknown>) {
     }
     case "access_token.revoked":
       return `Revoked access token ${quoted(row.target_label)}`;
+    case "organization.parts_changed": {
+      const on = partIds.filter((part) => detail[part] === true);
+      return on.length
+        ? `Set the organization to use ${on.map((p) => partNames[p]).join(" and ")}`
+        : auditActions["organization.parts_changed"].label;
+    }
     case "two_factor.requirement_changed":
       return detail.requireTwoFactor === true
         ? "Required two-factor authentication for members"

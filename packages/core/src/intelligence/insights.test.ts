@@ -177,13 +177,10 @@ void test("delivery insights flag blocked and ownerless work and use the active 
   const status = card<"distribution">(insights.cards, "delivery-status");
   assert.equal(status.caption, "1 done of 4 items");
   const burndown = card<"trend">(insights.cards, "burndown");
-  assert.equal(burndown.title, "Burndown · Iteration 4");
+  assert.equal(burndown.title, "Burndown · Sprint 4");
   assert.equal(burndown.caption, "5 of 12 points done");
   assert.deepEqual(burndown.series[1]!.values, [10, 7]);
-  assert.equal(
-    card<"trend">(insights.cards, "velocity").labels[0],
-    "Iteration 2",
-  );
+  assert.equal(card<"trend">(insights.cards, "velocity").labels[0], "Sprint 2");
   const attention = card<"attention">(insights.cards, "delivery-attention");
   assert.deepEqual(
     attention.items.map((i) => i.reason),

@@ -561,7 +561,18 @@ void test("content search finds work items, decisions and agreements with their 
       ["item", inBody.workItemId, "content", 2],
     ],
   );
+  // Every word counts, in any order; one that is nowhere finds nothing.
+  assert.deepEqual(
+    (await f.search(f.carol, "MARKER idempotency")).map((r) => r.id),
+    results.map((r) => r.id),
+  );
+  assert.deepEqual(await f.search(f.carol, "idempotency kumquats"), []);
   const body = results.find((r) => r.id === inBody.workItemId)!;
+  assert.ok(body.kind === "item");
+  assert.deepEqual(
+    (await f.search(f.carol, body.key.toLowerCase())).map((r) => r.id),
+    [inBody.workItemId],
+  );
   assert.deepEqual(highlighted(body), ["idempotency marker"]);
   assert.match(body.snippet.text, /48 hours/);
   // A decision opens the revision it was recorded on.

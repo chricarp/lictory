@@ -5,6 +5,8 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as s from "@lictory/core/db/schema";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import { setOrganizationParts } from "@lictory/core/domain/parts";
+import type { OrganizationParts } from "@lictory/core/contracts/parts";
 import { directory, executeMutation } from "@lictory/core/domain/service";
 import {
   PROTOCOL,
@@ -51,6 +53,8 @@ export async function seedWorkspace(options: {
   settings?: Partial<ProjectSettings>;
   // Discipline name per additional user (index 1...), e.g. "QA".
   disciplines?: Record<number, string>;
+  // What the organization uses; everything when omitted.
+  parts?: OrganizationParts;
 }) {
   const run = crypto.randomUUID().slice(0, 8);
   return withDb(async (db) => {
@@ -123,6 +127,8 @@ export async function seedWorkspace(options: {
         projectId,
         ...options.settings,
       });
+    if (options.parts)
+      await setOrganizationParts(db, owner.id, organizationId, options.parts);
     const roster = await directory(db, owner.id, organizationId);
     for (const [index, discipline] of Object.entries(options.disciplines ?? {}))
       await seedCommand({
@@ -143,6 +149,10 @@ export async function seedWorkspace(options: {
       typeId,
       roster,
       command,
+      setParts: (parts: OrganizationParts) =>
+        withDb((later) =>
+          setOrganizationParts(later, owner.id, organizationId, parts),
+        ),
       // `/{org}/{key}/items/KEY-n`
       itemPath: (number: number) =>
         `/${slug}/${options.key.toLowerCase()}/items/${options.key}-${number}`,

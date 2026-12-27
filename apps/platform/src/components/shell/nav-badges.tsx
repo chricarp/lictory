@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
+import type { OrganizationParts } from "@lictory/core/contracts/parts";
 import {
   navSections,
   type NavBadge,
@@ -13,10 +14,11 @@ import { useAnnounceChange } from "@lictory/platform/components/shell/announcer"
 type Badges = ReadonlyMap<string, NavBadge>;
 const NavBadgesContext = createContext<Badges>(new Map());
 
-function badgeMap(read: (NavBadge | null)[]): Badges {
+function badgeMap(read: (NavBadge | null)[], parts: OrganizationParts): Badges {
   const map = new Map<string, NavBadge>();
   navSections.forEach((section, index) => {
     const badge = read[index];
+    if (section.part && !parts[section.part]) return;
     if (badge && (badge.count > 0 || badge.dot)) map.set(section.id, badge);
   });
   return map;
@@ -26,27 +28,32 @@ function badgeMap(read: (NavBadge | null)[]): Badges {
 // compact or in the phone drawer), the phone's menu button and the desktop
 // dock all show the same counts.
 export function NavBadgesProvider({ children }: { children: ReactNode }) {
+  const { organization } = useWorkspace();
+  const { parts } = organization;
   const read: (NavBadge | null)[] = [];
   // `navSections` is a module constant, so these hooks run in the same order
   // on every render.
   for (const section of navSections)
     read.push(section.useBadge ? section.useBadge() : null);
-  const key = read
-    .map((b) =>
+  const key = [
+    `${parts.work}:${parts.factory}`,
+    ...read.map((b) =>
       b
         ? `${b.count}:${b.tone}:${b.dock ? 1 : 0}:${b.label}:${b.dot ?? ""}`
         : "",
-    )
-    .join("|");
+    ),
+  ].join("|");
   // One map per content: the key captures every badge's content.
-  const [shown, setShown] = useState(() => ({ key, badges: badgeMap(read) }));
-  if (shown.key !== key) setShown({ key, badges: badgeMap(read) });
+  const [shown, setShown] = useState(() => ({
+    key,
+    badges: badgeMap(read, parts),
+  }));
+  if (shown.key !== key) setShown({ key, badges: badgeMap(read, parts) });
   const { badges } = shown;
   // What waits on me in this organization (the Inbox's Waiting on you, mentions and
   // direct messages), one source of the desktop badge: the dock shows the
   // numbers the sidebar shows (the bridge sums sources and alone calls
   // `setBadge`; it leaves this organization's notifications out).
-  const { organization } = useWorkspace();
   let dock = 0;
   for (const badge of badges.values()) if (badge.dock) dock += badge.count;
   useDesktopBadgeSource("sidebar", dock);

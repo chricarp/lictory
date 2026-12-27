@@ -17,6 +17,7 @@ out/
 build/
 dist/
 .zero/
+/apps/api/workspace-client/
 *.db
 *.db-wal
 *.db-shm

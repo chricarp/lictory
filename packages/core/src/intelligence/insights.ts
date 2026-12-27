@@ -387,7 +387,7 @@ export function computeInsights(input: {
           kind: "trend",
           id: "velocity",
           title: "Velocity",
-          caption: `Last ${plural(report.velocity.length, "completed iteration")}`,
+          caption: `Last ${plural(report.velocity.length, "completed sprint")}`,
           unit: "points",
           style: "bars",
           labels: report.velocity.map((v) =>
@@ -468,7 +468,7 @@ export function computeInsights(input: {
       ? [
           {
             key: "done",
-            label: "Done this iteration",
+            label: "Done this sprint",
             tone: "success" as const,
           },
         ]

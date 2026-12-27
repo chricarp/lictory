@@ -4,7 +4,7 @@ description: Jump to items, pages and commands from the command palette, and sea
 ---
 
 The **command palette** opens items, pages and commands from anywhere.
-**Content search** finds a phrase inside published pages, specifications and
+**Content search** finds words inside published pages, specifications and
 decisions, naming the exact version that holds it. Both show only what you
 can read.
 
@@ -19,7 +19,7 @@ can read.
 - **Run a command.** Create an item, assign the open item to yourself, change
   its status or open Litto.
 
-To find out what the team _agreed_ rather than where a phrase appears, use
+To find out what the team _agreed_ rather than where something is written, use
 [product knowledge](#product-knowledge).
 
 ## Open the command palette
@@ -33,7 +33,7 @@ in groups:
 
 | Group                                                             | What it holds                                                                                                                                          |
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Items**                                                         | Work items whose key or title matches, most recently updated first. Type a full key such as `PAY-2` to go straight to that item.                       |
+| **Items**                                                         | Work items whose key and title hold every word you type, most recently updated first. Type a full key such as `PAY-2` to go straight to that item.     |
 | **Pages**                                                         | Pages whose title matches, in spaces you can read.                                                                                                     |
 | **In pages**                                                      | Published pages whose text matches, with the space, the version (`v3`) and an excerpt.                                                                 |
 | **In specifications**                                             | Work items whose current specification matches, and approved or delivered revisions that match (`approved r2`, `delivered r4`).                        |
@@ -55,11 +55,12 @@ specifications and decisions…**. A title already listed under **Items** or
 
 ## What content search covers
 
-Content search matches the words as typed, as one phrase, in any case:
+Content search finds what holds every word you type, in any order and case:
 
 - **Published pages** of Lictory Spaces, as their current published version.
   A page result opens the page at the block that matched.
-- **Work items**: their title and current specification.
+- **Work items**: their title and current specification, and the item whose
+  key you type.
 - **Approved and delivered revisions** of specifications. These open that
   exact revision in the item's history, even after the specification moved
   on.
@@ -125,8 +126,8 @@ or skipping anything published or recorded meanwhile.
 </Step>
 </Steps>
 
-If nothing matches, try fewer words, or **All** and every project: the
-phrase is matched as typed, not word by word.
+If nothing matches, try fewer words, or **All** and every project: a result
+holds every word you typed.
 
 ## What you never see
 
@@ -181,8 +182,8 @@ work and discussions without a recorded decision are never product knowledge.
 - **A match is not an agreement.** A page that mentions a behavior does not
   mean the team agreed to it. Check the kind of result, or use
   [product knowledge](#product-knowledge).
-- **Phrases, not keywords.** `capture retry` does not find "retry the
-  capture". Search for the shortest distinctive phrase.
+- **Every word counts.** `capture retry` finds "retry the capture", but not a
+  page that only says "retry". Search for the few distinctive words.
 
 ## Tips
 

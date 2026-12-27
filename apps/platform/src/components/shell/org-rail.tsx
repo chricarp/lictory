@@ -13,14 +13,15 @@ import { useUnread } from "@lictory/platform/components/shell/unread";
 const tile =
   "relative grid size-8 place-items-center rounded-[9px] outline-none transition-[background-color,box-shadow,transform] duration-150 focus-ring active:scale-[0.96] motion-reduce:transition-none";
 
-// Every organization I belong to, as its mark, with a way to add another.
-// One organization reads as the app's anchor; several switch like Slack
-// workspaces. (⌘1 to ⌘9 belong to the desktop app, which switches servers.)
+// Every organization I belong to, as its mark, with a way to add another, for
+// people in several. With one there is nothing to switch, and the organization
+// menu creates another. (⌘1 to ⌘9 belong to the desktop app, which switches servers.)
 export function OrganizationRail() {
   const { organization, directory } = useWorkspace();
   const organizations = directory.organizations;
   const sessionUser = useSessionState().session?.user;
   const unread = useUnread();
+  if (organizations.length < 2) return null;
   return (
     <nav
       aria-label="Organizations"

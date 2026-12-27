@@ -81,6 +81,10 @@ import {
   useItemPeek,
 } from "@lictory/platform/components/delivery/item-peek";
 import {
+  useWorkStates,
+  type RowWork,
+} from "@lictory/platform/components/items/work-states";
+import {
   useAgents,
   useLiveClaims,
 } from "@lictory/platform/components/claims/claims";
@@ -130,12 +134,12 @@ const matchesTeam = (value: string | undefined, teamId: string | null) =>
 // Board and backlog are project views; `?team=` narrows them to one team of
 // the project, or to work without a team ("none").
 export function useTeamFilter(project: Project) {
-  const { delivery } = useWorkspace();
+  const { delivery, organization } = useWorkspace();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const all = projectTeams(delivery, project.id);
-  const raw = params.get("team");
+  const all = organization.parts.work ? projectTeams(delivery, project.id) : [];
+  const raw = organization.parts.work ? params.get("team") : null;
   const team = raw ? all.find((t) => t.id === raw) : undefined;
   const value: string | undefined = raw === "none" ? "none" : team?.id;
   const setParam = (key: string, next: string | undefined) => {
@@ -225,8 +229,11 @@ function ProjectBoard({ project }: { project: Project }) {
   const itemMenu = useItemMenu();
   const iterations = openIterations(delivery, project.id);
   const active = activeIteration(delivery, project.id);
-  const usesIterations = project.iterationMode !== "off";
-  const iterationParam = params.get("iteration");
+  // A Factory's tasks have no sprints to plan, types to tell apart or
+  // context to review: its board shows all of them.
+  const planned = organization.parts.work;
+  const usesIterations = planned && project.iterationMode !== "off";
+  const iterationParam = planned ? params.get("iteration") : null;
   const iterationId =
     iterationParam === "all"
       ? undefined
@@ -236,7 +243,7 @@ function ProjectBoard({ project }: { project: Project }) {
     : undefined;
   const lane = (params.get("lanes") as Lane | null) ?? "none";
   const assigneeParam = params.get("assignee");
-  const typeParam = params.get("type");
+  const typeParam = planned ? params.get("type") : null;
   const assignees = useMemo(
     () => assigneeParam?.split(",").filter(Boolean) ?? [],
     [assigneeParam],
@@ -323,6 +330,11 @@ function ProjectBoard({ project }: { project: Project }) {
       items: scoped.filter((i) => keyOf(i) === key),
     }));
   }, [lane, scoped, items, memberName]);
+  const states = useWorkStates(
+    project.id,
+    scoped,
+    capabilities.changeProperties,
+  );
   // The card being dragged and where it would land: read by the columns it
   // concerns, so a drag re-renders those columns and not the whole board.
   const [dragStore] = useState(createDragStore);
@@ -401,8 +413,10 @@ function ProjectBoard({ project }: { project: Project }) {
     void mutate({ type: "rankWorkItem", workItemId: item.id, ...neighbours });
     refocusMoved(item.id);
   };
+  // Factory tasks start in progress, regardless of the column.
   const canCreate =
-    capabilities.editSpecifications || capabilities.changeProperties;
+    planned &&
+    (capabilities.editSpecifications || capabilities.changeProperties);
   const createTeamId =
     teamFilter.value && teamFilter.value !== "none" ? teamFilter.value : null;
   // Cards act through the board's latest state; the handle keeps its
@@ -490,13 +504,14 @@ function ProjectBoard({ project }: { project: Project }) {
       ),
     [projects],
   );
-  const showTeam = !teamFilter.value;
+  const showTeam = planned && !teamFilter.value;
   const peeked = peek.peeked;
   const cardData = useCallback(
     (item: WorkItem): CardData => {
       const claim = claims.get(item.id);
       return {
         project: projects.find((p) => p.id === item.projectId),
+        planned,
         teamName:
           showTeam && item.teamId
             ? delivery.teams.get(item.teamId)?.name
@@ -505,10 +520,12 @@ function ProjectBoard({ project }: { project: Project }) {
         claim,
         pullRequests: pullRequests.get(item.id),
         claimAgent: agentById.get(claim?.agentId ?? ""),
+        work: states.rows.get(item.id),
       };
     },
     [
       projects,
+      planned,
       showTeam,
       delivery,
       peeked,
@@ -516,6 +533,7 @@ function ProjectBoard({ project }: { project: Project }) {
       claims,
       pullRequests,
       agentById,
+      states,
     ],
   );
   // Board work without a team, for the hint when a team's board is empty
@@ -639,8 +657,10 @@ function ProjectBoard({ project }: { project: Project }) {
         meta={
           // Counts per column sit in the column headers; this is the total.
           <span className="tabular-nums">
-            {scoped.length} {scoped.length === 1 ? "item" : "items"}
-            {project.estimateScale !== "none" &&
+            {scoped.length} {planned ? "item" : "task"}
+            {scoped.length === 1 ? "" : "s"}
+            {planned &&
+              project.estimateScale !== "none" &&
               points > 0 &&
               ` · ${points} pts`}
           </span>
@@ -721,11 +741,13 @@ function ProjectBoard({ project }: { project: Project }) {
                     value: assigneeSummary,
                     content: assigneePicker,
                   },
-                  type: {
-                    label: "Types",
-                    value: typeSummary,
-                    content: typePicker,
-                  },
+                  ...(planned && {
+                    type: {
+                      label: "Types",
+                      value: typeSummary,
+                      content: typePicker,
+                    },
+                  }),
                   options: {
                     label: "Swimlanes",
                     value: laneLabel[lane],
@@ -736,33 +758,35 @@ function ProjectBoard({ project }: { project: Project }) {
             </div>
             <div className="flex items-center gap-1 max-sm:hidden">
               <TeamFilterPicker filter={teamFilter} />
-              <ContextControl
-                project={project}
-                lists={[
-                  { label: project.name },
-                  ...(createTeamId
-                    ? [
-                        {
-                          label:
-                            delivery.teams.get(createTeamId)?.name ?? "Team",
-                          teamId: createTeamId,
-                        },
-                      ]
-                    : []),
-                  ...(iteration
-                    ? [
-                        {
-                          label: iterationLabel(
+              {planned && (
+                <ContextControl
+                  project={project}
+                  lists={[
+                    { label: project.name },
+                    ...(createTeamId
+                      ? [
+                          {
+                            label:
+                              delivery.teams.get(createTeamId)?.name ?? "Team",
+                            teamId: createTeamId,
+                          },
+                        ]
+                      : []),
+                    ...(iteration
+                      ? [
+                          {
+                            label: iterationLabel(
+                              iteration,
+                              project.iterationMode,
+                            ),
+                            iterationId: iteration.id,
                             iteration,
-                            project.iterationMode,
-                          ),
-                          iterationId: iteration.id,
-                          iteration,
-                        },
-                      ]
-                    : []),
-                ]}
-              />
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              )}
               <Popover
                 width={260}
                 align="end"
@@ -775,17 +799,19 @@ function ProjectBoard({ project }: { project: Project }) {
               >
                 {assigneePicker}
               </Popover>
-              <Popover
-                width={220}
-                align="end"
-                trigger={(props) => (
-                  <Button {...props} variant="ghost" size="sm">
-                    {typeSummary}
-                  </Button>
-                )}
-              >
-                {typePicker}
-              </Popover>
+              {planned && (
+                <Popover
+                  width={220}
+                  align="end"
+                  trigger={(props) => (
+                    <Button {...props} variant="ghost" size="sm">
+                      {typeSummary}
+                    </Button>
+                  )}
+                >
+                  {typePicker}
+                </Popover>
+              )}
               <Popover
                 width={220}
                 align="end"
@@ -825,7 +851,10 @@ function ProjectBoard({ project }: { project: Project }) {
           </>
         }
       />
-      {usesIterations && iterationParam !== "all" && !iteration ? (
+      {usesIterations &&
+      iterationParam !== "all" &&
+      !iteration &&
+      !scoped.length ? (
         <EmptyState
           illustration="planning"
           title={`No active ${project.iterationMode === "automatic" ? "cycle" : "sprint"}`}
@@ -880,7 +909,7 @@ function ProjectBoard({ project }: { project: Project }) {
                       status={status}
                       columns={columns}
                       header={l.key === lanes[0]!.key}
-                      showPoints={project.estimateScale !== "none"}
+                      showPoints={planned && project.estimateScale !== "none"}
                       canCreate={canCreate}
                       dragStore={dragStore}
                       canMove={canMove}
@@ -904,7 +933,9 @@ function ProjectBoard({ project }: { project: Project }) {
                 ? teamless > 0 &&
                   `${teamless} ${teamless === 1 ? "item has" : "items have"} no team: choose “No team” to see ${teamless === 1 ? "it" : "them"}.`
                 : !filtered &&
-                  "Accept a ready specification, or create a task."}
+                  (planned
+                    ? "Accept a ready specification, or create a task."
+                    : "Start a task and it will appear here.")}
             </EmptyState>
           )}
         </BoardScroller>
@@ -1407,12 +1438,14 @@ type CardActions = {
   onOpen: (event: React.MouseEvent, id: string) => void;
 };
 type CardData = {
+  planned: boolean;
   project: Project | undefined;
   teamName: string | undefined;
   selected: boolean;
   claim: ReturnType<ReturnType<typeof useLiveClaims>["get"]>;
   pullRequests: ReturnType<ReturnType<typeof useOpenPullRequestsByItem>["get"]>;
   claimAgent: ReturnType<ReturnType<typeof useAgents>["get"]>;
+  work: RowWork | undefined;
 };
 type Column = ReturnType<typeof activeStatuses>[number];
 
@@ -1554,10 +1587,12 @@ const BoardCard = memo(function BoardCard({
   actions,
   project,
   teamName,
+  planned,
   selected,
   claim,
   pullRequests,
   claimAgent,
+  work,
 }: {
   item: WorkItem;
   index: number;
@@ -1578,6 +1613,7 @@ const BoardCard = memo(function BoardCard({
       item={item}
       project={project}
       teamName={teamName}
+      planned={planned}
       delivery={delivery}
       orgSlug={orgSlug}
       dragging={dragging}
@@ -1587,6 +1623,7 @@ const BoardCard = memo(function BoardCard({
       claim={claim}
       pullRequests={pullRequests}
       claimAgent={claimAgent}
+      work={work}
       cardIndex={index}
       onDragStart={(e) => actions.dragStart(item.id, e)}
       onDragEnd={actions.dragEnd}

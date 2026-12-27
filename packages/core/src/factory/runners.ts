@@ -1,12 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import type { z } from "zod";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { organization } from "@lictory/core/db/auth-schema";
 import * as s from "@lictory/core/db/schema";
+import { sessionHarness } from "@lictory/core/factory/chosen-model";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
-import { DomainError } from "@lictory/core/domain/errors";
+import { DomainError, partOffError } from "@lictory/core/domain/errors";
 import {
   authorize,
   isAdmin,
+  lock,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
@@ -15,19 +17,21 @@ import {
   LEASE_SECONDS,
   REGISTRATION_TOKEN_PREFIX,
   harnessIds,
-  RUNNER_CREDENTIAL_PREFIX,
-  type heartbeatRequest,
-  type registerRequest,
 } from "@lictory/core/factory/protocol";
 import { sessionLeasesRenewed } from "@lictory/core/factory/ports";
-import { factoryWrite, projectRunner } from "@lictory/core/factory/store";
+import { inService } from "@lictory/core/factory/retired";
+import {
+  factoryWrite,
+  retryableWrite,
+  projectRunner,
+} from "@lictory/core/factory/store";
 import {
   HOSTED_RUNNER_NAME,
   hostedConfig,
 } from "@lictory/core/factory/hosted/config";
 
 // Runners: machines that execute agent sessions
-// (docs/internals/factory.md#runners). A registration token is created by a
+// (docs/internals/factory.md#machines). A registration token is created by a
 // person in the browser and exchanged once, within an hour, for a runner
 // credential. Only SHA-256 hashes of both are stored.
 
@@ -59,7 +63,7 @@ export async function createRunnerRegistration(
     if (!input.personal && !isAdmin(membership))
       throw new DomainError(
         "forbidden",
-        "Only an organization administrator can add an organization runner. Add a personal runner to run your own agents.",
+        "Only an organization administrator can connect an organization machine. Connect a personal machine to run your own agents.",
       );
     const token = secretFor(REGISTRATION_TOKEN_PREFIX);
     const [row] = await tx
@@ -99,23 +103,16 @@ export async function createRunnerRegistration(
 // create a new token.
 const refusals = {
   unknown:
-    "This server issued no such registration token. Check that you copied all of it, or create a new one in Factory → Runners.",
-  expired:
-    "This registration token expired. Create a new one in Factory → Runners.",
-  used: "This registration token was already used to register a runner. Create a new one in Factory → Runners.",
+    "This server issued no such registration token. Check that you copied all of it, or create a new one in Machines.",
+  expired: "This registration token expired. Create a new one in Machines.",
+  used: "This registration token was already used to connect a machine. Create a new one in Machines.",
   creator:
-    "The person who created this registration token can no longer add this runner. Create a new one in Factory → Runners.",
+    "The person who created this registration token can no longer connect this machine. Create a new one in Machines.",
 };
 const refused = (why: keyof typeof refusals) =>
   new DomainError("forbidden", refusals[why], undefined, "revoked");
 
-// Exchanges a registration token for a runner credential, once.
-export async function registerRunner(
-  db: Database,
-  request: z.infer<typeof registerRequest>,
-  now = new Date(),
-) {
-  const { token } = request;
+async function registrationOf(db: Database, token: string) {
   if (!token.startsWith(REGISTRATION_TOKEN_PREFIX) || token.length > 200)
     throw refused("unknown");
   const digest = hash(token);
@@ -128,6 +125,52 @@ export async function registerRunner(
     !timingSafeEqual(Buffer.from(registration.tokenHash), Buffer.from(digest))
   )
     throw refused("unknown");
+  return registration;
+}
+
+const refusal = (
+  registration: typeof s.runnerRegistration.$inferSelect,
+  now: Date,
+) =>
+  refused(
+    !registration.usedAt && registration.expiresAt <= now ? "expired" : "used",
+  );
+
+// The person who created the token must still be a member (and an
+// administrator, for an organization runner).
+async function requireCreator(
+  tx: Database | Tx,
+  registration: typeof s.runnerRegistration.$inferSelect,
+) {
+  const { createdById, organizationId, ownerId } = registration;
+  const membership = await authorize(tx, createdById, organizationId).catch(
+    () => null,
+  );
+  if (!membership || (!ownerId && !isAdmin(membership)))
+    throw refused("creator");
+  if (!membership.parts.factory) throw partOffError("factory");
+}
+
+const organizationName = async (tx: Database | Tx, organizationId: string) =>
+  (
+    await tx
+      .select({ name: organization.name })
+      .from(organization)
+      .where(eq(organization.id, organizationId))
+  )[0]!.name;
+
+// Exchanges a registration token for a credential, once, and creates the
+// runner that has it.
+export async function exchangeToken(
+  db: Database,
+  token: string,
+  protocol: number,
+  prefix: string,
+  values: Pick<typeof s.runner.$inferInsert, "name"> &
+    Partial<typeof s.runner.$inferInsert>,
+  now = new Date(),
+) {
+  const registration = await registrationOf(db, token);
   return factoryWrite(db, registration.organizationId, async (tx) => {
     // Single use under concurrency: only one exchange claims the token.
     const [claimed] = await tx
@@ -141,44 +184,21 @@ export async function registerRunner(
         ),
       )
       .returning();
-    if (!claimed)
-      throw refused(
-        registration.usedAt
-          ? "used"
-          : registration.expiresAt <= now
-            ? "expired"
-            : "used",
-      );
-    // The person who created the token must still be a member (and an
-    // administrator, for an organization runner).
-    const membership = await authorize(
-      tx,
-      claimed.createdById,
-      claimed.organizationId,
-    ).catch(() => null);
-    if (!membership || (!claimed.ownerId && !isAdmin(membership)))
-      throw refused("creator");
-    const credential = secretFor(RUNNER_CREDENTIAL_PREFIX);
+    if (!claimed) throw refusal(registration, now);
+    await requireCreator(tx, claimed);
+    const credential = secretFor(prefix);
     const [row] = await tx
       .insert(s.runner)
       .values({
-        id: crypto.randomUUID(),
+        ...values,
+        // The connecting browser can recognize its own machine in Zero, even
+        // when several people enroll one at once. The id grants no access.
+        id: claimed.id,
         organizationId: claimed.organizationId,
         ownerId: claimed.ownerId,
-        name: request.name,
+        protocol,
         credentialHash: hash(credential),
-        credentialPrefix: credential.slice(
-          0,
-          RUNNER_CREDENTIAL_PREFIX.length + 6,
-        ),
-        os: request.os,
-        arch: request.arch,
-        version: request.version,
-        hostname: request.hostname ?? "",
-        harnesses: request.harnesses,
-        labels: request.labels ?? [],
-        maxSessions: request.maxSessions,
-        isolation: request.isolation,
+        credentialPrefix: credential.slice(0, prefix.length + 6),
         lastSeenAt: now,
         createdById: claimed.createdById,
         registeredAt: now,
@@ -203,20 +223,21 @@ export async function registerRunner(
       },
     });
     return {
-      runnerId: row!.id,
-      organizationId: row!.organizationId,
-      name: row!.name,
-      personal: Boolean(row!.ownerId),
+      row: row!,
       credential,
+      organizationName: await organizationName(tx, row!.organizationId),
     };
   });
 }
 
 // The runner a credential belongs to, while it is not revoked. A personal
 // runner stops working when its owner leaves the organization.
-export async function authenticateRunner(db: Database, secret: string) {
-  if (!secret.startsWith(RUNNER_CREDENTIAL_PREFIX) || secret.length > 200)
-    return null;
+export async function authenticateRunner(
+  db: Database,
+  secret: string,
+  prefix: string,
+) {
+  if (!secret.startsWith(prefix) || secret.length > 200) return null;
   const digest = hash(secret);
   const [row] = await db
     .select()
@@ -240,134 +261,33 @@ export async function authenticateRunner(db: Database, secret: string) {
   return row;
 }
 
-// The projection records heartbeats at most this often; readers treat a
-// runner as online for a while longer (entities.ts, `runnerOnline`).
-const PROJECT_HEARTBEAT_MS = 45_000;
 const activeStatuses = ["assigned", "running", "waiting"] as const;
 
-export async function heartbeat(
+// Only hosted work leases the session itself. A machine leases an attempt.
+export async function renewHostedLease(
   db: Database,
   runner: RunnerRow,
-  report: z.infer<typeof heartbeatRequest>,
-  now = new Date(),
+  sessionId: string,
+  leaseToken: string,
 ) {
-  // An older runner sends no lastError: what it reported before stays.
-  const lastError =
-    report.lastError === undefined
-      ? { message: runner.lastError, at: runner.lastErrorAt }
-      : {
-          message: report.lastError?.message.slice(0, 500) ?? null,
-          at: report.lastError ? new Date(report.lastError.at) : null,
-        };
-  const changed =
-    runner.lastError !== lastError.message ||
-    runner.lastErrorAt?.getTime() !== lastError.at?.getTime() ||
-    runner.os !== report.os ||
-    runner.arch !== report.arch ||
-    runner.version !== report.version ||
-    runner.hostname !== (report.hostname ?? runner.hostname) ||
-    runner.maxSessions !== report.maxSessions ||
-    runner.isolation !== report.isolation ||
-    JSON.stringify(runner.harnesses) !== JSON.stringify(report.harnesses) ||
-    (report.labels !== undefined &&
-      JSON.stringify(runner.labels) !== JSON.stringify(report.labels));
-  const stale =
-    !runner.lastSeenAt ||
-    now.getTime() - runner.lastSeenAt.getTime() > PROJECT_HEARTBEAT_MS;
-  // An idle runner reporting nothing new: no row changes and no lease to
-  // renew, so no transaction (one every 15 seconds per idle runner).
-  if (!changed && !stale && !report.sessions.length)
-    return { serverTime: now.toISOString(), leases: [] };
-  const result = await factoryWrite(db, runner.organizationId, async (tx) => {
-    if (changed || stale) {
-      const [row] = await tx
-        .update(s.runner)
-        .set({
-          os: report.os,
-          arch: report.arch,
-          version: report.version,
-          hostname: report.hostname ?? runner.hostname,
-          harnesses: report.harnesses,
-          labels: report.labels ?? runner.labels,
-          maxSessions: report.maxSessions,
-          isolation: report.isolation,
-          lastError: lastError.message,
-          lastErrorAt: lastError.at,
-          lastSeenAt: now,
-        })
-        .where(and(eq(s.runner.id, runner.id), isNull(s.runner.revokedAt)))
-        .returning();
-      if (row) await projectRunner(tx, row);
-    }
-    const leases = await renewLeases(tx, runner, report.sessions, now);
-    return { serverTime: now.toISOString(), leases };
-  });
-  // After commit: the claims these sessions work under stay held.
-  await sessionLeasesRenewed(
-    runner.organizationId,
-    result.leases.filter((l) => l.held).map((l) => l.sessionId),
-  );
-  return result;
-}
-
-// Renews the leases a runner still holds and tells it which it lost.
-async function renewLeases(
-  tx: Tx,
-  runner: RunnerRow,
-  sessions: { sessionId: string; leaseToken: string }[],
-  now: Date,
-) {
-  if (!sessions.length) return [];
-  const expires = new Date(now.getTime() + LEASE_SECONDS * 1000);
-  const rows = await tx
-    .select({
-      id: s.agentSession.id,
-      status: s.agentSession.status,
-      leaseToken: s.agentSession.leaseToken,
-      runnerId: s.agentSession.runnerId,
-    })
-    .from(s.agentSession)
+  if (!runner.hosted) return false;
+  const now = new Date();
+  const [held] = await db
+    .update(s.agentSession)
+    .set({ leaseExpiresAt: new Date(now.getTime() + LEASE_SECONDS * 1000) })
     .where(
       and(
         eq(s.agentSession.organizationId, runner.organizationId),
-        inArray(
-          s.agentSession.id,
-          sessions.map((x) => x.sessionId),
-        ),
+        eq(s.agentSession.id, sessionId),
+        eq(s.agentSession.runnerId, runner.id),
+        eq(s.agentSession.leaseToken, leaseToken),
+        gt(s.agentSession.leaseExpiresAt, now),
+        inArray(s.agentSession.status, [...activeStatuses]),
       ),
-    );
-  const held = sessions.filter((x) => {
-    const row = rows.find((r) => r.id === x.sessionId);
-    return (
-      row?.runnerId === runner.id &&
-      row.leaseToken === x.leaseToken &&
-      (activeStatuses as readonly string[]).includes(row.status)
-    );
-  });
-  if (held.length)
-    await tx
-      .update(s.agentSession)
-      .set({ leaseExpiresAt: expires })
-      .where(
-        and(
-          inArray(
-            s.agentSession.id,
-            held.map((x) => x.sessionId),
-          ),
-          eq(s.agentSession.runnerId, runner.id),
-          inArray(s.agentSession.status, [...activeStatuses]),
-        ),
-      );
-  return sessions.map((x) => {
-    const row = rows.find((r) => r.id === x.sessionId);
-    const isHeld = held.includes(x);
-    return {
-      sessionId: x.sessionId,
-      held: isHeld,
-      status: row?.status ?? null,
-      leaseExpiresAt: isHeld ? expires.toISOString() : null,
-    };
-  });
+    )
+    .returning({ id: s.agentSession.id });
+  if (held) await sessionLeasesRenewed(runner.organizationId, [held.id]);
+  return !!held;
 }
 
 // Revokes a runner's credential at once. Sessions it holds lose their lease
@@ -379,8 +299,9 @@ export async function revokeRunner(
   runnerId: string,
   now = new Date(),
 ) {
-  return factoryWrite(db, organizationId, async (tx) => {
+  return retryableWrite(db, organizationId, async (tx) => {
     const membership = await authorize(tx, userId, organizationId);
+    await lockRunnerAttempts(tx, organizationId, runnerId);
     const [current] = await tx
       .select()
       .from(s.runner)
@@ -392,7 +313,7 @@ export async function revokeRunner(
       )
       .for("update");
     if (!current)
-      throw new DomainError("not_found", "This runner does not exist.");
+      throw new DomainError("not_found", "This machine does not exist.");
     if (current.hosted)
       throw new DomainError(
         "validation",
@@ -405,38 +326,73 @@ export async function revokeRunner(
       throw new DomainError(
         "forbidden",
         current.ownerId
-          ? "Only the runner's owner or an organization administrator can revoke it."
-          : "Only an organization administrator can revoke an organization runner.",
+          ? "Only the machine's owner or an organization administrator can revoke it."
+          : "Only an organization administrator can revoke an organization machine.",
       );
-    if (current.revokedAt) return runnerEntity(current);
-    const [row] = await tx
-      .update(s.runner)
-      .set({ revokedAt: now, revokedById: userId })
-      .where(eq(s.runner.id, runnerId))
-      .returning();
-    // Leases end now; recovery requeues the sessions.
-    await tx
-      .update(s.agentSession)
-      .set({ leaseExpiresAt: now })
-      .where(
-        and(
-          eq(s.agentSession.runnerId, runnerId),
-          inArray(s.agentSession.status, [...activeStatuses]),
-        ),
-      );
-    await projectRunner(tx, row!);
-    await recordAuditEvent(tx, {
-      organizationId,
-      actor: { id: userId },
-      action: "runner.revoked",
-      target: runnerTarget(row!),
-      detail: {
-        personal: Boolean(row!.ownerId),
-        prefix: row!.credentialPrefix,
-      },
-    });
-    return runnerEntity(row!);
+    return runnerEntity(await endRunner(tx, current, userId, now));
   });
+}
+
+// Keep a new claim or readoption from slipping in between locking the live
+// attempts and locking the machine. Heartbeats only renew existing leases.
+export const lockAssignments = (tx: Tx, runnerId: string) =>
+  lock(tx, `machine-assignments:${runnerId}`);
+
+const runnerAttempts = (organizationId: string, id: string) =>
+  and(
+    eq(s.sessionAttempt.organizationId, organizationId),
+    eq(s.sessionAttempt.runnerId, id),
+    inArray(s.sessionAttempt.state, [...activeStatuses]),
+  );
+
+export async function lockRunnerAttempts(
+  tx: Tx,
+  organizationId: string,
+  id: string,
+) {
+  await lockAssignments(tx, id);
+  await tx
+    .select({ id: s.sessionAttempt.id })
+    .from(s.sessionAttempt)
+    .where(runnerAttempts(organizationId, id))
+    .orderBy(asc(s.sessionAttempt.sessionId))
+    .for("update");
+}
+
+// Ends the leases of a machine's attempts. What it still sends counts for
+// nothing, and recovery gives their sessions to another.
+export const endLeases = (
+  tx: Tx,
+  { organizationId, id }: Pick<RunnerRow, "organizationId" | "id">,
+) =>
+  tx
+    .update(s.sessionAttempt)
+    .set({ leaseExpiresAt: sql`now() - interval '1 second'` })
+    .where(runnerAttempts(organizationId, id));
+
+async function endRunner(tx: Tx, current: RunnerRow, byId: string, now: Date) {
+  if (current.revokedAt) return current;
+  const { organizationId, id } = current;
+  const [row] = await tx
+    .update(s.runner)
+    .set({ revokedAt: now, revokedById: byId })
+    .where(
+      and(eq(s.runner.organizationId, organizationId), eq(s.runner.id, id)),
+    )
+    .returning();
+  await endLeases(tx, row!);
+  await projectRunner(tx, row!);
+  await recordAuditEvent(tx, {
+    organizationId,
+    actor: { id: byId },
+    action: "runner.revoked",
+    target: runnerTarget(row!),
+    detail: {
+      personal: Boolean(row!.ownerId),
+      prefix: row!.credentialPrefix,
+    },
+  });
+  return row!;
 }
 
 export async function listRunners(
@@ -452,6 +408,7 @@ export async function listRunners(
       and(
         eq(s.runner.organizationId, organizationId),
         isNull(s.runner.revokedAt),
+        inService,
       ),
     )
     .orderBy(s.runner.name);
@@ -460,8 +417,8 @@ export async function listRunners(
 
 // The organization's hosted runner (docs/internals/factory.md#hosted-sessions):
 // Lictory's own worker, which runs hosted agents' sessions in-process
-// through the same claim, lease and event functions a runner calls. Created
-// the first time it is needed; its capacity follows the configured limit.
+// with a lease on the session. Created the first time it is needed.
+// Its capacity follows the configured limit.
 export async function ensureHostedRunnerIn(tx: Tx, organizationId: string) {
   const capacity = hostedConfig().perOrganization;
   const [inserted] = await tx
@@ -519,45 +476,10 @@ export async function ensureHostedRunner(db: Database, organizationId: string) {
   );
 }
 
-// What an idle claim long-poll asks between claims, in one statement:
-// whether `claimSession` could do anything for this runner now, and if not,
-// in how many milliseconds something becomes due by the clock alone (a
-// lease of the organization expires, a session reaches its work limit).
-// Queued sessions arrive with a Factory signal, so between signals and due
-// times the poll only waits. Conservative: it answers yes whenever
-// `claimSession` might claim, recover or stop something (a full runner or
-// an agent at its limit still answers yes; the claim then finds nothing).
-export async function claimProbe(db: Database, runner: RunnerRow) {
-  const harnesses = runner.harnesses
-    .map((h) => h.id)
-    .filter((id) => (harnessIds as readonly string[]).includes(id));
-  const [row] = await db.execute<{ queued: boolean; due: number | null }>(
-    sql`select
-      exists (
-        select 1 from ${s.agentSession} q
-          join ${s.agent} a on a.id = q.agent_id
-         where q.organization_id = ${runner.organizationId}
-           and q.status = 'queued'
-           and a.archived_at is null
-           and (q.requested_runner_id is null or q.requested_runner_id = ${runner.id})
-           and (${runner.ownerId}::text is null or a.owner_id = ${runner.ownerId})
-           and (case when ${runner.hosted} then a.kind = 'hosted'
-                     else a.kind = 'runner' and a.harness = any(${sql.param(harnesses)}::text[]) end)
-      ) as queued,
-      extract(epoch from least(
-        (select min(l.lease_expires_at) from ${s.agentSession} l
-          where l.organization_id = ${runner.organizationId}
-            and l.status in ('assigned', 'running', 'waiting')),
-        (select min(coalesce(w.working_since, w.updated_at)
-                    + make_interval(secs => a.max_work_minutes * 60 - w.worked_seconds))
-           from ${s.agentSession} w join ${s.agent} a on a.id = w.agent_id
-          where w.organization_id = ${runner.organizationId}
-            and w.status in ('assigned', 'running') and a.kind = 'runner')
-      ) - now()) * 1000 as due`,
+// For a query over `agent_session` and `agent`.
+export function runs(runner: RunnerRow) {
+  const known = harnessIds.filter((id) =>
+    runner.harnesses.some((h) => h.id === id),
   );
-  return {
-    queued: Boolean(row?.queued),
-    // Null: nothing becomes due by the clock.
-    dueMs: row?.due === null || row?.due === undefined ? null : Number(row.due),
-  };
+  return sql`(${sessionHarness} = any(${sql.param(known)}::text[]))`;
 }

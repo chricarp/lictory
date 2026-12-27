@@ -1,6 +1,9 @@
+import { requireQueuedApproval } from "@lictory/core/code/approval";
+import { DomainError } from "@lictory/core/domain/errors";
 import { and, asc, desc, eq, lt, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
+import { performHeld } from "@lictory/core/code/held";
 import { createConnections } from "@lictory/core/code/connections";
 import { apply } from "@lictory/core/code/ingest";
 import { writeCodeProjections } from "@lictory/core/code/projections";
@@ -91,7 +94,7 @@ export function createCodeOutbox(
     },
 
     async send(organizationId: string, writeId: string) {
-      const claimed = await db.transaction(async (tx) => {
+      const claimedWrite = await db.transaction(async (tx) => {
         await lock(tx, organizationId);
         const [write] = await tx
           .update(s.codeWrite)
@@ -125,9 +128,28 @@ export function createCodeOutbox(
             writeIds: [write.id],
             ...(write.workItemId ? { workItemIds: [write.workItemId] } : {}),
           });
-        return write;
+        // A retry can outlive the review or the policy that allowed it.
+        if (write) {
+          try {
+            await requireQueuedApproval(tx, write, {
+              userId: write.requestedById,
+              agentId: write.agentId,
+              agentSessionId: write.agentSessionId,
+            });
+          } catch (error) {
+            if (!(error instanceof DomainError)) throw error;
+            return {
+              write,
+              error: new CodeHostError("validation", error.message),
+            };
+          }
+        }
+        return { write, error: null };
       });
+      const { write: claimed, error } = claimedWrite;
       if (!claimed) return "skipped" as const;
+      if (error) return settle(claimed, null, error);
+      if (!claimed.connectionId) return settle(claimed, null, null);
       const [context] = await db
         .select({ repository: s.codeRepository, connection: s.codeConnection })
         .from(s.codeRepository)
@@ -327,6 +349,7 @@ export function createCodeOutbox(
         .from(s.codeWrite)
         .where(
           and(
+            eq(s.codeWrite.organizationId, write.organizationId),
             eq(s.codeWrite.id, write.id),
             eq(s.codeWrite.status, "sending"),
             eq(s.codeWrite.attempts, write.attempts),
@@ -335,6 +358,14 @@ export function createCodeOutbox(
         .for("update");
       // Another sender took over after this lease expired.
       if (!own) return;
+      if (!write.connectionId) {
+        try {
+          done = await performHeld(tx, write);
+        } catch (cause) {
+          if (!(cause instanceof CodeHostError)) throw cause;
+          error = cause;
+        }
+      }
       const touched = new Touched();
       touched.writeIds.add(write.id);
       if (write.workItemId) touched.workItemIds.add(write.workItemId);
@@ -485,6 +516,46 @@ export function createCodeOutbox(
         `#${performed.info.number}`,
         performed.info.webUrl,
       );
+      if (item && write.agentSessionId) {
+        const session = s.agentSession;
+        const items = await tx
+          .select({ id: s.workItem.id })
+          .from(session)
+          .innerJoin(
+            s.workItem,
+            and(
+              eq(s.workItem.organizationId, write.organizationId),
+              eq(s.workItem.projectId, item.projectId),
+              sql`${s.workItem.id}=any(${session.integratedItems})`,
+            ),
+          )
+          .where(
+            and(
+              eq(session.organizationId, write.organizationId),
+              eq(session.id, write.agentSessionId),
+              eq(session.headSha, performed.info.headSha),
+            ),
+          );
+        for (const child of items)
+          await addLink(
+            tx,
+            {
+              organizationId: write.organizationId,
+              workItemId: child.id,
+              projectId: item.projectId,
+              repositoryId: repository.id,
+              target: "pull_request",
+              targetId: id,
+              source: "agent_session",
+              createdById: write.requestedById,
+              performedVia: write.performedVia,
+              agentSessionId: write.agentSessionId,
+              ref: `#${performed.info.number}`,
+              url: performed.info.webUrl,
+            },
+            touched,
+          );
+      }
       const branch = await upsertBranch(
         tx,
         repository,
@@ -536,8 +607,21 @@ export function createCodeOutbox(
       write.kind === "merge" &&
       write.pullRequestId &&
       performed.info.state === "merged"
-    )
+    ) {
       await auditAutopilotMerge(tx, write, repository, performed.info);
+      if (write.payload.withoutChecks === true)
+        await recordAuditEvent(tx, {
+          organizationId: write.organizationId,
+          actor: { id: write.requestedById },
+          action: "code.merged_without_checks",
+          target: {
+            type: "code_pull_request",
+            id: write.pullRequestId,
+            label: `${repository.fullName}#${performed.info.number}`,
+          },
+          detail: { headSha: write.payload.expectedHeadSha },
+        });
+    }
     return opened;
   }
 }
@@ -605,7 +689,7 @@ async function auditAutopilotMerge(
   });
 }
 
-type Performed =
+export type Performed =
   | {
       kind: "branch";
       branch: { name: string; headSha: string };

@@ -183,13 +183,13 @@ export function describeNotification(
       };
     case "iteration_started":
       return {
-        headline: `${str(d.iterationName) ?? "An iteration"} started`,
+        headline: `${str(d.iterationName) ?? "A sprint"} started`,
         body: str(d.projectName) ?? str(d.teamName),
       };
     case "iteration_completed": {
       const carried = d.carriedOver as { count?: number } | null | undefined;
       return {
-        headline: `${str(d.iterationName) ?? "An iteration"} was completed`,
+        headline: `${str(d.iterationName) ?? "A sprint"} was completed`,
         body:
           [
             str(d.projectName) ?? str(d.teamName),
@@ -247,22 +247,11 @@ export function describeNotification(
         headline: `Dispatching ${item} is on hold`,
         body: str(d.reason),
       };
-    case "agent_session_finished": {
-      // Finished with no repository after changing files: the work was not
-      // kept, which is the news, not the agent's own summary.
-      const discarded =
-        typeof d.discardedFiles === "number" && d.discardedFiles > 0
-          ? d.discardedFiles
-          : 0;
+    case "agent_session_finished":
       return {
-        headline: `${str(d.agentName) ?? "An agent"} ${d.status === "failed" ? "failed" : discarded ? "finished, work not kept" : "finished"}: ${titled(d.sessionTitle) ?? "a session"}`,
-        body:
-          str(d.error) ??
-          (discarded
-            ? `${discarded === 1 ? "The file it changed was" : `The ${discarded} files it changed were`} discarded: no repository is linked to the session.`
-            : str(d.summary)),
+        headline: `${str(d.agentName) ?? "An agent"} ${d.status === "failed" ? "failed" : "finished"}: ${titled(d.sessionTitle) ?? "a session"}`,
+        body: str(d.error) ?? str(d.summary),
       };
-    }
     case "channel_mentioned":
       return {
         headline: `${actor} mentioned you ${channelPlace(d)}`,
@@ -323,17 +312,19 @@ export function notificationHref(
     return paths.factoryAgent(orgSlug, str(d.agentId)!, "responsibilities");
   const session = str(d.sessionId);
   if (session) return paths.factorySession(orgSlug, session);
+  const pullRequest = str(d.pullRequestId)
+    ? `?pr=${encodeURIComponent(str(d.pullRequestId)!)}`
+    : "";
+  const discussion = str(d.threadId)
+    ? `?thread=${encodeURIComponent(str(d.threadId)!)}`
+    : "";
   const key = str(d.itemKey);
   if (key)
-    return `${paths.itemByKey(orgSlug, key)}${str(d.pullRequestId) ? `?pr=${encodeURIComponent(str(d.pullRequestId)!)}` : ""}`;
+    return `${paths.itemByKey(orgSlug, key)}${pullRequest || discussion}`;
   const spaceSlug = str(d.spaceSlug);
   const pageId = str(d.pageId);
   if (spaceSlug && pageId) {
-    const query = str(d.threadId)
-      ? `?thread=${encodeURIComponent(str(d.threadId)!)}`
-      : str(d.pullRequestId)
-        ? `?pr=${encodeURIComponent(str(d.pullRequestId)!)}`
-        : "";
+    const query = discussion || pullRequest;
     return `${paths.spacePage(orgSlug, spaceSlug, pageId)}${query}`;
   }
   const channelId = str(d.channelId);

@@ -1,29 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { takesSlot, withoutAsking } from "@lictory/core/factory/entities";
-import {
-  completeRequest,
-  eventsRequest,
-  sumUsage,
-} from "@lictory/core/factory/protocol";
-
-void test("a harness's permission mode is said plainly, and unknown when the runner does not report it", () => {
-  assert.match(
-    withoutAsking("claude-code", "acceptEdits")!,
-    /^Edits files in its worktree without asking\. Asks before running commands/,
-  );
-  assert.match(
-    withoutAsking("claude-code", "bypassPermissions")!,
-    /^Never asks/,
-  );
-  assert.match(withoutAsking("codex", "workspace-write")!, /^Never asks/);
-  assert.match(withoutAsking("opencode", "rules")!, /^Never asks/);
-  assert.match(withoutAsking("gemini", "yolo")!, /^Never asks/);
-  // An older runner reports no mode: unknown, never a guess.
-  assert.equal(withoutAsking("claude-code", undefined), null);
-  assert.equal(withoutAsking("codex", "something-new"), null);
-  assert.equal(withoutAsking("gemini", undefined), null);
-});
+import { takesSlot } from "@lictory/core/factory/entities";
+import { sessionUsage } from "@lictory/core/factory/protocol";
 
 void test("a session waiting on a person takes no runner slot", () => {
   assert.equal(takesSlot("running"), true);
@@ -32,7 +10,7 @@ void test("a session waiting on a person takes no runner slot", () => {
   assert.equal(takesSlot("failed"), false);
 });
 
-void test("a run's usage is validated at the protocol and summed without inventing a cost", () => {
+void test("a coding tool’s usage is validated at the protocol", () => {
   const usage = {
     inputTokens: 41_000,
     outputTokens: 900,
@@ -40,43 +18,12 @@ void test("a run's usage is validated at the protocol and summed without inventi
     model: "claude-test",
     costUsd: 0.42,
   };
-  const complete = {
-    leaseToken: "lease",
-    outcome: "completed",
-    lastSeq: 3,
-  };
-  assert.deepEqual(completeRequest.parse({ ...complete, usage }).usage, usage);
-  // Older runners send none.
-  assert.equal(completeRequest.parse(complete).usage, undefined);
+  assert.deepEqual(sessionUsage.parse(usage), usage);
   for (const wrong of [
     { ...usage, inputTokens: -1 },
     { ...usage, outputTokens: 1.5 },
     { ...usage, costUsd: -0.01 },
     { inputTokens: 1, outputTokens: 1 },
   ])
-    assert.equal(
-      completeRequest.safeParse({ ...complete, usage: wrong }).success,
-      false,
-    );
-  assert.equal(
-    eventsRequest.safeParse({ leaseToken: "lease", events: [{}], usage })
-      .success,
-    true,
-  );
-
-  assert.equal(sumUsage([]), null);
-  const plain = { inputTokens: 10, outputTokens: 2, turns: 1 };
-  // A cost only when every run was priced; a model only when they agree.
-  assert.deepEqual(sumUsage([usage, plain]), {
-    inputTokens: 41_010,
-    outputTokens: 902,
-    turns: 13,
-  });
-  assert.deepEqual(sumUsage([usage, usage]), {
-    inputTokens: 82_000,
-    outputTokens: 1_800,
-    turns: 24,
-    model: "claude-test",
-    costUsd: 0.84,
-  });
+    assert.equal(sessionUsage.safeParse(wrong).success, false);
 });

@@ -1,5 +1,6 @@
 import {
   doneCheckLabel,
+  effectiveDoneChecks,
   type AutonomyPolicyInput,
   type DoneCheckDefinition,
   type DoneCheckResult,
@@ -37,6 +38,47 @@ export function relevantPullRequests(prs: CodePullRequestEvidence[]) {
   return merged.length ? merged : prs.filter((pr) => pr.state === "open");
 }
 
+// The checks that apply to an item. A project that never chose its
+// Definition of Done gets the default, which holds merged work to CI only
+// where the repository has any (while a pull request is open, a check may
+// still arrive). A definition its administrators saved is kept as is.
+export function applicableDoneChecks(
+  stored: { checks: DoneCheckDefinition[] } | null | undefined,
+  code: CodeEvidence,
+) {
+  const checks = effectiveDoneChecks(stored);
+  if (stored || !code.connected) return checks;
+  const relevant = relevantPullRequests(code.pullRequests);
+  const withoutCi =
+    relevant.length > 0 &&
+    relevant.every(
+      (pr) =>
+        pr.state === "merged" &&
+        pr.checks.required === 0 &&
+        pr.checks.expected === false,
+    );
+  return withoutCi ? checks.filter((c) => c.kind !== "checks_passed") : checks;
+}
+
+// A person merged without checks: the check stays unmet, passed by hand.
+function mergedByHand(code: CodeEvidence): DoneCheckResult["override"] {
+  if (!code.connected) return null;
+  const relevant = relevantPullRequests(code.pullRequests);
+  const unproven = relevant.filter((pr) => pr.checks.required === 0);
+  const waived = unproven.map((pr) => pr.mergedWithoutChecks);
+  const [first] = waived;
+  return first &&
+    waived.every(Boolean) &&
+    relevant.every(
+      (pr) => !pr.checks.failing.length && !pr.checks.pending.length,
+    )
+    ? {
+        ...first,
+        reason: "Merged without checks: the code host reported none.",
+      }
+    : null;
+}
+
 const named = (pr: CodePullRequestEvidence) => `“${pr.title}”`;
 
 // Why the CI check is not met when the host reported nothing to pass.
@@ -48,7 +90,9 @@ function noChecksDetail(prs: CodePullRequestEvidence[]) {
         ? `The code host marks none of the checks on the head commit of ${named(prs[0]!)} as required.`
         : `The code host has reported no checks for the head commit of ${named(prs[0]!)}.`
       : `The code host has reported no required checks for the head commits of ${prs.map(named).join(", ")}.`;
-  return `${first} Without CI, remove this check from the Definition of Done.`;
+  return prs.every((pr) => pr.state === "open" && pr.checks.expected === false)
+    ? `${first} Without CI, a person can merge without checks.`
+    : `${first} Without CI, remove this check from the Definition of Done.`;
 }
 
 function approvedHead(
@@ -156,7 +200,9 @@ export function evaluateDefinitionOfDone(
             at: record.createdAt,
             reason: record.reason ?? "",
           }
-        : null;
+        : check.kind === "checks_passed"
+          ? mergedByHand(input.code)
+          : null;
     const label = doneCheckLabel(check, input.reviewerAgent?.name);
     if (check.kind === "acceptance_verified") {
       const signed = record?.kind === "sign_off" ? record : undefined;

@@ -1315,7 +1315,12 @@ void test("set-based draft access agrees with the per-draft checks in every stat
       const expected = await db.transaction(async (tx) => ({
         open: open.has(ref),
         session: await hasSession(tx, author),
-        member: await authorize(tx, author.userId, ref.organizationId).then(
+        member: await authorize(
+          tx,
+          author.userId,
+          ref.organizationId,
+          "work",
+        ).then(
           () => true,
           () => false,
         ),
@@ -1384,6 +1389,14 @@ void test("set-based draft access agrees with the per-draft checks in every stat
     .set({ twoFactorEnabled: true })
     .where(eq(s.user.id, f.bob));
   await compare("two-factor required");
+
+  await db
+    .insert(s.organizationParts)
+    .values({ organizationId: f.organizationId, work: false, factory: true });
+  await compare("Work & Spaces off");
+  await db
+    .delete(s.organizationParts)
+    .where(eq(s.organizationParts.organizationId, f.organizationId));
 
   await db.insert(s.organizationDeletion).values({
     organizationId: f.organizationId,

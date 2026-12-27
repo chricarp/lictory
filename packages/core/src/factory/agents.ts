@@ -1,6 +1,13 @@
+import { requirePart } from "@lictory/core/domain/parts";
+import { lockAgentConnection } from "@lictory/core/gateway/connections";
+import { fitProblem, type ConnectionRow } from "@lictory/core/gateway/choice";
+import { wakeWaiting } from "@lictory/core/gateway/budgets";
+import { toolOf } from "@lictory/core/factory/machines/base";
+import { codingToolOptions } from "@lictory/machine-protocol/profiles";
 import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import type { Way } from "@lictory/machine-protocol/events";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
@@ -14,7 +21,9 @@ import {
   SESSION_LIMITS,
   type SteeringVersion,
 } from "@lictory/core/factory/entities";
+import { resolveCrew } from "@lictory/core/factory/machines/crew";
 import { harnessIds, type HarnessId } from "@lictory/core/factory/protocol";
+import { inService } from "@lictory/core/factory/retired";
 import {
   factoryWrite,
   present,
@@ -33,6 +42,9 @@ type AgentRow = typeof s.agent.$inferSelect;
 export const MAX_STEERING = 8000;
 
 export type AgentInput = {
+  mayStartTasks?: boolean;
+  way?: Way;
+  crew?: string[];
   name: string;
   handle: string;
   description?: string;
@@ -42,11 +54,15 @@ export type AgentInput = {
   homeProjectId?: string | null;
   homeTeamId?: string | null;
   avatar?: string | null;
-  // `runner`: a harness on a runner; `hosted`: in Lictory itself (its
+  // `runner`: a harness on a machine; `hosted`: in Lictory itself (its
   // worker, with Lictory's capabilities as tools); `external`: an MCP client.
   kind: "runner" | "hosted" | "external";
   harness?: HarnessId | null;
   model?: string | null;
+  modelConnectionId?: string | null;
+  toolOptions?: AgentRow["toolOptions"];
+  runtimeMode?: AgentRow["runtimeMode"];
+  maxWorkMinutes?: number;
   // The first steering (version 1). Later changes go through
   // setAgentSteering, which versions them.
   instructions?: string;
@@ -61,24 +77,88 @@ function requireAgent<T>(row: T | undefined): T {
   return row;
 }
 
+function engineOf(
+  kind: string,
+  input: Partial<AgentInput>,
+  current?: AgentRow,
+) {
+  const model = input.model === undefined ? current?.model : input.model;
+  const none = {
+    harness: null,
+    model: kind === "runner" ? present(model) : null,
+    defaultRunnerId: null,
+    modelConnectionId: null,
+    toolOptions: {},
+    runtimeMode: "full-access" as const,
+  };
+  if (kind !== "runner") return none;
+  return {
+    ...none,
+    modelConnectionId:
+      input.modelConnectionId === undefined
+        ? (current?.modelConnectionId ?? null)
+        : input.modelConnectionId,
+    toolOptions:
+      input.toolOptions ??
+      (input.harness && input.harness !== current?.harness
+        ? {}
+        : (current?.toolOptions ?? {})),
+    runtimeMode: input.runtimeMode ?? current?.runtimeMode ?? "full-access",
+    harness: (input.harness === undefined
+      ? (current?.harness ?? null)
+      : input.harness) as HarnessId | null,
+    defaultRunnerId:
+      input.defaultRunnerId === undefined
+        ? (current?.defaultRunnerId ?? null)
+        : input.defaultRunnerId,
+  };
+}
+
+function checkProfile(
+  engine: ReturnType<typeof engineOf>,
+  connection: ConnectionRow | null,
+  name: string,
+) {
+  if (connection) {
+    const problem = fitProblem({ ...engine, name }, connection);
+    if (problem) throw new DomainError("validation", problem);
+  }
+  const tool = toolOf(engine.harness);
+  const allowed = tool && codingToolOptions[tool];
+  for (const [key, value] of Object.entries(engine.toolOptions)) {
+    const option = allowed?.find((o) => o.id === key);
+    if (
+      !option ||
+      (option.values
+        ? typeof value !== "string" || !option.values.includes(value)
+        : typeof value !== "boolean")
+    )
+      throw new DomainError(
+        "validation",
+        "Choose an option supported by this coding tool.",
+      );
+  }
+}
+
 async function validate(
   tx: Tx,
+  userId: string,
   organizationId: string,
   input: Partial<AgentInput> & { kind?: AgentInput["kind"] },
   current?: AgentRow,
 ) {
   const kind = input.kind ?? (current?.kind as AgentInput["kind"]);
-  const harness =
-    input.harness === undefined ? current?.harness : input.harness;
+  const { harness } = engineOf(kind, input, current);
+  if (kind === "hosted") await requirePart(tx, organizationId, "work");
   if (kind === "hosted" && input.defaultRunnerId)
     throw new DomainError(
       "validation",
-      "An agent that works in Lictory runs on no runner. Choose “On a runner” to pick one.",
+      "An agent that works in Lictory runs on no machine. Choose “On a machine” to pick one.",
     );
   if (kind === "runner" && !harness)
     throw new DomainError(
       "validation",
-      "Choose the harness that runs this agent on a runner.",
+      "Choose the harness that runs this agent on a machine.",
     );
   if (harness && !(harnessIds as readonly string[]).includes(harness))
     throw new DomainError("validation", "Unknown harness.");
@@ -143,11 +223,13 @@ async function validate(
         and(
           eq(s.runner.organizationId, organizationId),
           eq(s.runner.id, input.defaultRunnerId),
+          eq(s.runner.hosted, false),
           isNull(s.runner.revokedAt),
+          inService,
         ),
       );
     if (!found)
-      throw new DomainError("validation", "That runner is unavailable.");
+      throw new DomainError("validation", "That machine is unavailable.");
   }
   return resolveHome(tx, organizationId, input, current);
 }
@@ -260,7 +342,31 @@ export async function insertAgent(
       throw new DomainError("conflict", "This agent id is already used.");
     return { agent: agentEntity(existing), created: false };
   }
-  const home = await validate(tx, organizationId, input);
+  const home = await validate(tx, userId, organizationId, input);
+  const engine = engineOf(input.kind, input);
+  checkProfile(
+    engine,
+    await lockAgentConnection(
+      tx,
+      organizationId,
+      userId,
+      input.modelConnectionId,
+    ),
+    input.name,
+  );
+  const crew = await resolveCrew(
+    tx,
+    {
+      ...engine,
+      kind: input.kind,
+      organizationId,
+      id: agentId,
+      ownerId: userId,
+      runtimeMode: input.runtimeMode ?? "full-access",
+    },
+    userId,
+    input,
+  );
   const steering = input.instructions?.trim() ?? "";
   if (steering.length > MAX_STEERING)
     throw new DomainError(
@@ -282,15 +388,18 @@ export async function insertAgent(
       ownerId: userId,
       createdById: userId,
       kind: input.kind,
-      harness: input.kind === "runner" ? (input.harness ?? null) : null,
-      model: input.kind === "external" ? null : present(input.model),
+      mayStartTasks: input.mayStartTasks,
+      ...crew,
+      ...engine,
+      ...(input.kind === "runner" &&
+        input.maxWorkMinutes !== undefined && {
+          maxWorkMinutes: input.maxWorkMinutes,
+        }),
       instructions: steering,
       steeringVersion: steering ? 1 : 0,
       access: input.access,
       projectIds: input.projectIds?.length ? input.projectIds : null,
       shared: input.shared ?? false,
-      defaultRunnerId:
-        input.kind === "runner" ? (input.defaultRunnerId ?? null) : null,
     })
     .returning();
   if (steering)
@@ -312,6 +421,8 @@ export async function insertAgent(
     detail: {
       kind: row!.kind,
       harness: row!.harness,
+      modelConnectionId: row!.modelConnectionId,
+      runtimeMode: row!.runtimeMode,
       access: row!.access,
       projectIds: row!.projectIds,
       homeProjectId: row!.homeProjectId,
@@ -345,14 +456,20 @@ export async function updateAgent(
     // Where it works: an agent moves between a runner and Lictory.
     kind?: "runner" | "hosted";
     // Limits of its runner sessions (docs/internals/factory.md#limits).
-    maxWorkMinutes?: number;
     maxConcurrentSessions?: number;
   },
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, userId, organizationId);
+    const connection = await lockAgentConnection(
+      tx,
+      organizationId,
+      userId,
+      changes.modelConnectionId,
+    );
     const current = await lockAgent(tx, organizationId, agentId);
     const kind = changes.kind ?? current.kind;
+    const engine = engineOf(kind, changes, current);
     const moved = kind !== current.kind;
     if (current.ownerId !== userId)
       throw new DomainError(
@@ -364,11 +481,12 @@ export async function updateAgent(
         "conflict",
         "Restore this agent before changing it.",
       );
+    checkProfile(engine, connection, current.name);
     if (moved) {
       if (current.kind !== "runner" && current.kind !== "hosted")
         throw new DomainError(
           "validation",
-          `${current.name} is an external agent; only agents that run sessions move between a runner and Lictory.`,
+          `${current.name} is an external agent; only agents that run sessions move between a machine and Lictory.`,
         );
       // Its queued and working sessions were started for where it works now.
       const [active] = await tx
@@ -376,6 +494,7 @@ export async function updateAgent(
         .from(s.agentSession)
         .where(
           and(
+            eq(s.agentSession.organizationId, organizationId),
             eq(s.agentSession.agentId, current.id),
             inArray(s.agentSession.status, [
               "queued",
@@ -395,10 +514,24 @@ export async function updateAgent(
     }
     const home = await validate(
       tx,
+      userId,
       organizationId,
       { ...changes, kind: kind as AgentInput["kind"] },
       current,
     );
+    const crew =
+      changes.way !== undefined || changes.crew !== undefined || moved
+        ? await resolveCrew(tx, { ...current, ...engine, kind }, userId, {
+            way:
+              changes.way ??
+              (moved
+                ? "solo"
+                : current.way === "solo" && changes.crew?.length
+                  ? "crew"
+                  : current.way),
+            crew: changes.crew ?? (moved ? [] : current.crew),
+          })
+        : undefined;
     const limit = (
       value: number | undefined,
       min: number,
@@ -427,13 +560,11 @@ export async function updateAgent(
       .update(s.agent)
       .set({
         ...home,
+        ...crew,
+        mayStartTasks: changes.mayStartTasks,
         ...(changes.role !== undefined && { role: changes.role.trim() }),
-        ...(moved && {
-          kind,
-          ...(kind === "hosted"
-            ? { harness: null, defaultRunnerId: null }
-            : {}),
-        }),
+        kind,
+        ...engine,
         ...(changes.name !== undefined && { name: changes.name.trim() }),
         ...(changes.handle !== undefined && {
           handle: normalizeHandle(changes.handle),
@@ -442,12 +573,6 @@ export async function updateAgent(
           description: changes.description.trim(),
         }),
         ...(changes.avatar !== undefined && { avatar: changes.avatar }),
-        ...(changes.harness !== undefined &&
-          kind === "runner" && { harness: changes.harness }),
-        ...(changes.model !== undefined &&
-          kind !== "external" && {
-            model: present(changes.model),
-          }),
         ...(changes.access !== undefined && { access: changes.access }),
         ...(changes.projectIds !== undefined && {
           projectIds: changes.projectIds?.length ? changes.projectIds : null,
@@ -462,16 +587,17 @@ export async function updateAgent(
           kind === "runner" && {
             maxConcurrentSessions: changes.maxConcurrentSessions,
           }),
-        ...(changes.defaultRunnerId !== undefined &&
-          kind === "runner" && {
-            defaultRunnerId: changes.defaultRunnerId,
-          }),
         updatedAt: new Date(),
       })
       .where(eq(s.agent.id, agentId))
       .returning();
     await projectAgent(tx, row!);
     if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
+    const modelChanged =
+      row!.modelConnectionId !== current.modelConnectionId ||
+      row!.model !== current.model ||
+      row!.harness !== current.harness;
+    if (modelChanged) await wakeWaiting(tx, organizationId);
     const scopeChanged =
       row!.access !== current.access ||
       JSON.stringify(row!.projectIds) !== JSON.stringify(current.projectIds) ||
@@ -488,7 +614,21 @@ export async function updateAgent(
       action: scopeChanged ? "agent.scope_changed" : "agent.updated",
       target: agentTarget(row!),
       detail: {
-        ...(moved ? { kind: { from: current.kind, to: row!.kind } } : {}),
+        ...(modelChanged && {
+          modelConnectionId: row!.modelConnectionId,
+          model: row!.model,
+          harness: row!.harness,
+        }),
+        ...(row!.runtimeMode !== current.runtimeMode && {
+          runtimeMode: row!.runtimeMode,
+        }),
+        ...(changes.mayStartTasks !== undefined && {
+          mayStartTasks: row!.mayStartTasks,
+        }),
+        ...(crew && { way: crew.way, crew: crew.crew }),
+        ...(kind !== current.kind
+          ? { kind: { from: current.kind, to: row!.kind } }
+          : {}),
         ...(scopeChanged
           ? {
               access: { from: current.access, to: row!.access },

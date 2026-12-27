@@ -1,3 +1,7 @@
+import {
+  capabilitiesOf,
+  type Directory,
+} from "@lictory/core/contracts/protocol";
 import { codePullRequest } from "@lictory/core/contracts/state-machines";
 
 // Why Lictory would not merge a pull request now, in the words the person
@@ -9,6 +13,7 @@ export type ReviewDecision =
   "approved" | "changes_requested" | "review_required" | "none";
 
 export type MergeCandidate = {
+  provider?: string;
   state: "open" | "closed" | "merged";
   draft: boolean;
   headSha: string;
@@ -21,11 +26,16 @@ export type MergeCandidate = {
   reviews?: readonly {
     decision: "approve" | "request_changes";
     headSha: string;
+    agentId?: string | null;
   }[];
   // A project this pull request delivers work for requires CI to pass in
   // its Definition of Done: no reported check is then no evidence, and the
   // merge waits for CI as Autopilot does.
   ciRequired?: boolean;
+  // A person decided to merge a commit the host reported no checks for
+  // (`mergeCodePullRequest`'s `withoutChecks`). Lifts that blocker only:
+  // failing and running checks still hold the merge.
+  withoutChecks?: boolean;
 };
 
 // One answer to "is it reviewed?": the host's decision and the reviews
@@ -48,6 +58,8 @@ export function reviewState(
   return pr.reviewDecision;
 }
 
+export const approvalNeeded = "Approve this change first.";
+
 export function mergeBlockers(pr: MergeCandidate): string[] {
   const refusal = codePullRequest.refusal(pr.state, "merge");
   if (refusal) return [refusal];
@@ -59,13 +71,63 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
     );
   if (pr.checks.state === "failure") blockers.push("Checks are failing.");
   if (pr.checks.state === "pending") blockers.push("Checks are still running.");
-  if (pr.checks.state === "none" && pr.ciRequired)
+  if (pr.checks.state === "none" && pr.ciRequired && !pr.withoutChecks)
     blockers.push(
       "The Definition of Done requires CI to pass, and the code host has reported no checks for this commit yet.",
     );
   if (reviewState(pr) === "changes_requested")
     blockers.push("A reviewer requested changes.");
+  if (pr.provider === "lictory") {
+    if (pr.checks.state === "none")
+      blockers.push("Run the tests on the machine first.");
+    if (
+      !pr.reviews?.some(
+        (r) =>
+          r.headSha === pr.headSha &&
+          r.agentId === null &&
+          r.decision === "approve",
+      )
+    )
+      blockers.push(approvalNeeded);
+  }
   if (pr.mergeable === false)
-    blockers.push("It conflicts with its base branch.");
+    blockers.push(
+      pr.provider === "lictory"
+        ? "Send this back to the agent to merge origin/main and run the tests again."
+        : "It conflicts with its base branch.",
+    );
   return blockers;
 }
+
+export function canReviewCode(
+  roster: Pick<Directory, "members" | "disciplines" | "projects" | "parts">,
+  userId: string,
+  projectIds: string[],
+) {
+  return (
+    roster.members.some((m) => m.id === userId) &&
+    projectIds.some(
+      (id) =>
+        roster.projects.some((p) => p.id === id && !p.archivedAt) &&
+        capabilitiesOf(roster, userId, id).changeProperties,
+    )
+  );
+}
+
+// Host logins are preferences a member or their agent can edit. Only
+// a review here identifies both the person and the commit they approved.
+export const personApprovals = (pr: {
+  headSha: string;
+  reviews: readonly {
+    decision: "approve" | "request_changes";
+    headSha: string;
+    agentId: string | null;
+    reviewerId: string | null;
+  }[];
+}) =>
+  pr.reviews
+    .filter(
+      (r) => r.decision === "approve" && r.headSha === pr.headSha && !r.agentId,
+    )
+    .map((r) => r.reviewerId)
+    .filter((id): id is string => id !== null);

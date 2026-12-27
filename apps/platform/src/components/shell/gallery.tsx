@@ -88,10 +88,14 @@ function fakeSession(
     runnerId: "r-1",
     requestedRunnerId: null,
     requestedById: "p-ada",
+    steeredBy: [],
+    chosenModel: null,
     startedByPolicy: null,
     startedByResponsibility: null,
     steeringVersion: null,
     status,
+    waitingFor: null,
+    readOnly: false,
     title: "PAY-6: Duplicate charge when the provider times out",
     prompt: "",
     workItemId: null,
@@ -105,13 +109,21 @@ function fakeSession(
     parentSessionId: null,
     continuedById: null,
     resultSummary: null,
-    discardedFiles: null,
     pullRequestId: null,
     pullRequestUrl: null,
     error: null,
+    way: "solo",
+    startedBySessionId: null,
+    rootSessionId: galleryIds.session,
+    waitingForTasks: null,
+    taskCount: 0,
+    openTaskCount: 0,
+    crew: [],
+    generation: 1,
+    agentCount: 1,
+    workingCount: 1,
     attempts: 1,
     maxAttempts: 3,
-    usage: null,
     eventCount: 12,
     approvals: [],
     createdAt: minutesAgo(14),
@@ -278,13 +290,13 @@ function HeaderExamples() {
       </Frame>
       <Frame>
         <PageHeader
-          title="Factory"
+          title="Agents"
           icon={<Bot />}
-          description="Agents on runners you control."
+          description="What agents do on your machines."
           meta={<span>3 running · 1 queued</span>}
           tabs={
             <PageLinkTabs
-              label="Factory (example)"
+              label="Agents (example)"
               tabs={[
                 {
                   href: `/${org}/design-system`,
@@ -292,7 +304,7 @@ function HeaderExamples() {
                   exact: true,
                 },
                 { href: `/${org}/design-system/agents`, label: "Agents" },
-                { href: `/${org}/design-system/runners`, label: "Runners" },
+                { href: `/${org}/design-system/runners`, label: "Machines" },
               ]}
             />
           }
@@ -302,7 +314,7 @@ function HeaderExamples() {
       <Frame>
         <PageHeader
           title="PAY-6: Duplicate charge when the provider times out"
-          back={{ label: "Back to the Factory", href: `/${org}/design-system` }}
+          back={{ label: "Back to Agents", href: `/${org}/design-system` }}
           meta={
             <StatusChip tone="attention" icon={<MessageCircleQuestion />}>
               Waiting on Ada
@@ -441,7 +453,7 @@ function RowExamples() {
         title="Agents at work"
         icon={<Bot />}
         count={12}
-        more={{ label: "Factory", href: `/${org}/design-system` }}
+        more={{ label: "Agents", href: `/${org}/design-system` }}
       >
         <ListRow
           href={`/${org}/design-system`}
@@ -574,9 +586,14 @@ function EmptyExamples() {
   const setup = setupSteps(
     {
       codeConnections: [{ status: "active" }],
+      parts: { work: true, factory: true },
+      reviewed: 0,
+      modelConnected: false,
+      taskStarted: false,
+      built: 0,
+      repositories: 0,
       runners: [],
       agents: [],
-      channels: [{ kind: "public", archivedAt: null }],
       members: 1,
       invited: 0,
       project: { key: "PAY" },

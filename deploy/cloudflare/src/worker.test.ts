@@ -66,6 +66,15 @@ void test("every other form of a page URL redirects permanently to the canonical
       ["//", "/"],
       ["/guides/index/", "/guides"],
       ["/guides.html/", "/guides"],
+      ...(kind === "docs"
+        ? ([
+            ["/shift/security.md", "/factory/machines.md"],
+            ["/factory/runners/", "/factory/machines"],
+          ] as const)
+        : ([
+            ["/shift/download?ref=old", "/download?ref=old"],
+            ["/shift", "/"],
+          ] as const)),
     ] as const) {
       const response = await worker.fetch(new Request(`${origin}${path}`), {
         ...env,

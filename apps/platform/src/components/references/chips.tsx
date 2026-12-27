@@ -232,7 +232,7 @@ function ItemCard({ item, mode }: { item: ItemReference; mode: ChipMode }) {
           </span>
         </Field>
         {item.iteration && (
-          <Field label="Iteration">
+          <Field label="Sprint">
             <span className="truncate">{item.iteration}</span>
           </Field>
         )}

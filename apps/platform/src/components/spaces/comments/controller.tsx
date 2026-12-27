@@ -215,6 +215,7 @@ export function PageComments({
   versionHref,
   blockingEffect,
   lineName,
+  branched,
   otherLines,
 }: {
   editor: Editor | null;
@@ -234,6 +235,7 @@ export function PageComments({
   blockingEffect: string;
   // The line on screen, and the page's other lines with open discussions.
   lineName: string;
+  branched: boolean;
   otherLines: readonly OtherLine[];
 }) {
   const { mutateConfirmed } = useWorkspace();
@@ -511,8 +513,13 @@ export function PageComments({
       onClose={() => onOpenChange(false)}
       blockingEffect={blockingEffect}
       lineName={lineName}
+      branched={branched}
       otherLines={otherLines}
-      hint={`No open discussions on ${lineName}.`}
+      hint={
+        branched
+          ? `No open discussions on ${lineName}.`
+          : "No open discussions."
+      }
     />
   );
 

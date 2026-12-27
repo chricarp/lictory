@@ -315,7 +315,8 @@ async function quoted(
         .join("\n")}`,
   );
   return {
-    markdown: `${blocks.join("\n>\n")}\n\nFrom ${place}: [view the conversation](${link})`,
+    // The quote comes last: above a leading quote there is no line to write on.
+    markdown: `From ${place}: [view the conversation](${link})\n\n${blocks.join("\n>\n")}`,
   };
 }
 

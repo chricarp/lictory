@@ -51,6 +51,7 @@ export const toolFamilies = {
       "updateProject",
       "archiveProject",
       "setProjectMember",
+      "setTerminalAccess",
       "setProjectType",
       "createTeam",
       "updateTeam",
@@ -81,7 +82,7 @@ export const toolFamilies = {
     ],
   },
   planning: {
-    description: "iterations, milestones, insights and iteration reports",
+    description: "sprints, milestones, insights and sprint reports",
     tools: [
       "listMilestones",
       "createMilestone",
@@ -146,11 +147,10 @@ export const toolFamilies = {
   },
   agents: {
     description:
-      "other agents' sessions and what they used, runners, responsibilities and the dispatcher",
+      "other agents' sessions and what they used, machines, responsibilities and the dispatcher",
     tools: [
       "listAgentSessions",
       "getAgentSession",
-      "getAgentUsage",
       "listAgentSessionEvents",
       "listAgentApprovalsWaiting",
       "startAgentSession",

@@ -3,7 +3,14 @@ import * as s from "@lictory/core/db/schema";
 import { configureClaimPorts } from "@lictory/core/claims/ports";
 import { codeReviewPolicy } from "@lictory/core/claims/service";
 import { DomainError } from "@lictory/core/domain/errors";
-import { lock, type Actor, type Database } from "@lictory/core/domain/service";
+import { partOn } from "@lictory/core/domain/part-filter";
+import { organizationParts } from "@lictory/core/domain/parts";
+import {
+  lock,
+  type Actor,
+  type Database,
+  type Tx,
+} from "@lictory/core/domain/service";
 import { SYSTEM_ACTOR } from "@lictory/core/domain/delivery";
 import {
   setSessionCompletionListener,
@@ -32,6 +39,7 @@ import {
   onlyProjectRepository,
   repositoryNamedIn,
   resolveSessionWorkspace,
+  sessionRepository,
 } from "@lictory/core/code/ports";
 import {
   createCodeService,
@@ -55,6 +63,25 @@ const log = (event: string, detail: Record<string, unknown>) =>
 
 // ------------------------------------------------------- the workspace
 
+// A session names a repository its project does not have: by id, or by the
+// address of one the organization mirrors. A runner with git credentials of
+// its own would open it all the same, so it is refused here.
+async function refuseForeignRepository(
+  db: Database | Tx,
+  session: Parameters<typeof chooseSessionRepository>[1],
+) {
+  if (
+    session.repositoryId ??
+    (session.projectId &&
+      session.repositoryUrl &&
+      (await chooseSessionRepository(db, { ...session, projectId: null })))
+  )
+    throw new DomainError(
+      "validation",
+      "The repository this session names does not serve its project. A project administrator links it in the project's settings.",
+    );
+}
+
 function workspaceResolver(
   db: Database,
   options: CodeServiceOptions,
@@ -68,11 +95,7 @@ function workspaceResolver(
         repositoryUrl: session.repositoryUrl,
       });
       if (!repositoryId) {
-        if (session.repositoryId)
-          throw new DomainError(
-            "validation",
-            "The repository this session names does not serve its project. A project administrator links it in the project's settings.",
-          );
+        await refuseForeignRepository(db, session);
         // An address the session states itself, cloned with the runner's
         // own git credentials (or none, for a public repository).
         return session.repositoryUrl && session.branch
@@ -114,6 +137,13 @@ function workspaceResolver(
         },
       };
     },
+    async address(tx, session) {
+      const chosen = await sessionRepository(tx, session);
+      if (chosen) return chosen.cloneUrl;
+      await refuseForeignRepository(tx, session);
+      return session.repositoryUrl;
+    },
+    known: sessionRepository,
   };
 }
 
@@ -280,12 +310,14 @@ function reviewPrompt(pr: {
   headSha: string;
   fullName: string;
   itemKey: string;
+  // Whether the organization agrees on specifications (Work & Spaces).
+  work: boolean;
 }) {
   return [
     `Review pull request ${pr.id} (${pr.fullName}#${pr.number} “${pr.title}”) for ${pr.itemKey} at head ${pr.headSha}.`,
     "",
     "The project's autonomy policy names you its reviewer agent. Your worktree is the pull request's branch.",
-    `- Read ${pr.itemKey} and the specification it is agreed against with Lictory's tools, then the change (git diff against the base branch).`,
+    `- Read ${pr.itemKey}${pr.work ? " and the specification it is agreed against" : ""} with Lictory's tools, then the change (git diff against the base branch).`,
     `- Record your verdict with reviewCodePullRequest: pullRequestId ${pr.id}, expectedHeadSha ${pr.headSha}, decision "approve" or "request_changes", and a body that says what you checked and what must change.`,
     "- Your approval counts for this head commit only; new commits need a new review. Do not commit to this branch.",
   ].join("\n");
@@ -314,8 +346,11 @@ async function dispatchReviews(
         eq(s.codePullRequest.draft, false),
         // Only agents' pull requests get an agent's review.
         isNotNull(s.codePullRequest.agentSessionId),
+        partOn(s.codePullRequest.organizationId, "factory"),
       ),
     );
+  if (!prs.length) return;
+  const { work } = await organizationParts(db, organizationId);
   for (const { pr, fullName } of prs) {
     if (!pr.headSha) continue;
     const [link] = await db
@@ -381,12 +416,13 @@ async function dispatchReviews(
           agentId: policy.reviewer.id,
           sessionId: stableId("code-review", pr.id, pr.headSha),
           title: `Review #${pr.number}: ${pr.title}`.slice(0, 200),
-          prompt: reviewPrompt({ ...pr, fullName, itemKey }),
+          prompt: reviewPrompt({ ...pr, fullName, itemKey, work }),
           workItemId: link.workItemId,
           repositoryId: pr.repositoryId,
           branch: pr.headBranch,
           baseBranch: pr.baseBranch,
           channelId: policy.reportingChannelId,
+          readOnly: true,
           startedByPolicy: { level: policy.level, setById: policy.setById },
         },
         { trustedChannel: true },
@@ -410,7 +446,7 @@ export function installCodeLoop(
   const evidence = createCodeEvidence(db);
   const merges = createCodeMergeExecutor(db, options);
   configureClaimPorts({
-    evidence: { evidence: (tx, org, ids) => evidence.evidence(tx, org, ids) },
+    evidence,
     merges: { requestMerge: (tx, request) => merges.requestMerge(tx, request) },
   });
   setSessionWorkspaceResolver(workspaceResolver(db, options));

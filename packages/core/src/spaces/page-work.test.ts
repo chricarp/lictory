@@ -178,7 +178,7 @@ void test("a page created from a template publishes the template as its first ve
   assert.match(commit!.markdown, /## Goal/);
   assert.match(
     commit!.markdown,
-    /\*\*Work in this iteration\*\* \(live list in Lictory\)/,
+    /\*\*Work in this sprint\*\* \(live list in Lictory\)/,
   );
   const references = await db
     .select({ target: s.pageReference.targetId })

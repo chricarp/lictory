@@ -1,4 +1,4 @@
-import { mergeBlockers } from "@lictory/core/code/merge-rules";
+import { approvalNeeded, mergeBlockers } from "@lictory/core/code/merge-rules";
 import type { AutonomyLevel } from "@lictory/core/claims/contracts";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 
@@ -39,9 +39,9 @@ export type CodePullRequestAttention<
  * - open non-draft pull requests requesting their review (by linked code host
  *   login) that they have not already reviewed on the current head in Lictory;
  * - open non-draft agent pull requests owned by them, or in a Build project
- *   where they may merge, whose required checks are green with no merge
- *   blocker (Autopilot-governed pull requests merge automatically and do not
- *   wait here).
+ *   where they may merge, with no merge blocker; a repository without
+ *   checks has none to wait for (Autopilot-governed pull requests merge
+ *   automatically and do not wait here).
  */
 export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
   pullRequests,
@@ -79,36 +79,37 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
       continue;
     }
 
+    const linkedProjects = [...new Set(pr.links.map((l) => l.projectId))];
+    const repoProjects = repositoryProjectIds(pr.repositoryId);
+    const governingProjects =
+      linkedProjects.length > 0 ? linkedProjects : repoProjects;
     const isAgentPr =
       pr.agentAuthored || Boolean(pr.agentId ?? pr.agentSessionId);
-    if (!isAgentPr) continue;
-
-    const linkedProjects = [...new Set(pr.links.map((l) => l.projectId))];
     // Autopilot merges linked agent pull requests itself once required checks
     // pass, matching `useAutopilotGoverns`.
-    if (
+    const onAutopilot =
       Boolean(pr.agentSessionId ?? pr.agentId) &&
-      linkedProjects.some((id) => autonomyLevel(id) === "autopilot")
-    )
-      continue;
+      linkedProjects.some((id) => autonomyLevel(id) === "autopilot");
+    if (!isAgentPr || onAutopilot) continue;
 
     const ownerId =
       (pr.agentId ? agentOwner(pr.agentId) : undefined) ?? pr.openedById;
     const ownsAgent = ownerId === userId;
 
-    const repoProjects = repositoryProjectIds(pr.repositoryId);
     const canMergeRepo = repoProjects.some((id) => canMergeProject(id));
     if (!canMergeRepo) continue;
 
-    const governingProjects =
-      linkedProjects.length > 0 ? linkedProjects : repoProjects;
     const inBuildWhereCanMerge = governingProjects.some(
       (id) => autonomyLevel(id) === "build" && canMergeProject(id),
     );
     if (!ownsAgent && !inBuildWhereCanMerge) continue;
 
-    if (pr.checks.state !== "success") continue;
-    if (mergeBlockers(pr).length > 0) continue;
+    const blockers = mergeBlockers(pr);
+    if (blockers.includes(approvalNeeded)) {
+      out.push({ pullRequest: pr, reason: "review_requested" });
+      continue;
+    }
+    if (blockers.length) continue;
 
     out.push({ pullRequest: pr, reason: "ready_to_merge" });
   }

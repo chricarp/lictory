@@ -198,7 +198,7 @@ test("work item panels collapse independently and persist across routes and relo
     .getByRole("textbox", { name: "Filter by title or identifier" })
     .or(page.getByRole("button", { name: "Search items", exact: true }));
   const heading = page.getByRole("heading", { name: "Focused epic" });
-  const initialWidth = (await heading.boundingBox())!.width;
+  const initialLeft = (await heading.boundingBox())!.x;
   await page.getByRole("button", { name: "Hide work item list" }).click();
   await expect(filter).toBeHidden();
   await expect(
@@ -207,7 +207,7 @@ test("work item panels collapse independently and persist across routes and relo
   await expect(
     page.getByRole("navigation", { name: "Workspace" }),
   ).toBeVisible();
-  expect((await heading.boundingBox())!.width).toBeGreaterThan(initialWidth);
+  expect((await heading.boundingBox())!.x).toBeLessThan(initialLeft);
 
   const collapseSidebar = page.getByRole("button", {
     name: "Collapse app sidebar",
@@ -617,7 +617,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   // is preselected.
   await page.getByRole("link", { name: "Organization settings" }).click();
   await page.getByRole("link", { name: "Members", exact: true }).click();
-  await page.getByLabel("Teammate email or username").fill("@riley_chen");
+  await page.getByLabel("Teammate email or handle").fill("@riley_chen");
   await expect(
     page.getByRole("combobox", { name: "Invitation project" }),
   ).toHaveText("Payments");
@@ -924,7 +924,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   const toggle = discussionsToggle(page);
   if ((await toggle.getAttribute("aria-expanded")) === "true")
     await toggle.click();
-  await expect(page.getByText("1 / 1 approved")).toBeVisible();
+  await expect(page.getByText("1/1 approved")).toBeVisible();
   // An applied review is the record of who approved which result: it
   // offers no deletion, and it keeps the automatic branch cleanup activity.
   await page.goto(prUrl);
@@ -954,7 +954,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
     .getByRole("textbox", { name: "Change summary" })
     .fill("Bound the amount");
   await page.getByRole("button", { name: /Save revision 4/ }).click();
-  await expect(page.getByText("0 / 1 approved")).toBeVisible();
+  await expect(page.getByText("0/1 approved")).toBeVisible();
   // The author's card says whose approval went outdated, not only "0/1".
   await expect(
     page.getByRole("region", { name: "Item workflow" }),
@@ -1037,7 +1037,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
     .getByRole("region", { name: "Item workflow" })
     .getByRole("button", { name: "Approve revision 4" })
     .click();
-  await expect(page.getByText("1 / 1 approved")).toBeVisible();
+  await expect(page.getByText("1/1 approved")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Refinement: Ready" }).first(),
   ).toBeVisible();
@@ -1171,9 +1171,11 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   await expect(syncDialog.getByText("Technical details")).toBeVisible();
   await expect(syncDialog.locator("pre")).toHaveCount(0);
   zero.restore();
+  // It may be back by itself before the click.
   await syncDialog
     .getByRole("button", { name: "Try again", exact: true })
-    .click();
+    .click({ timeout: 5000 })
+    .catch(() => undefined);
   await expect(
     reviewer
       .getByRole("article", { name: "discussion" })
@@ -1207,7 +1209,7 @@ test("epic and story refinement: create, review, block, branch, PR, approve, sta
   await expect(
     page.getByRole("button", { name: "Edit", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Changes", exact: true }).click();
+  await page.getByRole("button", { name: "Compare revisions" }).click();
   await expect(page).toHaveURL(/[?&]history=/);
   await expect(
     page.getByRole("button", { name: /Restore revision/ }),

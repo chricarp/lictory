@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { cn } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
 import { absoluteTime, relativeTime } from "@lictory/core/lib/work-items";
 import { Input as InputPrimitive } from "@ui-sdk/react/input";
@@ -179,7 +180,13 @@ export function SpaceHome() {
           {/* The pages beside what changed lately and who changed it, so a
             space reads as a living place on a wide screen, not a short list
             in an empty canvas. */}
-          <div className="mt-7 grid gap-x-8 gap-y-10 sm:mt-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
+          <div
+            className={cn(
+              "mt-7 grid gap-x-8 gap-y-10 sm:mt-8",
+              active.length > 0 &&
+                "lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]",
+            )}
+          >
             <div className="min-w-0">
               <section aria-labelledby="space-pages">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">

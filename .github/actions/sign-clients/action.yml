@@ -6,7 +6,7 @@ description: >-
   of every file SHA256SUMS lists, stored in GitHub's attestation API. The job
   needs id-token and attestations write permissions. Operators verify a
   download with gh attestation verify, or SHA256SUMS with cosign verify-blob
-  (docs/operations/releases.md#runner-and-desktop-app).
+  (docs/operations/releases.md#machine-and-desktop-app).
 
 inputs:
   directory:

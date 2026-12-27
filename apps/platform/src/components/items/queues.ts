@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { paths } from "@lictory/core/lib/paths";
 import { typeOf, type Project } from "@lictory/core/lib/work-items";
+import type { OrganizationParts } from "@lictory/core/contracts/parts";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { refinementQueueStage } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
@@ -38,11 +39,16 @@ export function originParams(params: { get(name: string): string | null }) {
   return next;
 }
 
+// Every item of a project: tasks where the Factory is the only part.
+export const itemsLabel = (parts: OrganizationParts) =>
+  parts.work ? "All items" : "Tasks";
+
 export function originLink(
   org: string,
   project: string,
   origin: ItemOrigin | undefined,
   params: { get(name: string): string | null },
+  parts: OrganizationParts,
 ) {
   if (origin === "proposals")
     return { label: origins[origin], href: paths.proposals(org, project) };
@@ -57,7 +63,7 @@ export function originLink(
   }
   const type = params.get("type");
   return {
-    label: "All items",
+    label: itemsLabel(parts),
     href: paths.items(
       org,
       project,

@@ -20,10 +20,10 @@ const footerLinkClass = "hover:text-foreground";
 
 /** The landing page's sections, in reading order. */
 const homeSections = [
-  ["Why one system", "compare"],
   ["Product", "product"],
+  ["Factory", "factory"],
   ["How it works", "how-it-works"],
-  ["Agents", "agents"],
+  ["Why one system", "compare"],
   ["Specifications", "specifications"],
   ["Spaces", "spaces"],
   ["Trust", "trust"],
@@ -79,7 +79,7 @@ export function MarketingFooter({ sections = "" }: { sections?: string }) {
           </div>
           <div className="flex flex-col gap-2">
             <Link href={downloadPath} className={footerLinkClass}>
-              Download
+              Download Lictory
             </Link>
             <a href={docsUrl} className={footerLinkClass}>
               Documentation

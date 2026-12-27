@@ -10,6 +10,7 @@ import {
 } from "@lictory/core/contracts/ai";
 import { aiRunEntity } from "@lictory/core/domain/ai";
 import { DomainError } from "@lictory/core/domain/errors";
+import { partOn } from "@lictory/core/domain/part-filter";
 import { resultHash } from "@lictory/core/domain/branches";
 import { becameMergeable } from "@lictory/core/contracts/merge-readiness";
 import { notifyItemActivity } from "@lictory/core/notifications/server";
@@ -80,7 +81,7 @@ export async function processAiRuns(
   } = {},
 ) {
   const now = options.now ?? (() => new Date());
-  let analyzer = options.analyzer;
+
   const outcome = { completed: 0, failed: 0, superseded: 0, interrupted: 0 };
   for (let i = 0; i < (options.limit ?? 20); i++) {
     if (options.signal?.aborted) break;
@@ -89,7 +90,17 @@ export async function processAiRuns(
     const bound = <T>(call: (abortSignal: AbortSignal) => Promise<T>) =>
       bounded(call, options.signal, options.timeoutMs ?? runTimeoutMs());
     try {
-      analyzer ??= await createAnalyzer();
+      const analyzer =
+        options.analyzer ??
+        (await createAnalyzer({
+          call: {
+            db,
+            organizationId: run.organizationId,
+            projectId: await projectOf(db, run),
+            requestedById: run.requestedById,
+            purpose: "analysis",
+          },
+        }));
       const result = await execute(db, run, analyzer, bound);
       outcome[result]++;
     } catch (error) {
@@ -160,7 +171,7 @@ function bounded<T>(
   });
 }
 
-async function projectOf(tx: Tx, run: Run) {
+async function projectOf(tx: Database | Tx, run: Run) {
   const [row] = await tx
     .select({ projectId: s.workItem.projectId })
     .from(s.workItem)
@@ -184,7 +195,8 @@ async function claim(db: Database, now: Date): Promise<Run | undefined> {
   const candidates = await db
     .select({ id: s.aiRun.id, organizationId: s.aiRun.organizationId })
     .from(s.aiRun)
-    .where(pending)
+    // Runs asked for before Work & Spaces was turned off wait for it.
+    .where(and(pending, partOn(s.aiRun.organizationId, "work")))
     .orderBy(asc(s.aiRun.createdAt))
     .limit(5);
   for (const candidate of candidates) {

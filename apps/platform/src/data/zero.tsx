@@ -40,6 +40,15 @@ export function reconnectWorkspace() {
   void current?.connection.connect();
 }
 
+// Asks the server for every open query again. The parts an organization uses
+// decide what a query returns, and zero-cache otherwise asks again only
+// every few minutes. `connect()` does nothing on a live connection, but a
+// changed `auth` value makes zero-cache ask at once; it is no credential
+// (the API reads the session cookie).
+export function refreshQueries() {
+  void current?.connection.connect({ auth: `refresh-${crypto.randomUUID()}` });
+}
+
 const UNSTORED_WINDOW_MS = 3000;
 
 type UserData = { pending: PendingTracker };

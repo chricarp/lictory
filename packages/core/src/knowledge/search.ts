@@ -2,14 +2,17 @@ import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
+import { searchWords } from "@lictory/core/knowledge/snippet";
+import { parseIdentifier } from "@lictory/core/lib/work-items";
 
 // Content searches behind searchKnowledge and searchProductKnowledge
 // (docs/internals/spaces.md#search-and-product-knowledge). Every function runs
 // inside the caller's read-only snapshot, after the caller checked the
 // person's organization membership, and returns at most `limit` rows ranked
-// title matches first, then most recent. Matching is a case-insensitive
-// substring match with LIKE wildcards taken literally; the trigram indexes
-// on page commits and specification revisions make it fast.
+// title matches first, then most recent. A text matches when it holds every
+// word of the query, in any order: a case-insensitive substring match with
+// LIKE wildcards taken literally; the trigram indexes on page commits and
+// specification revisions make it fast.
 
 export type SearchScope = {
   organizationId: string;
@@ -51,34 +54,40 @@ const escapeLike = (text: string) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 const markdownEscaped = (text: string) =>
   text.replace(/([\\`*_{}[\]<>|])/g, "\\$1");
 
-// The LIKE patterns that find `query` in text and in Markdown.
-function patterns(query: string) {
-  const plain = `%${escapeLike(query)}%`;
-  const escaped = markdownEscaped(query);
-  return {
-    plain,
-    markdown: escaped === query ? null : `%${escapeLike(escaped)}%`,
-    escapedQuery: escaped === query ? null : escaped,
-  };
-}
+const holds = (column: AnyPgColumn | SQL, text: string) =>
+  sql`${column} ilike ${`%${escapeLike(text)}%`}`;
 
-function matches(column: AnyPgColumn, query: string, markdown = false): SQL {
-  if (!query) return sql`true`;
-  const p = patterns(query);
-  return markdown && p.markdown
-    ? sql`(${column} ilike ${p.plain} or ${column} ilike ${p.markdown})`
-    : sql`${column} ilike ${p.plain}`;
+function matches(
+  column: AnyPgColumn | SQL,
+  query: string,
+  markdown = false,
+): SQL {
+  const words = searchWords(query).map((word) => {
+    const escaped = markdownEscaped(word);
+    return markdown && escaped !== word
+      ? sql`(${holds(column, word)} or ${holds(column, escaped)})`
+      : holds(column, word);
+  });
+  return words.length ? sql`(${sql.join(words, sql` and `)})` : sql`true`;
 }
 
 // About 900 characters of `column` around the first occurrence of the
-// query (or its Markdown-escaped form): enough for an excerpt, without
-// reading whole documents for a list of results.
+// query, else of its first word (or their Markdown-escaped form): enough for
+// an excerpt, without reading whole documents for a list of results.
 function around(column: AnyPgColumn, query: string): SQL<string> {
   if (!query) return sql<string>`left(${column}, 900)`;
-  const p = patterns(query);
-  const position = p.escapedQuery
-    ? sql`coalesce(nullif(strpos(lower(${column}), lower(${query})), 0), nullif(strpos(lower(${column}), lower(${p.escapedQuery})), 0), 1)`
-    : sql`greatest(strpos(lower(${column}), lower(${query})), 1)`;
+  const needles = new Set(
+    [query, searchWords(query)[0] ?? query].flatMap((text) => [
+      text,
+      markdownEscaped(text),
+    ]),
+  );
+  const position = sql`coalesce(${sql.join(
+    [...needles].map(
+      (text) => sql`nullif(strpos(lower(${column}), lower(${text})), 0)`,
+    ),
+    sql`, `,
+  )}, 1)`;
   return sql<string>`substring(${column} from greatest(1, ${position} - 300) for 900)`;
 }
 
@@ -120,7 +129,7 @@ export async function searchPublishedPages(
 ): Promise<PublishedPageRow[]> {
   const org = scope.organizationId;
   const titleMatch = scope.query
-    ? sql<boolean>`${s.pageCommit.title} ilike ${patterns(scope.query).plain}`
+    ? sql<boolean>`${matches(s.pageCommit.title, scope.query)}`
     : sql<boolean>`false`;
   const found = await tx
     .select({
@@ -328,27 +337,32 @@ async function pageAncestors(tx: Tx, org: string, pageIds: string[]) {
 
 // Unarchived work items of unarchived projects (every organization member
 // reads every project) whose title or current specification (the latest
-// revision on main) matches. Branches and unmerged proposals are not
-// searched.
+// revision on main) matches, and the item whose key was typed. Branches and
+// unmerged proposals are not searched.
 //
 // Matching revisions are found first and then kept only when they are their
 // item's latest, so the trigram index on revision content can find them
 // without reading every item's specification.
 export async function searchWorkItems(tx: Tx, scope: SearchScope) {
   const org = scope.organizationId;
-  const p = scope.query ? patterns(scope.query) : null;
-  const matched = p
+  const key = parseIdentifier(scope.query);
+  const matched = scope.query
     ? sql`
       select w.id, true as title_match from work_item w
-      where w.organization_id = ${org} and w.title ilike ${p.plain}
+      where w.organization_id = ${org} and ${matches(sql`w.title`, scope.query)}
+      ${
+        key
+          ? sql`union all
+      select w.id, true from work_item w
+      join project k on k.organization_id = ${org} and k.id = w.project_id
+      where w.organization_id = ${org}
+        and k.key = ${key.key} and w.number = ${key.number}`
+          : sql``
+      }
       union all
       select r.work_item_id, false from specification_revision r
       where r.organization_id = ${org}
-        and ${
-          p.markdown
-            ? sql`(r.content ilike ${p.plain} or r.content ilike ${p.markdown})`
-            : sql`r.content ilike ${p.plain}`
-        }
+        and ${matches(sql`r.content`, scope.query, true)}
         and not exists (
           select 1 from specification_revision n
           where n.organization_id = ${org}
@@ -458,7 +472,7 @@ export async function searchWorkItems(tx: Tx, scope: SearchScope) {
 // item restores them; nothing is deleted.
 export function searchDecisions(tx: Tx, q: SearchScope) {
   const titleMatch = q.query
-    ? sql<boolean>`${s.decision.title} ilike ${patterns(q.query).plain}`
+    ? sql<boolean>`${matches(s.decision.title, q.query)}`
     : sql<boolean>`false`;
   return tx
     .select({
@@ -545,13 +559,10 @@ export function searchDecisions(tx: Tx, q: SearchScope) {
 // down to a scan of every historical revision before the candidate join.
 export async function searchSpecifications(tx: Tx, q: SearchScope) {
   const org = q.organizationId;
-  const p = q.query ? patterns(q.query) : null;
-  const matched = p
-    ? p.markdown
-      ? sql`(r.title ilike ${p.plain} or r.content ilike ${p.plain} or r.content ilike ${p.markdown})`
-      : sql`(r.title ilike ${p.plain} or r.content ilike ${p.plain})`
+  const matched = q.query
+    ? sql`(${matches(sql`r.title`, q.query)} or ${matches(sql`r.content`, q.query, true)})`
     : sql`true`;
-  const titleMatch = p ? sql`r.title ilike ${p.plain}` : sql`false`;
+  const titleMatch = q.query ? matches(sql`r.title`, q.query) : sql`false`;
   const found = await tx.execute<{
     id: string;
     delivered: boolean;

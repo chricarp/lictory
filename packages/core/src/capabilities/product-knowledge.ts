@@ -112,6 +112,7 @@ export const searchProductKnowledge = defineCapability({
     "Search recorded conclusions, approved or delivered specification revisions and published pages of Lictory Spaces in your organization. Results retain the exact version, author and evidence kind: a recorded decision is a conclusion, an approved revision is agreed intent, a delivered revision is recorded delivery scope, and a page is published documentation (`publishing` says whether its space publishes through reviewed pull requests or directly; `commitId` and `version` name the exact version). Published documentation is neither agreed intent nor delivered behavior: prefer agreements and decisions when they disagree, and cite the page version you used. Never infer delivered behavior from approval alone. Archived decisions, archived work items (with the decisions recorded on them), archived projects, archived pages and spaces, live drafts and unmerged page branches are excluded, and pages come only from spaces you can read. Title matches rank first; for equal match quality agreements and decisions rank above reviewed pages, and reviewed pages above directly published ones. Returns bounded excerpts; open the work item or the page (getPage with the commitId) for full evidence.",
   kind: "query",
   surfaces: everywhere,
+  part: "work",
   input: z.object({
     organizationId,
     projectId: id
@@ -323,7 +324,7 @@ export const searchKnowledge = defineCapability({
   name: "searchKnowledge",
   title: "Search pages and work",
   description:
-    "Full-text search across what you can read: published pages of Lictory Spaces (the published version on main, never live drafts or branches), work items (title and current specification), recorded decisions and approved or delivered specification revisions. Each result names its kind (page, item, decision, approved, delivered), the exact version (page commitId and version number, or revision number), a link, an excerpt around the match with highlight offsets and whether the title or only the content matched. Results are for finding things: a textual match is not evidence of authority (use searchProductKnowledge for agreements). Case-insensitive phrase match; title matches first, then most recent; at most `limit` results of each kind. Decisions and approved or delivered revisions link to that exact revision (`href`) and to the item as it is now (`currentHref`). `more` lists the kinds with results after this batch: ask again with the returned `cursor` and those kinds for the next one (results added meanwhile are not repeated).",
+    "Full-text search across what you can read: published pages of Lictory Spaces (the published version on main, never live drafts or branches), work items (title and current specification), recorded decisions and approved or delivered specification revisions. Each result names its kind (page, item, decision, approved, delivered), the exact version (page commitId and version number, or revision number), a link, an excerpt around the match with highlight offsets and whether the title or only the content matched. Results are for finding things: a textual match is not evidence of authority (use searchProductKnowledge for agreements). Every word of the query must occur, in any order and case; a work item's key (PAY-2) finds that item; title matches first, then most recent; at most `limit` results of each kind. Decisions and approved or delivered revisions link to that exact revision (`href`) and to the item as it is now (`currentHref`). `more` lists the kinds with results after this batch: ask again with the returned `cursor` and those kinds for the next one (results added meanwhile are not repeated).",
   kind: "query",
   surfaces: everywhere,
   input: z.object({
@@ -360,10 +361,19 @@ export const searchKnowledge = defineCapability({
   }> {
     const positions = q.cursor ? decodeCursor(q.cursor) : {};
     return ctx.db.transaction(async (tx) => {
-      await authorize(tx, ctx.principal.userId, q.organizationId);
+      const { parts } = await authorize(
+        tx,
+        ctx.principal.userId,
+        q.organizationId,
+      );
       await requireProject(tx, q.organizationId, q.projectId);
       const slug = await organizationSlug(tx, q.organizationId);
-      const wanted = new Set(q.kinds ?? knowledgeKinds);
+      // Only work items are left to find while Work & Spaces is off.
+      const wanted = new Set(
+        (q.kinds ?? knowledgeKinds).filter(
+          (kind) => parts.work || kind === "item",
+        ),
+      );
       const scope = {
         organizationId: q.organizationId,
         projectId: q.projectId,

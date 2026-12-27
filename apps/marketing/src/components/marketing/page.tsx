@@ -173,7 +173,7 @@ export function Prose({
 export function TryLictory({
   page,
   title = "Try Lictory on your computer",
-  children = "One command with Docker. Start a channel thread, agree on a spec and give an agent its first job.",
+  children = "Give an agent a task on the sample project, or write your first specification.",
 }: {
   page: CtaPageType;
   title?: string;

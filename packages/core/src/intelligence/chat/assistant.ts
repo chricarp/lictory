@@ -1,10 +1,7 @@
 import { generateText, Output, tool, type ToolSet } from "ai";
 import { z } from "zod";
-import {
-  configuredModel,
-  providerOptions,
-  structuredSystem,
-} from "@lictory/core/ai/provider";
+import { providerOptions, structuredSystem } from "@lictory/core/ai/provider";
+import { workModel, type WorkCall } from "@lictory/core/ai/work-model";
 import { agentTools } from "@lictory/core/capabilities/agent";
 import type { CapabilityContext } from "@lictory/core/capabilities/core";
 import {
@@ -22,11 +19,6 @@ import {
 // Litto, powered by Lictory Intelligence: one conversation turn acting as the
 // signed-in person through the capability layer (the same operations as the
 // browser and MCP), plus a clarification tool answered in the chat UI.
-
-// The configured provider's model and configuration; never another provider.
-export function chatModel() {
-  return configuredModel();
-}
 
 export function assistantTools(
   ctx: CapabilityContext,
@@ -62,9 +54,7 @@ export function systemPrompt(input: {
   const projects = roster.projects
     .filter((p) => !p.archivedAt)
     .map((p) => {
-      const can = Object.entries(
-        capabilitiesOf(roster.disciplines, user.id, p.id),
-      )
+      const can = Object.entries(capabilitiesOf(roster, user.id, p.id))
         .filter(([, v]) => v)
         .map(([k]) => k);
       const disciplines = roster.disciplines
@@ -129,9 +119,9 @@ How to work:
 
 // A short title for the conversation from its first request. Failures are not
 // fatal: the chat keeps a preview of the first message instead.
-export async function generateTitle(prompt: string) {
+export async function generateTitle(prompt: string, call: WorkCall) {
   try {
-    const { model, config } = await chatModel();
+    const { model, config } = await workModel(call);
     const schema = z.object({ title: z.string() });
     const { output } = await generateText({
       model,

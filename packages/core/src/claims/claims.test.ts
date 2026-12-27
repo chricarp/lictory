@@ -12,6 +12,7 @@ import {
   type Actor,
 } from "@lictory/core/domain/service";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import { startSessionOnItem } from "@lictory/core/factory/start-on-item";
 import { projectionDrift } from "@lictory/core/domain/projection-reader.test-helper";
 import {
   configureClaimPorts,
@@ -778,7 +779,7 @@ void test("autonomy policy: project administrators only, validated, audited and 
   );
   await assert.rejects(
     set({ level: "build", implementerAgentIds: ["lens"] }),
-    /not a runner agent/,
+    /does not work on a machine/,
   );
   await assert.rejects(
     set({ level: "build", implementerAgentIds: ["bo-bot"] }),
@@ -1800,6 +1801,113 @@ void test("claimability: the reason for people names no command; agents still le
   );
 });
 
+void test("a session a person starts begins its agreed item, which its evidence completes; a draft stays", async () => {
+  const f = await fixture();
+  const agentId = crypto.randomUUID();
+  await db.insert(s.agent).values({
+    id: agentId,
+    organizationId: f.organizationId,
+    handle: "forge",
+    name: "Forge",
+    ownerId: f.ada,
+    kind: "runner",
+    createdById: f.ada,
+  });
+  const start = (workItemId: string, readOnly = false) =>
+    startSessionOnItem(
+      db,
+      { userId: f.ada, surface: "web" },
+      {
+        organizationId: f.organizationId,
+        agentId,
+        workItemId,
+        prompt: "Work on it.",
+        readOnly,
+      },
+    );
+  const spec = await f.agreed();
+  const draft = await f.create(f.types.Story);
+  await start(draft);
+  assert.equal((await f.item(draft)).statusId, f.statuses.Backlog);
+  await start(spec, true);
+  assert.equal((await f.item(spec)).statusId, f.statuses.Todo);
+  const session = await start(spec);
+  assert.equal((await f.item(spec)).statusId, f.statuses["In Progress"]);
+  assert.equal((await f.item(spec)).assigneeId, f.ada);
+  // Its agent may still claim the item it was started on; another may not.
+  const claim = (actor: Actor) =>
+    claimItem(db, actor, {
+      organizationId: f.organizationId,
+      workItemId: spec,
+    });
+  await assert.rejects(claim(f.agent()), /has not started/);
+  const own = { ...f.agent(), agentSessionId: session.id };
+  const { claimId } = await claim(own);
+  await releaseClaim(db, own, { organizationId: f.organizationId, claimId });
+  assert.equal((await f.item(spec)).statusId, f.statuses["In Progress"]);
+  configureClaimPorts({
+    evidence: {
+      evidence: (_tx, _org, ids) =>
+        Promise.resolve(
+          new Map(
+            ids.map((id) => [
+              id,
+              { connected: true, pullRequests: [pr("merged")] },
+            ]),
+          ),
+        ),
+    },
+  });
+  await db.transaction((tx) =>
+    followDefinitionOfDone(tx, f.organizationId, [spec]),
+  );
+  assert.equal((await f.item(spec)).statusId, f.statuses.Done);
+  assert.deepEqual(await f.drift(), []);
+});
+
+void test("Definition of Done: a change merged before anybody started its item completes it once, for who opened it", async () => {
+  const f = await fixture();
+  const spec = await f.agreed();
+  const accepted = (await f.item(spec)).committedRevisionId;
+  let merged: string[] = [];
+  configureClaimPorts({
+    evidence: {
+      merged: () => Promise.resolve(merged),
+      evidence: (_tx, _org, ids) =>
+        Promise.resolve(
+          new Map(
+            ids.map((id) => [
+              id,
+              {
+                connected: true,
+                pullRequests: [{ ...pr("merged"), authorId: f.ada }],
+              },
+            ]),
+          ),
+        ),
+    },
+  });
+  const follow = () =>
+    db.transaction((tx) =>
+      followDefinitionOfDone(tx, f.organizationId, [spec]),
+    );
+  assert.equal((await follow()).completed, 0);
+  merged = [spec];
+  assert.equal((await follow()).completed, 1);
+  assert.equal((await f.item(spec)).statusId, f.statuses.Done);
+  assert.equal((await f.item(spec)).deliveredRevisionId, accepted);
+  assert.deepEqual(await f.drift(), []);
+  // A person who moves it back decides; the same merge does not undo that.
+  await f.run({
+    type: "updateWorkItem",
+    workItemId: spec,
+    statusId: f.statuses.Todo,
+  });
+  assert.equal((await follow()).completed, 0);
+  assert.equal((await f.item(spec)).statusId, f.statuses.Todo);
+  assert.deepEqual(await f.drift(), []);
+});
+
 void test("Definition of Done: evidence completes the item and records the delivered revision", async () => {
   const f = await fixture();
   const spec = await f.agreed();
@@ -2030,6 +2138,23 @@ void test("Autopilot requests the merge once, attributed to the policy and its a
       pr("open", { approvals: [{ agentId: "lens", userId: null }] }),
     ],
   };
+  await db.insert(s.organizationParts).values({
+    organizationId: f.organizationId,
+    factory: true,
+    work: true,
+    agentsStoppedAt: new Date(),
+    agentsStoppedBy: f.ada,
+  });
+  await follow();
+  assert.equal(merges.length, 0, "an administrator stopped the agents");
+  const parts = eq(s.organizationParts.organizationId, f.organizationId);
+  await db
+    .update(s.organizationParts)
+    .set({ factory: false, agentsStoppedAt: null, agentsStoppedBy: null })
+    .where(parts);
+  await runDispatcher(db);
+  assert.equal(merges.length, 0, "Factory is off");
+  await db.update(s.organizationParts).set({ factory: true }).where(parts);
   await follow();
   await follow();
   await runDispatcher(db);

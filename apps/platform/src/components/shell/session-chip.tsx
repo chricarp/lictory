@@ -22,7 +22,7 @@ const icons: Record<StateGlyph, ReactNode> = {
   running: <StatusDot pulse />,
   waiting: <Hand />,
   completed: <CircleCheck />,
-  unkept: <TriangleAlert />,
+  unpublished: <TriangleAlert />,
   failed: <CircleX />,
   canceled: <CircleSlash />,
 };

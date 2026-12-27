@@ -9,7 +9,7 @@ import { downloadPath } from "@lictory/marketing/lib/get-started";
 export function pageNavHref(pathname: string) {
   if (pathname === "/guides" || pathname.startsWith("/guides/"))
     return "/guides";
-  return pathname === downloadPath ? downloadPath : null;
+  return pathname === downloadPath ? pathname : null;
 }
 
 export function enhanceHeader(header: HTMLElement, pathname: string) {

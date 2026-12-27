@@ -9,9 +9,9 @@ import {
 } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TableCell, TableHeader, TableKit } from "@tiptap/extension-table";
-import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { TaskList } from "@tiptap/extension-list";
 import Image from "@tiptap/extension-image";
-import { isSafePageLink } from "@lictory/core/spaces/document/schema";
+import { isSafePageLink, Task } from "@lictory/core/spaces/document/schema";
 
 // The schema of Markdown-backed documents: specifications, descriptions,
 // discussions and decisions. Markdown stays the stored format; this schema is
@@ -115,7 +115,7 @@ export function markdownExtensions(): AnyExtension[] {
     TableCell.extend({ content: "paragraph" }),
     TableHeader.extend({ content: "paragraph" }),
     TaskList,
-    TaskItem.configure({ nested: true }),
+    Task,
     Image.configure({ inline: true }).extend({
       addAttributes() {
         return {

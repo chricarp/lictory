@@ -112,10 +112,7 @@ function requireItemProperties(
   ctx: KnowledgeCommandContext,
   projectId: string,
 ) {
-  if (
-    !capabilitiesOf(ctx.roster.disciplines, ctx.userId, projectId)
-      .changeProperties
-  )
+  if (!capabilitiesOf(ctx.roster, ctx.userId, projectId).changeProperties)
     fail(
       "Your disciplines in this project cannot change item properties, which attaching and detaching pages needs.",
       "forbidden",
@@ -382,7 +379,7 @@ export async function applyKnowledgeCommand(
       const iterationId = c.iterationId ?? null;
       if (teamId && iterationId)
         fail(
-          "Link a context page to the project, a team or an iteration, not both.",
+          "Link a context page to the project, a team or a sprint, not both.",
         );
       if (
         teamId &&
@@ -404,7 +401,7 @@ export async function applyKnowledgeCommand(
       )
         throw new DomainError(
           "not_found",
-          "The iteration is unavailable in this project.",
+          "The sprint is unavailable in this project.",
         );
       await readablePage(tx, actor, c.pageId);
       const [taken] = await tx

@@ -50,6 +50,8 @@ import {
   suggestHandles,
 } from "@lictory/core/lib/handles-server";
 import { attachmentsAvailable } from "@lictory/core/storage";
+import { readSessionFile } from "@lictory/core/factory/machines/results";
+import { imageType, MAX_FILE } from "@lictory/machine-protocol/files";
 import { emailConfigured } from "@lictory/core/lib/mailer";
 import { MAX_CONTEXT_DOCUMENT_SIZE } from "@lictory/core/intelligence/shared";
 import { PhotoError } from "@lictory/core/profile/image";
@@ -326,6 +328,58 @@ export function webRoutes() {
     }
   });
 
+  // A file of a session. Agents and people wrote it: only a few
+  // kinds of picture are shown, everything else is downloaded.
+  app.get("/api/factory/sessions/:id/files/:fileId", async (c) => {
+    try {
+      const user = await currentUser(c.req.raw);
+      if (!user)
+        throw new CapabilityError("unauthorized", "Sign in again to continue.");
+      const { name, content } = await readSessionFile(
+        db,
+        { userId: user.id },
+        { sessionId: c.req.param("id"), fileId: c.req.param("fileId") },
+      );
+      const type = imageType(name);
+      return new Response(new Uint8Array(content), {
+        headers: {
+          ...noStore,
+          "Content-Type": type ?? "application/octet-stream",
+          "Content-Disposition": `${type ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
+          "Content-Security-Policy": "default-src 'none'; sandbox",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (error) {
+      return errorResponse(error);
+    }
+  });
+
+  app.post(
+    "/api/factory/files",
+    limit(MAX_FILE, `Files can be up to ${MAX_FILE / MB} MB each.`),
+    async (c) => {
+      try {
+        return json(
+          await invokeForWeb(
+            c.req.raw,
+            "uploadAgentFile",
+            {
+              organizationId: c.req.query("organizationId"),
+              name: c.req.query("name"),
+              contentBase64: Buffer.from(await c.req.arrayBuffer()).toString(
+                "base64",
+              ),
+            },
+            { write: true },
+          ),
+        );
+      } catch (error) {
+        return errorResponse(error);
+      }
+    },
+  );
+
   // GET ?handle=x checks availability; without it, returns suggestions.
   const signInForHandle = () =>
     Response.json(
@@ -377,7 +431,7 @@ export function webRoutes() {
     );
     if (!parsed.success)
       return c.json(
-        { error: { message: "Enter an email address or username." } },
+        { error: { message: "Enter an email address or handle." } },
         400,
       );
     try {
@@ -417,7 +471,7 @@ export function webRoutes() {
         const handle = normalizeHandle(recipient);
         if (handleProblem(handle))
           return c.json(
-            { error: { message: "Enter a valid email address or username." } },
+            { error: { message: "Enter a valid email address or handle." } },
             400,
           );
         const [account] = await db
@@ -881,7 +935,12 @@ export function webRoutes() {
     );
     if (!parsed.success) return new Response(null, { status: 400 });
     try {
-      await authorize(db, user.id, parsed.data.organizationId);
+      await authorize(
+        db,
+        user.id,
+        parsed.data.organizationId,
+        parsed.data.channelId ? "work" : undefined,
+      );
       if (
         parsed.data.channelId &&
         !(await isChannelMember(

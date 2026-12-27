@@ -587,8 +587,8 @@ test("a change the service refuses shows Save failed, keeps the text and offers 
   ).toHaveCount(0);
   await expect(notice.getByRole("button", { name: "Copy text" })).toBeVisible();
   // The reopened editor starts from what is stored, takes the keyboard
-  // focus back, and saves again.
-  await expect(liveEditor(ada.page)).toContainText("Refunds take five days.");
+  // focus back, and saves again. (Ben's caret may stand in the first word.)
+  await expect(liveEditor(ada.page)).toContainText("take five days.");
   await expect(liveEditor(ada.page)).not.toContainText("Imported appendix");
   await expect(failed).toBeHidden();
   await expect(liveEditor(ada.page)).toBeFocused();

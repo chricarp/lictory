@@ -11,22 +11,33 @@ export type PatchLine = {
 
 const hunkHeader = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
+// A code host sends the hunks alone; a machine's patch is Git's own, whose
+// file headers only matter when nothing else changed (a pure rename).
 export function numberPatch(patch: string): PatchLine[] {
   let old = 0;
   let next = 0;
-  return patch.split("\n").map((text): PatchLine => {
-    const hunk = hunkHeader.exec(text);
-    if (hunk) {
-      old = Number(hunk[1]);
-      next = Number(hunk[2]);
-      return { kind: "hunk", text };
-    }
-    // "\ No newline at end of file" belongs to the line above it.
-    if (text.startsWith("\\")) return { kind: "note", text };
-    if (text.startsWith("+")) return { kind: "add", text, new: next++ };
-    if (text.startsWith("-")) return { kind: "delete", text, old: old++ };
-    return { kind: "context", text, old: old++, new: next++ };
-  });
+  let header = false;
+  const hunks = /^@@ /m.test(patch);
+  return patch
+    .replace(/\n$/, "")
+    .split("\n")
+    .flatMap((text): PatchLine[] => {
+      const hunk = hunkHeader.exec(text);
+      if (hunk) {
+        header = false;
+        old = Number(hunk[1]);
+        next = Number(hunk[2]);
+        return [{ kind: "hunk", text }];
+      }
+      // Every line of content begins with a sign, so only Git's header does this.
+      if (text.startsWith("diff --git ")) header = true;
+      if (header) return hunks ? [] : [{ kind: "note", text }];
+      // "\ No newline at end of file" belongs to the line above it.
+      if (text.startsWith("\\")) return [{ kind: "note", text }];
+      if (text.startsWith("+")) return [{ kind: "add", text, new: next++ }];
+      if (text.startsWith("-")) return [{ kind: "delete", text, old: old++ }];
+      return [{ kind: "context", text, old: old++, new: next++ }];
+    });
 }
 
 // A session's `git diff` split by file: each file's hunks (from its first

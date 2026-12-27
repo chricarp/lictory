@@ -7,6 +7,7 @@ import {
   describeTranscription,
 } from "@lictory/core/ai/provider-settings";
 import {
+  setMachineAccess,
   aiSettingsInput,
   aiSettingsView,
   candidateState,
@@ -135,6 +136,14 @@ export function adminRoutes() {
     dictation: describeTranscription(),
   });
   app.get("/api/admin/ai", admin(aiView));
+  app.put(
+    "/api/admin/ai/machines",
+    admin(async (c, actor) => {
+      const { machines } = await body(c, z.object({ machines: z.boolean() }));
+      await setMachineAccess(db, actor, machines);
+      return aiView();
+    }),
+  );
 
   app.put(
     "/api/admin/ai",

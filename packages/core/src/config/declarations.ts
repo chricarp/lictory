@@ -103,10 +103,10 @@ export const declarations: readonly Declaration[] = [
     name: "SHUTDOWN_TIMEOUT_MS",
     group: "Runtime",
     services: ["api"],
-    default: "`25000`",
+    default: "`25000` (`240000` in Compose)",
     value: { type: "integer" },
     description:
-      "How long the API drains requests after SIGTERM before it stops.",
+      "How long the API waits for streaming model replies and requests after SIGTERM, in milliseconds. Keep the container stop grace period longer.",
   },
   {
     name: "PLATFORM_DIST_DIR",
@@ -115,6 +115,14 @@ export const declarations: readonly Declaration[] = [
     default: "`apps/platform/dist`",
     description:
       "Directory of the built platform SPA; the API serves its `index.html` as the document.",
+  },
+  {
+    name: "WORKSPACE_CLIENT_DIR",
+    group: "Runtime",
+    services: ["api"],
+    default: "`apps/api/workspace-client`",
+    description:
+      "Directory of the page that shows a session’s live workspace. The image has it; in a checkout, `bun run workspace:client` takes it out of the engine image.",
   },
   {
     name: "ZERO_SERVER_LOG_LEVEL",
@@ -631,6 +639,40 @@ export const declarations: readonly Declaration[] = [
       "Lets connectors (remote MCP servers an organization gives its agents) reach loopback and private-network addresses (10/8, 172.16/12, 192.168/16, 100.64/10, fc00::/7, single-label and `.internal`/`.local`/`.lan` names), and plain http there, for MCP servers on your LAN. Link-local and cloud metadata addresses stay refused. See docs/internals/agents-at-work.md#connectors.",
   },
   {
+    name: "LICTORY_MACHINE_SERVICE_IMAGE",
+    group: "Integrations",
+    services: ["api"],
+    description:
+      "Docker machine image served by the installer. Compose supplies the release’s MACHINE_IMAGE digest. In development, set this to a locally built image.",
+  },
+  {
+    name: "MACHINE_LEASE_SECONDS",
+    group: "Integrations",
+    services: server,
+    default: "`90`",
+    value: { type: "integer", minimum: 3 },
+    description:
+      "How long a machine holds an attempt between heartbeats, in seconds.",
+  },
+  {
+    name: "MACHINE_PARK_SECONDS",
+    group: "Integrations",
+    services: server,
+    default: "`300`",
+    value: { type: "integer", minimum: 1 },
+    description:
+      "How long a machine waits for an answer before saving the session and freeing its slot, in seconds.",
+  },
+  {
+    name: "MODELS_ALLOW_PRIVATE_NETWORKS",
+    group: "Integrations",
+    services: server,
+    default: "`false`",
+    value: { type: "boolean" },
+    description:
+      "Lets shared model connections, including those used by Litto and Work & Spaces, reach loopback and private-network addresses, and plain http there, for a model server on your LAN. A person's own connection always needs a public address. Link-local and cloud metadata addresses stay refused. See docs/internals/models-and-money.md.",
+  },
+  {
     name: "CODE_HOST_PRIVATE_HOSTS",
     group: "Integrations",
     services: server,
@@ -748,7 +790,7 @@ export const declarations: readonly Declaration[] = [
       ],
     },
     description:
-      "The text provider of Lictory Intelligence (reviews, proposal intake, Litto and hosted agents). Setting any AI variable makes the environment the source and the admin console read-only. There is no fallback to another provider. `lictory ai providers` lists them; see docs/operations/ai-providers.md.",
+      "The installation's default text provider. An organization may select a shared API key instead in Models. When the environment supplies the model, its provider fields are read-only. Instance administrators can still allow agents on machines to use it in /admin/ai. There is no fallback to another provider. `lictory ai providers` lists them; see docs/operations/ai-providers.md.",
   },
   {
     name: "LICTORY_AI_MODEL",
@@ -864,7 +906,7 @@ export const declarations: readonly Declaration[] = [
     default: "`true`",
     value: { type: "boolean" },
     description:
-      "`false` stops instance administrators from configuring AI providers in the admin console and with `lictory ai setup`; then only these environment variables do, and the API and worker refuse to start until they connect a model. The console is read-only anyway whenever any AI variable is set.",
+      "`false` stops instance administrators from configuring AI providers in the admin console and with `lictory ai setup`; then only these environment variables do, and the API and worker refuse to start until they connect a model. Provider fields are read-only whenever any AI variable is set.",
   },
   {
     name: "LICTORY_AI_STRUCTURED_OUTPUT",
@@ -1094,7 +1136,7 @@ export const declarations: readonly Declaration[] = [
         "WORKER_FACTORY_INTERVAL_MS",
         "60000",
         1,
-        "How often the factory dispatcher expires claims and starts claimable work while there are live claims or a Build or Autopilot project with a runner online.",
+        "How often the factory dispatcher expires claims and starts claimable work while there are live claims or a Build or Autopilot project with a machine online.",
       ],
       [
         "WORKER_SHUTDOWN_TIMEOUT_MS",

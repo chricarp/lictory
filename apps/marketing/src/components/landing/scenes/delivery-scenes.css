@@ -123,7 +123,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   height: 34px;
   color: var(--ss-text-strong);
   font-size: 12.5px;

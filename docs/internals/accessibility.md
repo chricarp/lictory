@@ -47,10 +47,10 @@ rendered state with seeded data:
 - settings: account settings, every organization settings section and every
   project settings section
 - the shell and the factory loop, in light **and dark**: Home and the Inbox
-  holding an agent's request, the channels index, a channel whose thread
-  holds a live session card with its request, the Factory overview (with the
-  request opened), its agents and the session transcript; a real runner with
-  the scripted harness drives the session
+  holding an agent's request, the channels index, a channel whose thread holds a
+  live session card with its request, the Agents and Machines pages and a work
+  item with its session; a real machine with the scripted harness drives the
+  session
 - Code: the code host settings, the pull request list, a pull request with
   failing checks (conversation and files) and the item it delivers
 - the design-system gallery (its dark copy of every example is `inert`,
@@ -61,11 +61,10 @@ rendered state with seeded data:
 
 **The desktop app's own screens** (`apps/desktop/tests/smoke.spec.ts`, run
 by hand with the Electron binary, see [the desktop app](desktop.md#tests)):
-the connect screen and its error, the server rail with a named server and
-its unread badge, add a server, settings, the offline top bar and the
-unavailable-server screen; a Tab trail of the connect screen and the shell
-checks that every stop is named ("HF Harborline Freight, 3 unread, Ctrl+1",
-"Add a server", "Settings") and shows its ring. Electron windows cannot open the extra
+the welcome screen and its error, **Servers**, adding a server, the notice of
+news on another server, settings, the offline top bar and the
+unavailable-server screen; a Tab trail checks that every stop is named and
+shows its ring. Electron windows cannot open the extra
 page axe uses to combine frames, so they run with the helper's `singlePage`
 option (the shell page has no frames).
 
@@ -119,6 +118,10 @@ two Tab presses instead of passing the item list and header. Past the last
 control of a page (often a conversation's composer) the browser reports the
 document itself as focused before wrapping to the first stop; that is the
 browser's end of document, not a stop on the page.
+
+A decision often removes the button that made it. Focus then stays in the
+part that shows what comes next (the item's workflow card, a closed editor's
+text), never on the document, from where Tab starts the page again.
 
 Every drag has a single-pointer and keyboard alternative on the same
 surface (WCAG 2.5.7). Board cards and backlog rows (project and team) carry a

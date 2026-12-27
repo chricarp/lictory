@@ -1,4 +1,8 @@
-import { harnessLabels, type HarnessId } from "@lictory/core/factory/protocol";
+import {
+  type AgentEntity,
+  type RunnerEntity,
+} from "@lictory/core/factory/entities";
+import { harnessLabels } from "@lictory/core/factory/protocol";
 
 // Session states moved to the shared vocabulary (lib/session-state.ts); these
 // re-exports keep the Factory's imports working.
@@ -9,8 +13,14 @@ export {
   statusTone,
 } from "@lictory/platform/lib/session-state";
 
-export const harnessLabel = (harness: string | null) =>
-  harness ? (harnessLabels[harness as HarnessId] ?? harness) : "External";
+export function engineLabel(
+  agent: Pick<AgentEntity, "harness">,
+  _runners?: readonly RunnerEntity[],
+) {
+  return agent.harness
+    ? (harnessLabels[agent.harness] ?? agent.harness)
+    : "External";
+}
 
 export const osLabel = (os: string) =>
   ({ linux: "Linux", darwin: "macOS", win32: "Windows" })[os] ??

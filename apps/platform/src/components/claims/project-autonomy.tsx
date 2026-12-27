@@ -11,6 +11,7 @@ import {
   type AutopilotRequirement,
 } from "@lictory/core/claims/contracts";
 import { relativeTime, type Project } from "@lictory/core/lib/work-items";
+import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { Checkbox } from "@lictory/ui/checkbox";
@@ -108,6 +109,15 @@ export function ProjectAutonomy({
       current = false;
     };
   }, [organization.id, project.id, version]);
+  const sample = useCodeHosts().repositories.some(
+    (r) => r.provider === "lictory" && r.projectIds.includes(project.id),
+  );
+  if (sample)
+    return (
+      <p className="text-sm text-muted-foreground">
+        Only a person can start a task in the sample project.
+      </p>
+    );
   if (!loaded || !draft)
     return error ? (
       <InlineError>{error}</InlineError>
@@ -183,12 +193,12 @@ export function ProjectAutonomy({
           <Field label="Implementer agents" hint="Dispatched in this order">
             {runners.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">
-                No runner agents for this project.{" "}
+                No coding agent works on this project.{" "}
                 <Link
-                  href={`/${organization.slug}/factory`}
+                  href={factoryPaths.newAgent(organization.slug)}
                   className="underline underline-offset-2 hover:text-foreground"
                 >
-                  Add one under Factory
+                  Add an agent
                 </Link>
               </p>
             ) : (
@@ -267,29 +277,31 @@ export function ProjectAutonomy({
                 ))}
               </DropdownSelect>
             </label>
-            <label className="grid content-start gap-1.5 text-[13px] sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
-              <span className="font-medium">Report to channel</span>
-              <DropdownSelect
-                disabled={!canEdit}
-                className="w-full"
-                aria-label="Report to channel"
-                value={draft.reportingChannelId ?? ""}
-                placeholder="None"
-                onValueChange={(value) =>
-                  set({ reportingChannelId: value ? value : null })
-                }
-              >
-                <DropdownSelectOption value="">None</DropdownSelectOption>
-                {reportable.map((channel) => (
-                  <DropdownSelectOption key={channel.id} value={channel.id}>
-                    #{channel.name}
-                  </DropdownSelectOption>
-                ))}
-              </DropdownSelect>
-              <span className="text-xs text-muted-foreground">
-                Session cards and agents’ questions
-              </span>
-            </label>
+            {organization.parts.work && (
+              <label className="grid content-start gap-1.5 text-[13px] sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
+                <span className="font-medium">Report to channel</span>
+                <DropdownSelect
+                  disabled={!canEdit}
+                  className="w-full"
+                  aria-label="Report to channel"
+                  value={draft.reportingChannelId ?? ""}
+                  placeholder="None"
+                  onValueChange={(value) =>
+                    set({ reportingChannelId: value ? value : null })
+                  }
+                >
+                  <DropdownSelectOption value="">None</DropdownSelectOption>
+                  {reportable.map((channel) => (
+                    <DropdownSelectOption key={channel.id} value={channel.id}>
+                      #{channel.name}
+                    </DropdownSelectOption>
+                  ))}
+                </DropdownSelect>
+                <span className="text-xs text-muted-foreground">
+                  Session cards and agents’ questions
+                </span>
+              </label>
+            )}
           </div>
           {draft.level === "autopilot" && (
             <Field
@@ -356,7 +368,7 @@ export function ProjectAutonomy({
                 href={paths.factoryQueue(organization.slug, project.key)}
                 className="underline underline-offset-2 hover:text-foreground"
               >
-                the Factory queue
+                the agent queue
               </Link>
               .
             </p>

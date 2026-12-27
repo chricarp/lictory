@@ -154,6 +154,7 @@ export const channelsSection: NavSection = {
   label: "Channels",
   icon: Hash,
   href: paths.channels,
+  part: "work",
   useBadge: () => {
     const { channels } = useChannelAttention();
     return channels > 0
@@ -173,6 +174,7 @@ export const directMessagesSection: NavSection = {
   label: "Direct messages",
   icon: AtSign,
   href: paths.channels,
+  part: "work",
   useBadge: () => {
     const { direct } = useChannelAttention();
     return direct > 0
@@ -191,6 +193,7 @@ export const directMessagesSection: NavSection = {
 // direct conversations by recency.
 export const channelsPalette: PaletteProvider = {
   id: "channels",
+  part: "work",
   group: "Conversations",
   useEntries: () => {
     const { organization, memberName } = useWorkspace();

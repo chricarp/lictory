@@ -4,6 +4,7 @@ import {
   BaseWindow,
   dialog,
   ipcMain,
+  Menu,
   nativeImage,
   nativeTheme,
   Notification,
@@ -32,10 +33,12 @@ import {
   serverForLink,
 } from "../shared/deep-link";
 import {
+  LOCAL_SCREENS,
+  PAGE_SCREENS,
   SHELL,
   WEB,
   type AddServerResult,
-  type RunnerState,
+  type LocalScreen,
   type Screen,
   type ShellServer,
   type ShellState,
@@ -51,7 +54,6 @@ import { mediaPrompt, type MediaKind } from "../shared/permissions";
 import { parseServerAddress, probeServer } from "../shared/server-address";
 import {
   addServer,
-  initials,
   moveServer,
   nameFromOrganization,
   removeServer,
@@ -61,7 +63,6 @@ import {
   type Server,
   type ServersState,
 } from "../shared/servers";
-import { stoppedSnapshot } from "../shared/runner";
 import { patchSettings, type Settings } from "../shared/settings";
 import {
   inAppPathOf,
@@ -76,14 +77,12 @@ import {
   type WindowState,
 } from "../shared/window-state";
 
-// The one window: the shell page (server switcher, top bar and local
-// screens) as its base layer, and each server's page in its own view over
-// the content area. Owns the servers list, badges and notifications.
+// The one window: the shell page (top bar and local screens) as its base
+// layer, and each server's page in its own view below the top bar. Owns the servers list, badges and notifications.
 
 type Store<T> = ReturnType<typeof createJsonStore<T>>;
 
-export const RAIL_WIDTH = 68;
-export const TOP_BAR = 40;
+const TOP_BAR = 40;
 
 export type ShellOptions = {
   isDev: boolean;
@@ -109,12 +108,7 @@ export type ShellHooks = {
   update(): UpdateState;
   checkForUpdates(): void;
   installUpdate(): void;
-  runner(): RunnerState;
-  serversChanged(state: ServersState): void;
 };
-
-const hueOf = (text: string) =>
-  [...text].reduce((hash, c) => (hash * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
 
 // A page without a title of its own (loading, Chromium's error page) is
 // titled with its address by Chromium: the server's name reads better.
@@ -140,7 +134,7 @@ export class Shell {
     string,
     { attempt: number; timer: NodeJS.Timeout | null }
   >();
-  private overlay: "add-server" | "settings" | null = null;
+  private overlay: LocalScreen | null = null;
   private notifications = new Map<string, Notification>();
   private allowNotification = createRateLimiter();
   private pendingLinks: string[] = [];
@@ -250,8 +244,12 @@ export class Shell {
       this.chrome = null;
       for (const view of this.views.values()) view.destroy();
       this.views.clear();
+      // Electron keeps a view's page alive without its window, and a page
+      // still loading then keeps the app from quitting.
+      if (!chrome.webContents.isDestroyed()) chrome.webContents.close();
     });
     chrome.webContents.once("did-finish-load", () => {
+      if (this.window !== win) return;
       if (saved.maximized) win.maximize();
       if (!this.options.startHidden) win.show();
       this.focusContent();
@@ -317,9 +315,9 @@ export class Shell {
     for (const [id, entry] of this.views) {
       const visible = screen.kind === "server" && id === this.servers.activeId;
       entry.view.setBounds({
-        x: RAIL_WIDTH,
+        x: 0,
         y: TOP_BAR,
-        width: Math.max(0, width - RAIL_WIDTH),
+        width,
         height: Math.max(0, height - TOP_BAR),
       });
       entry.view.setVisible(visible);
@@ -360,8 +358,6 @@ export class Shell {
         name: s.name,
         origin: s.origin,
         host: new URL(s.origin).host,
-        initials: initials(s.name),
-        hue: hueOf(s.origin),
         unread: this.unread.get(s.id) ?? 0,
         loading: this.loading.has(s.id),
         offline: this.offline.has(s.id),
@@ -377,12 +373,6 @@ export class Shell {
       trayAvailable: this.hooks?.trayAvailable() ?? false,
       launchAtLoginSupported: this.hooks?.launchAtLoginSupported ?? false,
       update: this.hooks?.update() ?? { status: "idle" },
-      runner: this.hooks?.runner() ?? {
-        enabled: false,
-        binary: null,
-        available: false,
-        snapshot: stoppedSnapshot,
-      },
     };
   }
 
@@ -416,7 +406,6 @@ export class Shell {
     else this.options.stores.servers.write(next);
     if (listChanged) {
       this.hooks?.menu();
-      this.hooks?.serversChanged(next);
     }
     this.layout();
     this.changed();
@@ -529,7 +518,7 @@ export class Shell {
     this.setServers(moveServer(this.servers, id, offset));
   }
 
-  showScreen(screen: "add-server" | "settings" | "server") {
+  showScreen(screen: LocalScreen | "server") {
     this.overlay = screen === "server" ? null : screen;
     this.show();
     this.layout();
@@ -850,10 +839,7 @@ export class Shell {
 
   // Every message is checked against its sender: shell messages only from
   // the shell page, bridge messages only from a server's own top-level page.
-  registerIpc(handlers: {
-    runner(command: unknown): Promise<unknown>;
-    runnerLogs(): unknown;
-  }) {
+  registerIpc() {
     const fromShell = (event: IpcMainEvent | IpcMainInvokeEvent) =>
       !!this.chrome &&
       event.sender === this.chrome.webContents &&
@@ -880,13 +866,17 @@ export class Shell {
     );
     on(SHELL.selectServer, (serverId) => this.select(id(serverId)));
     on(SHELL.serverMenu, (serverId) => this.serverMenu?.(id(serverId)));
-    on(SHELL.showScreen, (screen) => {
-      if (
-        screen === "add-server" ||
-        screen === "settings" ||
-        screen === "server"
-      )
-        this.showScreen(screen);
+    on(SHELL.showScreen, (value) => {
+      const screen = LOCAL_SCREENS.find((s) => s === value);
+      if (screen || value === "server") this.showScreen(screen ?? "server");
+    });
+    on(SHELL.appMenu, (x, y) => {
+      if (this.window && Number.isFinite(x) && Number.isFinite(y))
+        Menu.getApplicationMenu()?.popup({
+          window: this.window,
+          x: Math.round(Number(x)),
+          y: Math.round(Number(y)),
+        });
     });
     on(SHELL.retry, (serverId) => this.retry(id(serverId)));
     on(SHELL.removeServer, (serverId) => void this.removeServer(id(serverId)));
@@ -895,8 +885,6 @@ export class Shell {
     handle(SHELL.updateSettings, (patch) => this.updateSettings(patch));
     on(SHELL.checkForUpdates, () => this.hooks?.checkForUpdates());
     on(SHELL.installUpdate, () => this.hooks?.installUpdate());
-    handle(SHELL.runner, (command) => handlers.runner(command));
-    handle(SHELL.runnerLogs, () => handlers.runnerLogs());
 
     const fromServer = (event: IpcMainEvent) => {
       const entry = this.viewFor(event.sender);
@@ -923,9 +911,15 @@ export class Shell {
       const next = nameFromOrganization(this.servers, entry.server.id, name);
       if (next !== this.servers) this.setServers(next);
     });
+    // Only the page in front: one in the background never covers it.
+    ipcMain.on(WEB.showScreen, (event, value: unknown) => {
+      const screen = PAGE_SCREENS.find((s) => s === value);
+      if (screen && fromServer(event) === this.activeView())
+        this.showScreen(screen);
+    });
   }
 
-  // Set by the menu module: the native menu of a server in the switcher.
+  // Set by the menu module: the native menu of a server in the list.
   serverMenu: ((serverId: string) => void) | null = null;
 
   private viewFor(contents: WebContents) {

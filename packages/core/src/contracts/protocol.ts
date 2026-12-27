@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  allParts,
+  isWorkCommand,
+  type Part,
+} from "@lictory/core/contracts/parts";
 import { aiProviderKinds } from "@lictory/core/contracts/ai-provider";
 import { branchNameProblem } from "@lictory/core/lib/branch-name";
 import { maxTypeLevel } from "@lictory/core/lib/work-items";
@@ -599,6 +604,8 @@ export const projectMemberSchema = z.object({
   projectId: id,
   userId: id,
   role: z.enum(projectRoles),
+  // Only for the member role: administrators always have it.
+  terminalAccess: z.boolean(),
 });
 export type ProjectMember = z.infer<typeof projectMemberSchema>;
 // Work item capabilities a discipline grants its members in its project.
@@ -611,7 +618,7 @@ export const capabilitySchema = z.object({
   changeProperties: z
     .boolean()
     .describe(
-      "Change status, priority, owner, labels, milestones, order and iteration planning, and manage plain work items.",
+      "Change status, priority, owner, labels, milestones, order and sprint planning, and manage plain work items.",
     ),
   requestReviews: z.boolean().describe("Request and cancel reviews."),
   review: z
@@ -641,12 +648,21 @@ export const disciplineSchema = z.object({
 });
 export type Discipline = z.infer<typeof disciplineSchema>;
 // Union of capabilities over the active disciplines a user holds in a project.
+// An organization that uses only the Factory has no disciplines to hand out:
+// every member shapes and reviews its work (docs/internals/parts.md).
 export function capabilitiesOf(
-  disciplines: Discipline[],
+  directory: Pick<Directory, "parts" | "disciplines">,
   userId: string,
   projectId: string,
 ): Capabilities {
-  const mine = disciplines.filter(
+  if (directory.parts?.work === false)
+    return {
+      editSpecifications: true,
+      changeProperties: true,
+      requestReviews: true,
+      review: true,
+    };
+  const mine = directory.disciplines.filter(
     (d) =>
       d.projectId === projectId && !d.archivedAt && d.userIds.includes(userId),
   );
@@ -713,14 +729,17 @@ export function projectRoleOf(
 // changes item properties (the people who plan iterations and shape the
 // backlog).
 export function canCurateProjectLists(
-  directory: Pick<Directory, "projects" | "projectMembers" | "disciplines">,
+  directory: Pick<
+    Directory,
+    "parts" | "projects" | "projectMembers" | "disciplines"
+  >,
   userId: string,
   organizationAdmin: boolean,
   projectId: string,
 ) {
   return (
     canManageProject(directory, userId, organizationAdmin, projectId) ||
-    capabilitiesOf(directory.disciplines, userId, projectId).changeProperties
+    capabilitiesOf(directory, userId, projectId).changeProperties
   );
 }
 // Project configuration authority: organization administrators, or the
@@ -737,6 +756,21 @@ export function canManageProject(
     !!project &&
     !project.archivedAt &&
     projectRoleOf(directory.projectMembers, userId, projectId) === "admin"
+  );
+}
+// Whether someone may open a terminal in the workspaces of a project's agents.
+// Its administrators and the organization's always may.
+export function hasTerminalAccess(
+  directory: Pick<Directory, "projectMembers">,
+  userId: string,
+  organizationAdmin: boolean,
+  projectId: string,
+) {
+  const member = directory.projectMembers.find(
+    (m) => m.projectId === projectId && m.userId === userId,
+  );
+  return (
+    organizationAdmin || member?.role === "admin" || !!member?.terminalAccess
   );
 }
 export const memberSearchSchema = z.object({
@@ -820,14 +854,9 @@ export const iterationSchema = z.object({
 });
 export type Iteration = z.infer<typeof iterationSchema>;
 // What a project calls its time-boxes: sprints are planned by hand, cycles
-// run on a schedule. "Iteration" remains the neutral word when the cadence is
-// unknown (or off).
+// run on a schedule. In general, and in words for people, it is a sprint.
 export function iterationNoun(mode?: IterationMode) {
-  return mode === "manual"
-    ? "Sprint"
-    : mode === "automatic"
-      ? "Cycle"
-      : "Iteration";
+  return mode === "automatic" ? "Cycle" : "Sprint";
 }
 // An unnamed iteration is numbered with its project's word for it.
 export function iterationLabel(
@@ -945,6 +974,10 @@ export const directorySchema = z.object({
         .default({ mark: null, full: null, icon: null }),
       // The organization's brand color (#rrggbb), or null for Lictory's.
       brandColor: z.string().nullable().default(null),
+      // The parts of Lictory the organization uses.
+      parts: z
+        .object({ work: z.boolean(), factory: z.boolean() })
+        .default(allParts),
       // Set while the organization is scheduled for deletion (locked).
       deletion: z
         .object({ deleteAfter: z.string(), requestedBy: z.string().nullable() })
@@ -952,6 +985,14 @@ export const directorySchema = z.object({
         .optional(),
     }),
   ),
+  // The parts of Lictory this directory's organization uses. Absent in rows
+  // written before parts, and before a directory loads: both.
+  parts: z.object({ work: z.boolean(), factory: z.boolean() }).optional(),
+  // An administrator stopped all agents, and none works until somebody
+  // resumes. Absent: they may work.
+  agentsStopped: z
+    .object({ at: z.string(), byId: z.string().nullable() })
+    .optional(),
   projects: z.array(entitySchema.options[0]),
   members: z.array(directoryMemberSchema),
   // People who left (or deleted their account), by name only, so their
@@ -968,11 +1009,7 @@ export const directorySchema = z.object({
   iterations: z.array(iterationSchema),
   // The readiness checks each project currently requires (latest revision).
   readiness: z.array(readinessRevisionSchema).default([]),
-  // connected: an instance administrator connected a model; until then the
-  // instance-setup gate replaces the workspace. provider and model say where
-  // content goes (never the endpoint or a key); dictation, its mode (live
-  // streaming or recorded clips) and provider: whether and how the composer
-  // dictates.
+  // Organization model or installation default, never its address or key.
   ai: z
     .object({
       connected: z.boolean(),
@@ -1566,20 +1603,20 @@ const estimateScaleField = z
 const iterationModeField = z
   .enum(iterationModes)
   .describe(
-    "off: no iterations; manual: sprints people start and complete; automatic: cycles scheduled for you.",
+    "off: neither; manual: sprints people start and complete; automatic: cycles scheduled for you.",
   );
 const iterationWeeksField = z
   .number()
   .int()
   .min(1)
   .max(8)
-  .describe("Length of an iteration in weeks.");
+  .describe("Length of a sprint in weeks.");
 const iterationStartDayField = z
   .number()
   .int()
   .min(0)
   .max(6)
-  .describe("Weekday iterations start on: 0 Sunday, 1 Monday … 6 Saturday.");
+  .describe("Weekday sprints start on: 0 Sunday, 1 Monday … 6 Saturday.");
 export const projectSettingsSchema = z.object({
   readinessPolicy: readinessPolicyField,
   estimateScale: estimateScaleField,
@@ -1832,7 +1869,7 @@ export const commandSchema = z.discriminatedUnion("type", [
       })
       .optional()
       .describe(
-        "Also keep the new page as a context page of a project ({ projectId, linkId }), one of its teams (teamId) or iterations (iterationId).",
+        "Also keep the new page as a context page of a project ({ projectId, linkId }), one of its teams (teamId) or sprints (iterationId).",
       ),
     ...pagePosition,
   }),
@@ -2230,6 +2267,16 @@ export const commandSchema = z.discriminatedUnion("type", [
       .nullable()
       .describe(
         "admin or member; null removes the person from the project and its disciplines.",
+      ),
+  }),
+  z.object({
+    type: z.literal("setTerminalAccess"),
+    projectId: id,
+    userId: id,
+    allowed: z
+      .boolean()
+      .describe(
+        "true lets the member open a terminal in the workspaces of this project's agents.",
       ),
   }),
   z.object({
@@ -3004,13 +3051,13 @@ export const commandSchema = z.discriminatedUnion("type", [
       .trim()
       .max(80)
       .nullable()
-      .describe("Iteration name; null: numbered automatically."),
+      .describe("Sprint name; null: numbered automatically."),
     goal: z
       .string()
       .trim()
       .max(500)
       .nullable()
-      .describe("What the iteration should achieve; null for none."),
+      .describe("What the sprint should achieve; null for none."),
     startsAt: z.string().date().describe("First day (YYYY-MM-DD)."),
     endsAt: z.string().date().describe("Last day (YYYY-MM-DD)."),
   }),
@@ -3052,7 +3099,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     carryOverTo: id
       .nullable()
       .describe(
-        "Iteration that receives unfinished items; null moves them to the backlog.",
+        "Sprint that receives unfinished items; null moves them to the backlog.",
       ),
   }),
   // Organization type registry (organization administrators).
@@ -3240,6 +3287,7 @@ export type ProjectConfigurationCommand = Extract<
       | "publishReadinessChecks"
       | "archiveProject"
       | "setProjectMember"
+      | "setTerminalAccess"
       | "createDiscipline"
       | "updateDiscipline"
       | "setDisciplineMember"
@@ -3261,6 +3309,7 @@ const projectConfigurationCommandTypes = new Set<string>([
   "publishReadinessChecks",
   "archiveProject",
   "setProjectMember",
+  "setTerminalAccess",
   "createDiscipline",
   "updateDiscipline",
   "setDisciplineMember",
@@ -3436,6 +3485,14 @@ export function isChannelCommand(c: Command): c is ChannelCommand {
   return channelCommandTypes.has(c.type);
 }
 export type Command = z.infer<typeof commandSchema>;
+// The part of Lictory a command belongs to; null for what both parts use.
+export const commandPart = (type: Command["type"]): Part | null =>
+  isWorkCommand(type) ||
+  spaceCommandTypes.has(type) ||
+  knowledgeCommandTypes.has(type) ||
+  channelCommandTypes.has(type)
+    ? "work"
+    : null;
 export const mutationSchema = z.object({
   protocol: z.literal(PROTOCOL),
   id: z.uuid(),

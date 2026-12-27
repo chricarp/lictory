@@ -1,3 +1,4 @@
+import { report } from "@lictory/core/factory/machines/machines.test-helper";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { eq, sql } from "drizzle-orm";
@@ -160,6 +161,44 @@ void test("automatic cycles are due when a project lacks them, then when the act
   assert.equal((await dueWork(db)).schedules, null);
 });
 
+void test("a hosted session is due at lease expiry, then its branch at publication time", async () => {
+  const { organizationId, userId } = await organization();
+  const agentId = crypto.randomUUID();
+  await db.insert(s.agent).values({
+    id: agentId,
+    organizationId,
+    name: "Forge",
+    handle: "forge",
+    ownerId: userId,
+    createdById: userId,
+    kind: "hosted",
+  });
+  const sessionId = crypto.randomUUID();
+  await db.insert(s.agentSession).values({
+    id: sessionId,
+    organizationId,
+    agentId,
+    requestedById: userId,
+    title: "Test",
+    prompt: "Test",
+    status: "running",
+    workingSince: sql`now() - interval '3 hours'`,
+    leaseExpiresAt: sql`now() + interval '60 seconds'`,
+  });
+  near((await dueWork(db))["factory-leases"], 60_000);
+  await db
+    .update(s.agentSession)
+    .set({
+      status: "completed",
+      leaseExpiresAt: null,
+      workingSince: null,
+      publicationDueAt: sql`now() + interval '2 minutes'`,
+    })
+    .where(eq(s.agentSession.id, sessionId));
+  near((await dueWork(db)).code, 120_000);
+  await db.delete(s.agent).where(eq(s.agent.id, agentId));
+});
+
 void test("the dispatcher is due only with live claims or a runner online for a Build project", async () => {
   const { organizationId, userId, projectId } = await organization();
   await db.insert(s.autonomyPolicy).values({
@@ -179,6 +218,8 @@ void test("the dispatcher is due only with live claims or a runner online for a 
     organizationId,
     name: "Laptop",
     credentialPrefix: "lr_test",
+    protocol: 2,
+    report: report(),
     credentialHash: `test-${runnerId}`,
     createdById: userId,
     lastSeenAt: new Date(Date.now() - 10 * 60_000),

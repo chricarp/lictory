@@ -1,3 +1,7 @@
+// Whether `text` (lowercase) holds every word, in any order.
+export const holdsWords = (words: readonly string[], text: string) =>
+  words.every((word) => text.includes(word));
+
 // The palette's item matches: the `limit` most recently updated entries
 // that match, newest first, in one pass and without sorting every match
 // (typing one letter matches most of a 5,000-item organization). Equal

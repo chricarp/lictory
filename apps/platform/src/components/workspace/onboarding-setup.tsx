@@ -18,6 +18,7 @@ import {
 import { suggestKey } from "@lictory/core/lib/work-items";
 import { handleProblem, normalizeHandle } from "@lictory/core/lib/handles";
 import { paths } from "@lictory/core/lib/paths";
+import { callCapability } from "@lictory/core/capabilities/client";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { MutationRejected } from "@lictory/platform/data/mutations";
 import { useFinishSetup } from "@lictory/platform/components/workspace/finish-setup";
@@ -27,6 +28,7 @@ import {
   Steps,
   setupLabels,
 } from "@lictory/platform/components/workspace/onboarding-frame";
+import { PartChoice } from "@lictory/platform/components/workspace/part-choice";
 import { ProjectFields } from "@lictory/platform/components/workspace/create-project";
 import {
   defaultInviteDiscipline,
@@ -116,7 +118,13 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
   }, [draft.step]);
   const update = (patch: Partial<Draft>) =>
     setDraft((d) => ({ ...d, ...patch }));
-  const flow = [steps.project, steps.people];
+  // A draft without a choice shows what the server has.
+  const parts = draft.parts ?? organization.parts;
+  // A project named with the organization is behind the question: Back
+  // still corrects it, since its key cannot change once it exists.
+  const flow = draft.named
+    ? [steps.project, steps.parts, steps.people]
+    : [steps.parts, steps.project, steps.people];
   const position = Math.max(0, flow.indexOf(draft.step as never));
   const go = (offset: number) => {
     const next = flow[position + offset];
@@ -127,12 +135,33 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
   };
   const effectiveKey = draft.keyTouched ? draft.key : suggestKey(draft.name);
   const valid = {
+    [steps.parts]: true,
     [steps.project]: Boolean(
       draft.name.trim() && /^[A-Z][A-Z0-9]{1,9}$/.test(effectiveKey),
     ),
     [steps.people]: true,
   };
   const setupValid = flow.every((s) => valid[s]);
+
+  const chooseParts = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await callCapability("setOrganizationParts", {
+        organizationId: organization.id,
+        ...parts,
+      });
+      go(1);
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Could not save your choice. Check your connection and retry.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
 
   // The project's disciplines arrive through synchronization shortly after
   // the server created it; an invitation names one by its id.
@@ -158,9 +187,10 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     const results: InviteResult[] = [];
     const chosen = (recipient: string) =>
       draft.inviteDisciplines[recipient] ?? defaultInviteDiscipline;
-    const disciplines = recipients.some((r) => chosen(r))
-      ? await projectDisciplines(projectId)
-      : [];
+    const disciplines =
+      parts.work && recipients.some((r) => chosen(r))
+        ? await projectDisciplines(projectId)
+        : [];
     // Sequential keeps each Better Auth invitation and email attempt independent.
     for (const recipient of recipients) {
       try {
@@ -205,11 +235,15 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
       sessionStorage.removeItem(storageKey);
       sessionStorage.removeItem(`${storageKey}:attempt`);
     } catch {}
-    // Setup ends on Home, whose checklist carries on where setup stops
-    // (code host, runner, agent). The organization layout keeps setup in
-    // place until it is told it is done.
+    // The organization layout keeps setup in place until navigation finishes.
     void navigator
-      .navigate({ href: paths.org(organization.slug), replace: true })
+      .navigate({
+        href:
+          parts.work && !directory.ai.connected
+            ? paths.settings(organization.slug, "models")
+            : paths.org(organization.slug),
+        replace: true,
+      })
       .finally(finishSetup);
   };
   const retryInvites = async () => {
@@ -234,11 +268,12 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
       if (!attempt.current) {
         // Planning and readiness start from strong defaults (continuous
         // flow, story points, warn when work starts early); the project's
-        // settings change them once the team has met them.
+        // settings change them once the team has met them. Tasks for agents
+        // have neither an estimate nor a specification to be ready.
         const setup = onboardingSetupSchema.parse({
-          readinessPolicy: "warn",
+          readinessPolicy: parts.work ? "warn" : "off",
           iterationMode: "off",
-          estimateScale: "fibonacci",
+          estimateScale: parts.work ? "fibonacci" : "none",
           iterationWeeks: 2,
           iterationStartDay: 1,
           invitations: draft.invites.length,
@@ -350,23 +385,39 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     );
   }
   const last = position === flow.length - 1;
-  return (
+  const page = (
     <OnboardingFrame
       title={`Set up ${organization.name} · Lictory`}
       stage={position}
-      labels={setupLabels}
+      labels={draft.named ? setupLabels : ["Uses", "Project", "People"]}
     >
       <form
         ref={container}
         onSubmit={(e) => {
           e.preventDefault();
-          if (last) {
+          if (draft.step === steps.parts) void chooseParts();
+          else if (last) {
             if (setupValid || uncertain) void submit();
           } else if (valid[draft.step as keyof typeof valid]) go(1);
         }}
       >
         <fieldset disabled={busy || uncertain} className="min-w-0">
           <Steps step={draft.step} direction={direction}>
+            {draft.step === steps.parts && (
+              <>
+                <OnboardingHeading
+                  id={PARTS_HEADING}
+                  title="What will you use Lictory for?"
+                >
+                  You can change this later in settings.
+                </OnboardingHeading>
+                <PartChoice
+                  labelledBy={PARTS_HEADING}
+                  value={parts}
+                  onChange={(next) => update({ parts: next })}
+                />
+              </>
+            )}
             {draft.step === steps.project && (
               <>
                 <OnboardingHeading title="Your first project" />
@@ -385,7 +436,9 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
                 />
                 <Invites
                   value={draft.invites}
-                  disciplines={draft.inviteDisciplines}
+                  // A discipline is Work & Spaces' word: people who only
+                  // give agents tasks get the one that lets them.
+                  disciplines={parts.work ? draft.inviteDisciplines : undefined}
                   project={draft.name.trim() || "the project"}
                   onChange={(invites) => update({ invites })}
                   onDiscipline={(recipient, discipline) =>
@@ -444,7 +497,9 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
             }
           >
             {busy
-              ? "Setting up…"
+              ? draft.step === steps.parts
+                ? "Saving…"
+                : "Setting up…"
               : uncertain
                 ? "Confirm setup"
                 : last
@@ -458,7 +513,10 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
       </form>
     </OnboardingFrame>
   );
+  return page;
 }
+
+const PARTS_HEADING = "setup-parts";
 
 function Invites({
   value,
@@ -468,7 +526,7 @@ function Invites({
   onDiscipline,
 }: {
   value: string[];
-  disciplines: Record<string, InviteDiscipline>;
+  disciplines: Record<string, InviteDiscipline> | undefined;
   project: string;
   onChange: (value: string[]) => void;
   onDiscipline: (recipient: string, discipline: InviteDiscipline) => void;
@@ -487,7 +545,7 @@ function Invites({
     onChange([...new Set(next)].slice(0, 50));
     setText(bad.join(" "));
     setProblem(
-      bad.length ? `Not an email or username: ${bad.join(", ")}` : undefined,
+      bad.length ? `Not an email or handle: ${bad.join(", ")}` : undefined,
     );
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -501,7 +559,7 @@ function Invites({
   return (
     <div>
       <label htmlFor="invite" className="mb-2 block text-sm font-medium">
-        Emails or usernames
+        Emails or handles
       </label>
       <div className="flex gap-2">
         <Input
@@ -551,27 +609,29 @@ function Invites({
                   the thing to confirm. On a phone the controls move under
                   it. */}
               <span className="min-w-0 flex-1 basis-40 wrap-anywhere">{r}</span>
-              <DropdownSelect
-                size="sm"
-                className="w-36 shrink-0"
-                aria-label={`Discipline for ${r}`}
-                value={disciplines[r] ?? defaultInviteDiscipline}
-                onValueChange={(next) =>
-                  onDiscipline(
-                    r,
-                    inviteDisciplineNames.find((d) => d === next) ?? "",
-                  )
-                }
-              >
-                {inviteDisciplineNames.map((d) => (
-                  <DropdownSelectOption key={d} value={d}>
-                    {d}
+              {disciplines && (
+                <DropdownSelect
+                  size="sm"
+                  className="w-36 shrink-0"
+                  aria-label={`Discipline for ${r}`}
+                  value={disciplines[r] ?? defaultInviteDiscipline}
+                  onValueChange={(next) =>
+                    onDiscipline(
+                      r,
+                      inviteDisciplineNames.find((d) => d === next) ?? "",
+                    )
+                  }
+                >
+                  {inviteDisciplineNames.map((d) => (
+                    <DropdownSelectOption key={d} value={d}>
+                      {d}
+                    </DropdownSelectOption>
+                  ))}
+                  <DropdownSelectOption value="">
+                    No discipline
                   </DropdownSelectOption>
-                ))}
-                <DropdownSelectOption value="">
-                  No discipline
-                </DropdownSelectOption>
-              </DropdownSelect>
+                </DropdownSelect>
+              )}
               <button
                 type="button"
                 aria-label={`Remove ${r}`}
@@ -586,7 +646,9 @@ function Invites({
       </ul>
       {value.length > 0 && (
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-          They join {project} in the discipline you choose.
+          {disciplines
+            ? `They join ${project} in the discipline you choose.`
+            : `They join ${project}.`}
         </p>
       )}
     </div>

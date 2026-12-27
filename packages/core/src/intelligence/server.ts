@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as s from "@lictory/core/db/schema";
+import { requirePart } from "@lictory/core/domain/parts";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { applicationRoleOf } from "@lictory/core/contracts/protocol";
 import type { ConvertedDocument } from "@lictory/core/intelligence/convert";
@@ -47,6 +48,7 @@ async function membership(
   if (!row)
     throw new ContextError("You are not a member of this organization.", 403);
   await assertOrganizationAccess(db, userId, organizationId);
+  await requirePart(db, organizationId, "work");
   return applicationRoleOf(row.role);
 }
 export async function canManageIntelligenceContext(
