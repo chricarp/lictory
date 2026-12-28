@@ -24,7 +24,7 @@ export function CopyButton({
     <button
       type="button"
       data-copy={source}
-      data-variant={variant}
+      data-look={variant}
       data-size={size}
       className={cn("btn", className)}
     >

@@ -113,8 +113,8 @@ export async function ogCard({
         style={{
           display: "flex",
           marginTop: across ? 24 : 52,
-          maxWidth: across ? 680 : 660,
-          fontSize: across ? 88 : title.length > 40 ? 68 : 84,
+          maxWidth: across ? 640 : 660,
+          fontSize: across ? 82 : title.length > 40 ? 68 : 84,
           lineHeight: 0.94,
           letterSpacing: "-0.032em",
         }}

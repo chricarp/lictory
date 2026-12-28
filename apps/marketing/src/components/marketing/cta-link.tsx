@@ -24,7 +24,7 @@ export function CtaLink({
     <TrackedLink
       href={href}
       tracking={tracking}
-      data-variant={variant}
+      data-look={variant}
       data-size={size}
       className={cn("btn", className)}
     >
