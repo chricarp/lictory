@@ -1,0 +1,39 @@
+/* What lictory.com and docs.lictory.com share: the look of the scene kit in
+   CSS. Colors are named for their use, not repeated as numbers. Orange is a
+   whole field with ink on it (white on orange has too little contrast); green
+   is a passed check. Yellow and blue belong to agents and people.
+
+   Headings use Special Gothic (OFL), next to this file in fonts/: load it
+   with next/font/local as `--font-special-gothic`, weights 400 to 700. */
+@import "./scenes/scenes.css";
+
+:root {
+  --site-orange: #ea6a2f;
+  --site-ink: #111214;
+  --site-text: #111214;
+  --site-text-quiet: #55585f;
+  --site-paper: #ffffff;
+  --site-field: #eff1f3;
+  --site-night: #131416;
+  --site-line: #e3e5e9;
+  --site-passed: #15803d;
+  --site-focus: #2f49c4;
+  --site-display: var(--font-special-gothic), "Arial Narrow", Arial, sans-serif;
+}
+.dark {
+  --site-text: #f1f2f4;
+  --site-text-quiet: #a8abb3;
+  --site-paper: #131416;
+  --site-field: #1c1d21;
+  --site-line: #2d2f34;
+  --site-passed: #62d694;
+  --site-focus: #93a8ff;
+}
+
+/* Special Gothic 600, set tight. The size and line height are the page's. */
+.site-display {
+  font-family: var(--site-display);
+  font-weight: 600;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+}
