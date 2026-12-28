@@ -255,7 +255,7 @@ export function llmsIndex() {
 - [Install on Linux](${installUrl}.md)
 - [Run server commands](https://docs.lictory.com/self-hosting/commands.md)
 - [Connect your agent over MCP](https://docs.lictory.com/integrations/agents.md)
-- [Download](${absoluteUrl(downloadPath)})
+- [Download Lictory](${absoluteUrl(downloadPath)})
 - [Documentation](https://docs.lictory.com)
 - [Browse documentation by task](https://docs.lictory.com/llms.txt)
 - [Source code](${repositoryUrl})
