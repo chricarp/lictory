@@ -353,8 +353,9 @@ export function sectionHeadings(content: string) {
   return headings;
 }
 
+// Whether anything is written outside comments.
 function hasText(markdown: string) {
-  return /\S/.test(markdown.replace(/<!--[\s\S]*?-->/g, ""));
+  return markdown.split(/<!--[\s\S]*?-->/).some((part) => /\S/.test(part));
 }
 
 export type ReadinessSignOff = {
