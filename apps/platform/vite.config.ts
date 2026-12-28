@@ -94,6 +94,8 @@ function markDocumentStyles(): Plugin {
   };
 }
 
+const preloadLanguageScript = `(function(){var d=document.currentScript.dataset,c=JSON.parse(d.catalogs),l;try{l=localStorage.getItem(d.key)}catch(e){}if(l!=="en"&&!c[l])l=(navigator.languages||[navigator.language]).map(function(t){return t.split("-")[0]}).find(function(t){return t==="en"||c[t]});if(!c[l])return;document.documentElement.lang=l;var p=document.createElement("link");p.rel="modulepreload";p.crossOrigin="";p.href=c[l];document.head.appendChild(p)})()`;
+
 // The document names its language, and a language's catalog loads beside the
 // code: the first render waits for it (main.tsx). The choice is the one of
 // lib/locale; a wrong guess here costs a wasted download, nothing else.
@@ -118,8 +120,18 @@ function preloadLanguage(): Plugin {
             return [locale, `/${chunk.fileName}`];
           },
         );
-        const script = `(function(){var c=${JSON.stringify(Object.fromEntries(catalogs))},l;try{l=localStorage.getItem(${JSON.stringify(LOCALE_STORAGE_KEY)})}catch(e){}if(l!=="en"&&!c[l])l=(navigator.languages||[navigator.language]).map(function(t){return t.split("-")[0]}).find(function(t){return t==="en"||c[t]});if(!c[l])return;document.documentElement.lang=l;var p=document.createElement("link");p.rel="modulepreload";p.crossOrigin="";p.href=c[l];document.head.appendChild(p)})()`;
-        return [{ tag: "script", children: script, injectTo: "head" }];
+        // The build's values are attributes, never part of the code.
+        return [
+          {
+            tag: "script",
+            attrs: {
+              "data-key": LOCALE_STORAGE_KEY,
+              "data-catalogs": JSON.stringify(Object.fromEntries(catalogs)),
+            },
+            children: preloadLanguageScript,
+            injectTo: "head",
+          },
+        ];
       },
     },
   };
