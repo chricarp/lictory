@@ -1,167 +1,117 @@
 ---
-title: Keyboard shortcuts
-description: Every keyboard shortcut in Lictory, by where you use it.
+title: Shortcuts and accessibility
+description: Navigate with the keyboard, comment on selected text and move work without dragging.
 ---
 
-`Mod` is `⌘` on a Mac and `Ctrl` elsewhere. Single-key shortcuts (`?`, `N`, `C`,
-`/`, `[`, `G`, `J`, `K`, `O`, `X`) do nothing while you type in a field, an
-editor or an open menu.
+Press `?` to see your active shortcuts. With single keys off, press `Mod K` and search for **Keyboard shortcuts**. `Mod` means `⌘` on a Mac and `Ctrl` elsewhere.
 
-## Turn single-key shortcuts off
+![Keyboard shortcuts lists the keys for workspace actions such as opening the command palette.](/screenshots/detail-shortcuts.webp)
 
-For speech input, or if keys get pressed by accident, turn them off in
-**Account settings** → **Keyboard** → **Single-key shortcuts**. The choice
-follows your account to every device. Shortcuts with `Mod` or `Alt`, the arrow keys, `Enter` and `Esc`
-keep working; the letter keys in a Litto question work only while focus is
-in that question.
+## Navigation
 
-## Anywhere
+The first `Tab` on an organization page reaches **Skip to content**. On a work item, the next reaches **Skip to specification** or **Skip to description**.
 
-| Keys    | Does                                                                                          |
-| ------- | --------------------------------------------------------------------------------------------- |
-| `Mod K` | Open or close the command palette                                                             |
-| `/`     | Open the command palette                                                                      |
-| `N`     | Give an agent a new task (with the Factory)                                                   |
-| `C`     | Create a work item (with Work & Spaces)                                                       |
-| `[`     | Collapse or expand the sidebar                                                                |
-| `?`     | Open keyboard shortcuts (or run **Keyboard shortcuts** from the command palette)              |
-| `G` `H` | Go to Home (`G` `I` Inbox, `G` `C` Channels, `G` `F` Agents, `G` `D` Changes, `G` `S` Spaces) |
-| `Mod J` | Open or minimize Litto, with any text you selected as context                                 |
-| `Esc`   | Close the open dialog, palette, preview, picker or card                                       |
+| Keys                | Action                                                                           |
+| ------------------- | -------------------------------------------------------------------------------- |
+| `Mod K` or `/`      | Open search. Use `↑` and `↓` to choose, `Enter` to open. `Mod K` also closes it. |
+| `N`                 | New agent task with the Factory                                                  |
+| `C`                 | Create a work item with Work & Spaces. `Enter` chooses **Create & open**.        |
+| `[`                 | Fold or expand the sidebar                                                       |
+| `G` then `H` or `I` | Home or Inbox                                                                    |
+| `G` then `C` or `S` | Channels or Spaces                                                               |
+| `G` then `F` or `D` | Agents or Changes                                                                |
+| `Esc`               | Close a dialog, preview, picker or card                                          |
 
-In the command palette, `↑` and `↓` choose a result, `Enter` opens it and
-`Esc` closes the palette. In the create dialog, `Enter` is **Create & open**.
+For speech input, turn off **Account settings → Keyboard → Single-key shortcuts**. The setting defaults to on and follows you across devices.
 
-## Lists
+- Single keys and `G` sequences pause in text fields, editors and menus.
+- Modifier shortcuts, arrows, `Enter` and `Esc` still work with single keys off.
 
-In **All items**, saved views and the list beside an open item:
+## Reading
 
-| Keys           | Does                                    |
-| -------------- | --------------------------------------- |
-| `J` or `↓`     | Move to the next item                   |
-| `K` or `↑`     | Move to the previous item               |
-| `Enter` or `O` | Open the highlighted item               |
-| `X`            | Select or unselect the highlighted item |
-| `Esc`          | Clear the selection                     |
+To comment on a passage in a specification or published page without a pointer, press `Tab` until the document has focus.
 
-On the board and the backlog, `Esc` closes the item preview.
+1. Select a word with `←` or `→`.
+2. Hold `Shift` and use the arrows to extend the selection.
+3. Press `Mod Alt M` to comment.
+4. Post with `Mod Enter`.
 
-Right-click an item in a list, on the board or in the backlog for its
-actions: status, assignee, priority, sprint or cycle, move, copy, start an
-agent, archive. `Shift F10` (or the context menu key) opens them on the
-highlighted item. `Shift` with a right-click keeps the browser's own menu. On
-touch screens, use the row's own controls.
+| Keys                                       | Action                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `↑` or `↓`                                 | Select the first word on the line above or below. Hold `Shift` to extend.                                 |
+| `Home` or `End`                            | Select the first or last word on the line. Hold `Shift` to extend.                                        |
+| `Tab` after selecting                      | Reach actions such as **Comment**, suggesting an edit on a specification or creating an item from a page. |
+| `Esc`                                      | From page actions, return to the text with the selection intact. In the text, clear the selection.        |
+| `Enter` on a marked specification passage  | Open the discussion.                                                                                      |
+| `Mod Alt M` without a selection            | Comment on the whole specification or page.                                                               |
+| `Alt ↑` or `Alt ↓` in the discussion panel | Move between threads and mark the corresponding passage.                                                  |
+| `Alt Home` or `Alt End`                    | First or last discussion                                                                                  |
+
+## Lists, boards and pages
+
+| Focus                                   | Keys or control                                                                                                                                       |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **All items**, saved view or split list | `J` or `↓` moves down, `K` or `↑` moves up. `O` or `Enter` opens. `X` toggles selection. `Esc` clears it.                                             |
+| Item, board card or backlog row         | `Shift F10`, context menu key or right-click for actions. `Shift`-right-click keeps the browser menu.                                                 |
+| Board or backlog                        | **Move** offers top, up, down or bottom. Changing columns runs the same readiness checks as dragging. Change swimlane, sprint or cycle in properties. |
+| Story grip                              | `Alt ↑` or `Alt ↓` reorders stories in an epic.                                                                                                       |
+| Page tree                               | `↑` and `↓` navigate. `→` expands, `←` collapses or goes to the parent. `Home` and `End` jump. `Enter` opens.                                         |
+| Focused page                            | `Alt ↑` or `Alt ↓` reorders siblings. `Shift F10` opens actions including **Move…**.                                                                  |
+| Message                                 | `Tab` reveals actions, arrows move between them. On touch screens, tap the message.                                                                   |
+| Pane edge                               | `←` and `→` resize. Hold `Shift` for bigger steps. `Home` and `End` set minimum and maximum. `Esc` cancels dragging.                                  |
 
 ## Writing
 
-In every editor: specifications, branch drafts, descriptions, discussions,
-decisions and pages.
+| Keys                                        | Action                                                                              |
+| ------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `Mod B`, `Mod I`, `Mod Shift S`, `Mod E`    | Bold, italic, strikethrough, inline code                                            |
+| `Mod Alt 1` through `Mod Alt 6`             | Heading level                                                                       |
+| `Mod Shift 7`, `Mod Shift 8`, `Mod Shift 9` | Numbered, bulleted or task list                                                     |
+| `Mod Shift B`, `Mod Alt C`                  | Quote or code block                                                                 |
+| `Shift Enter`                               | Line break                                                                          |
+| `Mod Z`, `Mod Shift Z`                      | Undo or redo. Live editors undo only your edits.                                    |
+| `Mod Enter`                                 | Save a revision or post a reply. In a publish or commit message, publish or commit. |
+| `Enter` or `↓` in a page title              | Move into the page body.                                                            |
+| `Esc`                                       | Cancel where the field offers **Cancel**.                                           |
 
-| Keys                      | Does                                                     |
-| ------------------------- | -------------------------------------------------------- |
-| `Mod B`                   | Bold                                                     |
-| `Mod I`                   | Italic                                                   |
-| `Mod Shift S`             | Strikethrough                                            |
-| `Mod E`                   | Inline code                                              |
-| `Mod Alt 1` … `Mod Alt 6` | Heading 1 to 6                                           |
-| `Mod Shift 8`             | Bulleted list                                            |
-| `Mod Shift 7`             | Numbered list                                            |
-| `Mod Shift 9`             | Task list                                                |
-| `Mod Shift B`             | Quote                                                    |
-| `Mod Alt C`               | Code block                                               |
-| `Shift Enter`             | Line break inside a paragraph                            |
-| `Mod Z` / `Mod Shift Z`   | Undo / redo (in live editors, only your own changes)     |
-| `Mod Enter`               | Save or post: **Save revision**, post a comment or reply |
-| `Enter`                   | Send, where you write to an agent                        |
-| `Esc`                     | Cancel, where the field has a **Cancel**                 |
-
-Markdown you type is formatted as you go: `# ` starts a heading, `- ` a
-list, `1. ` a numbered list, `> ` a quote, `[ ] ` a task, three backticks and a
-space a code block. **Edit as Markdown** in the toolbar switches to the plain text.
-
-The formatting toolbar is one stop in the tab order: `←` and `→` move
-between its controls, `Home` and `End` jump to the first and last.
+Type `#`, `-`, `1.`, `>`, `[ ]` or three backticks followed by a space for Markdown formatting. To edit plain text, choose **Edit as Markdown**.
 
 ### Pickers
 
-Type `/` for blocks (headings, lists, tables, a decision…), `#` for a work
-item, `[[` for a page and `@` for a person. While a picker is open:
+| Keys                | Action                                                            |
+| ------------------- | ----------------------------------------------------------------- |
+| `/`, `#`, `[[`, `@` | Find a block, work item, page or person. Focus stays in the text. |
+| `↑` and `↓`         | Choose a result.                                                  |
+| `Enter` or `Tab`    | Insert it.                                                        |
+| `Shift Enter`       | Insert the alternative, such as **Pin this version**.             |
+| `Esc`               | Return to typing.                                                 |
 
-| Keys             | Does                                                     |
-| ---------------- | -------------------------------------------------------- |
-| `↑` `↓`          | Choose an option                                         |
-| `Enter` or `Tab` | Insert it                                                |
-| `Shift Enter`    | Insert its alternative: for a page, **Pin this version** |
-| `Esc`            | Close the picker and keep typing                         |
-
-### Discussions
-
-| Keys                   | Does                                                                                                                                                                |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Mod Alt M`            | Comment on the selected text of a specification you are reading, or of a page in its editor. In a specification with nothing selected, open the discussion composer |
-| `Alt ↓` / `Alt ↑`      | In a specification's discussion panel, move to the next or previous discussion and mark its passage                                                                 |
-| `Alt Home` / `Alt End` | Jump to the first or last discussion                                                                                                                                |
-| `Mod Enter`            | Post the comment or reply                                                                                                                                           |
-
-### Reading
-
-A specification you are reading and a published page are one stop in the
-tab order. Inside, a selected word stands for the cursor, so a passage can be
-commented on, suggested or asked about without a pointer.
-
-| Keys                 | Does                                                                   |
-| -------------------- | ---------------------------------------------------------------------- |
-| `←` `→`              | Select the previous or next word                                       |
-| `↑` `↓`              | Select the first word of the line above or below                       |
-| `Home` / `End`       | Select the first or last word of the line                              |
-| `Shift` + those keys | Extend the selection by a word, a line or to the line's start or end   |
-| `Esc`                | Clear the selection                                                    |
-| `Tab`                | In a specification, reach **Comment** and the other selection actions  |
-| `Mod Alt M`          | Comment on the selection                                               |
-| `Enter`              | In a specification, open the discussion of the marked passage selected |
-
-### Pages
-
-| Keys           | Does                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------- |
-| `Enter` or `↓` | In a page's title, move into the content                                                |
-| `Mod Enter`    | In the message of **Publish this page** or **Commit to this branch**, publish or commit |
-
-In a space's page tree: `↑` `↓` move between pages, `→` expands and `←`
-collapses (or goes to the parent), `Home` and `End` jump to the first and
-last page, `Enter` opens it, `Alt ↑` / `Alt ↓` move a page among its
-siblings, and `Shift F10` (or the context menu key) opens its actions.
-
-## Ordering and panes
-
-| Keys                                  | Does                                                                           |
-| ------------------------------------- | ------------------------------------------------------------------------------ |
-| `Alt ↑` / `Alt ↓`                     | On an Epic's stories, move the focused story up or down                        |
-| `←` `→` on a focused pane edge        | Resize the work item list, the review rail or Litto (`Shift` for larger steps) |
-| `Home` / `End` on a focused pane edge | Smallest or largest size                                                       |
-| `Esc` while dragging a pane edge      | Put it back where it was                                                       |
+The toolbar takes one `Tab` stop. Use `←` or `→` between controls, `Home` or `End` for the first or last.
 
 ## Litto
 
-| Keys              | Does                                                      |
-| ----------------- | --------------------------------------------------------- |
-| `Enter`           | Send the message                                          |
-| `Shift Enter`     | New line                                                  |
-| `Mod Shift Space` | Start or stop dictation, where dictation is available     |
-| `Esc`             | Stop dictation without keeping it; otherwise close Litto  |
-| `Mod Shift O`     | Start a new conversation (on the Litto page)              |
-| `A`, `B`, `C`…    | When Litto asks a question with options, choose an option |
-| `Enter`           | In Litto's questions, go to the next question             |
+| Keys                     | Action                                                         |
+| ------------------------ | -------------------------------------------------------------- |
+| `Mod J`                  | Open or minimize Litto. Selected text goes with your question. |
+| `Enter` or `Shift Enter` | Send a message to Litto or an agent, or start a new line.      |
+| `Mod Shift Space`        | Start or stop dictation when available.                        |
+| `Esc`                    | Discard dictation or close Litto.                              |
+| `Mod Shift O`            | Start a conversation on the Litto page.                        |
+| `A`, `B`, `C`…           | Choose an answer while a question has focus. `Enter` advances. |
 
-## Board and backlog
+## Screen readers
 
-Cards and rows are dragged with a pointer; each also has a **Move** button
-for the keyboard, a touch screen or a single click:
+Lictory targets WCAG 2.2 AA. Use `Tab` to hear why **Merge** or **Request changes** is unavailable.
 
-- On the board, **Move** lists the columns: move the card to one (as
-  dragging would, including the readiness check), to the top or bottom of
-  its column, or up or down by one.
-- In the backlog and each sprint or cycle, **Move** ranks the row: to the
-  top, up, down or to the bottom of its list.
+- Editors announce saved changes and name collaborators. They hide other people’s cursors and don’t announce individual keystrokes.
+- A polite live region announces incoming messages, reviews, agent activity, checks, merges and Inbox requests.
+- Underlines mark discussions. Text identifies changed anchors, outdated approvals and readiness. Form errors direct focus to the first field to fix.
 
-A card's sprint or cycle is changed in its properties.
+[Automated checks](https://github.com/chricarp/lictory/blob/main/docs/internals/accessibility.md) cover major workflows and fail on serious or critical axe violations. Optional color themes and a full recorded VoiceOver or NVDA walkthrough remain unverified.
+
+## Troubleshooting
+
+| You see                              | Do this                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| A letter types instead of navigating | Leave the editor or menu and check **Single-key shortcuts**.                                   |
+| A control is unreachable             | [Report the page, steps and assistive technology](https://github.com/chricarp/lictory/issues). |
