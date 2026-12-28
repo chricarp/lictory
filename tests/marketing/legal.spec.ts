@@ -36,7 +36,7 @@ test("legal notices are public, linked from the landing footer, and usable on mo
   );
 
   await page
-    .getByRole("navigation", { name: "Legal footer" })
+    .getByRole("navigation", { name: "Footer", exact: true })
     .getByRole("link", { name: "Terms of Use" })
     .click();
   await expect(page).toHaveURL(/\/terms-of-service$/);
