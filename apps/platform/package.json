@@ -27,7 +27,7 @@
     "@ui-sdk/core": "0.1.0-beta.16",
     "@ui-sdk/react": "0.1.0-beta.1",
     "@xterm/headless": "6.0.0",
-    "ai": "^7.1.5",
+    "ai": "^7.1.16",
     "better-auth": "^1.7.31",
     "lucide-react": "^1.47.0",
     "motion": "^14.0.0",
