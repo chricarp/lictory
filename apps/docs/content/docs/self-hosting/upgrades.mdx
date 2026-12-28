@@ -7,9 +7,9 @@ Lictory prepares the release, backs up when needed, migrates and waits for repli
 
 ```mermaid
 flowchart LR
-  P[Prepare] --> B[Backup if needed]
-  B --> M[Migrate and replicate]
-  M --> R[Replace services]
+  P[Prepare] --> B[Backup]
+  B --> M[Migrate and sync]
+  M --> R[Activate]
 ```
 
 ## Upgrade
