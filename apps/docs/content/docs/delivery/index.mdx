@@ -1,141 +1,63 @@
 ---
-title: Deliver the work
-description: Turn a ready specification into an accepted, delivered agreement on the project's board, backlog and sprints.
+title: Boards and backlog
+description: Accept a ready specification, rank the work, move it across the board and find it again later.
 ---
 
-Delivery is where an agreed specification gets built. Every project delivers
-in Lictory: a board, a ranked backlog, sprints or cycles, estimates and
-reports, next to the specifications. Status, assignee and sprints live in
-Lictory, so one system owns the work.
+![The Payments board for Sprint 1: cards in Todo, In Progress and Done with their estimate, team and specification state](/screenshots/detail-board.webp)
 
-## Ready is not accepted
+1. In **Refinement → Ready**, open a specification and choose **Accept revision N for delivery**. It moves from **Backlog** to **Todo**.
+2. In the backlog, drag it into rank order or into a [sprint](/delivery/iterations).
+3. On the board, drag it to **In Progress** when you start, and to **Done** when you finish.
 
-- **Ready for delivery**: the project's readiness checks pass for the
-  current revision. The work _can_ be selected. See
-  [readiness](/review/readiness).
-- **Accept for delivery**: the decision that the team will build it,
-  recording the exact revision.
+Dragging, planning and accepting need a discipline with **Change properties**. Any status can move to any other.
 
-Planning an item into a sprint or giving it a **Todo** status does not accept
-it; the plan stays tentative until someone accepts the scope.
+## Accept the scope
 
-An accepted item shows **Accepted for delivery** and its revision. When it
-moves to a done status, Lictory records that revision as **Delivered**. Both
-stay visible on the item and in its [version history](/specifications/history).
+Accepting records which revision the team agreed to build. Moving an item to a started status accepts its current revision too, and **Done** records the accepted revision as delivered.
 
-## Accept a specification for delivery
+If the specification changes later, delivery continues with the accepted revision until someone accepts the new one.
 
-You need a discipline that can **Change properties** in the project.
+![The card of PAY-3: revision 2 changes the accepted specification, with Compare with accepted revision, Accept revision 2 for delivery, and a warning that its checks are incomplete](/screenshots/detail-scope-amendment.webp)
 
-<Steps>
-<Step>
+- An item that is not ready follows the project's [readiness policy](/review/readiness#when-work-starts-before-its-ready).
+- A done or canceled item must be reopened before it can accept a new revision.
+- Agents cannot start a specification nobody has accepted. They ask you to accept it.
+- **Delivered** means the team finished the work. Lictory does not check that it was deployed.
 
-### Find ready work
+## Board and backlog
 
-The **Ready** tab of **Refinement** lists specifications whose checks pass
-and that nobody has accepted yet. The backlog links to it with **Choose ready
-work →**.
+![The Payments backlog: Sprint 1 with its items and points, and the ranked Backlog below it](/screenshots/detail-backlog.webp)
 
-</Step>
-<Step>
+An Epic appears on neither: it is delivered through its [children](/delivery/breakdown).
 
-### Accept the revision
+- The header narrows the view by sprint, team, assignee and type, and the address keeps the filters.
+- Click an item to preview and edit it beside the list. `⌘` or `Ctrl` click opens it in a tab.
+- **Context** lists the [pages](/knowledge) linked to the project, the team and the sprint.
+- With swimlanes on, dragging to another lane also changes the assignee or priority.
+- Done and canceled cards leave the board two weeks after their last change. **All items** keeps them.
 
-![PAY-7 Refund reason codes, accepted for delivery: the workflow card shows Accepted for delivery with 4 of 4 checks and 2 of 2 approvals, and Accepted revision 1 under Delivery; on the right, every readiness check passes](/screenshots/accepted-scope.webp)
+## Settings
 
-Open the item and choose **Accept revision N for delivery** on its workflow
-card. Revision N becomes the team's agreement. An item in a backlog status
-moves to the workflow's first unstarted status (**Todo** by default).
+Project administrators change these in **Project settings**.
 
-</Step>
-<Step>
+| Setting                  | Default and choices                                                                                                  |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| **Workflow & types**     | Backlog, Todo, In Progress, Code review, Done, Canceled                                                              |
+| **Planning → Estimates** | None, points (0, 1, 2, 3, 5, 8, 13, 21), points (0–8), or T-shirt sizes stored as 1, 2, 3, 5 and 8 points            |
+| **Labels & milestones**  | Per project. A milestone has a target date and can span sprints. People with **Change properties** can edit them too |
 
-### Plan and build it
+Changing the estimate scale does not convert existing estimates.
 
-Plan it into a [sprint or cycle](/delivery/iterations), break it down into
-[child items](/delivery/breakdown) and move it across the
-[board](/delivery/board).
+## Find and change many items
 
-</Step>
-</Steps>
+**All items** lists everything in the project, including finished work. Filter, sort and group it, then choose **Save view** to keep the result. A view is yours until you share it with the project, which needs **Change properties**.
 
-### Accepting automatically
+Select rows with `x` or their checkbox to change status, priority, assignee or sprint together. Items the change does not apply to stay selected, with the reason.
 
-Moving an item into a started status (such as **In Progress**) records the
-current revision as accepted when no agreement exists yet. Moving it straight
-to a done status records it as accepted and delivered at once. The readiness
-policy applies to this first commitment as it does to the button.
+## Archive
 
-### Plain work
+On an item, choose **⋯ → Archive** for work that should leave the lists. This needs **Change properties**. For work you decided against, use the **Canceled** status, which keeps it visible.
 
-Items without a specification, such as Tasks and Bugs, have no refinement;
-their scope is recorded when they start. A plain item under a specification
-follows that specification's readiness, so splitting unsettled behavior into
-Tasks does not get around the gate.
-
-### Epics
-
-Higher-level items (Epic by default) are delivered through their children:
-their Stories and Tasks appear on the board and backlog, they don't. An Epic's
-own specification is still refined, reviewed, approved and accepted. Its
-workflow card offers **View breakdown**.
-
-## When the specification changes later
-
-![The workflow card of PAY-3 after revision 2: “Revision 2 changes the accepted specification. Accept it to change what the team delivers.”, Compare with accepted revision, Accept revision 2 for delivery, and the warning that accepting now records an exception because readiness checks are incomplete](/screenshots/detail-scope-amendment.webp)
-
-The accepted revision stays the agreement while a later one is refined;
-changing the specification never moves it silently. Delivery continues with
-the accepted revision, and the workflow card offers:
-
-- **Compare with accepted revision**: both revisions side by side in the
-  version history.
-- **Accept revision N for delivery**: once the team agrees to build the
-  change.
-
-An amendment that is not ready does not stop the item or its children from
-starting. Missing evidence on the accepted revision itself, such as a new
-blocking discussion on it, still applies the policy.
-
-A done or canceled item cannot accept a new revision; reopen it first.
-Completing it again records the new delivered revision; the earlier one stays
-in its activity.
-
-## Readiness policy
-
-The readiness policy decides what happens when work that is not ready
-starts or is accepted. Project administrators set it in **Project settings →
-Definition of Ready**, under **When work starts before it's ready**:
-
-| Choice    | What happens                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Allow** | Readiness is informative only.                                                                                                                    |
-| **Warn**  | The default. The move or acceptance goes through, the failing checks are recorded in the item's activity, and the item shows it was an exception. |
-| **Block** | Only ready specifications can start. The board refuses the move, and the accept button stays disabled until the checks pass.                      |
-
-## What to watch for
-
-- **Agents ask first.** Litto and MCP agents cannot start or complete a
-  specification without an accepted revision; they ask you to accept the
-  scope. Plain work keeps its fast path. See [agents](/integrations/agents).
-- **Old items may have no recorded scope.** Items delivered before scope was
-  recorded say _No delivery scope recorded_.
-  Lictory does not guess what was agreed.
-- **Done is not deployed.** Delivered records the revision the team accepted
-  and finished. It does not claim the change was deployed or verified.
-
-## Tips
-
-- Accept when the team commits, not when work is merely planned; the record
-  then answers "what did we agree to build?".
-- Review amendments with **Compare with accepted revision** before accepting
-  them.
-- Keep goals and runbooks one click away from the work with
-  [context pages](/knowledge/context-pages) on the board, backlog and each
-  sprint.
-
-<Cards>
-  <Card title="Break down a specification" href="/delivery/breakdown" />
-  <Card title="The board" href="/delivery/board" />
-  <Card title="Sprints and cycles" href="/delivery/iterations" />
-</Cards>
+- Nothing is deleted. Turn on **Show archived** in **All items** to find it and choose **Restore**.
+- Archiving a parent archives its children. Restoring the parent does not restore them.
+- Archived items and their decisions disappear from product knowledge search.

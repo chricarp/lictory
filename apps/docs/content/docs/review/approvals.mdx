@@ -1,125 +1,62 @@
 ---
-title: Approve or request changes
-description: Decide a review for your discipline, understand why approvals belong to one revision, and see when an approval has gone stale.
+title: Review and approve
+description: Ask disciplines to review a specification, decide for yours, and see which approvals still count.
 ---
 
-An **approval** says: _I accepted this exact revision for my discipline._
-When the text changes, the approval still describes the revision that was
-reviewed, and Lictory asks again for the new one.
+![The Review section of PAY-2 at revision 2: Engineering and QA are requested again, and Dev Patel's approval of revision 1 is marked outdated](/screenshots/detail-stale-approval.webp)
 
-## Decide a review
+An approval belongs to one revision and one discipline, such as Engineering or QA.
 
-When a review is asked of you or your discipline, the item's workflow card
-leads with it (_Your Engineering review is requested_) and offers the first
-two of these; the **Review** rail lists every review and offers the third:
+## Ask for a review
 
-- **Approve revision N**: the current revision satisfies your discipline's
-  concerns.
-- **Request changes**: it does not yet. Say why in a
-  [discussion](/specifications/discussions) on the passage, and mark it
-  blocking if it must be settled first.
-- **Revoke my approval**: withdraw an approval you gave. The review returns to
-  _Requested_.
+1. In the item's **Review** section, choose **Request**.
+2. Request every missing discipline at once, or pick a **Discipline** and a **Reviewer**.
+3. Leave **Required for readiness** ticked, or clear it for people who only need to know.
+4. Choose **Request review**.
 
-A new decision replaces your previous one on that review. Only the person
-named on the review, or a current member of the assigned discipline, can
-decide it; holding the discipline in another project does not count.
+_Anyone in Engineering_ means one member decides for all. Name a second person to require a second approval.
 
-<Callout title="Approve the text, not the intent">
-  Approve when the revision says what will be built, including acceptance
-  criteria and failure behavior, not when you agree with the idea. Anything you
-  would have to ask about later is a discussion to start now.
-</Callout>
+## Decide
 
-When you decide, the item's owners and whoever requested the review are
-notified. While changes are requested, the item also appears in its owners'
-[Inbox → Waiting on you](/inbox).
+Your open reviews are in **Inbox → Waiting on you**, and in **My reviews** of each project. On the item, choose:
 
-## Approvals belong to revisions
+- **Approve** when the text says what will be built, including how it fails.
+- **Request changes** when it does not. Say why in a [discussion](/specifications/discussions) on the passage.
+- **Revoke my approval** to take it back. It stops counting at once.
 
-Every change to a specification's title or text creates a new
-[revision](/specifications/history). When it does:
+## When an approval stops counting
 
-1. Every approval of the previous revision becomes **stale**, recording who
-   caused it, when and why (_Specification revised (revision 14)_).
-2. Every active review is requested again on the new revision, with the same
-   discipline and reviewer.
-3. The reviewers whose approval went stale are notified (_Your approval went
-   stale_, in the app and by email).
+A new title or text makes every approval outdated, and Lictory asks the same reviewers again. Changing the status, assignee, sprint or other properties does not. Applying a reviewed change brings the approvals of that change with it.
 
-The item never claims more than was reviewed:
-
-```text
-Engineering approved revision 12.
-Current revision: 14.
-Engineering approval requires review.
+```mermaid
+flowchart TD
+  A{{Approval of revision 1}} --> T[Text changes]
+  A --> P[Properties change]
+  A --> C[Reviewed change applied]
+  T --> O[Outdated, asked again]
+  P --> V[Still counts]
+  C --> N[Its approvals carry over]
 ```
 
-The reviewer's workflow card says _You approved revision 12. Revision 14
-needs your review again._ with **What changed since revision 12** beside the
-decision. In the rail, the Engineering review of revision 14 shows
-_Requested_ with _Dev Patel approved revision 12 · outdated_ under it, and
-**N earlier approvals** lists one line per earlier approval (_Engineering ·
-Dev Patel · revision 12_, _outdated_; the reason is the line's tooltip).
+To re-review quickly, open **What changed since** your last approval beside the decision.
 
-![The review rail of PAY-2 after revision 2: Engineering and QA requested again, Dev Patel’s approval of revision 1 marked outdated under Engineering, and 1 earlier approval folded](/screenshots/detail-stale-approval.webp)
+## Who can do what
 
-Changes to properties (status, assignee, priority, sprint, estimate,
-labels and so on) are not revisions and never affect approvals.
+| Action                     | Who                                                              |
+| -------------------------- | ---------------------------------------------------------------- |
+| Request or cancel a review | Disciplines with **Request reviews**                             |
+| Be asked                   | Disciplines with **Can be asked to review**                      |
+| Decide                     | The named person, or any current member of the discipline        |
+| Approve your own revision  | Allowed, except on a [proposed change](/specifications/branches) |
 
-### See approvals in history
+A project administrator sets these in **Project settings → Disciplines**. An approved review cannot be cancelled.
 
-**Revisions** lists each revision's approvals and whether each is _valid_,
-_outdated_, _revoked_ or carried to a later revision. Compare the approved
-revision with the current one to see what a reviewer has not seen yet. See
-[history](/specifications/history).
+An agent with its own identity can never approve. Litto, or an agent using your access token, records your approval only when you ask for it, and the activity shows it.
 
-## Carried approvals
+## When something is in the way
 
-Two cases carry an approval to a new revision instead of asking again,
-because the reviewers already approved that exact result:
-
-- **A merged pull request.** Each valid approval of the pull request, which
-  covered the complete merged result, becomes an approval of the revision the
-  merge creates. Reviews the pull request did not include are asked again as
-  usual.
-- **A merge that changes only the breakdown.** When the specification's
-  text is unchanged, its approvals are carried to the new revision (_carried
-  to revision 5: specification text unchanged_). Where the pull request has
-  its own approval for the same discipline, that one replaces the carried
-  one.
-
-See [proposed changes](/specifications/branches#approvals-bind-to-the-result)
-for how approvals of a proposed change go stale when its result changes.
-
-## Approvals by agents and Lictory Intelligence
-
-- **Lictory Intelligence never approves.** A project can require a clean
-  Lictory Intelligence review as a [readiness
-  check](/review/readiness#lictory-intelligence-check), always beside a
-  person's decision.
-- **Litto or an MCP agent** records an approval only on your explicit
-  instruction. The approval is yours and belongs to the revision; the activity
-  records that it was made through the agent.
-
-## What to watch for
-
-- **Only the current revision can be decided.** If the specification changed
-  while you were reading, review the new revision; the decision form always
-  names it.
-- **On the specification itself, the author of a revision may approve it.**
-  Proposed changes exclude their contributors; when an independent review
-  matters, change the specification through a proposed change.
-- **Page approvals work differently.** Pages in Lictory Spaces ask named
-  people, exclude everyone who typed in the change and have no discipline
-  responsibilities. See [page branches and pull
-  requests](/spaces/branches#approvals-belong-to-the-exact-result).
-
-## Tips
-
-- Before approving a revised specification, compare it with the revision you
-  approved last; only the difference needs your attention.
-- Request changes with a concrete reason in a discussion, not a bare
-  "changes requested".
-- Approved too early? Revoke: the approval stops counting at once and the
-  history shows why.
+| You see                                                 | Do this                                    |
+| ------------------------------------------------------- | ------------------------------------------ |
+| No discipline to request                                | Turn on **Can be asked to review** for one |
+| _Anyone in QA is already asked to review this revision_ | Name a member to add a second reviewer     |
+| _Only an assigned reviewer can decide this review._     | Ask to join the discipline in this project |
