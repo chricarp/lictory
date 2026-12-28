@@ -1,162 +1,70 @@
 ---
-title: From proposal to ready
-description: How a spec-backed work item moves from a rough proposal through refinement and review to ready, and where each part of that work happens in Lictory.
+title: Write a specification
+description: Create a work item, describe what should happen, and take it through review until it is ready to build.
 ---
 
-Refinement turns "Product wants to build this" into "Engineering can safely
-commit to building this", on one **work item**: the same `PAY-2` starts as a
-rough proposal, collects revisions, discussions and reviews, becomes ready,
-and is delivered.
+<Scene name="plan" />
 
-<Lifecycle />
+1. Press `c` in a project, or open **Proposals** and choose **New proposal**.
+2. Pick a type marked **Specification**. Story is the default.
+3. Write a title and choose **Create & open**.
+4. Describe the problem, what should happen instead, and what is out of scope. List the questions you already have.
+5. Choose **Request reviews** on the card under the title, even if the text is still rough.
 
-The path is not a straight line. A specification can go back from review to
-refinement, a ready one can stop being ready when its text changes, and
-delivered work can be amended by a later revision. Every step stays in the
-item's history.
+The title is part of the specification: renaming the item saves a new revision.
 
-## Which work items have a specification
+## From draft to delivery
 
-Every work item has a **type** that either carries a **specification** or is
-plain work:
+Requesting a review moves a draft to _In review_. The item becomes _Ready_ when every check passes, and goes back to _In review_ when its text changes. Delivery starts when a person accepts it.
 
-| Default type | Carries a specification | What that means                                         |
-| ------------ | ----------------------- | ------------------------------------------------------- |
-| Epic, Story  | Yes                     | Refined, reviewed, approved and checked for readiness   |
-| Task, Bug    | No                      | A description edited directly, then planned and tracked |
-| Subtask      | No                      | Plain work under another item                           |
+```mermaid
+flowchart LR
+  D[Draft] --> R[In review]
+  R --> Y[Ready]
+  Y --> A{{Person accepts}}
+```
 
-Organization administrators add and change types; each project enables the
-ones it uses. The create dialog's type picker marks types with a
-specification as **Specification**.
+The card under the title shows where the item stands and what holds it back.
 
-Only spec-backed items go through refinement. A Task keeps a history of its
-description but has no reviews, approvals or readiness checks of its own;
-comments on it are a conversation under the description.
+![The card of PAY-2 in review: 2 of 4 checks pass, 0 of 2 reviews approved with 1 outdated, 1 blocking discussion, and the stages from Draft to Delivery](/screenshots/detail-workflow-card.webp)
 
-## The stages
+- **Start refinement** is an optional step between draft and review, to explore an idea with the team first.
+- Nobody sets **Ready** by hand. It follows from the [readiness checks](/review/readiness).
+- The first time an item becomes ready, its text is **protected** for good. Later edits are [proposed changes](/specifications/branches).
+- Refinement and delivery status are separate. An item can be _In Progress_ while a new revision is in review.
 
-The card under a spec-backed item's title names its stage in one sentence,
-shows the evidence and says what happens **Next**. The stages are the
-refinement states, named as in the **Refinement** property and the Refinement
-view's tabs, then delivery: **Draft → In refinement → In review → Ready →
-Delivery**.
+## Types
 
-| Refinement state | The card says                                                   | What moves it on                                                                                             |
-| ---------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Draft            | **Shape the proposal**                                          | **Request reviews** when the intent is clear; **Start refinement** first to explore it before anyone decides |
-| In refinement    | **Agree on what to build**                                      | Requesting a review moves the item to _In review_                                                            |
-| In review        | **Review the current specification**                            | Reviewers approve the current revision; blocking discussions are resolved                                    |
-| Ready            | **Ready for delivery**                                          | Every [readiness check](/review/readiness) passes, so Lictory sets it for you                                |
-| Delivery         | **Accepted for delivery**, **Delivery underway**, **Delivered** | Accepting the revision for delivery                                                                          |
+| Default type       | Has a specification | Path                                                    |
+| ------------------ | ------------------- | ------------------------------------------------------- |
+| Epic, Story        | Yes                 | Reviewed, approved, then accepted for delivery          |
+| Task, Bug, Subtask | No                  | A plain description, straight to the [board](/delivery) |
 
-![PAY-2 "Retry failed card captures" in review: revision 2 of the specification with its review rail, required Engineering and QA reviews and readiness checks beside the text](/screenshots/specification-review.webp)
+Creating a specification needs a discipline with **Edit specifications**. Plain work also accepts **Change properties**. See [disciplines](/organization).
 
-The card's **Spec** row summarizes the current revision: readiness checks
-passing (for example _3/5 checks_), required reviews approved and blocking
-discussions. Each summary opens its section: **Readiness**, **Review** in the
-side panel, **Discussions**. Once a revision is accepted for delivery, a
-**Delivery** row adds the workflow status and the accepted and delivered
-revisions.
+## Let Litto write the first draft
 
-## Refinement state and delivery status
+Paste meeting notes or a customer request into a [Litto chat](/ai/litto), name the project and ask for proposals. Each draft quotes the lines it relies on and lists what it inferred. Only the drafts you pick are created, with you as author.
 
-Two separate facts describe a spec-backed item, never merged into one
-field:
+Litto reads up to 10 sources and 60,000 characters at a time, and sends them to your organization's AI provider.
 
-- **Refinement state** says how far the specification has got: **Draft**,
-  **In refinement**, **In review** or **Ready**.
-- **Delivery status** says how far the work has got: the project's workflow
-  status (Backlog, Todo, In Progress, Done…).
+## Files
 
-A specification can be **Ready** while its work has not started, and an
-item can be **In Progress** while a later revision is back **In review**. The
-item shows both side by side.
+Paste or drop files into the text or the item's **Attachments**. Add them after you create the item: the create dialog takes none.
 
-**Ready** is evidence, not a choice: it is set when every readiness check
-passes for the current revision and removed (back to **In review**) when one
-stops passing. People with the _change properties_ capability can move an
-item between **Draft**, **In refinement** and **In review** in the
-**Refinement** property, but not to or from **Ready** against the checks.
+| Rule             | Value                                                                         |
+| ---------------- | ----------------------------------------------------------------------------- |
+| Size             | Up to 25 MB per file                                                          |
+| Formats          | Images, PDF, text, Markdown, CSV, Word, Excel, PowerPoint, ZIP, MP4, MOV, MP3 |
+| Who sees them    | People in your organization                                                   |
+| Who removes them | The person who uploaded them                                                  |
 
-## Protected specifications
+_Attachments are unavailable_ means the server has no [file storage](/self-hosting/configuration#file-storage) yet.
 
-A specification's agreed text is its current revision. While it is taking
-shape, people whose discipline may _edit specifications_ change it directly:
-they write together in the editor and save revisions. See
-[live drafts](/specifications/live-drafts).
+## Find specifications
 
-The first time the item becomes **Ready**, the specification is
-**protected**, and stays protected even if the item later leaves Ready.
-Nobody edits it directly any more: changes are **proposed**, reviewed and
-applied as the next revision, and a proposed change can also carry the item's
-breakdown into child work. See [proposed changes](/specifications/branches).
-
-<Callout title="Propose a change from the text">
-  Select a passage of a specification and choose **Suggest a change**: write the
-  new wording beside the text, and the person asked accepts it as the next
-  revision (on a ready specification, its reviewers approve it). Larger changes
-  open a branch at that passage instead. See [suggest
-  changes](/specifications/suggestions).
-</Callout>
-
-## The project's views
-
-The project sidebar groups refinement under **Refine**:
-
-- **Proposals**: spec-backed items in **Draft** that have not started
-  refinement, ideas not yet worth the team's time. **New proposal** creates
-  one.
-- **Refinement**: specifications being clarified, reviewed or ready, not yet
-  in delivery, in tabs by refinement state (**All**, **In refinement**, **In
-  review**, **Ready**). An item already in delivery comes back here only when
-  its specification changes (an _amendment_); delivery carries on with the
-  accepted revision meanwhile. Above the list, the project's knowledge strip
-  shows its spaces and recently published pages.
-- **My reviews** opens **Needs my review**: reviews asked of you or your
-  disciplines on the current revision, and suggestions waiting for your
-  approval, each with the revision and the number of open blocking
-  discussions.
-
-**All items** is the catalog of every item of every type and stage, including
-done, canceled and (when you ask) archived work. See [organizing
-work](/delivery/organize).
-
-![The Refinement view of the Payments project: the refinement-state tabs with their counts, the Payments knowledge strip, and each item with its next step](/screenshots/work-refinement.webp)
-
-Refinement is the project's home page when the project has spec-backed
-types. An item opened from one of these views keeps the view highlighted in
-the sidebar and first in the breadcrumb, one click back to the list.
-
-**Ready for delivery** means the checks pass, not a commitment: the team
-still decides when to build it by accepting the revision. See
-[delivery](/delivery).
-
-## Where to go next
-
-<Cards>
-  <Card title="Write a proposal" href="/specifications/proposals">
-    Create an item, start rough, and add what reviewers will look for.
-  </Card>
-  <Card title="The editor" href="/specifications/editor">
-    Formatting, references to work items, pages and decisions.
-  </Card>
-  <Card title="Edit together" href="/specifications/live-drafts">
-    Co-edit a live draft and save it as a revision.
-  </Card>
-  <Card title="Versions and changes" href="/specifications/history">
-    Compare revisions word by word and restore an earlier one.
-  </Card>
-  <Card title="Discussions" href="/specifications/discussions">
-    Comment on the exact text, mark blocking concerns, resolve them.
-  </Card>
-  <Card title="Proposed changes" href="/specifications/branches">
-    Change a protected specification and its breakdown through review.
-  </Card>
-  <Card title="Decisions" href="/specifications/decisions">
-    Record the conclusions a team reaches so they are found later.
-  </Card>
-  <Card title="Reviews and approvals" href="/review/requests">
-    Ask disciplines to review, approve or request changes.
-  </Card>
-</Cards>
+| In the sidebar | Lists                                                                            |
+| -------------- | -------------------------------------------------------------------------------- |
+| **Proposals**  | Drafts nobody has started to refine                                              |
+| **Refinement** | Specifications in refinement, in review or ready, and accepted ones that changed |
+| **My reviews** | Reviews and suggestions waiting for you                                          |

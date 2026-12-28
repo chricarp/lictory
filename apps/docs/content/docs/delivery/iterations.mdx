@@ -1,142 +1,51 @@
 ---
-title: Sprints and cycles
-description: Plan work into time-boxes, start and complete sprints by hand or let cycles run on a schedule, and keep each sprint's notes with it.
+title: Sprints and teams
+description: Plan work into sprints or cycles, read the report, and split a project between teams.
 ---
 
-A **sprint** is a time-box of planned work. A project plans in one
-of three ways:
+![A sprint report: points committed, completed, added and removed, and the burndown against the ideal pace](/screenshots/detail-sprint-report.webp)
 
-- **None**: a ranked backlog, without time-boxes.
-- **Sprints**: you create, start and complete each one by hand.
-- **Cycles**: Lictory schedules, starts and completes them from a length and
-  a start day, and rolls unfinished work into the next one.
+Choose how a project plans in **Project settings → Planning**. You need to be a project administrator.
 
-One sprint per project is active at a time.
+| Choice      | How it works                                                              |
+| ----------- | ------------------------------------------------------------------------- |
+| **None**    | A ranked backlog                                                          |
+| **Sprints** | You start and complete each one                                           |
+| **Cycles**  | They start and end on a schedule, and unfinished work rolls into the next |
 
-## Set up planning
-
-Project administrators choose in **Project settings → Planning**:
-
-- **Sprints or cycles**: **None**, **Sprints** or **Cycles**;
-- **Length**: 1, 2, 3, 4, 6 or 8 weeks;
-- for cycles, **Starts on** (the weekday a cycle begins) and **Upcoming
-  cycles** (how many planned cycles to keep ahead of the active one);
-- **Estimates**: the [estimate scale](/delivery/backlog#estimates).
+A sprint or cycle lasts 1, 2, 3, 4, 6 or 8 weeks, and one is active at a time. For cycles, also choose the start day and how many to plan ahead.
 
 ## Run a sprint
 
-<Steps>
-<Step>
+1. On the backlog, choose **New sprint**. Use **Edit** to set a goal.
+2. Drag work into it. The number beside the points is your recent velocity.
+3. Choose **Start**.
+4. Choose **Complete**, and pick where unfinished work goes.
 
-### Create it
+Starting and completing need a discipline with **Change properties**. A completed sprint is closed: you cannot rename it or plan into it.
 
-On the backlog, choose **New sprint**. It starts when the last open sprint
-ends (or today) and lasts the project's length. Sprints are numbered
-(**Sprint 1**, **Sprint 2**); **Edit** sets a name and a **Sprint goal**.
+Planning an item does not commit the team to it. [Accept it](/delivery#accept-the-scope) for that.
 
-</Step>
-<Step>
+**Context → Create sprint notes** makes a page with the goal, a live list of the work, and room for risks and the retrospective. You need edit access to a space.
 
-### Plan it
+## Read the report
 
-Drag work from the backlog into the sprint. Its item count and points sit
-next to the team's recent velocity.
+Choose **Report** on the active sprint, or a finished one under **Completed**. Completing a sprint freezes its totals.
 
-</Step>
-<Step>
+- An estimate added after the start counts as added scope.
+- Reopened work adds its points back.
+- Without estimates, the report counts items and shows no velocity.
+- Velocity covers the last eight sprints of the whole project, not of one team.
 
-### Start it
+## Teams
 
-Choose **Start**. Only one sprint can be active at a time. The board then
-shows the active sprint by default, and all work while no sprint is active.
+A team is a group inside a project, such as Checkout in Payments. It has its own backlog, a board filtered to its work, and pages under **Context**. Workflow, types, readiness rules and sprints stay the project's.
 
-</Step>
-<Step>
+1. In **Project settings → Teams**, add a team and its members.
+2. Open the team in the sidebar.
+3. Under **No team yet**, choose **Take** on the work it will do.
 
-### Complete it
-
-Choose **Complete** and pick where unfinished work goes: the next planned
-sprint, or **Backlog**. The sprint's report is frozen at that moment;
-**View report** opens it.
-
-</Step>
-</Steps>
-
-Starting and completing need project administration or a discipline that
-can **Change properties**.
-
-## Let cycles run
-
-With **Cycles**, Lictory keeps one cycle active and the chosen number of
-upcoming cycles planned. When a cycle ends, it is completed and its
-unfinished work moves into the next one. The schedule is checked every few
-minutes, so the switch can lag a cycle's end by a few minutes.
-
-Plan by dragging work from the backlog into an upcoming cycle.
-
-## Sprint notes
-
-Each sprint can keep its own [context pages](/knowledge/context-pages):
-the goal, the plan, the retrospective.
-
-<Steps>
-<Step>
-
-### Open the sprint's context
-
-Use **Context** on the sprint's backlog row, the board's **Context**
-while viewing the sprint, or the **Pages** section of its report.
-
-</Step>
-<Step>
-
-### Create sprint notes
-
-![Notes for Sprint 1, opened from the sprint’s pages on the backlog: the Space to create the page in and its Title, with Back and Create and open](/screenshots/delivery-iteration-notes-dialog.webp)
-
-Choose **Create sprint notes**. Pick the **Space** (spaces you can edit,
-the project's own first) and a **Title** (`Sprint 1 notes` by default), then
-**Create and open**.
-
-</Step>
-<Step>
-
-### Fill it in
-
-The page has a **Goal** (the sprint goal, if any), a live **Work** list of
-the sprint's items, **Risks**, **Notes**, a **Retrospective** and
-**Follow-ups**. Its first version is published and linked to the sprint.
-
-</Step>
-</Steps>
-
-![Sprint 1 notes in the Payments space: the Goal, the live Work list showing each item's current status, and the Risks section waiting to be filled](/screenshots/delivery-iteration-notes.webp)
-
-Each reader sees the items' current status, and only the items they may
-see. Otherwise it is an ordinary [page](/spaces/pages) of the space.
-
-Completed sprints can still get notes, from the **Pages** section of
-their report, so the retrospective can come after the sprint closes.
-
-## What to watch for
-
-- **Completed sprints are history.** They cannot be renamed or planned
-  into, and their reports do not change.
-- **Planning is tentative.** Putting an item in a sprint does not accept it
-  for delivery. See [ready is not accepted](/delivery#ready-is-not-accepted).
-- **No space you can edit, no notes.** **Create sprint notes** needs edit
-  access to a space. Ask for it, or [create a space](/spaces/create) for the
-  project.
-- **Creating notes is safe to retry.** The page and its link are created
-  together or not at all; retrying never creates a second page.
-- **Templates in a space don't link.** A page created in a space from the
-  **Sprint notes** template shows the sprint's work but is not one of
-  its context pages. Add it from **Context → Add page**.
-
-## Tips
-
-- Create the notes page the day the sprint starts.
-- Turn retrospective follow-ups into work items by selecting the text on the
-  page. See [work in pages](/knowledge/in-pages).
-- Write a sprint goal: it shows on the backlog, the report and the notes
-  page.
+- An item has at most one team. Moving it keeps its key, status and sprint.
+- Membership gives no rights on work items. Those come from [disciplines](/organization).
+- Team members can edit the pages of a [space](/spaces) that belongs to their team, by default.
+- Archiving a team keeps its items, and you can restore it.
