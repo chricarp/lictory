@@ -40,8 +40,8 @@ For an existing installation, [move the data](https://github.com/chricarp/lictor
 
 Enable provider snapshots and point-in-time recovery before accepting writes. Lictory skips nightly and pre-deploy backups for external databases.
 
-1. Restore through the provider. Update `DATABASE_HOST` if the writer address changed.
-2. Run `sudo lictory install` and verify replication with `sudo lictory doctor`. Check [replica recovery](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md) if sync stalls.
+1. Restore through the provider. If the writer address changed, run `sudo lictory config set DATABASE_HOST=<new host>`, which restarts the services. Otherwise run `sudo lictory config apply`.
+2. Check the restored data, then replication with `sudo lictory doctor`. Check [replica recovery](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md) if sync stalls.
 3. Reconcile later pull requests and Slack messages. Restoring PostgreSQL leaves external systems untouched.
 
 ## Providers

@@ -844,7 +844,7 @@ const getWorkspace = defineCapability({
     projectId: id
       .optional()
       .describe(
-        "When set, the workspace is limited to this project. A missing project is not found.",
+        "When set, the workspace is limited to this project. A missing project is not found. An agent limited to some projects must give one; getWorkItem returns the projectId of an item.",
       ),
   }),
   async run(ctx, { organizationId, projectId }) {

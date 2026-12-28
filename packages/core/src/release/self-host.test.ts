@@ -2570,6 +2570,24 @@ void test(
       ),
     );
 
+    // Changing something else keeps the installed certificate bundle.
+    const ca = join(f.root, "ca.pem");
+    writeFileSync(ca, "-----BEGIN CERTIFICATE-----\n");
+    const pinned = f.lictory([...external, "--database-ca-file", ca]);
+    assert.equal(pinned.status, 0, pinned.stderr);
+    const changed = f.lictory([
+      "install",
+      "--yes",
+      "--ignore-requirements",
+      "--signup-mode",
+      "closed",
+    ]);
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.match(
+      readFileSync(env, "utf8"),
+      /^DATABASE_CA_FILE=.*\/production\/database-ca\.pem$/m,
+    );
+
     const backup = f.lictory(["backup"]);
     assert.notEqual(backup.status, 0);
     assert.match(backup.stderr, /external database: Lictory takes no backups/);
@@ -2779,6 +2797,15 @@ void test(
     ]);
     assert.equal(parsePlan(taken.stdout).ready, false, taken.stderr);
     assert.match(taken.stdout, /identity\.txt already exists/);
+    const nightly = f.lictory([
+      ...acmeInstall,
+      "--plan",
+      "--json",
+      "--version",
+      "1.2.4-nightly.20261225.190",
+    ]);
+    assert.equal(parsePlan(nightly.stdout).ready, false, nightly.stderr);
+    assert.match(nightly.stdout, /is not a stable release/);
     assert.equal(
       f.lictory([...acmeInstall, "--plan", "--json", "--deploy-user", "9-x"])
         .status,

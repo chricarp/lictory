@@ -805,6 +805,12 @@ ul.download-files {
   margin-top: 28px;
   font-size: 15.5px;
 }
+@media (min-width: 701px) {
+  /* Cookie names stay in one piece. */
+  .legal-section > .site-table tbody th {
+    min-width: 15rem;
+  }
+}
 
 @media (max-width: 1080px) {
   .page-row.download-files {

@@ -71,9 +71,13 @@ change for secret values before it pushes, but can miss an encoded one.
 
 The container has no root rights, no Docker socket and a read-only system, but it
 shares the machine's kernel. It reaches the public internet, but no private network. An agent can send what it
-reads to any host it reaches, so narrow the list for sensitive code. Edit
-`/etc/lictory-machine/machine.env`, then run
-`sudo systemctl restart lictory-machine`:
+reads to any host it reaches, so narrow the list for sensitive code.
+
+- **On a Linux server**, edit `/etc/lictory-machine/machine.env`, then run
+  `sudo systemctl restart lictory-machine`.
+- **On this computer (Docker)**, set them before `sh`, as in
+  `curl … | LICTORY_MACHINE_EGRESS=allowlist sh -s -- --update`. Repeat them at
+  every update: an update without them goes back to the defaults.
 
 | Setting                        | Default                              | Meaning                                                                                            |
 | ------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------- |

@@ -23,14 +23,14 @@ Use the arrow keys to choose an answer. Press Enter to keep a default. Run `sudo
 | Command or option                             | Effect                                                                                                         |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `sudo lictory help [command]`, `--help`, `-h` | Show commands or one command's options                                                                         |
-| `sudo lictory help --json`                    | List commands, long options and exit codes                                                                     |
+| `sudo lictory help --json`                    | List commands, long options and exit codes (releases after 0.30.0)                                             |
 | `--env <name>`, `-e`                          | Select an environment. The CLI detects a single environment and defaults to production for a new installation. |
 | `--yes`, `-y`                                 | Accept confirmations and defaults. Piped input also skips installer questions.                                 |
-| `lictory completion bash`                     | Print Bash completions for commands, options, environments, services and settings                              |
+| `sudo lictory completion bash`                | Print Bash completions for commands, options, environments, services and settings                              |
 
 ## Install
 
-Use `sudo lictory install --plan` to check unattended inputs, host requirements, DNS and ports without installing. Preview skips checks that require a running service. Check the installed release's `lictory install --help` before using new flags.
+Releases after 0.30.0 have `sudo lictory install --plan`, which checks unattended inputs, host requirements, DNS and ports without installing. It skips checks that need a running service. `sudo lictory install --help` lists what your release has.
 
 | Install option                                                                               | Values and defaults                                                                                             |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
@@ -71,7 +71,7 @@ sudo lictory install --plan --json \
   --backup local --backup-path /mnt/backups
 ```
 
-Check the off-server mount. Resolve failures, then replace `--plan --json` with `--yes`. Without administrator details, finish interactively.
+Check the off-server mount. Resolve failures, then replace `--plan --json` with `--yes`. On 0.30.0, start with `--yes`. Without administrator details, finish interactively.
 
 ```sh
 sudo lictory admin setup
@@ -142,7 +142,7 @@ sudo lictory ai check --json
 | `version [--json]`                                                       | The tools' release and every environment's release                                                                                    |
 
 `config set`, `unset` and `edit` take `--no-apply` (write only) and `--force`
-(also unknown keys and generated secrets). For external database role passwords, edit privately with `--no-apply`, run `database setup`, then run `config apply`.
+(also unknown keys and generated secrets). For external database role passwords, use `sudo lictory config edit --force --no-apply`, run `database setup`, then run `config apply`.
 
 ## Releases and data
 

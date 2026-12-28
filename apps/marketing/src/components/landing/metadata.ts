@@ -35,6 +35,7 @@ export const landingMetadata: Metadata = {
     canonical: absoluteUrl("/"),
     // Plain-text overview for AI assistants (https://llmstxt.org).
     types: {
+      "text/markdown": absoluteUrl("/index.md"),
       "text/plain": [
         { url: absoluteUrl("/llms.txt"), title: "Lictory for LLMs" },
       ],

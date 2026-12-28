@@ -17,6 +17,7 @@ import {
 } from "@lictory/marketing/components/landing/content";
 import {
   comparisonMarkdown,
+  absoluteLinks,
   demoteHeadings,
   guideMarkdown,
   hasMarkdown,
@@ -258,7 +259,7 @@ ${links(true)}
 
 /** The complete overview served at /llms-full.txt. */
 export function llmsFull() {
-  return `${overview}
+  return absoluteLinks(`${overview}
 
 ${concepts}
 
@@ -277,5 +278,5 @@ ${guideArticles()}
 ${pageLinks()}
 
 ${projectLinks}
-`;
+`);
 }

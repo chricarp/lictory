@@ -238,6 +238,15 @@ const documents = new Map<string, () => string>([
   ...roundups.map((item) => [item.path, () => roundupMarkdown(item)] as const),
 ]);
 
+/** Links between pages become absolute, to the Markdown version if there is one. */
+export function absoluteLinks(markdown: string) {
+  return markdown.replace(
+    /\]\((\/[^)#\s]*)/g,
+    (_, path: string) =>
+      `](${absoluteUrl(hasMarkdown(path) ? markdownPath(path) : path)}`,
+  );
+}
+
 /** Public pages that have a Markdown version. */
 export const markdownPages: readonly string[] = [...documents.keys()];
 
@@ -247,7 +256,7 @@ export function hasMarkdown(path: string) {
 
 export function markdownDocument(path: string) {
   const document = documents.get(path);
-  return document ? `${document()}\n` : undefined;
+  return document ? `${absoluteLinks(document())}\n` : undefined;
 }
 
 /** Nests a document under a parent heading by demoting every heading. */

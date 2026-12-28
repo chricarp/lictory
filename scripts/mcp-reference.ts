@@ -318,7 +318,7 @@ function frontmatter(title: string, description: string) {
 const commonTasks: [string, string][] = [
   [
     "Find your way around",
-    "listOrganizations, then getWorkspace (projects, statuses, types, members and their ids)",
+    "listOrganizations, then getWorkspace (projects, statuses, types, members and their ids). An agent limited to some projects names one of them: getWorkItem returns the project of an item",
   ],
   ["Read work", "listWorkItems, getWorkItem, searchKnowledge"],
   [

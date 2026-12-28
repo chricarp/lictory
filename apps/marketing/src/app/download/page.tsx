@@ -89,6 +89,10 @@ export default function DownloadPage() {
           <div className="page-command">
             <code>sha256sum --check --ignore-missing SHA256SUMS</code>
           </div>
+          <p>
+            On a Mac, use <code>shasum -a 256</code> in place of{" "}
+            <code>sha256sum</code>.
+          </p>
           <ul className="download-files">
             {checksumFiles.map((file) => (
               <FileLink key={file.file} {...file} />

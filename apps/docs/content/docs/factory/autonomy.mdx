@@ -42,8 +42,8 @@ automatic merges, not the work in progress.
 
 - Lictory merges only when your code host reports passing checks on the latest
   commit. A repository without CI never merges by itself.
-- Without a required review by the reviewer agent, code can merge that nobody has
-  read. Turn it on under **Before an automatic merge**.
+- The reviewer agent must approve by default, so choose one. If you turn that off
+  under **Before an automatic merge**, code can merge that nobody has read.
 - Merges are recorded as **Autopilot · policy set by** you. They stop if you no
   longer administer the project.
 - Set required checks and protected paths on your code host. If it names none,
@@ -87,7 +87,8 @@ started nor guided the agent must then approve its latest commit in Lictory, and
 only such a person can merge. An approval on the code host does not count.
 
 The rule counts for the administrator behind Autopilot too. Agents cannot give
-this approval, so Autopilot never merges if you also require the reviewer agent's.
+this approval, so Autopilot stops merging unless you turn off the reviewer
+agent's.
 
 ## Definition of Done
 
@@ -96,12 +97,12 @@ the revision it delivered.
 
 ![Definition of Done on an item: the pull request, the checks and the review, each with its state](/screenshots/detail-definition-of-done.webp)
 
-| Check in **Project settings → Definition of Done** | Passes when                                                         | On by default |
-| -------------------------------------------------- | ------------------------------------------------------------------- | ------------- |
-| **A linked code pull request is merged**           | Merged, and no other linked one is open. Naming `PAY-142` links it. | Yes           |
-| **Required CI checks passed**                      | On the latest commit. No reported check does not pass.              | Yes           |
-| **A reviewer approved the head commit**            | The reviewer agent did, or without one, anybody                     | No            |
-| **Acceptance criteria verified**                   | A person of a discipline you choose, such as QA, signed off         | No            |
+| Check in **Project settings → Definition of Done** | Passes when                                                                      | On by default |
+| -------------------------------------------------- | -------------------------------------------------------------------------------- | ------------- |
+| **A linked code pull request is merged**           | Merged, and no other linked one is open. Naming `PAY-142` links it.              | Yes           |
+| **Required CI checks passed**                      | On the latest commit. With the default checks, a repository without CI skips it. | Yes           |
+| **A reviewer approved the head commit**            | The reviewer agent did, or without one, anybody                                  | No            |
+| **Acceptance criteria verified**                   | A person of a discipline you choose, such as QA, signed off                      | No            |
 
 If a check cannot pass, a person who may change properties can choose **Pass by
 hand** and give a reason. It counts for that revision only, is recorded in the

@@ -20,7 +20,8 @@ administrator connects one for everyone; anyone can add a personal one.
 ## Use a provider key
 
 Select the provider, paste its key and choose **Connect**. For **Your own
-server**, enter the API address with its path. Lictory asks the model for a one-word
+server**, enter the API address with its path. On a private network it needs
+[a server setting](/self-hosting/configuration#private-networks) and a shared key. Lictory asks the model for a one-word
 answer, which the provider may bill. If that fails, nothing is saved.
 
 Under **Models and prices**, list the models to offer, the default first. Enter a
@@ -66,7 +67,8 @@ UTC.
 
 An administrator chooses **Set budget** and limits the organization, a project or
 an agent, per day or per month, in US dollars, tokens or both. All limits that
-cover a task apply to it.
+cover a task apply to it. For a coding plan, limit tokens: a dollar limit holds
+all its work, because its price is unknown.
 
 At a limit, agents wait and Litto stops until the budget resets or you raise it.
 People keep working. A call already under way can go over the limit.

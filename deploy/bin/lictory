@@ -612,6 +612,7 @@ parse() { # parse <value options> <flag options> <arguments...>
 
 # ----------------------------------------------------------------- validation
 host_pattern='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+user_pattern='^[a-z_][a-z0-9_-]{0,31}$'
 version_pattern='^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 origin_pattern='^https?://([a-z0-9.-]+|\[[0-9a-f:]+\])(:[0-9]+)?$'
 age_pattern='^age1[0-9a-z]{20,}([ ,]+age1[0-9a-z]{20,})*$'
@@ -678,7 +679,7 @@ invalid_reason() {
     backup-age-recipient) [[ "$value" =~ $age_pattern ]] || word_in "$value" "none generate" || echo "an age public key (age1…), generate or none" ;;
     channel) word_in "$value" "stable nightly" || echo "stable or nightly" ;;
     version) [[ "$value" =~ $version_pattern ]] || echo "a release version such as 1.4.2" ;;
-    deploy-user) [[ "$value" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || echo "a lowercase Linux user name" ;;
+    deploy-user) [[ "$value" =~ $user_pattern ]] || echo "a lowercase Linux user name" ;;
     username) [[ "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9._@+\$-]{0,127}$ ]] || echo "a user name" ;;
     signup-mode) word_in "$value" "invite closed open" || echo "one of invite, closed, open" ;;
     organization-creation) word_in "$value" "administrators everyone" || echo "administrators or everyone" ;;
@@ -1723,8 +1724,8 @@ collect_database() {
   choose database-sslmode "How is the database's certificate checked?" "$(current DATABASE_SSLMODE | grep . || echo verify-full)" \
     "verify-full|Encrypted, certificate and host name verified (recommended)" \
     "require|Encrypted, certificate not verified"
+  # Enter keeps the installed bundle: without it verify-full fails.
   ca=$(current DATABASE_CA_FILE)
-  [ "$ca" != "$home/database-ca.pem" ] || ca=""
   ask database-ca-file "CA bundle (PEM) for the database's certificate (empty: the system CAs)" "$ca"
   ca=$(opt database-ca-file)
   if [ -n "$ca" ] && [ "$ca" != "$home/database-ca.pem" ]; then
@@ -1898,7 +1899,7 @@ collect_access() {
     "open|Anyone who can reach this server"
   mode=$(opt signup-mode)
   if [ "$mode" = open ] && [ "$(opt tls)" != http ]; then
-    warn "Open sign-up lets anyone who can reach ${planned_url:-this server} create an account. Keep it on a private network."
+    check_warn "Open sign-up lets anyone who can reach ${planned_url:-this server} create an account. Keep it on a private network."
   fi
   domains=$(current LICTORY_ALLOWED_EMAIL_DOMAINS)
   ask allowed-email-domains "Allowed email domains for new accounts, comma-separated (empty: any)" "$domains"
@@ -2144,9 +2145,24 @@ cmd_install() {
   changed=""
   [ "$existed" = false ] || changed=$(pending_changes | awk '!seen[$0]++')
   if [ "$preview" = true ]; then
-    if [ "$(opt database)" != external ] && [ "$(opt backup)" != none ] && [ "$(opt backup-age-recipient)" = generate ] &&
-      [ -e "$(backup_identity_path)" ]; then
-      check_fail "$(backup_identity_path) already exists; move it away, or pass --backup-identity-file or --backup-age-recipient."
+    # What the steps after this one would refuse, once they have changed the server.
+    if [ "$(opt database)" != external ] && [ "$(opt backup)" != none ] && [ "$(opt backup-age-recipient)" = generate ]; then
+      local identity_path
+      identity_path=$(backup_identity_path)
+      if [ -e "$identity_path" ]; then
+        check_fail "$identity_path already exists; move it away, or pass --backup-identity-file or --backup-age-recipient."
+      elif [ ! -d "$(dirname "$identity_path")" ]; then
+        check_fail "The folder of --backup-identity-file does not exist: $(dirname "$identity_path")."
+      fi
+    fi
+    [[ "$(deploy_user)" =~ $user_pattern ]] || check_fail "$(deploy_user) is not a lowercase Linux user name (--deploy-user, DEPLOY_USER)."
+    local wanted
+    wanted=$(opt version)
+    if [ -n "$wanted" ]; then
+      wanted="v${wanted#v}"
+      { [ "$channel" = stable ] && [[ "$wanted" =~ $stable_tag ]]; } ||
+        { [ "$channel" = nightly ] && [[ "$wanted" =~ $nightly_tag ]]; } ||
+        check_fail "${wanted#v} is not a $channel release (--channel, --version)."
     fi
     if [ -n "$(opt admin-email)" ]; then
       require_opt organization "The organization"
