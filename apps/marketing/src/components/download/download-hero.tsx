@@ -1,4 +1,4 @@
-import { ArrowDown, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -6,11 +6,9 @@ import {
   type HeroVariant,
 } from "@lictory/marketing/behaviors/download";
 import { CtaLink } from "@lictory/marketing/components/marketing/cta-link";
-import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
 import {
   desktopDownloads,
   desktopSystems,
-  otherSystems,
   releaseName,
   type DesktopDownload,
 } from "@lictory/marketing/content/downloads";
@@ -26,9 +24,6 @@ const tracking = {
   page: "download",
 } as const;
 
-const textLink =
-  "font-medium text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground";
-
 /** The download for this computer, or a choice when it cannot be told. */
 export function DownloadHero() {
   const variants: HeroVariant[] = [
@@ -43,14 +38,13 @@ export function DownloadHero() {
       aria-label="Download the desktop app"
       data-system="pending"
       data-download-hero=""
-      className="mt-10 rounded-xl border border-border bg-card p-6 sm:p-8"
+      className="download-hero"
     >
       {[...new Set(variants)].map((variant) => (
         <div
           key={variant}
           data-variant={variant}
           hidden={variant !== heroVariant(null)}
-          className="contents"
         >
           <HeroContent variant={variant} />
         </div>
@@ -69,8 +63,8 @@ function HeroContent({ variant }: { variant: HeroVariant }) {
   if (variant === "mobile")
     return (
       <Note>
-        The desktop app is for computers: macOS, Windows and Linux. On a phone
-        or tablet, use Lictory in the browser.
+        The desktop app is for computers. On a phone or tablet, use Lictory in
+        the browser.
       </Note>
     );
   if (variant === "chromeos")
@@ -89,72 +83,17 @@ function HeroContent({ variant }: { variant: HeroVariant }) {
 }
 
 function Promoted({ download }: { download: DesktopDownload }) {
-  const deb =
-    download.os === "linux"
-      ? desktopDownloads.find(
-          (item) =>
-            item.file ===
-            (download.file === "Lictory-linux-arm64.AppImage"
-              ? "lictory_arm64.deb"
-              : "lictory_amd64.deb"),
-        )
-      : undefined;
-  const others = otherSystems(download);
   return (
     <>
-      <CtaLink
-        href={download.href}
-        tracking={tracking}
-        size="lg"
-        className="w-full sm:w-auto"
-      >
-        <Download aria-hidden className="size-4" />
+      <CtaLink href={download.href} tracking={tracking} size="lg">
+        <Download aria-hidden />
         Download for {download.system}
       </CtaLink>
-      <p className="mt-4 text-sm leading-6 text-muted-foreground">
-        {download.detail}{" "}
-        <code className="text-[12px] [overflow-wrap:anywhere]">
-          {download.file}
-        </code>
+      <p>
+        {download.detail}
+        <code>{download.file}</code>
       </p>
-      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-        {deb?.available ? (
-          <>
-            Prefer a package?{" "}
-            <TrackedLink
-              href={deb.href}
-              tracking={tracking}
-              className={textLink}
-            >
-              {deb.label}
-            </TrackedLink>
-            .{" "}
-          </>
-        ) : null}
-        {others.length ? (
-          <>
-            Not on {desktopSystems.find(({ os }) => os === download.os)!.name}?
-            Download for{" "}
-            {others.map(({ name, download: other }, index) => (
-              <span key={other.id}>
-                {index > 0 ? " or " : null}
-                <TrackedLink
-                  href={other.href}
-                  tracking={tracking}
-                  className={textLink}
-                >
-                  {name}
-                </TrackedLink>
-              </span>
-            ))}
-            , or <AllDownloads />.
-          </>
-        ) : (
-          <>
-            Other systems: <AllDownloads />.
-          </>
-        )}
-      </p>
+      <AllFiles>Another system or package</AllFiles>
     </>
   );
 }
@@ -163,8 +102,8 @@ function Promoted({ download }: { download: DesktopDownload }) {
 function Choice() {
   return (
     <>
-      <p className="text-[15px] font-medium">Choose your system</p>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+      <p>Choose your system</p>
+      <div className="site-actions">
         {desktopSystems.map(({ os, name }) => {
           const download = desktopDownloads.find((item) => item.os === os)!;
           if (!download.available) return null;
@@ -175,17 +114,14 @@ function Choice() {
               tracking={tracking}
               size="lg"
               variant="secondary"
-              className="w-full sm:w-auto"
             >
-              <Download aria-hidden className="size-4" />
+              <Download aria-hidden />
               {name}
             </CtaLink>
           );
         })}
       </div>
-      <p className="mt-4 text-sm leading-6 text-muted-foreground">
-        Linux: x64 AppImage. For arm64 and .deb packages, see <AllDownloads />.
-      </p>
+      <AllFiles>Linux on arm64, and .deb packages</AllFiles>
     </>
   );
 }
@@ -193,21 +129,16 @@ function Choice() {
 function Note({ children }: { children: ReactNode }) {
   return (
     <>
-      <p className="text-[15px] leading-7">{children}</p>
-      <p className="mt-3 text-sm leading-6 text-muted-foreground">
-        <a href="#desktop" className={textLink}>
-          Every download
-          <ArrowDown aria-hidden className="ml-1 inline size-3.5" />
-        </a>
-      </p>
+      <p>{children}</p>
+      <AllFiles>Every file</AllFiles>
     </>
   );
 }
 
-function AllDownloads() {
+function AllFiles({ children }: { children: ReactNode }) {
   return (
-    <a href="#desktop" className={textLink}>
-      the list of every download
-    </a>
+    <p>
+      <a href="#files">{children}</a>
+    </p>
   );
 }

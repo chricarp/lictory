@@ -200,7 +200,7 @@ test("a phone is told the desktop app is for computers and still sees every down
   );
   await expectEveryDownload(page);
   await expect(
-    page.getByRole("heading", { level: 2, name: "Desktop app" }),
+    page.getByRole("heading", { level: 2, name: "Every file" }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,

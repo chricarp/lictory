@@ -6,9 +6,6 @@ import {
   agentJobs,
   autonomyLevels,
   codingTools,
-  comparisonCellText,
-  comparisonProducts,
-  comparisonRows,
   factoryFacts,
   faqs,
   loopStages,
@@ -170,22 +167,6 @@ Lictory Spaces keeps runbooks, architecture notes and handbooks in spaces of nes
 
 Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An administrator connects one AI provider, cloud or self-hosted, for the installation; an organization can use its own provider key instead. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
 
-function comparison() {
-  const header = `| Capability | ${comparisonProducts.map((p) => p.label).join(" | ")} |`;
-  const divider = `| --- | ${comparisonProducts.map(() => "---").join(" | ")} |`;
-  const rows = comparisonRows.map(
-    (row) =>
-      `| ${row.feature} | ${comparisonProducts
-        .map((p) => comparisonCellText[row[p.key]])
-        .join(" | ")} |`,
-  );
-  return `## ${siteName} compared with Jira and Linear
-
-Built-in capabilities as we understand them. Add-ons may change the picture.
-
-${[header, divider, ...rows].join("\n")}`;
-}
-
 function stackComparison() {
   return `## ${siteName} compared with a stack of separate tools
 
@@ -282,8 +263,6 @@ export function llmsFull() {
 ${concepts}
 
 ${stackComparison()}
-
-${comparison()}
 
 ${faq()}
 

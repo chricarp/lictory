@@ -101,16 +101,3 @@ export function InstallServerLink({
     </p>
   );
 }
-
-/** The legal pages' header link to the laptop trial. */
-export function GetStartedTextLink({ className }: { className?: string }) {
-  return (
-    <TrackedLink
-      href={tryUrl}
-      tracking={{ cta: "get_started", placement: "header", page: "legal" }}
-      className={className}
-    >
-      {getStartedLabel}
-    </TrackedLink>
-  );
-}

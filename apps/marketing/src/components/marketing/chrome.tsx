@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import {
+  compareIndexPath,
   comparisonPath,
   comparisons,
 } from "@lictory/marketing/content/comparisons";
@@ -15,7 +16,13 @@ import {
   repositoryUrl,
 } from "@lictory/marketing/lib/get-started";
 
-function Column({ title, children }: { title: string; children: ReactNode }) {
+function Column({
+  title,
+  children,
+}: {
+  title: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div>
       <p>{title}</p>
@@ -45,7 +52,7 @@ export function MarketingFooter({ field }: { field?: "orange" }) {
             </a>
             <a href="/agents.md">For agents</a>
           </Column>
-          <Column title="Compare">
+          <Column title={<Link href={compareIndexPath}>Compare</Link>}>
             {comparisons.map((comparison) => (
               <Link key={comparison.slug} href={comparisonPath(comparison)}>
                 <span className="sr-only">Lictory vs </span>

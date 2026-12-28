@@ -69,6 +69,7 @@ const nextConfig: NextConfig = {
         },
         { source: "/agents.md", destination: "/markdown/agents.md" },
         { source: "/guides.md", destination: "/markdown/guides.md" },
+        { source: "/compare.md", destination: "/markdown/compare.md" },
         {
           source: "/guides/:slug.md",
           destination: "/markdown/guides/:slug.md",

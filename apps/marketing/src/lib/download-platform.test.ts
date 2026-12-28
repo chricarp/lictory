@@ -5,7 +5,6 @@ import { latestDesktopInstallers } from "@lictory/core/release/downloads";
 import {
   desktopDownloads,
   isPublished,
-  otherSystems,
   primaryDownload,
   releaseFiles,
 } from "@lictory/marketing/content/downloads";
@@ -191,14 +190,6 @@ void test("every download is the newest stable release's file under its contract
       download.href,
       `https://github.com/chricarp/lictory/releases/latest/download/${download.file}`,
     );
-  const mac = desktopDownloads.find((download) => download.id === "macos")!;
-  assert.deepEqual(
-    otherSystems(mac).map(({ name, download }) => [name, download.id]),
-    [
-      ["Windows", "windows"],
-      ["Linux", "linux-x64-appimage"],
-    ],
-  );
 });
 
 void test("a file the release does not carry is offered as missing, never as a link that 404s", () => {

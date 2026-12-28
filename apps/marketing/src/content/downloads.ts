@@ -104,7 +104,7 @@ export const desktopDownloads = [
     os: "linux",
     system: "Debian and Ubuntu",
     label: "Debian and Ubuntu x64, .deb",
-    detail: "Install with apt. To update, install the newest .deb from here.",
+    detail: "Install with apt. To update, install the newest one.",
     file: "lictory_amd64.deb",
   }),
   desktop({
@@ -112,7 +112,7 @@ export const desktopDownloads = [
     os: "linux",
     system: "Debian and Ubuntu (arm64)",
     label: "Debian and Ubuntu arm64, .deb",
-    detail: "Install with apt. To update, install the newest .deb from here.",
+    detail: "Install with apt. To update, install the newest one.",
     file: "lictory_arm64.deb",
   }),
 ] as const satisfies readonly DesktopDownload[];
@@ -142,19 +142,8 @@ export function primaryDownload(
   return byId(system.os);
 }
 
-/** The other systems' main download, offered under the promoted one. */
-export function otherSystems(primary: DesktopDownload) {
-  return desktopSystems
-    .filter(({ os }) => os !== primary.os)
-    .map(({ os, name }) => ({
-      name,
-      download: desktopDownloads.find((item) => item.os === os)!,
-    }))
-    .filter(({ download }) => download.available);
-}
-
 /** A file of the release: its name, link and whether the release has it. */
-type ReleaseFile = {
+export type ReleaseFile = {
   label: string;
   file: string;
   href: string;

@@ -2,13 +2,17 @@ import { test } from "@playwright/test";
 import { expectNoAccessibilityViolations } from "../helpers/accessibility";
 
 // The website looks the same in both system themes, on a wide screen and on a
-// phone: the landing page (product pictures included), downloads, a guide, a
-// comparison and the page that does not exist.
+// phone: one page of each kind, and the page that does not exist.
 const pages = [
   "/",
+  "/agents",
   "/download",
+  "/guides",
   "/guides/requirements-review",
+  "/compare",
   "/compare/jira",
+  "/self-hosted-jira-alternative",
+  "/privacy",
   "/missing-page",
 ];
 
