@@ -35,11 +35,16 @@ import { StatusIcon } from "@lictory/platform/components/items/status";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { ColorDot } from "@lictory/platform/components/items/labels";
 import {
+  colorNames,
   SectionError,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Run = ReturnType<typeof useCommand>["run"];
+
+const capitalized = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
 export function ProjectWorkflow({
   project,
@@ -69,7 +74,7 @@ function StatusesSection({
   const [adding, setAdding] = useState<StatusCategory>();
   const [name, setName] = useState("");
   return (
-    <SettingsSection id="workflow" icon={<Workflow />} title="Workflow">
+    <SettingsSection id="workflow" icon={<Workflow />} title={tr("Workflow")}>
       <div className="divide-y">
         {categoryOrder.map((category) => {
           const rows = statuses.filter((s) => s.category === category);
@@ -77,7 +82,7 @@ function StatusesSection({
             <div key={category} className="px-5 py-3">
               <div className="mb-1.5 flex items-center gap-2">
                 <p className="text-xs font-medium text-muted-foreground">
-                  {categoryMeta[category].label}
+                  {tr(categoryMeta[category].label)}
                 </p>
                 {canEdit && (
                   <button
@@ -88,12 +93,12 @@ function StatusesSection({
                       setName("");
                     }}
                   >
-                    <Plus className="inline size-3" /> Add
+                    <Plus className="inline size-3" /> {tr("Add")}
                   </button>
                 )}
               </div>
               {rows.length === 0 && adding !== category && (
-                <p className="text-xs text-muted-foreground">None</p>
+                <p className="text-xs text-muted-foreground">{tr("None")}</p>
               )}
               <ul className="space-y-1">
                 {rows.map((s) => (
@@ -128,14 +133,14 @@ function StatusesSection({
                   <Input
                     autoFocus
                     className="h-8 max-w-xs text-sm"
-                    placeholder="Status name"
+                    placeholder={tr("Status name")}
                     maxLength={40}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    aria-label="New status name"
+                    aria-label={tr("New status name")}
                   />
                   <Button size="sm" type="submit" disabled={!name.trim()}>
-                    Add
+                    {tr("Add")}
                   </Button>
                   <Button
                     size="sm"
@@ -143,7 +148,7 @@ function StatusesSection({
                     type="button"
                     onClick={() => setAdding(undefined)}
                   >
-                    Cancel
+                    {tr("Cancel")}
                   </Button>
                 </form>
               )}
@@ -207,10 +212,10 @@ function StatusRow({
             maxLength={40}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            aria-label="Status name"
+            aria-label={tr("Status name")}
           />
           <Button size="sm" type="submit">
-            Save
+            {tr("Save")}
           </Button>
           <Button
             size="sm"
@@ -221,7 +226,7 @@ function StatusRow({
               setEditing(false);
             }}
           >
-            Cancel
+            {tr("Cancel")}
           </Button>
         </form>
       ) : (
@@ -237,7 +242,7 @@ function StatusRow({
                 <button
                   {...props}
                   type="button"
-                  aria-label={`Color of ${status.name}`}
+                  aria-label={tr("Color of {status}", { status: status.name })}
                   className={iconButton}
                 >
                   <ColorDot color={status.color} />
@@ -245,11 +250,11 @@ function StatusRow({
               )}
             >
               <Picker
-                title="Color"
+                title={tr("Color")}
                 hideSearch
                 options={labelColors.map((c) => ({
                   value: c,
-                  label: c[0]!.toUpperCase() + c.slice(1),
+                  label: capitalized(tr(colorNames[c])),
                   icon: <ColorDot color={c} />,
                 }))}
                 value={status.color}
@@ -261,16 +266,16 @@ function StatusRow({
               align="end"
               trigger={(props) => (
                 <Button {...props} size="sm" variant="ghost">
-                  {categoryMeta[status.category].label}
+                  {tr(categoryMeta[status.category].label)}
                 </Button>
               )}
             >
               <Picker
-                title="Category"
+                title={tr("Category")}
                 hideSearch
                 options={categoryOrder.map((c) => ({
                   value: c,
-                  label: categoryMeta[c].label,
+                  label: tr(categoryMeta[c].label),
                 }))}
                 value={status.category}
                 onSelect={(category: StatusCategory) =>
@@ -280,7 +285,7 @@ function StatusRow({
             </Popover>
             <button
               type="button"
-              aria-label={`Move ${status.name} up`}
+              aria-label={tr("Move {status} up", { status: status.name })}
               disabled={index === 0}
               className={iconButton}
               onClick={() => update({ beforeId: statuses[index - 1]!.id })}
@@ -289,7 +294,7 @@ function StatusRow({
             </button>
             <button
               type="button"
-              aria-label={`Move ${status.name} down`}
+              aria-label={tr("Move {status} down", { status: status.name })}
               disabled={index === statuses.length - 1}
               className={iconButton}
               onClick={() =>
@@ -306,7 +311,7 @@ function StatusRow({
                 setEditing(true);
               }}
             >
-              Rename
+              {tr("Rename")}
             </Button>
           </div>
           <Popover
@@ -314,12 +319,14 @@ function StatusRow({
             align="end"
             disabled={others.length === 0}
             trigger={(props) => (
-              <Tooltip label="Archive">
+              <Tooltip label={tr("Archive")}>
                 <Button
                   {...props}
                   size="icon"
                   variant="ghost"
-                  aria-label={`Archive status ${status.name}`}
+                  aria-label={tr("Archive status {status}", {
+                    status: status.name,
+                  })}
                 >
                   <Archive className="size-3.5" />
                 </Button>
@@ -328,13 +335,13 @@ function StatusRow({
           >
             {(close) => (
               <Picker
-                title={`Move ${status.name} items to`}
+                title={tr("Move {status} items to", { status: status.name })}
                 hideSearch
                 options={others.map((s) => ({
                   value: s.id,
                   label: s.name,
                   icon: <StatusIcon category={s.category} color={s.color} />,
-                  hint: categoryMeta[s.category].label,
+                  hint: tr(categoryMeta[s.category].label),
                 }))}
                 onSelect={(replacementId) => {
                   void run({
@@ -373,23 +380,25 @@ function TypesSection({
     <SettingsSection
       id="types"
       icon={<Shapes />}
-      title="Work item types"
+      title={tr("Work item types")}
       description={
         isAdmin && organization.parts.work ? (
           <>
-            Managed in{" "}
-            <Link
-              href={paths.settings(organization.slug, "types")}
-              className="underline underline-offset-2 hover:text-foreground"
-            >
-              organization settings
-            </Link>
-            .
+            {rich("Managed in <link>organization settings</link>.", {
+              link: (text) => (
+                <Link
+                  href={paths.settings(organization.slug, "types")}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {text}
+                </Link>
+              ),
+            })}
           </>
         ) : undefined
       }
     >
-      <SettingsList isEmpty={types.length === 0} empty="No types">
+      <SettingsList isEmpty={types.length === 0} empty={tr("No types")}>
         {types.map((t) => (
           <label
             key={t.id}
@@ -411,7 +420,7 @@ function TypesSection({
             <span className="flex-1 font-medium">{t.name}</span>
             {organization.parts.work && (
               <span className="text-xs text-muted-foreground">
-                {t.hasSpecification ? "Specification" : "Plain work"}
+                {t.hasSpecification ? tr("Specification") : tr("Plain work")}
               </span>
             )}
           </label>

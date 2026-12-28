@@ -9,6 +9,7 @@ import {
 } from "react";
 
 import { Input } from "@lictory/ui/input";
+import { tr } from "@lictory/core/i18n/text";
 
 // Forms check their fields when submitted and show what is wrong next to
 // each field, in words that stay until the field is fixed: never the
@@ -30,14 +31,17 @@ export function fieldError(
 ): string | null {
   const { validity } = field;
   if (validity.valid) return null;
-  const label = field.labels?.[0]?.textContent?.trim() ?? "This field";
-  if (validity.valueMissing) return `${label} is required.`;
+  const label = field.labels?.[0]?.textContent?.trim() ?? tr("This field");
+  if (validity.valueMissing) return tr("{label} is required.", { label });
   if (validity.typeMismatch && field.type === "email")
-    return "Enter an email address like name@company.com.";
+    return tr("Enter an email address like name@company.com.");
   if (validity.tooShort)
-    return `${label} needs at least ${field.minLength} characters.`;
+    return tr("{label} needs at least {limit} characters.", {
+      label,
+      limit: field.minLength,
+    });
   if (validity.patternMismatch && field.title) return field.title;
-  return field.validationMessage || `${label} is not valid.`;
+  return field.validationMessage || tr("{label} is not valid.", { label });
 }
 
 function invalidFields(form: HTMLFormElement) {
@@ -92,7 +96,7 @@ export function ValidatedForm({
       >
         {errors.size > 1 && (
           <p className="text-[13px] leading-5 text-destructive">
-            {errors.size} fields need attention.
+            {tr("{count} fields need attention.", { count: errors.size })}
           </p>
         )}
         {children}

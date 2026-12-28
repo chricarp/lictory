@@ -10,6 +10,7 @@ import {
   ACCEPT_PROFILE_PHOTO,
   MAX_PROFILE_PHOTO_SIZE,
 } from "@lictory/core/profile/photo";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 const subscribe = () => () => undefined;
 const clientReady = () => true;
@@ -59,13 +60,15 @@ export function ProfilePhoto({
       const result = (await response.json()) as { error?: string };
       if (!response.ok)
         throw new Error(
-          result.error ?? "Your photo could not be saved. Try again.",
+          result.error
+            ? trServer(result.error)
+            : tr("Your photo could not be saved. Try again."),
         );
       cancel();
       setMessage(
         remove
-          ? "Photo removed. Your initials will be shown."
-          : "Profile photo updated.",
+          ? tr("Photo removed. Your initials will be shown.")
+          : tr("Profile photo updated."),
       );
       await authClient.getSession({ query: { disableCookieCache: true } });
       await accountChanged();
@@ -73,7 +76,7 @@ export function ProfilePhoto({
       setError(
         e instanceof Error
           ? e.message
-          : "Your photo could not be saved. Try again.",
+          : tr("Your photo could not be saved. Try again."),
       );
     } finally {
       setPending(false);
@@ -91,7 +94,7 @@ export function ProfilePhoto({
           size="lg"
         />
         <div className="min-w-0 space-y-2">
-          <p className="text-[13px] font-medium">Profile photo</p>
+          <p className="text-[13px] font-medium">{tr("Profile photo")}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -100,7 +103,7 @@ export function ProfilePhoto({
               onClick={() => input.current?.click()}
             >
               <Camera aria-hidden className="size-3.5" />
-              {image || file ? "Change photo" : "Upload photo"}
+              {image || file ? tr("Change photo") : tr("Upload photo")}
             </Button>
             {image && !file && (
               <Button
@@ -109,19 +112,19 @@ export function ProfilePhoto({
                 disabled={!ready || pending}
                 onClick={() => void save(true)}
               >
-                Remove photo
+                {tr("Remove photo")}
               </Button>
             )}
           </div>
           <p id="profile-photo-hint" className="text-xs text-muted-foreground">
-            JPEG, PNG or WebP · up to 4 MB. Cropped to a square.
+            {tr("JPEG, PNG or WebP · up to 4 MB. Cropped to a square.")}
           </p>
         </div>
       </div>
       <input
         ref={input}
         type="file"
-        aria-label="Choose profile photo"
+        aria-label={tr("Choose profile photo")}
         aria-describedby="profile-photo-hint"
         accept={ACCEPT_PROFILE_PHOTO}
         className="sr-only"
@@ -136,7 +139,7 @@ export function ProfilePhoto({
             !ACCEPT_PROFILE_PHOTO.split(",").includes(selected.type) ||
             selected.size > MAX_PROFILE_PHOTO_SIZE
           ) {
-            setError("Choose a JPEG, PNG or WebP photo smaller than 4 MB.");
+            setError(tr("Choose a JPEG, PNG or WebP photo smaller than 4 MB."));
             event.target.value = "";
             return;
           }
@@ -147,7 +150,7 @@ export function ProfilePhoto({
       {file && (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" disabled={pending} onClick={() => void save()}>
-            {pending ? "Saving…" : "Save photo"}
+            {pending ? tr("Saving…") : tr("Save photo")}
           </Button>
           <Button
             type="button"
@@ -155,16 +158,16 @@ export function ProfilePhoto({
             disabled={pending}
             onClick={cancel}
           >
-            Cancel
+            {tr("Cancel")}
           </Button>
           <span className="text-xs text-muted-foreground">
-            Preview · not saved yet
+            {tr("Preview · not saved yet")}
           </span>
         </div>
       )}
       {pending && !file && (
         <p role="status" className="text-xs text-muted-foreground">
-          Removing photo…
+          {tr("Removing photo…")}
         </p>
       )}
       {error && <InlineError>{error}</InlineError>}

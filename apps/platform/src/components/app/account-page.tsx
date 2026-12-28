@@ -13,6 +13,7 @@ import { Button } from "@lictory/ui/button";
 import { SettingsSectionSkeleton } from "@lictory/ui/skeleton";
 import { MissingState } from "@lictory/ui/status-page";
 import { onAccountChanged } from "@lictory/platform/lib/account";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 const accountSchema = z.object({
   user: z.object({
@@ -44,8 +45,10 @@ async function loadAccount(): Promise<Account> {
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(
-      (body as { error?: { message?: string } } | null)?.error?.message ??
-        "Your account settings could not be loaded.",
+      errorText(
+        (body as { error?: unknown } | null)?.error,
+        tr("Your account settings could not be loaded."),
+      ),
     );
   return accountSchema.parse(body);
 }
@@ -72,7 +75,7 @@ export function AccountPage({
         setError(
           e instanceof Error
             ? e.message
-            : "Your account settings could not be loaded.",
+            : tr("Your account settings could not be loaded."),
         ),
       );
   }, []);
@@ -100,8 +103,8 @@ export function AccountPage({
         illustration="recovery"
         icon={CircleAlert}
         tone="danger"
-        title="Account settings are unavailable"
-        action={<Button onClick={reload}>Try again</Button>}
+        title={tr("Account settings are unavailable")}
+        action={<Button onClick={reload}>{tr("Try again")}</Button>}
       >
         {error}
       </MissingState>
@@ -117,12 +120,14 @@ export function AccountPage({
       {/* Account settings live outside any organization, so the header
           stays on top of the page as it scrolls. */}
       <PageHeader
-        title="Account settings"
+        title={tr("Account settings")}
         back={{
-          label: backTo ? `Back to ${backTo.name}` : "Back",
+          label: backTo
+            ? tr("Back to {name}", { name: backTo.name })
+            : tr("Back"),
           href: backHref,
         }}
-        description="Applies to you everywhere, not to one organization."
+        description={tr("Applies to you everywhere, not to one organization.")}
         meta={
           <>
             <PersonAvatar

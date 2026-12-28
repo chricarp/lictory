@@ -16,15 +16,16 @@ import {
   useCommand,
   type UpdateProject,
 } from "@lictory/platform/components/settings/project-shared";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 const weekdays = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
+  msg("Sunday"),
+  msg("Monday"),
+  msg("Tuesday"),
+  msg("Wednesday"),
+  msg("Thursday"),
+  msg("Friday"),
+  msg("Saturday"),
 ];
 
 export function ProjectPlanning({
@@ -38,25 +39,33 @@ export function ProjectPlanning({
   const update = (patch: UpdateProject) =>
     void run({ type: "updateProject", projectId: project.id, ...patch });
   return (
-    <SettingsSection id="planning" icon={<CalendarRange />} title="Planning">
+    <SettingsSection
+      id="planning"
+      icon={<CalendarRange />}
+      title={tr("Planning")}
+    >
       <SettingsBody className="space-y-5">
-        <Field label="Sprints or cycles">
+        <Field label={tr("Sprints or cycles")}>
           <Choice
-            label="Sprints or cycles"
+            label={tr("Sprints or cycles")}
             value={project.iterationMode}
             disabled={!canEdit}
             onChange={(iterationMode) => update({ iterationMode })}
             options={[
-              { value: "off", label: "None", description: "A ranked backlog." },
+              {
+                value: "off",
+                label: tr("None"),
+                description: tr("A ranked backlog."),
+              },
               {
                 value: "manual",
-                label: "Sprints",
-                description: "Plan, start and complete by hand.",
+                label: tr("Sprints"),
+                description: tr("Plan, start and complete by hand."),
               },
               {
                 value: "automatic",
-                label: "Cycles",
-                description: "Scheduled, with automatic rollover.",
+                label: tr("Cycles"),
+                description: tr("Scheduled, with automatic rollover."),
               },
             ]}
           />
@@ -64,11 +73,11 @@ export function ProjectPlanning({
         {project.iterationMode !== "off" && (
           <div className="flex flex-wrap gap-4">
             <label className="text-[13px]">
-              <span className="font-medium">Length</span>
+              <span className="font-medium">{tr("Length")}</span>
               <DropdownSelect
                 disabled={!canEdit}
                 className="mt-1 w-full"
-                aria-label="Sprint length"
+                aria-label={tr("Sprint length")}
                 value={project.iterationWeeks}
                 onValueChange={(value) =>
                   update({ iterationWeeks: Number(value) })
@@ -76,7 +85,10 @@ export function ProjectPlanning({
               >
                 {[1, 2, 3, 4, 6, 8].map((w) => (
                   <DropdownSelectOption key={w} value={w}>
-                    {w} week{w > 1 ? "s" : ""}
+                    {tr(
+                      { one: "{count} week", other: "{count} weeks" },
+                      { count: w },
+                    )}
                   </DropdownSelectOption>
                 ))}
               </DropdownSelect>
@@ -84,29 +96,29 @@ export function ProjectPlanning({
             {project.iterationMode === "automatic" && (
               <>
                 <label className="text-[13px]">
-                  <span className="font-medium">Starts on</span>
+                  <span className="font-medium">{tr("Starts on")}</span>
                   <DropdownSelect
                     disabled={!canEdit}
                     className="mt-1 w-full"
-                    aria-label="Cycle start day"
+                    aria-label={tr("Cycle start day")}
                     value={project.iterationStartDay}
                     onValueChange={(value) =>
                       update({ iterationStartDay: Number(value) })
                     }
                   >
                     {weekdays.map((d, i) => (
-                      <DropdownSelectOption key={d} value={i}>
-                        {d}
+                      <DropdownSelectOption key={i} value={i}>
+                        {tr(d)}
                       </DropdownSelectOption>
                     ))}
                   </DropdownSelect>
                 </label>
                 <label className="text-[13px]">
-                  <span className="font-medium">Upcoming cycles</span>
+                  <span className="font-medium">{tr("Upcoming cycles")}</span>
                   <DropdownSelect
                     disabled={!canEdit}
                     className="mt-1 w-full"
-                    aria-label="Upcoming cycles"
+                    aria-label={tr("Upcoming cycles")}
                     value={project.upcomingIterations}
                     onValueChange={(value) =>
                       update({ upcomingIterations: Number(value) })
@@ -123,27 +135,27 @@ export function ProjectPlanning({
             )}
           </div>
         )}
-        <Field label="Estimates">
+        <Field label={tr("Estimates")}>
           <DropdownSelect
             disabled={!canEdit}
             className="w-full"
-            aria-label="Estimate scale"
+            aria-label={tr("Estimate scale")}
             value={project.estimateScale}
             onValueChange={(value) =>
               update({ estimateScale: value as EstimateScale })
             }
           >
             <DropdownSelectOption value="none">
-              No estimates
+              {tr("No estimates")}
             </DropdownSelectOption>
             <DropdownSelectOption value="fibonacci">
-              Points (0, 1, 2, 3, 5, 8, 13, 21)
+              {tr("Points (0, 1, 2, 3, 5, 8, 13, 21)")}
             </DropdownSelectOption>
             <DropdownSelectOption value="linear">
-              Points (0–8)
+              {tr("Points (0–8)")}
             </DropdownSelectOption>
             <DropdownSelectOption value="tshirt">
-              T-shirt sizes (XS–XL)
+              {tr("T-shirt sizes (XS–XL)")}
             </DropdownSelectOption>
           </DropdownSelect>
         </Field>

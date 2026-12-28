@@ -10,8 +10,9 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 import { message, QueryState, useSettingsQuery } from "./factory-fields";
+import { msg, tr } from "@lictory/core/i18n/text";
 
-const title = "Someone else must approve work";
+const title = msg("Someone else must approve work");
 
 export function FactoryApproval() {
   const { organization, isAdmin } = useWorkspace();
@@ -25,7 +26,7 @@ export function FactoryApproval() {
   if (!isAdmin)
     return (
       <ReadOnlyNotice>
-        Only organization administrators can change approval rules.
+        {tr("Only organization administrators can change approval rules.")}
       </ReadOnlyNotice>
     );
   if (!query.data) return <QueryState query={query} />;
@@ -48,10 +49,10 @@ export function FactoryApproval() {
     <SettingsSection
       id="factory-approval"
       icon={<ShieldCheck />}
-      title={title}
+      title={tr(title)}
       action={
         <Switch
-          aria-label={title}
+          aria-label={tr(title)}
           checked={query.data.required}
           disabled={pending}
           onCheckedChange={(next) => void change(next)}
@@ -59,9 +60,9 @@ export function FactoryApproval() {
       }
     >
       <SettingsBody className="text-[13px]">
-        A person who didn’t start or steer the agent must approve the latest
-        commit in Lictory before anyone can merge it, including Autopilot.
-        People who started or steered the agent can’t approve or merge its work.
+        {tr(
+          "A person who didn’t start or steer the agent must approve the latest commit in Lictory before anyone can merge it, including Autopilot. People who started or steered the agent can’t approve or merge its work.",
+        )}
         <InlineError>{problem}</InlineError>
       </SettingsBody>
     </SettingsSection>

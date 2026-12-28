@@ -41,6 +41,8 @@ import {
   SettingsDialog,
   useSettingsQuery,
 } from "./factory-fields";
+import { protocolText } from "./protocol-text";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 type Result = Awaited<ReturnType<typeof getProjectEnvironment>>;
 type Environment = NonNullable<Result["environment"]>;
@@ -72,15 +74,15 @@ export function ProjectEnvironmentSettings({
     return (
       <SettingsSection
         id="environment"
-        title="Link a repository first"
+        title={tr("Link a repository first")}
         icon={<Terminal />}
-        description="Each repository has its own setup for this project."
+        description={tr("Each repository has its own setup for this project.")}
       >
         <SettingsBody>
           <Button
             render={<Link href={paths.settings(organization.slug, "code")} />}
           >
-            Open code hosts
+            {tr("Open code hosts")}
           </Button>
         </SettingsBody>
       </SettingsSection>
@@ -135,18 +137,22 @@ export function ProjectEnvironmentSettings({
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-label={(id === "secret" ? "Replace " : "Edit ") + name}
+                  aria-label={
+                    id === "secret"
+                      ? tr("Replace {name}", { name })
+                      : tr("Edit {name}", { name })
+                  }
                   onClick={() => setItem({ kind: id, name: key })}
                 >
-                  {id === "secret" ? "Replace" : "Edit"}
+                  {id === "secret" ? tr("Replace") : tr("Edit")}
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
-                  aria-label={"Delete " + name}
+                  aria-label={tr("Delete {name}", { name })}
                   onClick={() => setItem({ kind: id, name: key, remove: true })}
                 >
-                  Delete
+                  {tr("Delete")}
                 </Button>
               </div>
             </div>
@@ -156,10 +162,10 @@ export function ProjectEnvironmentSettings({
           <SettingsBody>
             <div className="flex items-center justify-between gap-3">
               <p className="text-[13px] font-medium">
-                Allow on personal machines
+                {tr("Allow on personal machines")}
               </p>
               <Switch
-                aria-label="Allow on personal machines"
+                aria-label={tr("Allow on personal machines")}
                 checked={e?.allowPersonalMachines ?? false}
                 disabled={changing}
                 onCheckedChange={async (allowed) => {
@@ -180,9 +186,9 @@ export function ProjectEnvironmentSettings({
               />
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Applies to every repository in this project. Anyone who controls a
-              personal machine can read the secrets it receives, including setup
-              secrets.
+              {tr(
+                "Applies to every repository in this project. Anyone who controls a personal machine can read the secrets it receives, including setup secrets.",
+              )}
             </p>
             <InlineError>{problem}</InlineError>
           </SettingsBody>
@@ -195,7 +201,7 @@ export function ProjectEnvironmentSettings({
       <div className="space-y-2 px-1">
         {repositories.length > 1 ? (
           <Choice
-            label="Repository"
+            label={tr("Repository")}
             value={repositoryId}
             options={repositories.map((r) => ({
               value: r.id,
@@ -209,22 +215,23 @@ export function ProjectEnvironmentSettings({
           </p>
         )}
         <p className="text-[13px] text-muted-foreground">
-          Changes apply to new tasks in this repository. Running tasks keep
-          their setup.
+          {tr(
+            "Changes apply to new tasks in this repository. Running tasks keep their setup.",
+          )}
         </p>
       </div>
       <SettingsSection
         id="environment-setup"
         icon={<Terminal />}
-        title="Setup"
-        description="Run a command before work starts, such as npm ci."
+        title={tr("Setup")}
+        description={tr("Run a command before work starts, such as npm ci.")}
         action={
           <Button
             size="sm"
             variant="secondary"
             onClick={() => setItem({ kind: "setup" })}
           >
-            Edit setup
+            {tr("Edit setup")}
           </Button>
         }
       >
@@ -232,19 +239,21 @@ export function ProjectEnvironmentSettings({
           {e.setupCommand ? (
             <pre className="text-xs whitespace-pre-wrap">{e.setupCommand}</pre>
           ) : (
-            "No setup command"
+            tr("No setup command")
           )}
           <p className="text-xs text-muted-foreground">
-            {e.image ?? "Use the repository’s image or Lictory’s default"}
+            {e.image ?? tr("Use the repository’s image or Lictory’s default")}
           </p>
         </SettingsBody>
       </SettingsSection>
       {section(
         "service",
-        "Services",
+        tr("Services"),
         <Database />,
-        "Start a fresh service for each task, such as PostgreSQL for tests.",
-        "Add service",
+        tr(
+          "Start a fresh service for each task, such as PostgreSQL for tests.",
+        ),
+        tr("Add service"),
         e.services.map((s, i) => ({
           key: String(i),
           name: s.kind === "image" ? s.image! : serviceKinds[s.kind].label,
@@ -252,72 +261,81 @@ export function ProjectEnvironmentSettings({
             "localhost:" +
             (s.port ?? (s.kind !== "image" && serviceKinds[s.kind].port)),
         })),
-        "No services",
+        tr("No services"),
       )}
       {section(
         "variable",
-        "Variables",
+        tr("Variables"),
         <Variable />,
-        "Give setup and agents a plain value, such as NODE_ENV=test. Keep passwords in Secrets.",
-        "Add variable",
+        tr(
+          "Give setup and agents a plain value, such as NODE_ENV=test. Keep passwords in Secrets.",
+        ),
+        tr("Add variable"),
         Object.entries(e.variables).map(([name, detail]) => ({ name, detail })),
-        "No variables",
+        tr("No variables"),
       )}
       {section(
         "secret",
-        "Secrets",
+        tr("Secrets"),
         <KeyRound />,
-        "Save sensitive values such as NPM_TOKEN. Only names and access are shown.",
-        "Add secret",
+        tr(
+          "Save sensitive values such as NPM_TOKEN. Only names and access are shown.",
+        ),
+        tr("Add secret"),
         e.secrets.map((s) => ({
           name: s.name,
-          detail: s.scope === "setup" ? "Setup only" : "Setup and agent",
+          detail:
+            s.scope === "setup" ? tr("Setup only") : tr("Setup and agent"),
         })),
-        "No secrets",
+        tr("No secrets"),
       )}
       <SettingsSection
         id="environment-hosts"
         icon={<Globe />}
-        title="Allowed hosts"
-        description="Limit network access further, for example to registry.npmjs.org."
+        title={tr("Allowed hosts")}
+        description={tr(
+          "Limit network access further, for example to registry.npmjs.org.",
+        )}
         action={
           <Button
             size="sm"
             variant="secondary"
             onClick={() => setItem({ kind: "hosts" })}
           >
-            Edit hosts
+            {tr("Edit hosts")}
           </Button>
         }
       >
         <SettingsBody className="text-[13px] wrap-anywhere">
           {e.allowedHosts === null
-            ? "Whatever the machine allows"
+            ? tr("Whatever the machine allows")
             : e.allowedHosts.length
               ? e.allowedHosts.join(" · ")
-              : "No external hosts"}
+              : tr("No external hosts")}
         </SettingsBody>
       </SettingsSection>
       {section(
         "tool",
-        "Tools (MCP)",
+        tr("Tools (MCP)"),
         <Plug />,
-        "Connect a tool server, such as a search service for your docs.",
-        "Add tool",
+        tr("Connect a tool server, such as a search service for your docs."),
+        tr("Add tool"),
         Object.entries(e.mcpServers).map(([name, s]) => ({
           name,
           detail: "url" in s ? s.url : s.command[0],
         })),
-        "No extra tools",
+        tr("No extra tools"),
       )}
       {section(
         "skill",
-        "Skills",
+        tr("Skills"),
         <BookOpen />,
-        "Give agents instructions to use when needed, such as how to run browser tests.",
-        "Add skill",
+        tr(
+          "Give agents instructions to use when needed, such as how to run browser tests.",
+        ),
+        tr("Add skill"),
         e.skills.map((s) => ({ name: s.name, detail: s.text })),
-        "No extra skills",
+        tr("No extra skills"),
       )}
       {item && (
         <Editor
@@ -389,22 +407,47 @@ function pairs(text: string) {
   const entries = lines(text).map((line) => {
     const i = line.indexOf("=");
     if (i < 1)
-      throw new Error("Write one name and value per line, such as MODE=test.");
+      throw new Error(
+        tr("Write one name and value per line, such as MODE=test."),
+      );
     return [line.slice(0, i).trim(), line.slice(i + 1)];
   });
   const result = Object.fromEntries(entries) as Record<string, string>;
   if (entries.length !== Object.keys(result).length)
-    throw new Error("Use each name only once.");
+    throw new Error(tr("Use each name only once."));
   return result;
 }
-const names = {
-  setup: "setup",
-  hosts: "allowed hosts",
-  service: "service",
-  tool: "tool",
-  skill: "skill",
-  variable: "variable",
-  secret: "secret",
+const titles: Record<
+  Item["kind"],
+  { edit: Message; add?: Message; remove?: Message }
+> = {
+  setup: { edit: msg("Edit setup") },
+  hosts: { edit: msg("Edit allowed hosts") },
+  service: {
+    add: msg("Add service"),
+    edit: msg("Edit service"),
+    remove: msg("Delete service?"),
+  },
+  tool: {
+    add: msg("Add tool"),
+    edit: msg("Edit tool"),
+    remove: msg("Delete tool?"),
+  },
+  skill: {
+    add: msg("Add skill"),
+    edit: msg("Edit skill"),
+    remove: msg("Delete skill?"),
+  },
+  variable: {
+    add: msg("Add variable"),
+    edit: msg("Edit variable"),
+    remove: msg("Delete variable?"),
+  },
+  secret: {
+    add: msg("Add secret"),
+    edit: msg("Replace secret"),
+    remove: msg("Delete secret?"),
+  },
 };
 function Editor({
   item,
@@ -470,14 +513,10 @@ function Editor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const problem = (field: string, text: string) => setErrors({ [field]: text });
   const edit = editing || kind === "setup" || kind === "hosts";
-  const title =
-    (remove
-      ? "Delete "
-      : editing && kind === "secret"
-        ? "Replace "
-        : edit
-          ? "Edit "
-          : "Add ") + names[kind];
+  const title = tr(
+    titles[kind][remove ? "remove" : edit ? "edit" : "add"] ??
+      titles[kind].edit,
+  );
   const dictionaries = {
     variable: e.variables,
     tool: e.mcpServers,
@@ -491,9 +530,9 @@ function Editor({
     if (kind === "setup") {
       const check = projectEnvironment.shape.image.safeParse(image || null);
       if (!check.success)
-        return problem("image", check.error.issues[0]!.message);
+        return problem("image", protocolText(check.error.issues[0]!.message));
       if (value.length > 4000)
-        return problem("value", "Keep setup under 4,001 characters.");
+        return problem("value", tr("Keep setup under 4,001 characters."));
       return submit({ image: check.data, setupCommand: value.trim() || null });
     }
     if (kind === "hosts") {
@@ -501,24 +540,28 @@ function Editor({
       if (network === "list" && !hosts.length)
         return problem(
           "value",
-          "Add at least one host or choose no external hosts.",
+          tr("Add at least one host or choose no external hosts."),
         );
-      if (hosts.length > 200) return problem("value", "List up to 200 hosts.");
+      if (hosts.length > 200)
+        return problem("value", tr("List up to 200 hosts."));
       for (const host of hosts) {
         const check = hostRule.safeParse(host);
         if (!check.success)
-          return problem("value", check.error.issues[0]!.message);
+          return problem("value", protocolText(check.error.issues[0]!.message));
       }
       return submit({ allowedHosts: network === "default" ? null : hosts });
     }
     if (kind !== "service" && !remove) {
       if (key !== previous && Object.hasOwn(dictionaries[kind], key))
-        return problem("name", "That name is already in use.");
+        return problem("name", tr("That name is already in use."));
       if (
         (kind === "variable" && Object.hasOwn(dictionaries.secret, key)) ||
         (kind === "secret" && Object.hasOwn(dictionaries.variable, key))
       )
-        return problem("name", "Variables and secrets need different names.");
+        return problem(
+          "name",
+          tr("Variables and secrets need different names."),
+        );
       const schema =
         kind === "secret"
           ? projectSecretName
@@ -527,13 +570,13 @@ function Editor({
             : projectEnvironment.shape.mcpServers.unwrap().keyType;
       const check = schema.safeParse(key);
       if (!check.success)
-        return problem("name", check.error.issues[0]!.message);
+        return problem("name", protocolText(check.error.issues[0]!.message));
     }
     if (kind === "secret") {
       if (remove) return submit({ name: previous }, "deleteProjectSecret");
       const check = projectSecretInput.safeParse({ value, scope });
       if (!check.success)
-        return problem("value", check.error.issues[0]!.message);
+        return problem("value", protocolText(check.error.issues[0]!.message));
       return submit({ name: key, value, scope }, "putProjectSecret");
     }
     let values: Record<string, string> = {};
@@ -545,7 +588,7 @@ function Editor({
           "extra",
           error instanceof Error
             ? error.message
-            : "Check the names and values.",
+            : tr("Check the names and values."),
         );
       }
     }
@@ -569,7 +612,7 @@ function Editor({
               : issue.path.includes("environment")
                 ? "extra"
                 : "port",
-            issue.message,
+            protocolText(issue.message),
           );
         }
       }
@@ -581,7 +624,7 @@ function Editor({
         if (!value.trim() || value.length > 40000)
           return problem(
             "value",
-            "Enter instructions up to 40,000 characters.",
+            tr("Enter instructions up to 40,000 characters."),
           );
         skills.push({ name: key, text: value.trim() });
       }
@@ -601,7 +644,9 @@ function Editor({
           if (!e.secrets.some((s) => s.name === wanted && s.scope === "agent"))
             return problem(
               field,
-              "Add " + wanted + " as a secret the agent can read first.",
+              tr("Add {name} as a secret the agent can read first.", {
+                name: wanted,
+              }),
             );
         }
       }
@@ -613,71 +658,84 @@ function Editor({
         return problem(
           "value",
           remote
-            ? "Enter an HTTP or HTTPS address and check the headers."
-            : "Enter the command and its arguments, one per line.",
+            ? tr("Enter an HTTP or HTTPS address and check the headers.")
+            : tr("Enter the command and its arguments, one per line."),
         );
     }
     return submit({ mcpServers });
   }
   return (
     <SettingsDialog
-      title={title + (remove ? "?" : "")}
-      action={remove ? "Delete" : edit ? "Save changes" : title}
+      title={title}
+      action={remove ? tr("Delete") : edit ? tr("Save changes") : title}
       danger={remove}
       onClose={close}
       save={save}
     >
       {remove ? (
         <p>
-          New tasks will no longer get{" "}
-          {service
-            ? service.kind === "image"
-              ? service.image
-              : serviceKinds[service.kind].label
-            : previous}
-          . Running tasks keep their current setup.
+          {tr(
+            "New tasks will no longer get {name}. Running tasks keep their current setup.",
+            {
+              name:
+                (service
+                  ? service.kind === "image"
+                    ? service.image
+                    : serviceKinds[service.kind].label
+                  : previous) ?? "",
+            },
+          )}
         </p>
       ) : (
         <>
           {kind === "setup" && (
             <>
               <Lines
-                label="Setup command"
-                placeholder="e.g. npm ci"
+                label={tr("Setup command")}
+                placeholder={tr("e.g. npm ci")}
                 value={value}
                 onChange={setValue}
                 error={errors.value}
-                hint="With secrets, setup runs on the default branch. Only use code you trust."
+                hint={tr(
+                  "With secrets, setup runs on the default branch. Only use code you trust.",
+                )}
               />
               <Field
-                label="Container image (optional)"
-                placeholder="e.g. node:24"
+                label={tr("Container image (optional)")}
+                placeholder={tr("e.g. node:24")}
                 value={image}
                 onChange={(e) => setImage(e.target.value)}
                 error={errors.image}
-                hint="Leave blank to use the repository’s image or Lictory’s default."
+                hint={tr(
+                  "Leave blank to use the repository’s image or Lictory’s default.",
+                )}
               />
             </>
           )}
           {kind === "hosts" && (
             <>
               <Choice
-                label="Network access"
+                label={tr("Network access")}
                 value={network}
                 onChange={setNetwork}
                 options={[
-                  { value: "default", label: "Whatever the machine allows" },
-                  { value: "list", label: "Only listed hosts" },
-                  { value: "none", label: "No external hosts" },
+                  {
+                    value: "default",
+                    label: tr("Whatever the machine allows"),
+                  },
+                  { value: "list", label: tr("Only listed hosts") },
+                  { value: "none", label: tr("No external hosts") },
                 ]}
               />
               {network === "list" && (
                 <Lines
-                  label="Allowed hosts"
+                  label={tr("Allowed hosts")}
                   value={value}
                   onChange={setValue}
                   placeholder={"registry.npmjs.org\n*.example.com"}
-                  hint="One per line. Use registries for common package hosts."
+                  hint={tr(
+                    "One per line. Use registries for common package hosts.",
+                  )}
                   error={errors.value}
                 />
               )}
@@ -686,7 +744,7 @@ function Editor({
           {kind === "service" && (
             <>
               <Choice
-                label="Service"
+                label={tr("Service")}
                 value={type}
                 onChange={(v) => {
                   setType(v);
@@ -698,35 +756,35 @@ function Editor({
                   { value: "postgres", label: "PostgreSQL" },
                   { value: "mysql", label: "MySQL" },
                   { value: "redis", label: "Redis" },
-                  { value: "image", label: "Other" },
+                  { value: "image", label: tr("Other") },
                 ]}
               />
               <Field
-                label="Image"
+                label={tr("Image")}
                 value={image}
                 required={!defaults}
                 onChange={(e) => setImage(e.target.value)}
-                placeholder={defaults?.image ?? "e.g. rabbitmq:4"}
+                placeholder={defaults?.image ?? tr("e.g. rabbitmq:4")}
                 error={errors.image}
               />
               <Field
-                label="Port"
+                label={tr("Port")}
                 value={port}
                 required={!defaults}
                 onChange={(e) => setPort(e.target.value)}
                 type="number"
                 min={1}
                 max={65535}
-                placeholder={String(defaults?.port ?? "e.g. 5672")}
+                placeholder={defaults ? String(defaults.port) : tr("e.g. 5672")}
                 error={errors.port}
               />
               <Lines
-                label="Service variables (optional)"
+                label={tr("Service variables (optional)")}
                 value={extra}
                 onChange={setExtra}
-                placeholder="e.g. POSTGRES_DB=test"
+                placeholder={tr("e.g. POSTGRES_DB=test")}
                 error={errors.extra}
-                hint="One per line. Never enter secrets here."
+                hint={tr("One per line. Never enter secrets here.")}
               />
             </>
           )}
@@ -735,18 +793,18 @@ function Editor({
             kind === "tool" ||
             kind === "skill") && (
             <Field
-              label="Name"
+              label={tr("Name")}
               value={name}
               readOnly={kind === "secret" && editing}
               onChange={(e) => setName(e.target.value)}
               placeholder={
                 kind === "secret"
-                  ? "e.g. NPM_TOKEN"
+                  ? tr("e.g. NPM_TOKEN")
                   : kind === "variable"
-                    ? "e.g. NODE_ENV"
+                    ? tr("e.g. NODE_ENV")
                     : kind === "tool"
-                      ? "e.g. docs"
-                      : "e.g. browser-tests"
+                      ? tr("e.g. docs")
+                      : tr("e.g. browser-tests")
               }
               error={errors.name}
             />
@@ -754,54 +812,60 @@ function Editor({
           {kind === "secret" && (
             <>
               <Field
-                label="Secret value"
+                label={tr("Secret value")}
                 type="password"
                 autoComplete="new-password"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 error={errors.value}
-                hint="Use at least eight characters. You can replace this value later."
+                hint={tr(
+                  "Use at least eight characters. You can replace this value later.",
+                )}
               />
               <Choice
-                label="Who can read it"
+                label={tr("Who can read it")}
                 value={scope}
                 onChange={setScope}
                 options={[
-                  { value: "setup", label: "Setup only" },
-                  { value: "agent", label: "Setup and agent" },
+                  { value: "setup", label: tr("Setup only") },
+                  { value: "agent", label: tr("Setup and agent") },
                 ]}
               />
               {scope === "agent" && (
                 <p className="text-warning">
-                  The agent and every command it runs can read this secret.
+                  {tr(
+                    "The agent and every command it runs can read this secret.",
+                  )}
                 </p>
               )}
             </>
           )}
           {kind === "variable" && (
             <Field
-              label="Value"
+              label={tr("Value")}
               maxLength={4000}
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              placeholder="e.g. test"
-              hint="Visible in settings and possibly in logs."
+              placeholder={tr("e.g. test")}
+              hint={tr("Visible in settings and possibly in logs.")}
             />
           )}
           {kind === "skill" && (
             <Lines
-              label="Instructions"
+              label={tr("Instructions")}
               value={value}
               onChange={setValue}
               rows={6}
-              placeholder="e.g. Run npm test before opening a pull request."
+              placeholder={tr(
+                "e.g. Run npm test before opening a pull request.",
+              )}
               error={errors.value}
             />
           )}
           {kind === "tool" && (
             <>
               <Choice
-                label="Connect with"
+                label={tr("Connect with")}
                 value={remote ? "url" : "command"}
                 onChange={(v) => {
                   setRemote(v === "url");
@@ -809,13 +873,13 @@ function Editor({
                   setExtra("");
                 }}
                 options={[
-                  { value: "url", label: "Server address" },
-                  { value: "command", label: "Local command" },
+                  { value: "url", label: tr("Server address") },
+                  { value: "command", label: tr("Local command") },
                 ]}
               />
               {remote ? (
                 <Field
-                  label="Server address"
+                  label={tr("Server address")}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                   placeholder="https://docs.example.com/mcp"
@@ -823,8 +887,8 @@ function Editor({
                 />
               ) : (
                 <Lines
-                  label="Command"
-                  hint="Put each argument on its own line."
+                  label={tr("Command")}
+                  hint={tr("Put each argument on its own line.")}
                   value={value}
                   onChange={setValue}
                   placeholder={"node\ntools/search.js"}
@@ -832,7 +896,9 @@ function Editor({
                 />
               )}
               <Lines
-                label={remote ? "Headers (optional)" : "Variables (optional)"}
+                label={
+                  remote ? tr("Headers (optional)") : tr("Variables (optional)")
+                }
                 error={errors.extra}
                 value={extra}
                 onChange={setExtra}
@@ -841,7 +907,9 @@ function Editor({
                     ? "Authorization=Bearer ${DOCS_KEY}"
                     : "DOCS_KEY=${DOCS_KEY}"
                 }
-                hint="One per line. Refer to an agent secret by name as shown. Never paste its value."
+                hint={tr(
+                  "One per line. Refer to an agent secret by name as shown. Never paste its value.",
+                )}
               />
             </>
           )}

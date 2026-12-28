@@ -8,6 +8,7 @@ import {
 import { Button } from "@lictory/ui/button";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { formValue } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // The second step of a password sign-in for accounts with two-factor
 // authentication: a code from the authenticator app, or one of the backup
@@ -46,10 +47,10 @@ export function SecondFactorForm({
       setError(
         result.error.code === "INVALID_TWO_FACTOR_COOKIE" ||
           result.error.code === "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"
-          ? "Sign-in expired or had too many attempts. Start over."
+          ? tr("Sign-in expired or had too many attempts. Start over.")
           : method === "totp"
-            ? "That code is not valid. Enter the current 6-digit code."
-            : "That backup code is not valid or was already used.",
+            ? tr("That code is not valid. Enter the current 6-digit code.")
+            : tr("That backup code is not valid or was already used."),
       );
       setPending(false);
       return;
@@ -61,14 +62,14 @@ export function SecondFactorForm({
     <ValidatedForm onSubmit={onSubmit} className="grid gap-4" key={method}>
       <p className="text-[13px] leading-5 text-muted-foreground">
         {method === "totp"
-          ? "Enter the code from your authenticator app."
-          : "Enter one of your backup codes. Each works once."}
+          ? tr("Enter the code from your authenticator app.")
+          : tr("Enter one of your backup codes. Each works once.")}
       </p>
       {method === "totp" ? (
         <FormField
           id="two-factor-code"
           name="code"
-          label="Authentication code"
+          label={tr("Authentication code")}
           inputMode="numeric"
           autoComplete="one-time-code"
           pattern="[0-9 ]{6,7}"
@@ -79,7 +80,7 @@ export function SecondFactorForm({
         <FormField
           id="backup-code"
           name="code"
-          label="Backup code"
+          label={tr("Backup code")}
           autoComplete="off"
           spellCheck={false}
           maxLength={40}
@@ -88,7 +89,7 @@ export function SecondFactorForm({
       )}
       <FormMessage>{error}</FormMessage>
       <Button size="lg" type="submit" className="w-full" disabled={pending}>
-        {pending ? "Verifying…" : "Verify"}
+        {pending ? tr("Verifying…") : tr("Verify")}
       </Button>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
         <button
@@ -100,15 +101,15 @@ export function SecondFactorForm({
           }}
         >
           {method === "totp"
-            ? "Use a backup code instead"
-            : "Use your authenticator app instead"}
+            ? tr("Use a backup code instead")
+            : tr("Use your authenticator app instead")}
         </button>
         <button
           type="button"
           className="rounded text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
           onClick={onCancel}
         >
-          Start over
+          {tr("Start over")}
         </button>
       </div>
     </ValidatedForm>

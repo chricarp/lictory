@@ -16,9 +16,9 @@ import { partDetails } from "@lictory/platform/components/workspace/part-choice"
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useCommand } from "./project-shared";
 import { InlineError } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, msg, tr, type Message } from "@lictory/core/i18n/text";
 
-const message = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+const message = (error: unknown) => errorText(error, String(error));
 
 // Which parts of Lictory the organization uses (docs/internals/parts.md).
 // Turning one on is instant; turning one off asks first, because it goes
@@ -60,7 +60,7 @@ export function OrganizationPartsSettings() {
       className="mt-6 border-t pt-5"
     >
       <h3 id="organization-parts" className="text-[13px] font-medium">
-        What this organization uses
+        {tr("What this organization uses")}
       </h3>
       <ul className="mt-3 divide-y divide-border/70 rounded-xl shadow-(--shadow-border)">
         {partIds.map((part) => {
@@ -76,19 +76,19 @@ export function OrganizationPartsSettings() {
                 {partDetails[part].icon}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[13px] font-medium">{partNames[part]}</p>
+                <p className="text-[13px] font-medium">{tr(partNames[part])}</p>
                 <p
                   id={`uses-${part}`}
                   className="mt-0.5 text-xs leading-5 text-muted-foreground"
                 >
-                  {partDetails[part].sentence}
+                  {tr(partDetails[part].sentence)}
                 </p>
               </div>
               {isAdmin ? (
                 <Switch
-                  aria-label={partNames[part]}
+                  aria-label={tr(partNames[part])}
                   aria-describedby={`uses-${part}`}
-                  title={last ? "Keep at least one part on" : undefined}
+                  title={last ? tr("Keep at least one part on") : undefined}
                   checked={shown[part]}
                   disabled={last || !!chosen}
                   onCheckedChange={(on) => {
@@ -100,7 +100,7 @@ export function OrganizationPartsSettings() {
                 />
               ) : (
                 <span className="text-xs text-muted-foreground">
-                  {shown[part] ? "On" : "Off"}
+                  {shown[part] ? tr("On") : tr("Off")}
                 </span>
               )}
             </li>
@@ -123,10 +123,13 @@ export function OrganizationPartsSettings() {
               className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/50 p-4 text-[13px]"
             >
               <div className="min-w-0 flex-1 basis-52">
-                <p className="font-medium">Planning for {p.name}</p>
+                <p className="font-medium">
+                  {tr("Planning for {name}", { name: p.name })}
+                </p>
                 <p className="mt-1 text-muted-foreground">
-                  Estimates and readiness checks are off. Use story points and
-                  warn when work starts before a specification is ready?
+                  {tr(
+                    "Estimates and readiness checks are off. Use story points and warn when work starts before a specification is ready?",
+                  )}
                 </p>
               </div>
               <Button
@@ -141,7 +144,7 @@ export function OrganizationPartsSettings() {
                   })
                 }
               >
-                Use defaults
+                {tr("Use defaults")}
               </Button>
             </div>
           ))}
@@ -157,10 +160,13 @@ export function OrganizationPartsSettings() {
   );
 }
 
-const goes: Record<Part, string> = {
-  work: "Proposals, reviews, planning, spaces, messages and Litto disappear for everyone. Tasks and boards stay.",
-  factory:
+const goes: Record<Part, Message> = {
+  work: msg(
+    "Proposals, reviews, planning, spaces, messages and Litto disappear for everyone. Tasks and boards stay.",
+  ),
+  factory: msg(
     "Agents, machines and code changes disappear for everyone. Automation pauses. Work items and boards stay.",
+  ),
 };
 
 function TurnOffDialog({
@@ -191,16 +197,16 @@ function TurnOffDialog({
       live = false;
     };
   }, [part, organization.id]);
-  const name = partNames[part];
+  const name = tr(partNames[part]);
   if (working)
     return (
       <Dialog
-        title={`${name} is still working`}
+        title={tr("{name} is still working", { name })}
         onClose={onClose}
         footer={
           <>
             <Button variant="secondary" onClick={onClose}>
-              Close
+              {tr("Close")}
             </Button>
             <Button
               render={
@@ -210,26 +216,31 @@ function TurnOffDialog({
                 />
               }
             >
-              See what is running
+              {tr("See what is running")}
             </Button>
           </>
         }
       >
         <p className="text-[13px] leading-5 text-muted-foreground">
-          {working === 1
-            ? "1 agent task is queued, working or waiting. Let it finish or cancel it, then turn the Factory off."
-            : `${working} agent tasks are queued, working or waiting. Let them finish or cancel them, then turn the Factory off.`}
+          {tr(
+            {
+              one: "{count} agent task is queued, working or waiting. Let it finish or cancel it, then turn the Factory off.",
+              other:
+                "{count} agent tasks are queued, working or waiting. Let them finish or cancel them, then turn the Factory off.",
+            },
+            { count: working },
+          )}
         </p>
       </Dialog>
     );
   return (
     <Dialog
-      title={`Turn off ${name}?`}
+      title={tr("Turn off {name}?", { name })}
       onClose={onClose}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             disabled={pending || working === undefined}
@@ -245,13 +256,14 @@ function TurnOffDialog({
               }
             }}
           >
-            {pending ? "Turning off…" : "Turn off"}
+            {pending ? tr("Turning off…") : tr("Turn off")}
           </Button>
         </>
       }
     >
       <p className="text-[13px] leading-5 text-muted-foreground">
-        {goes[part]} Nothing is deleted. Turn it back on to see the saved work.
+        {tr(goes[part])}{" "}
+        {tr("Nothing is deleted. Turn it back on to see the saved work.")}
       </p>
       <InlineError>{error}</InlineError>
     </Dialog>

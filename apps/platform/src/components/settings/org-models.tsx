@@ -37,9 +37,8 @@ import {
 import { Dialog } from "@lictory/ui/dialog";
 import { codingTools } from "@lictory/machine-protocol/profiles";
 import { ModelForm } from "./model-form";
-
-const servedBy = (factory: boolean) =>
-  factory ? "Litto, reviews and agents in Lictory" : "Litto and reviews";
+import { protocolText } from "./protocol-text";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
 
 export function OrganizationModels() {
   const query = useSettingsQuery<{ connections: ModelConnectionView[] }>(
@@ -63,13 +62,15 @@ export function OrganizationModels() {
     <SettingsSection
       id="model-connections"
       icon={<KeyRound />}
-      title="Model connections"
+      title={tr("Model connections")}
       description={
         !factory
-          ? "Litto, reviews and summaries use the model you choose here."
+          ? tr("Litto, reviews and summaries use the model you choose here.")
           : organization.parts.work
-            ? "Shared API keys can serve both Lictory and agents on machines."
-            : "What agents on machines think with. Lictory keeps the keys."
+            ? tr(
+                "Shared API keys can serve both Lictory and agents on machines.",
+              )
+            : tr("What agents on machines think with. Lictory keeps the keys.")
       }
       action={
         <Button
@@ -79,30 +80,49 @@ export function OrganizationModels() {
           onClick={() => setAdding(true)}
         >
           <Plus aria-hidden className="size-3.5" />
-          Connect a model
+          {tr("Connect a model")}
         </Button>
       }
     >
       {needsModel && connections && (
         <div className="space-y-2 border-b px-5 py-4 text-[13px]">
-          <p className="font-medium">Choose a model for Work &amp; Spaces</p>
+          <p className="font-medium">
+            {tr("Choose a model for Work & Spaces")}
+          </p>
           <p className="text-muted-foreground">
             {!isAdmin
-              ? "Ask an organization administrator to choose a shared model."
+              ? tr(
+                  "Ask an organization administrator to choose a shared model.",
+                )
               : suitable.length === 1
-                ? `You can use ${suitable[0]!.name} for ${servedBy(factory)}.`
+                ? factory
+                  ? tr(
+                      "You can use {name} for Litto, reviews and agents in Lictory.",
+                      { name: suitable[0]!.name },
+                    )
+                  : tr("You can use {name} for Litto and reviews.", {
+                      name: suitable[0]!.name,
+                    })
                 : suitable.length
-                  ? `Choose a shared connection below for ${servedBy(factory)}.`
+                  ? factory
+                    ? tr(
+                        "Choose a shared connection below for Litto, reviews and agents in Lictory.",
+                      )
+                    : tr(
+                        "Choose a shared connection below for Litto and reviews.",
+                      )
                   : factory
-                    ? "Connect a provider key for the organization. Personal keys and coding plans can’t be shared with Litto."
-                    : "Connect a provider key for the organization."}
+                    ? tr(
+                        "Connect a provider key for the organization. Personal keys and coding plans can’t be shared with Litto.",
+                      )
+                    : tr("Connect a provider key for the organization.")}
           </p>
           {user.instanceAdmin && !suitable.length && (
             <Button
               variant="secondary"
               render={<Link href={paths.admin("ai")} />}
             >
-              Set up the installation model
+              {tr("Set up the installation model")}
             </Button>
           )}
         </div>
@@ -114,8 +134,10 @@ export function OrganizationModels() {
           isEmpty={!connections.length}
           empty={
             factory
-              ? "No models yet. Connect one to give an agent its first task."
-              : "No models yet."
+              ? tr(
+                  "No models yet. Connect one to give an agent its first task.",
+                )
+              : tr("No models yet.")
           }
         >
           {connections.map((c) => (
@@ -161,7 +183,10 @@ function Connection({
         connection: ModelConnectionView;
       }>("checkModelConnection", ids);
       if (!connection.problem)
-        toast({ type: "success", title: c.name + " answered" });
+        toast({
+          type: "success",
+          title: tr("{name} answered", { name: c.name }),
+        });
       reload();
     } catch (e) {
       setError(message(e));
@@ -178,40 +203,44 @@ function Connection({
             {c.installation ? (
               organization.parts.factory && (
                 <StatusChip tone={c.enabled ? "success" : "neutral"}>
-                  {c.enabled ? "Available on machines" : "In Lictory only"}
+                  {c.enabled
+                    ? tr("Available on machines")
+                    : tr("In Lictory only")}
                 </StatusChip>
               )
             ) : !c.enabled ? (
-              <StatusChip>Off</StatusChip>
+              <StatusChip>{trc("feminine", "Off")}</StatusChip>
             ) : c.problem ? (
               <StatusChip tone="danger" icon={<CircleAlert />}>
-                Needs attention
+                {tr("Needs attention")}
               </StatusChip>
             ) : c.signIns && !signedIn ? (
-              <StatusChip tone="attention">Sign in needed</StatusChip>
+              <StatusChip tone="attention">{tr("Sign in needed")}</StatusChip>
             ) : c.checkedAt || signedIn ? (
               <StatusChip tone="success" icon={<Check />}>
-                {signedIn ? "Signed in" : "Connected"}
+                {signedIn ? tr("Signed in") : trc("feminine", "Connected")}
               </StatusChip>
             ) : null}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
             {[
               c.installation
-                ? "Provided by this installation"
+                ? tr("Provided by this installation")
                 : c.owner
                   ? c.owner.id === userId
-                    ? "Personal · Only you"
-                    : "Personal · " + c.owner.name
-                  : "Organization",
-              c.providerLabel !== c.name && c.providerLabel,
+                    ? tr("Personal · Only you")
+                    : tr("Personal · {name}", { name: c.owner.name })
+                  : tr("Organization"),
+              c.providerLabel &&
+                c.providerLabel !== c.name &&
+                protocolText(c.providerLabel),
             ]
               .filter(Boolean)
               .join(" · ")}
             {c.checkedAt && (
               <span title={absoluteTime(c.checkedAt)}>
-                {" "}
-                · Checked {relativeTime(c.checkedAt)}
+                {" · "}
+                {tr("Checked {time}", { time: relativeTime(c.checkedAt) })}
               </span>
             )}
           </div>
@@ -221,11 +250,11 @@ function Connection({
             <Button
               size="sm"
               variant="ghost"
-              title="The provider may bill one word"
+              title={tr("The provider may bill one word")}
               disabled={checking}
               onClick={check}
             >
-              {checking ? "Checking…" : "Check"}
+              {checking ? tr("Checking…") : tr("Check")}
             </Button>
           )}
           {c.steps.includes("change") && (
@@ -234,21 +263,23 @@ function Connection({
               variant="secondary"
               onClick={() => setEditing(true)}
             >
-              Edit
+              {tr("Edit")}
             </Button>
           )}
           {c.steps.includes("remove") && (
             <Button size="sm" variant="ghost" onClick={() => setRemoving(true)}>
-              Remove
+              {tr("Remove")}
             </Button>
           )}
         </div>
       </div>
-      <InlineError>{error ?? c.problem ?? undefined}</InlineError>
+      <InlineError>
+        {error ?? (c.problem ? trServer(c.problem) : undefined)}
+      </InlineError>
       {organization.parts.work && c.workModel && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
           <Check className="size-3.5" aria-hidden />
-          <span>Used by Litto and Work &amp; Spaces</span>
+          <span>{tr("Used by Litto and Work & Spaces")}</span>
           <span className="text-muted-foreground">{c.workModel}</span>
         </div>
       )}
@@ -265,14 +296,14 @@ function Connection({
             }}
           >
             {c.workModel
-              ? "Change model for Work & Spaces"
-              : "Use for Litto and Work & Spaces"}
+              ? tr("Change model for Work & Spaces")
+              : tr("Use for Litto and Work & Spaces")}
           </Button>
         )}
       {choosing && (
         <SettingsDialog
-          title="Choose a model for Work & Spaces"
-          action="Use model"
+          title={tr("Choose a model for Work & Spaces")}
+          action={tr("Use model")}
           onClose={() => setChoosing(false)}
           save={async () => {
             await callCapability("chooseWorkModel", { ...ids, model });
@@ -282,12 +313,17 @@ function Connection({
         >
           <p>
             {organization.parts.factory
-              ? "Litto, reviews, summaries and agents in Lictory"
-              : "Litto, reviews and summaries"}{" "}
-            will send requests to {c.name}.
+              ? tr(
+                  "Litto, reviews, summaries and agents in Lictory will send requests to {name}.",
+                  { name: c.name },
+                )
+              : tr(
+                  "Litto, reviews and summaries will send requests to {name}.",
+                  { name: c.name },
+                )}
           </p>
           <Choice
-            label="Model"
+            label={tr("Model")}
             value={model}
             options={c.models.map((m) => ({
               value: m.id,
@@ -300,11 +336,19 @@ function Connection({
       {c.models.length > 0 && (
         <details>
           <summary className="cursor-pointer rounded-sm text-xs font-medium focus-ring outline-none">
-            {c.models.length} {c.models.length === 1 ? "model" : "models"} ·{" "}
-            {c.models[0]!.label ?? c.models[0]!.id} by default
+            {tr(
+              {
+                one: "{count} model · {label} by default",
+                other: "{count} models · {label} by default",
+              },
+              {
+                count: c.models.length,
+                label: c.models[0]!.label ?? c.models[0]!.id,
+              },
+            )}
           </summary>
           <p className="my-2 text-xs text-muted-foreground">
-            Input and output per million tokens
+            {tr("Input and output per million tokens")}
           </p>
           {c.models.map((model) => (
             <div
@@ -314,10 +358,13 @@ function Connection({
               <span>{model.label ?? model.id}</span>
               {model.price ? (
                 <span className="tabular-nums">
-                  ${model.price.input} in · ${model.price.output} out
+                  {tr("${input} in · ${output} out", {
+                    input: model.price.input,
+                    output: model.price.output,
+                  })}
                 </span>
               ) : (
-                <span className="text-warning">Price unknown</span>
+                <span className="text-warning">{tr("Price unknown")}</span>
               )}
             </div>
           ))}
@@ -338,9 +385,9 @@ function Connection({
       )}
       {removing && (
         <SettingsDialog
-          title={"Remove " + c.name + "?"}
+          title={tr("Remove {name}?", { name: c.name })}
           danger
-          action="Remove"
+          action={tr("Remove")}
           disabled={blocked}
           onClose={() => setRemoving(false)}
           save={async () => {
@@ -350,17 +397,19 @@ function Connection({
           }}
         >
           <p>
-            Tasks using this connection lose model access immediately.{" "}
             {c.signIns
-              ? "The plan signs out on every machine."
-              : "Lictory forgets the key."}{" "}
-            Past spend stays in reports.
+              ? tr(
+                  "Tasks using this connection lose model access immediately. The plan signs out on every machine. Past spend stays in reports.",
+                )
+              : tr(
+                  "Tasks using this connection lose model access immediately. Lictory forgets the key. Past spend stays in reports.",
+                )}
           </p>
           {c.agents.length > 0 && (
             <div>
               {blocked
-                ? "Choose a different connection for these agents first."
-                : "These agents will lose this connection."}
+                ? tr("Choose a different connection for these agents first.")
+                : tr("These agents will lose this connection.")}
               {c.agents.map((a) => (
                 <Link
                   className="mt-1 block w-fit rounded-sm underline underline-offset-2 focus-ring outline-none"
@@ -407,7 +456,7 @@ function PlanMachines({
     } catch (error) {
       toast({
         type: "error",
-        title: "Could not start sign-in",
+        title: tr("Could not start sign-in"),
         description: message(error),
       });
     } finally {
@@ -416,21 +465,21 @@ function PlanMachines({
   }
   const [leaving, setLeaving] = useState<PlanSignInView>();
   const states = {
-    none: "Not signed in",
-    checking: "Checking",
-    signed_in: "Signed in",
-    ended: "Sign-in ended",
+    none: tr("Not signed in"),
+    checking: tr("Checking"),
+    signed_in: tr("Signed in"),
+    ended: tr("Sign-in ended"),
   };
   return (
     <div className="rounded-lg bg-muted/50 px-3 py-2">
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-2 text-xs font-medium">
           <Monitor aria-hidden className="size-3.5" />
-          Machines
+          {tr("Machines")}
         </span>
         <Button size="sm" variant="ghost" onClick={reload}>
           <RefreshCw aria-hidden className="size-3" />
-          Refresh
+          {tr("Refresh")}
         </Button>
       </div>
       {!machines.length && (
@@ -440,10 +489,10 @@ function PlanMachines({
               className="rounded-sm underline underline-offset-2 focus-ring outline-none"
               href={factoryPaths.machines(organization.slug)}
             >
-              Connect a machine with this coding tool.
+              {tr("Connect a machine with this coding tool.")}
             </Link>
           ) : (
-            "No machines signed in."
+            tr("No machines signed in.")
           )}
         </p>
       )}
@@ -460,11 +509,14 @@ function PlanMachines({
             <div>
               <span className="font-medium">{m.machine}</span>
               <div className="text-xs text-muted-foreground">
-                {m.leaving ? "Signing out" : states[m.state]}
+                {m.leaving ? tr("Signing out") : states[m.state]}
                 {m.account && " · " + m.account}
-                {m.until && " · Until " + absoluteTime(m.until)}
+                {m.until &&
+                  " · " + tr("Until {time}", { time: absoluteTime(m.until) })}
               </div>
-              {m.problem && <p className="text-xs text-warning">{m.problem}</p>}
+              {m.problem && (
+                <p className="text-xs text-warning">{trServer(m.problem)}</p>
+              )}
             </div>
             {connection.settings &&
               connection.enabled &&
@@ -476,7 +528,7 @@ function PlanMachines({
                   disabled={starting}
                   onClick={() => begin(m)}
                 >
-                  Sign in
+                  {tr("Sign in")}
                 </Button>
               )}
             {!m.leaving &&
@@ -487,7 +539,7 @@ function PlanMachines({
                   size="sm"
                   onClick={() => setLeaving(m)}
                 >
-                  Sign out
+                  {tr("Sign out")}
                 </Button>
               )}
           </div>
@@ -498,23 +550,33 @@ function PlanMachines({
           (m) => !m.leaving && (m.state === "none" || m.state === "ended"),
         ) && (
           <CommandBlock
-            label="Or run on the machine"
-            copyLabel="Copy sign-in command"
+            label={tr("Or run on the machine")}
+            copyLabel={tr("Copy sign-in command")}
           >
-            {`sudo lictory-machine sign-in ${/^[a-zA-Z0-9 ._-]+$/.test(connection.name) ? "'" + connection.name + "'" : connection.id}`}
+            {"sudo lictory-machine sign-in " +
+              (/^[a-zA-Z0-9 ._-]+$/.test(connection.name)
+                ? "'" + connection.name + "'"
+                : connection.id)}
           </CommandBlock>
         )}
       {terminal && connection.codingTool && (
         <Dialog
-          title={`Sign in to ${connection.name} on ${terminal.machine}`}
-          description="Follow the coding tool’s instructions. The login stays on this machine."
+          title={tr("Sign in to {connection} on {machine}", {
+            connection: connection.name,
+            machine: terminal.machine,
+          })}
+          description={tr(
+            "Follow the coding tool’s instructions. The login stays on this machine.",
+          )}
           onClose={() => {
             setTerminal(undefined);
             reload();
           }}
           width="max-w-3xl"
         >
-          <Suspense fallback={<p className="text-sm">Opening the terminal…</p>}>
+          <Suspense
+            fallback={<p className="text-sm">{tr("Opening the terminal…")}</p>}
+          >
             <PlanTerminal
               path={terminal.path}
               label={codingTools[connection.codingTool].label}
@@ -525,15 +587,17 @@ function PlanMachines({
                 if (problem)
                   toast({
                     type: "error",
-                    title: "Sign-in failed",
+                    title: tr("Sign-in failed"),
                     description: problem,
                   });
                 else
                   toast({
                     type: "success",
                     title: account
-                      ? `Signed in as ${account}`
-                      : `Signed in on ${terminal.machine}`,
+                      ? tr("Signed in as {account}", { account })
+                      : tr("Signed in on {machine}", {
+                          machine: terminal.machine,
+                        }),
                   });
               }}
             />
@@ -542,8 +606,8 @@ function PlanMachines({
       )}
       {leaving && (
         <SettingsDialog
-          title={"Sign out on " + leaving.machine + "?"}
-          action="Sign out"
+          title={tr("Sign out on {machine}?", { machine: leaving.machine })}
+          action={tr("Sign out")}
           danger
           onClose={() => setLeaving(undefined)}
           save={async () => {
@@ -556,8 +620,10 @@ function PlanMachines({
             reload();
           }}
         >
-          This machine will forget the login. New tasks using {connection.name}{" "}
-          need a signed-in machine.
+          {tr(
+            "This machine will forget the login. New tasks using {connection} need a signed-in machine.",
+            { connection: connection.name },
+          )}
         </SettingsDialog>
       )}
     </div>

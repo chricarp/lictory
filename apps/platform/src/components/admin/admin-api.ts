@@ -1,9 +1,10 @@
 import { absoluteTime, formatDate } from "@lictory/core/lib/work-items";
 import { useCallback, useEffect, useState } from "react";
+import { msg, tr, trServer, type Message } from "@lictory/core/i18n/text";
 
 // The admin console's client for /api/admin/*. The server authorizes every
 // call against the session (instance administrators only); this only turns
-// its answers into data or a readable error.
+// its answers into data or a readable error, in the reader's language.
 
 export type SignUpMode = "invite" | "closed" | "open";
 
@@ -158,8 +159,11 @@ export async function adminRequest<T>(
     (T & { error?: { message?: string } }) | null;
   if (!response.ok || !body)
     throw new Error(
-      body?.error?.message ??
-        `The admin console could not reach the server (HTTP ${response.status}).`,
+      body?.error?.message
+        ? trServer(body.error.message)
+        : tr("The admin console could not reach the server (HTTP {status}).", {
+            status: response.status,
+          }),
     );
   return body;
 }
@@ -179,7 +183,7 @@ export function useAdminResource<T>(path: string) {
       })
       .catch((e: unknown) => {
         if (current)
-          setError(e instanceof Error ? e.message : "Could not load.");
+          setError(e instanceof Error ? e.message : tr("Could not load."));
       });
     return () => {
       current = false;
@@ -191,19 +195,23 @@ export function useAdminResource<T>(path: string) {
 
 export const signUpModeWords: Record<
   SignUpMode,
-  { title: string; detail: string }
+  { title: Message; detail: Message }
 > = {
   invite: {
-    title: "By invitation",
-    detail: "Accounts come from organization invitations, or you create them.",
+    title: msg("By invitation"),
+    detail: msg(
+      "Accounts come from organization invitations, or you create them.",
+    ),
   },
   closed: {
-    title: "Administrators only",
-    detail: "Only instance administrators create accounts.",
+    title: msg("Administrators only"),
+    detail: msg("Only instance administrators create accounts."),
   },
   open: {
-    title: "Anyone",
-    detail: "Anyone who can reach this server. Use only on a private network.",
+    title: msg("Anyone"),
+    detail: msg(
+      "Anyone who can reach this server. Use only on a private network.",
+    ),
   },
 };
 

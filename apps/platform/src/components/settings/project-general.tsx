@@ -14,6 +14,7 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 import { useCommand } from "@lictory/platform/components/settings/project-shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export function ProjectGeneral({
   project,
@@ -25,13 +26,17 @@ export function ProjectGeneral({
   const { run, error } = useCommand();
   return (
     <>
-      <SettingsSection id="general" icon={<FolderKanban />} title="General">
+      <SettingsSection
+        id="general"
+        icon={<FolderKanban />}
+        title={tr("General")}
+      >
         <SettingsBody className="flex flex-col gap-4">
           <label className="flex flex-col gap-1 text-[13px]">
-            <span className="font-medium">Name</span>
+            <span className="font-medium">{tr("Name")}</span>
             <Input
               key={project.name}
-              aria-label="Project name"
+              aria-label={tr("Project name")}
               className="h-9 text-[13px]"
               defaultValue={project.name}
               disabled={!canEdit}
@@ -52,16 +57,16 @@ export function ProjectGeneral({
             htmlFor="project-description"
             className="flex flex-col gap-1 text-[13px]"
           >
-            <span className="font-medium">Description</span>
+            <span className="font-medium">{tr("Description")}</span>
             <Textarea
               id="project-description"
               key={project.description ?? ""}
-              aria-label="Project description"
+              aria-label={tr("Project description")}
               rows={3}
               maxLength={2000}
               defaultValue={project.description ?? ""}
               disabled={!canEdit}
-              placeholder="e.g. Checkout, payments and refunds"
+              placeholder={tr("e.g. Checkout, payments and refunds")}
               className="w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-[13px] shadow-xs outline-none placeholder:text-placeholder focus:border-primary/60 focus:ring-3 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60 touch:text-base"
               onBlur={(e) => {
                 const description = e.currentTarget.value.trim() || null;
@@ -75,14 +80,16 @@ export function ProjectGeneral({
             />
           </label>
           <div className="flex flex-col gap-1 text-[13px]">
-            <span className="font-medium">Key</span>
+            <span className="font-medium">{tr("Key")}</span>
             <span className="flex items-center gap-2">
               <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs font-semibold">
                 {project.key}
               </span>
               <span className="text-xs text-muted-foreground">
-                Items are numbered {project.key}-1, {project.key}-2… Cannot be
-                changed.
+                {tr(
+                  "Items are numbered {projectKey}-1, {projectKey}-2… Cannot be changed.",
+                  { projectKey: project.key },
+                )}
               </span>
             </span>
           </div>
@@ -105,11 +112,13 @@ function ArchiveProject({ project }: { project: Project }) {
     <SettingsSection
       id="archive"
       icon={archived ? <ArchiveRestore /> : <Archive />}
-      title={archived ? "Restore project" : "Archive project"}
+      title={archived ? tr("Restore project") : tr("Archive project")}
       description={
         archived
-          ? "This project is archived."
-          : "Hides the project and stops new work. Everything is kept and can be restored."
+          ? tr("This project is archived.")
+          : tr(
+              "Hides the project and stops new work. Everything is kept and can be restored.",
+            )
       }
       action={
         !allowed ? undefined : archived ? (
@@ -124,7 +133,7 @@ function ArchiveProject({ project }: { project: Project }) {
               })
             }
           >
-            <ArchiveRestore className="size-3.5" /> Restore
+            <ArchiveRestore className="size-3.5" /> {tr("Restore")}
           </Button>
         ) : confirming ? (
           <div className="flex gap-1.5">
@@ -133,7 +142,7 @@ function ArchiveProject({ project }: { project: Project }) {
               variant="ghost"
               onClick={() => setConfirming(false)}
             >
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               size="sm"
@@ -148,7 +157,7 @@ function ArchiveProject({ project }: { project: Project }) {
                   router.push(paths.settings(organization.slug, "projects"));
               }}
             >
-              Archive {project.key}
+              {tr("Archive {projectKey}", { projectKey: project.key })}
             </Button>
           </div>
         ) : (
@@ -157,7 +166,7 @@ function ArchiveProject({ project }: { project: Project }) {
             variant="secondary"
             onClick={() => setConfirming(true)}
           >
-            <Archive className="size-3.5" /> Archive…
+            <Archive className="size-3.5" /> {tr("Archive…")}
           </Button>
         )
       }
@@ -165,8 +174,12 @@ function ArchiveProject({ project }: { project: Project }) {
         allowed
           ? undefined
           : project.visibility === "members"
-            ? "Only this project’s administrators can archive or restore it."
-            : "Only organization administrators can archive or restore this project."
+            ? tr(
+                "Only this project’s administrators can archive or restore it.",
+              )
+            : tr(
+                "Only organization administrators can archive or restore this project.",
+              )
       }
     >
       {error ? (

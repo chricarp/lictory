@@ -29,6 +29,7 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // Active and archived projects. Live entities win over the directory so an
 // archive or rename shows up without waiting for the next directory refresh.
@@ -54,7 +55,7 @@ export function OrganizationProjects() {
       <SettingsSection
         id="projects"
         icon={<FolderKanban />}
-        title="Projects"
+        title={tr("Projects")}
         action={
           isAdmin && !creating ? (
             <Button
@@ -62,12 +63,15 @@ export function OrganizationProjects() {
               variant="secondary"
               onClick={() => setCreating(true)}
             >
-              <Plus className="size-3.5" /> New project
+              <Plus className="size-3.5" /> {tr("New project")}
             </Button>
           ) : undefined
         }
       >
-        <SettingsList isEmpty={active.length === 0} empty="No active projects">
+        <SettingsList
+          isEmpty={active.length === 0}
+          empty={tr("No active projects")}
+        >
           {active.map((p) => (
             <ProjectRow key={p.id} project={p} onError={setError} />
           ))}
@@ -76,8 +80,13 @@ export function OrganizationProjects() {
           <Collapsible className="border-t border-border">
             <CollapsibleTrigger className="group inline-flex items-center gap-1 px-5 py-3 text-xs text-muted-foreground transition-colors duration-100 hover:text-foreground">
               <ChevronDown className="size-3 transition-transform duration-150 group-data-open:rotate-180" />
-              {archived.length} archived project
-              {archived.length === 1 ? "" : "s"}
+              {tr(
+                {
+                  one: "{count} archived project",
+                  other: "{count} archived projects",
+                },
+                { count: archived.length },
+              )}
             </CollapsibleTrigger>
             <CollapsiblePanel className="divide-y divide-border border-t border-border text-[length:inherit] leading-[inherit] text-inherit">
               {archived.map((p) => (
@@ -94,13 +103,13 @@ export function OrganizationProjects() {
         {isAdmin && creating && (
           <div className="border-t border-border bg-muted/40 px-5 pb-5">
             <div className="flex items-center justify-between pt-4">
-              <p className="text-[13px] font-medium">New project</p>
+              <p className="text-[13px] font-medium">{tr("New project")}</p>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => setCreating(false)}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
             </div>
             <div className="[&>form]:mt-4 [&>form]:max-w-md">
@@ -117,7 +126,7 @@ export function OrganizationProjects() {
       </SettingsSection>
       {!isAdmin && (
         <ReadOnlyNotice>
-          Only organization administrators create projects.
+          {tr("Only organization administrators create projects.")}
         </ReadOnlyNotice>
       )}
     </>
@@ -157,9 +166,12 @@ function ProjectRow({
       });
     } catch (e) {
       onError(
-        e instanceof Error
-          ? e.message
-          : `${project.name} was not ${archived ? "restored" : "archived"}.`,
+        errorText(
+          e,
+          archived
+            ? tr("{project} was not restored.", { project: project.name })
+            : tr("{project} was not archived.", { project: project.name }),
+        ),
       );
     } finally {
       setPending(false);
@@ -178,7 +190,7 @@ function ProjectRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate font-medium">{project.name}</span>
-          {archived && <Badge>Archived</Badge>}
+          {archived && <Badge>{tr("Archived")}</Badge>}
         </div>
         <p className="truncate text-xs text-muted-foreground">
           {project.visibility === "members" && (
@@ -187,20 +199,27 @@ function ProjectRow({
               <span className="mx-1.5 text-muted-foreground/50">·</span>
             </>
           )}
-          {members.length} {members.length === 1 ? "member" : "members"}
+          {tr(
+            { one: "{count} member", other: "{count} members" },
+            { count: members.length },
+          )}
           <span className="mx-1.5 text-muted-foreground/50">·</span>
           {admins.length
-            ? `Admins: ${admins.map((a) => memberName(a.userId)).join(", ")}`
-            : "No project admins"}
+            ? tr("Admins: {names}", {
+                names: admins.map((a) => memberName(a.userId)).join(", "),
+              })
+            : tr("No project admins")}
         </p>
       </div>
       {!archived && (
         <Tooltip
-          label={canManage(project.id) ? "Project settings" : "View settings"}
+          label={
+            canManage(project.id) ? tr("Project settings") : tr("View settings")
+          }
         >
           <Link
             href={paths.projectSettings(organization.slug, project.key)}
-            aria-label={`${project.name} settings`}
+            aria-label={tr("{project} settings", { project: project.name })}
             className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           >
             <Settings2 className="size-3.5" />
@@ -208,15 +227,15 @@ function ProjectRow({
         </Tooltip>
       )}
       {canArchiveProject(directory, userId, isAdmin, project.id) && (
-        <Tooltip label={archived ? "Restore" : "Archive"}>
+        <Tooltip label={archived ? tr("Restore") : tr("Archive")}>
           <Button
             size="icon"
             variant="ghost"
             disabled={pending}
             aria-label={
               archived
-                ? `Restore project ${project.name}`
-                : `Archive project ${project.name}`
+                ? tr("Restore project {project}", { project: project.name })
+                : tr("Archive project {project}", { project: project.name })
             }
             onClick={() => void toggleArchive()}
           >

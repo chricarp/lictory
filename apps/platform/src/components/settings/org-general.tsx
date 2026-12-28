@@ -32,11 +32,18 @@ import {
   SettingsBody,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import {
+  errorText,
+  msg,
+  tr,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
 
 export function OrganizationGeneral() {
   const { organization, isAdmin } = useWorkspace();
   return (
-    <SettingsSection id="general" icon={<Building2 />} title="General">
+    <SettingsSection id="general" icon={<Building2 />} title={tr("General")}>
       <SettingsBody>
         {isAdmin ? (
           <RenameOrganization
@@ -51,7 +58,9 @@ export function OrganizationGeneral() {
           />
         ) : (
           <dl className="grid gap-1 text-[13px]">
-            <dt className="text-xs text-muted-foreground">Organization name</dt>
+            <dt className="text-xs text-muted-foreground">
+              {tr("Organization name")}
+            </dt>
             <dd className="font-medium">{organization.name}</dd>
           </dl>
         )}
@@ -60,7 +69,7 @@ export function OrganizationGeneral() {
         ) : (
           <dl className="mt-4 grid gap-1 text-[13px]">
             <dt className="text-xs text-muted-foreground">
-              Organization handle
+              {tr("Organization handle")}
             </dt>
             <dd className="font-mono">{organization.slug}</dd>
           </dl>
@@ -70,9 +79,11 @@ export function OrganizationGeneral() {
         {/* Support and upgrades ask which release this is; the web app and
             the server ship together in one release. */}
         <dl className="mt-6 grid gap-1 border-t pt-4 text-[13px]">
-          <dt className="text-xs text-muted-foreground">Lictory release</dt>
+          <dt className="text-xs text-muted-foreground">
+            {tr("Lictory release")}
+          </dt>
           <dd className="font-medium tabular-nums" data-release>
-            {APP_VERSION ? `v${APP_VERSION}` : "Development build"}
+            {APP_VERSION ? `v${APP_VERSION}` : tr("Development build")}
           </dd>
         </dl>
       </SettingsBody>
@@ -106,9 +117,7 @@ function ChangeOrganizationHandle() {
           // also discards stale directory data when there are no item changes.
           router.replace(paths.settings(result.data.slug, "general"));
         } catch (err) {
-          setError(
-            err instanceof Error ? err.message : "Could not change the handle.",
-          );
+          setError(errorText(err, tr("Could not change the handle.")));
         } finally {
           setPending(false);
         }
@@ -127,7 +136,7 @@ function ChangeOrganizationHandle() {
       {status.handle !== organization.slug && (
         <div
           role="note"
-          aria-label="Organization handle warning"
+          aria-label={tr("Organization handle warning")}
           className="flex gap-2 rounded-lg border border-warning/25 bg-warning/5 p-3"
         >
           <TriangleAlert
@@ -135,7 +144,7 @@ function ChangeOrganizationHandle() {
             className="mt-0.5 size-4 shrink-0 text-warning"
           />
           <p className="text-xs leading-5 font-medium">
-            Existing links will stop working
+            {tr("Existing links will stop working")}
           </p>
         </div>
       )}
@@ -148,7 +157,7 @@ function ChangeOrganizationHandle() {
           pending || status.blocked || status.handle === organization.slug
         }
       >
-        {pending ? "Saving…" : "Save handle"}
+        {pending ? tr("Saving…") : tr("Save handle")}
       </Button>
     </form>
   );
@@ -156,26 +165,38 @@ function ChangeOrganizationHandle() {
 
 const logoFields: {
   kind: LogoKind;
-  label: string;
-  hint: string;
+  label: Message;
+  hint: Message;
+  upload: Message;
+  remove: Message;
+  alt: (organization: string) => string;
   preview: string;
 }[] = [
   {
     kind: "mark",
-    label: "Logomark",
-    hint: "Square, at least 64×64",
+    label: msg("Logomark"),
+    upload: msg("Upload logomark"),
+    remove: msg("Remove logomark"),
+    alt: (organization) => tr("{organization} logomark", { organization }),
+    hint: msg("Square, at least 64×64"),
     preview: "size-12",
   },
   {
     kind: "full",
-    label: "Full logo",
-    hint: "Wide, about 6:1. Replaces the name in the sidebar",
+    label: msg("Full logo"),
+    upload: msg("Upload full logo"),
+    remove: msg("Remove full logo"),
+    alt: (organization) => tr("{organization} full logo", { organization }),
+    hint: msg("Wide, about 6:1. Replaces the name in the sidebar"),
     preview: "h-12 w-48",
   },
   {
     kind: "icon",
-    label: "Browser icon",
-    hint: "Square, at least 48×48. Defaults to the logomark",
+    label: msg("Browser icon"),
+    upload: msg("Upload browser icon"),
+    remove: msg("Remove browser icon"),
+    alt: (organization) => tr("{organization} browser icon", { organization }),
+    hint: msg("Square, at least 48×48. Defaults to the logomark"),
     preview: "size-12",
   },
 ];
@@ -207,10 +228,12 @@ function Branding() {
         const body = (await response.json().catch(() => null)) as {
           error?: string;
         } | null;
-        throw new Error(body?.error ?? "The logo was not saved.");
+        throw new Error(
+          body?.error ? trServer(body.error) : tr("The logo was not saved."),
+        );
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The logo was not saved.");
+      setError(e instanceof Error ? e.message : tr("The logo was not saved."));
     } finally {
       setPending(null);
     }
@@ -231,7 +254,7 @@ function Branding() {
               {src ? (
                 <img
                   src={src}
-                  alt={`${organization.name} ${field.label.toLowerCase()}`}
+                  alt={field.alt(organization.name)}
                   className="max-h-full max-w-full object-contain"
                 />
               ) : (
@@ -240,8 +263,8 @@ function Branding() {
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium">{field.label}</p>
-              <p className="text-xs text-muted-foreground">{field.hint}</p>
+              <p className="text-[13px] font-medium">{tr(field.label)}</p>
+              <p className="text-xs text-muted-foreground">{tr(field.hint)}</p>
             </div>
             {isAdmin && (
               <div className="flex shrink-0 gap-1.5">
@@ -250,7 +273,7 @@ function Branding() {
                   type="file"
                   accept={ACCEPT_LOGO}
                   className="sr-only"
-                  aria-label={`Upload ${field.label.toLowerCase()}`}
+                  aria-label={tr(field.upload)}
                   disabled={pending !== null}
                   onChange={(e) => {
                     const file = e.target.files?.[0] ?? null;
@@ -265,20 +288,20 @@ function Branding() {
                   onClick={() => document.getElementById(inputId)?.click()}
                 >
                   {pending === field.kind
-                    ? "Saving…"
+                    ? tr("Saving…")
                     : src
-                      ? "Replace"
-                      : "Upload"}
+                      ? tr("Replace")
+                      : tr("Upload")}
                 </Button>
                 {src && (
                   <Button
                     size="sm"
                     variant="ghost"
                     disabled={pending !== null}
-                    aria-label={`Remove ${field.label.toLowerCase()}`}
+                    aria-label={tr(field.remove)}
                     onClick={() => void change(field.kind, null)}
                   >
-                    Remove
+                    {tr("Remove")}
                   </Button>
                 )}
               </div>
@@ -287,7 +310,9 @@ function Branding() {
         );
       })}
       <p className="text-xs text-muted-foreground">
-        PNG, JPEG or WebP, up to {MAX_LOGO_SIZE / 1024} KB.
+        {tr("PNG, JPEG or WebP, up to {size} KB.", {
+          size: MAX_LOGO_SIZE / 1024,
+        })}
       </p>
       <InlineError>{error}</InlineError>
       <BrandColor key={organization.brandColor ?? "default"} />
@@ -300,7 +325,7 @@ function LogoFallback({ kind }: { kind: LogoKind }) {
   const { organization } = useWorkspace();
   return (
     <span
-      aria-label="Not set; the default is shown"
+      aria-label={tr("Not set; the default is shown")}
       role="img"
       className="grid place-items-center opacity-60"
     >
@@ -339,9 +364,7 @@ function BrandColor() {
         color: next,
       });
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The brand color was not saved.",
-      );
+      setError(errorText(e, tr("The brand color was not saved.")));
     } finally {
       setPending(false);
     }
@@ -350,9 +373,10 @@ function BrandColor() {
     <div className="space-y-3 border-t border-border pt-4">
       <div className="flex flex-wrap items-center gap-4">
         <div className="min-w-0 flex-1 basis-56">
-          <p className="text-[13px] font-medium">Brand color</p>
+          <p className="text-[13px] font-medium">{tr("Brand color")}</p>
           <p className="text-xs text-muted-foreground">
-            Tints buttons, accents and emails. <LearnMore page="branding" />
+            {tr("Tints buttons, accents and emails.")}{" "}
+            <LearnMore page="branding" />
           </p>
         </div>
         {isAdmin ? (
@@ -363,23 +387,25 @@ function BrandColor() {
               if (color) void save(color);
               else
                 setError(
-                  "Enter the color as six hexadecimal digits, for example #1d4ed8.",
+                  tr(
+                    "Enter the color as six hexadecimal digits, for example #1d4ed8.",
+                  ),
                 );
             }}
           >
             <input
               type="color"
-              aria-label="Pick brand color"
+              aria-label={tr("Pick brand color")}
               value={color ?? saved ?? DEFAULT_BRAND_DRAFT}
               onChange={(e) => setDraft(e.target.value)}
               disabled={pending}
               className="size-8 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0.5"
             />
             <Input
-              aria-label="Brand color"
+              aria-label={tr("Brand color")}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="e.g. #1d4ed8"
+              placeholder={tr("e.g. #1d4ed8")}
               spellCheck={false}
               maxLength={7}
               disabled={pending}
@@ -390,7 +416,7 @@ function BrandColor() {
               size="sm"
               disabled={pending || !draft.trim() || color === saved}
             >
-              {pending ? "Saving…" : "Save color"}
+              {pending ? tr("Saving…") : tr("Save color")}
             </Button>
             {saved && (
               <Button
@@ -398,10 +424,10 @@ function BrandColor() {
                 size="sm"
                 variant="ghost"
                 disabled={pending}
-                aria-label="Reset brand color"
+                aria-label={tr("Reset brand color")}
                 onClick={() => void save(null)}
               >
-                Reset
+                {tr("Reset")}
               </Button>
             )}
           </form>
@@ -409,7 +435,7 @@ function BrandColor() {
           <p className="shrink-0 font-mono text-[13px]">
             {saved ?? (
               <span className="font-sans text-muted-foreground">
-                Lictory default
+                {tr("Lictory default")}
               </span>
             )}
           </p>
@@ -424,23 +450,31 @@ function BrandColor() {
 function BrandPreview({ color }: { color: string }) {
   const palette = brandPalette(color);
   const same = (tone: string) => tone.toLowerCase() === color.toLowerCase();
-  const adjusted = [
-    !same(palette.light.color) && `${palette.light.color} on light surfaces`,
-    !same(palette.dark.color) && `${palette.dark.color} on dark surfaces`,
-  ].filter(Boolean);
+  const light = palette.light.color;
+  const dark = palette.dark.color;
+  const adjusted = same(light)
+    ? same(dark)
+      ? null
+      : tr("Shown as {dark} on dark surfaces for contrast.", { dark })
+    : same(dark)
+      ? tr("Shown as {light} on light surfaces for contrast.", { light })
+      : tr(
+          "Shown as {light} on light surfaces and {dark} on dark surfaces for contrast.",
+          { light, dark },
+        );
   const tones = [
-    { label: "Light", surface: "#ffffff", tone: palette.light },
-    { label: "Dark", surface: "#141518", tone: palette.dark },
+    { link: tr("Light link"), surface: "#ffffff", tone: palette.light },
+    { link: tr("Dark link"), surface: "#141518", tone: palette.dark },
   ];
   return (
     <div
       className="flex flex-wrap gap-2"
       role="group"
-      aria-label="Brand color preview"
+      aria-label={tr("Brand color preview")}
     >
-      {tones.map(({ label, surface, tone }) => (
+      {tones.map(({ link, surface, tone }) => (
         <div
-          key={label}
+          key={surface}
           className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
           style={{ backgroundColor: surface }}
         >
@@ -448,17 +482,15 @@ function BrandPreview({ color }: { color: string }) {
             className="rounded-full px-3 py-1 text-xs font-medium"
             style={{ backgroundColor: tone.color, color: tone.foreground }}
           >
-            Button
+            {tr("Button")}
           </span>
           <span className="text-xs font-medium" style={{ color: tone.color }}>
-            {label} link
+            {link}
           </span>
         </div>
       ))}
-      {adjusted.length > 0 && (
-        <p className="basis-full text-xs text-muted-foreground">
-          Shown as {adjusted.join(" and ")} for contrast.
-        </p>
+      {adjusted && (
+        <p className="basis-full text-xs text-muted-foreground">{adjusted}</p>
       )}
     </div>
   );
@@ -484,14 +516,14 @@ function RenameOrganization({
         try {
           await onRename(value.trim());
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Could not rename.");
+          setError(errorText(err, tr("Could not rename.")));
         } finally {
           setPending(false);
         }
       }}
     >
       <label className="block text-[13px] font-medium">
-        Organization name
+        {tr("Organization name")}
         <div className="mt-1.5 flex gap-2">
           <Input
             className="h-8 max-w-sm rounded-md text-sm"
@@ -503,7 +535,7 @@ function RenameOrganization({
             type="submit"
             disabled={pending || !value.trim() || value.trim() === name}
           >
-            {pending ? "Saving…" : "Rename"}
+            {pending ? tr("Saving…") : tr("Rename")}
           </Button>
         </div>
       </label>

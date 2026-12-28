@@ -23,22 +23,29 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import {
+  errorText,
+  msg,
+  tr,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
 
-const categories: { value: AuditCategory | "all"; label: string }[] = [
-  { value: "all", label: "All activity" },
-  { value: "membership", label: "Members & roles" },
+const categories: { value: AuditCategory | "all"; label: Message }[] = [
+  { value: "all", label: msg("All activity") },
+  { value: "membership", label: msg("Members & roles") },
   // Who and what can act or read: tokens, agents, runners, private
   // channels, Slack and event webhooks.
-  { value: "access", label: "Access" },
-  { value: "organization", label: "Organization" },
-  { value: "configuration", label: "Configuration" },
+  { value: "access", label: msg("Access") },
+  { value: "organization", label: msg("Organization") },
+  { value: "configuration", label: msg("Configuration") },
   // Agents' calls, Autopilot's merges and Definition of Done checks people
   // passed by hand: what acted in place of a person or of evidence.
-  { value: "agent", label: "Agents, Autopilot & Done" },
+  { value: "agent", label: msg("Agents, Autopilot & Done") },
 ];
 const categoryLabel = Object.fromEntries(
   categories.map((c) => [c.value, c.label]),
-) as Record<AuditCategory, string>;
+) as Record<AuditCategory, Message>;
 
 type Filters = {
   category: AuditCategory | "all";
@@ -74,7 +81,7 @@ export function OrganizationAudit() {
   if (!isAdmin)
     return (
       <ReadOnlyNotice>
-        Only organization administrators can view the audit log.
+        {tr("Only organization administrators can view the audit log.")}
       </ReadOnlyNotice>
     );
   return <AuditLog />;
@@ -106,8 +113,7 @@ export function AuditLog({ projectId }: { projectId?: string }) {
       })
       .catch(
         (e: unknown) =>
-          current &&
-          setError(e instanceof Error ? e.message : "Could not load."),
+          current && setError(errorText(e, tr("Could not load."))),
       );
     return () => {
       current = false;
@@ -129,7 +135,7 @@ export function AuditLog({ projectId }: { projectId?: string }) {
         nextCursor: next.nextCursor,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load.");
+      setError(errorText(e, tr("Could not load.")));
     } finally {
       setLoadingMore(false);
     }
@@ -153,14 +159,14 @@ export function AuditLog({ projectId }: { projectId?: string }) {
     <SettingsSection
       id="audit"
       icon={<ScrollText />}
-      title="Audit log"
+      title={tr("Audit log")}
       action={
         <Button
           size="sm"
           variant="secondary"
           onClick={() => window.location.assign(exportUrl())}
         >
-          <Download className="size-3.5" /> Export CSV
+          <Download className="size-3.5" /> {tr("Export CSV")}
         </Button>
       }
     >
@@ -169,7 +175,7 @@ export function AuditLog({ projectId }: { projectId?: string }) {
           control with the same gap. */}
       <SettingsBody className="grid grid-cols-2 items-end gap-x-3 gap-y-4 py-3 md:grid-cols-4">
         <div className="min-w-0 text-[13px] font-medium">
-          <span id="audit-category-label">Activity</span>
+          <span id="audit-category-label">{tr("Activity")}</span>
           <DropdownSelect
             aria-labelledby="audit-category-label"
             className="mt-1.5 w-full"
@@ -179,21 +185,23 @@ export function AuditLog({ projectId }: { projectId?: string }) {
             {categories.map((c) => (
               <DropdownSelectOption key={c.value} value={c.value}>
                 {c.value === "agent" && !organization.parts.factory
-                  ? "Automation"
-                  : c.label}
+                  ? tr("Automation")
+                  : tr(c.label)}
               </DropdownSelectOption>
             ))}
           </DropdownSelect>
         </div>
         <div className="min-w-0 text-[13px] font-medium">
-          <span id="audit-actor-label">Person</span>
+          <span id="audit-actor-label">{tr("Person")}</span>
           <DropdownSelect
             aria-labelledby="audit-actor-label"
             className="mt-1.5 w-full"
             value={filters.actorId}
             onValueChange={(v) => set({ actorId: v })}
           >
-            <DropdownSelectOption value="anyone">Anyone</DropdownSelectOption>
+            <DropdownSelectOption value="anyone">
+              {tr("Anyone")}
+            </DropdownSelectOption>
             {members.map((m) => (
               <DropdownSelectOption key={m.id} value={m.id}>
                 {m.name}
@@ -202,7 +210,7 @@ export function AuditLog({ projectId }: { projectId?: string }) {
           </DropdownSelect>
         </div>
         <label className="block min-w-0 text-[13px] font-medium">
-          From (UTC)
+          {tr("From (UTC)")}
           <Input
             type="date"
             value={filters.from}
@@ -213,7 +221,7 @@ export function AuditLog({ projectId }: { projectId?: string }) {
           />
         </label>
         <label className="block min-w-0 text-[13px] font-medium">
-          To (UTC)
+          {tr("To (UTC)")}
           <Input
             type="date"
             value={filters.to}
@@ -233,11 +241,14 @@ export function AuditLog({ projectId }: { projectId?: string }) {
         {page === null ? (
           !error && (
             <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">
-              Loading…
+              {tr("Loading…")}
             </p>
           )
         ) : (
-          <SettingsList isEmpty={page.entries.length === 0} empty="No entries">
+          <SettingsList
+            isEmpty={page.entries.length === 0}
+            empty={tr("No entries")}
+          >
             {page.entries.map((entry) => (
               <AuditRow key={`${entry.source}:${entry.id}`} entry={entry} />
             ))}
@@ -252,7 +263,7 @@ export function AuditLog({ projectId }: { projectId?: string }) {
             disabled={loadingMore}
             onClick={() => void loadMore()}
           >
-            {loadingMore ? "Loading…" : "Show older entries"}
+            {loadingMore ? tr("Loading…") : tr("Show older entries")}
           </Button>
         </div>
       )}
@@ -267,7 +278,7 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
     <div className="px-5 py-2.5 text-[13px]" data-testid="audit-entry">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span className="font-medium">{entry.actor?.name ?? "Lictory"}</span>
-        <span className="min-w-0 flex-1">{entry.summary}</span>
+        <span className="min-w-0 flex-1">{trServer(entry.summary)}</span>
         <time
           dateTime={entry.at}
           className="shrink-0 text-xs text-muted-foreground tabular-nums"
@@ -278,15 +289,15 @@ function AuditRow({ entry }: { entry: AuditEntry }) {
       <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <Badge>
           {entry.category === "agent" && !organization.parts.factory
-            ? "Automation"
-            : categoryLabel[entry.category]}
+            ? tr("Automation")
+            : tr(categoryLabel[entry.category])}
         </Badge>
         {entry.actor?.email && <span>{entry.actor.email}</span>}
         {hasDetail && (
           <Collapsible className="w-full">
             <CollapsibleTrigger className="group inline-flex w-fit cursor-pointer items-center gap-1 select-none hover:text-foreground">
               <ChevronRight className="size-3 transition-transform duration-150 group-data-open:rotate-90" />
-              Details
+              {tr("Details")}
             </CollapsibleTrigger>
             <CollapsiblePanel className="text-[length:inherit] leading-[inherit] text-inherit">
               <pre className="mt-1 max-h-64 overflow-auto rounded-md bg-muted px-3 py-2 font-mono text-[11px] leading-4 whitespace-pre-wrap text-foreground">

@@ -50,6 +50,14 @@ import {
   type AiSettingsView,
   type Described,
 } from "@lictory/platform/components/admin/admin-api";
+import {
+  intlLocale,
+  msg,
+  tr,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The installation's AI providers, for instance administrators: one for
 // text (reviews, proposal intake, Litto) and one for dictation. The server
@@ -131,7 +139,9 @@ function timeoutProblem(value: string) {
   const n = Number(v);
   return /^\d+$/.test(v) && n >= 30 && n <= 480
     ? ""
-    : "The timeout is a whole number of seconds from 30 to 480, or empty for the default (240).";
+    : tr(
+        "The timeout is a whole number of seconds from 30 to 480, or empty for the default (240).",
+      );
 }
 
 // Whether the server maps host.docker.internal (LICTORY_HOST_MODEL_SERVER).
@@ -141,7 +151,7 @@ const looksLocal = (url: string | undefined) =>
   !!url && /\/\/(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:|\/|$)/i.test(url);
 
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "Something went wrong. Try again.";
+  e instanceof Error ? e.message : tr("Something went wrong. Try again.");
 
 export function AiSettings() {
   const { data, error, reload } = useAdminResource<AiSettingsView>("/ai");
@@ -171,8 +181,9 @@ export function AiSettings() {
   );
 }
 
-const machineLabel =
-  "Allow agents on machines to use this model at the installation’s expense.";
+const machineLabel = msg(
+  "Allow agents on machines to use this model at the installation’s expense.",
+);
 function MachineAccess({
   view,
   reload,
@@ -184,13 +195,13 @@ function MachineAccess({
   const [saving, setSaving] = useState(false);
   return (
     <SettingsSection
-      title="Agents on machines"
+      title={tr("Agents on machines")}
       icon={<Sparkles />}
       id="ai-machines"
     >
       <SettingsBody>
         <label className="flex items-center justify-between gap-3 text-[13px]">
-          {machineLabel}
+          {tr(machineLabel)}
           <Switch
             checked={view.machines}
             disabled={saving}
@@ -227,8 +238,8 @@ function Current({
     <div className="divide-y divide-border text-[13px]">
       {(
         [
-          ["Language model", text, Sparkles],
-          ["Dictation", dictation, Mic],
+          [tr("Language model"), text, Sparkles],
+          [tr("Dictation"), dictation, Mic],
         ] as const
       ).map(([label, d, Icon]) => (
         <div
@@ -242,34 +253,41 @@ function Current({
           {d.state === "configured" ? (
             <div>
               <p className="flex flex-wrap items-center gap-2 font-medium">
-                {d.label}
+                {trServer(d.label)}
                 <Badge tone="neutral">
-                  {d.hosting === "self-hosted" ? "Your own server" : "Cloud"}
+                  {d.hosting === "self-hosted"
+                    ? tr("Your own server")
+                    : tr("Cloud")}
                 </Badge>
                 {d.mode && (
                   <Badge tone="neutral">
-                    {d.mode === "realtime" ? "Live" : "Recorded clips"}
+                    {d.mode === "realtime" ? tr("Live") : tr("Recorded clips")}
                   </Badge>
                 )}
               </p>
               <p className="mt-0.5 leading-5 text-muted-foreground">
                 <span className="font-mono text-xs">
-                  {d.model || "default model"}
+                  {d.model || tr("default model")}
                 </span>{" "}
                 · <span className="font-mono text-xs">{d.endpoint}</span>
-                {d.authenticated ? ` · key from ${d.keySetting}` : " · no key"}
+                {" · "}
+                {!d.authenticated
+                  ? tr("no key")
+                  : d.keySetting
+                    ? tr("key from {setting}", { setting: d.keySetting })
+                    : tr("with a key")}
               </p>
             </div>
           ) : (
             <p className="font-medium">
               {d.state === "invalid"
-                ? "Misconfigured"
+                ? tr("Misconfigured")
                 : d === text
-                  ? "Not connected"
-                  : "No dictation"}
+                  ? tr("Not connected")
+                  : tr("No dictation")}
               {d.state === "invalid" && (
                 <span className="mt-0.5 block leading-5 font-normal text-muted-foreground">
-                  {d.problems.join(" ")}
+                  {d.problems.map(trServer).join(" ")}
                 </span>
               )}
             </p>
@@ -286,22 +304,30 @@ function AiSettingsReadOnly({ view }: { view: AiSettingsView }) {
       <SettingsSection
         id="ai-provider"
         icon={<Lock />}
-        title="AI providers"
+        title={tr("AI providers")}
         description={
           view.source === "environment"
-            ? "Set in the server's environment, which overrides this console."
-            : "The operator turned off AI configuration in this console (LICTORY_AI_CONSOLE=false)."
+            ? tr(
+                "Set in the server's environment, which overrides this console.",
+              )
+            : tr(
+                "The operator turned off AI configuration in this console (LICTORY_AI_CONSOLE=false).",
+              )
         }
         action={<CheckButton />}
         footer={
           <>
-            Change them on the server:{" "}
-            <code className="font-mono">sudo lictory ai setup</code> or{" "}
-            <code className="font-mono">
-              sudo lictory config set LICTORY_AI_…
-            </code>
-            . Remove every LICTORY_AI_* and OPENAI_API_KEY setting to manage
-            them here.
+            {rich(
+              "Change them on the server: {setup} or {set}. Remove every LICTORY_AI_* and OPENAI_API_KEY setting to manage them here.",
+              {
+                setup: <code className="font-mono">sudo lictory ai setup</code>,
+                set: (
+                  <code className="font-mono">
+                    sudo lictory config set LICTORY_AI_…
+                  </code>
+                ),
+              },
+            )}
           </>
         }
       >
@@ -326,7 +352,7 @@ function Notices({ view }: { view: AiSettingsView }) {
             aria-hidden
             className="mt-0.5 size-4 shrink-0 text-amber-600"
           />
-          {text}
+          {trServer(text)}
         </p>
       ))}
     </div>
@@ -350,7 +376,7 @@ function publish(next: typeof lastReport) {
   listeners.forEach((l) => l());
 }
 
-function CheckButton({ label = "Check connection" }: { label?: string }) {
+function CheckButton({ label }: { label?: string }) {
   const [checking, setChecking] = useState(false);
   return (
     <Button
@@ -373,7 +399,7 @@ function CheckButton({ label = "Check connection" }: { label?: string }) {
         }
       }}
     >
-      {checking ? "Checking…" : label}
+      {checking ? tr("Checking…") : (label ?? tr("Check connection"))}
     </Button>
   );
 }
@@ -386,7 +412,7 @@ function CheckResult({ report: given }: { report?: AiCheckReport }) {
     <div
       className="space-y-2 rounded-xl bg-card px-5 py-4 text-[13px] shadow-(--shadow-border)"
       role="status"
-      aria-label="Connection check"
+      aria-label={tr("Connection check")}
     >
       {!given && <InlineError>{last.error}</InlineError>}
       {report && <Report report={report} />}
@@ -394,11 +420,11 @@ function CheckResult({ report: given }: { report?: AiCheckReport }) {
   );
 }
 
-const checkNames: Record<string, string> = {
-  "structured-output": "Structured output",
-  "streamed-tool-call": "Streamed tool call",
-  "tool-result": "Answer after a tool result",
-  dictation: "Dictation",
+const checkNames: Record<string, Message> = {
+  "structured-output": msg("Structured output"),
+  "streamed-tool-call": msg("Streamed tool call"),
+  "tool-result": msg("Answer after a tool result"),
+  dictation: msg("Dictation"),
 };
 
 function Report({ report }: { report: AiCheckReport }) {
@@ -408,39 +434,54 @@ function Report({ report }: { report: AiCheckReport }) {
     <>
       {problems.map((p) => (
         <p key={p} className="text-destructive">
-          {p}
+          {trServer(p)}
         </p>
       ))}
       {checks.map((c) => (
         <p key={c.id} className="flex gap-2">
           {c.ok ? (
             <CircleCheck
-              aria-label="Passed"
+              aria-label={tr("Passed")}
               className="mt-0.5 size-4 shrink-0 text-success"
             />
           ) : (
             <CircleAlert
-              aria-label="Failed"
+              aria-label={tr("Failed")}
               className="mt-0.5 size-4 shrink-0 text-amber-600"
             />
           )}
           <span>
-            <span className="font-medium">{checkNames[c.id] ?? c.id}</span>{" "}
+            <span className="font-medium">
+              {checkNames[c.id] ? tr(checkNames[c.id]!) : c.id}
+            </span>{" "}
             <span className="text-muted-foreground">
-              ({(c.ms / 1000).toFixed(1)} s, for {c.needs})
+              {tr("({seconds} s, for {needs})", {
+                seconds: (c.ms / 1000).toLocaleString(intlLocale(), {
+                  minimumFractionDigits: 1,
+                  maximumFractionDigits: 1,
+                  useGrouping: false,
+                }),
+                needs: trServer(c.needs),
+              })}
             </span>
-            : {c.detail}
+            : {trServer(c.detail)}
           </span>
         </p>
       ))}
       <p className="text-muted-foreground">
         {report.ok
-          ? "These providers work with Lictory Intelligence."
+          ? tr("These providers work with Lictory Intelligence.")
           : report.text.state === "disabled"
-            ? "No installation model is connected. Organizations can choose a shared key in Models."
+            ? tr(
+                "No installation model is connected. Organizations can choose a shared key in Models.",
+              )
             : report.text.state === "invalid"
-              ? "Fix the problems above before Lictory Intelligence can use this model."
-              : "Some Lictory Intelligence features will fail with these settings."}
+              ? tr(
+                  "Fix the problems above before Lictory Intelligence can use this model.",
+                )
+              : tr(
+                  "Some Lictory Intelligence features will fail with these settings.",
+                )}
       </p>
     </>
   );
@@ -519,7 +560,7 @@ function AiSettingsForm({
           method: "PUT",
           body: { ...body, machines },
         });
-        onSaved("Saved. Takes effect within seconds.");
+        onSaved(tr("Saved. Takes effect within seconds."));
       }
     } catch (e) {
       setError(message(e));
@@ -533,8 +574,10 @@ function AiSettingsForm({
       <SettingsSection
         id="ai-provider"
         icon={<Sparkles />}
-        title="Language model"
-        description="The default for Litto, reviews and agents in Lictory. Organizations can choose a shared key instead."
+        title={tr("Language model")}
+        description={tr(
+          "The default for Litto, reviews and agents in Lictory. Organizations can choose a shared key instead.",
+        )}
       >
         <ProviderEditor
           values={form.text}
@@ -548,15 +591,17 @@ function AiSettingsForm({
               checked={machines}
               onCheckedChange={(checked) => setMachines(checked === true)}
             />
-            {machineLabel}
+            {tr(machineLabel)}
           </label>
         </SettingsBody>
       </SettingsSection>
       <SettingsSection
         id="ai-dictation"
         icon={<Mic />}
-        title="Dictation"
-        description="Live dictation streams from the browser to OpenAI; other providers get short clips through this server, which keeps nothing."
+        title={tr("Dictation")}
+        description={tr(
+          "Live dictation streams from the browser to OpenAI; other providers get short clips through this server, which keeps nothing.",
+        )}
       >
         <DictationEditor
           form={form}
@@ -567,21 +612,25 @@ function AiSettingsForm({
           }
         />
       </SettingsSection>
-      <SettingsSection id="ai-advanced" icon={<Server />} title="Requests">
+      <SettingsSection
+        id="ai-advanced"
+        icon={<Server />}
+        title={tr("Requests")}
+      >
         <SettingsBody className="text-[13px]">
           <label className="block max-w-xs">
-            <span className="font-medium">Timeout (seconds)</span>
+            <span className="font-medium">{tr("Timeout (seconds)")}</span>
             <Input
               inputMode="numeric"
               className="mt-1.5 h-9 rounded-lg text-sm"
-              placeholder="Default: 240"
+              placeholder={tr("Default: 240")}
               value={form.timeoutSeconds}
               onChange={(e) =>
                 setForm((f) => ({ ...f, timeoutSeconds: e.target.value }))
               }
             />
             <span className="mt-1 block text-xs text-muted-foreground">
-              Per structured call, retries included. 30 to 480.
+              {tr("Per structured call, retries included. 30 to 480.")}
             </span>
           </label>
         </SettingsBody>
@@ -599,19 +648,21 @@ function AiSettingsForm({
             onClick={() => void run("save")}
             disabled={busy !== null || !form.text}
           >
-            {busy === "save" ? "Saving…" : "Save"}
+            {busy === "save" ? tr("Saving…") : tr("Save")}
           </Button>
           <Button
             variant="outline"
             onClick={() => void run("test")}
             disabled={busy !== null || !form.text}
           >
-            {busy === "test" ? "Testing…" : "Test before saving"}
+            {busy === "test" ? tr("Testing…") : tr("Test before saving")}
           </Button>
-          <CheckButton label="Check what is saved" />
+          <CheckButton label={tr("Check what is saved")} />
           {view.stored?.updatedAt && (
             <span className="text-xs text-muted-foreground">
-              Saved {absoluteTime(view.stored.updatedAt)}
+              {tr("Saved {date}", {
+                date: absoluteTime(view.stored.updatedAt),
+              })}
             </span>
           )}
         </div>
@@ -620,7 +671,7 @@ function AiSettingsForm({
         <div
           className="space-y-2 rounded-xl bg-card px-5 py-4 text-[13px] shadow-(--shadow-border)"
           role="status"
-          aria-label="Test result"
+          aria-label={tr("Test result")}
         >
           <Report report={report} />
         </div>
@@ -655,7 +706,9 @@ function ProviderSelect({
   return (
     <DropdownSelect
       aria-label={
-        part === "text" ? "Language model provider" : "Dictation provider"
+        part === "text"
+          ? tr("Language model provider")
+          : tr("Dictation provider")
       }
       className="mt-1.5 w-full max-w-sm"
       value={value}
@@ -666,8 +719,8 @@ function ProviderSelect({
       {groups.map((g) =>
         g.ids.map((id) => (
           <DropdownSelectOption key={id} value={id}>
-            {specOf(part, id)!.label}
-            {g.hosting === "self-hosted" ? " · your own server" : ""}
+            {tr(specOf(part, id)!.label)}
+            {g.hosting === "self-hosted" ? ` · ${tr("your own server")}` : ""}
           </DropdownSelectOption>
         )),
       )}
@@ -691,11 +744,11 @@ function ProviderEditor({
   return (
     <SettingsBody className="space-y-4 text-[13px]">
       <div>
-        <span className="block font-medium">Provider</span>
+        <span className="block font-medium">{tr("Provider")}</span>
         <ProviderSelect
           part="text"
           value={values?.provider ?? ""}
-          placeholder="Choose a provider"
+          placeholder={tr("Choose a provider")}
           onChange={(provider) => onChange({ provider })}
         />
       </div>
@@ -740,7 +793,7 @@ function DictationEditor({
   return (
     <SettingsBody className="space-y-4 text-[13px]">
       <div>
-        <span className="block font-medium">Provider</span>
+        <span className="block font-medium">{tr("Provider")}</span>
         <ProviderSelect
           part="transcription"
           value={value}
@@ -756,10 +809,10 @@ function DictationEditor({
           extra={
             <>
               <DropdownSelectOption value="default">
-                Automatic (live OpenAI when text uses OpenAI)
+                {tr("Automatic (live OpenAI when text uses OpenAI)")}
               </DropdownSelectOption>
               <DropdownSelectOption value="none">
-                No dictation
+                {tr("No dictation")}
               </DropdownSelectOption>
             </>
           }
@@ -769,8 +822,9 @@ function DictationEditor({
         <>
           {shared && (
             <p className="text-muted-foreground">
-              Same vendor as the language model: empty fields use its key and
-              settings.
+              {tr(
+                "Same vendor as the language model: empty fields use its key and settings.",
+              )}
             </p>
           )}
           <Fields
@@ -812,7 +866,7 @@ function Fields({
     <>
       {(spec.note ?? spec.keysUrl) && (
         <p className="leading-5 text-muted-foreground">
-          {spec.note}{" "}
+          {spec.note && tr(spec.note)}{" "}
           {spec.keysUrl && (
             <a
               className="inline-flex items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline"
@@ -820,7 +874,7 @@ function Fields({
               target="_blank"
               rel="noreferrer"
             >
-              Get a key
+              {tr("Get a key")}
               <ExternalLink aria-hidden className="size-3" />
             </a>
           )}
@@ -832,26 +886,28 @@ function Fields({
           .map((f) => {
             const need =
               optionalKey && f === "apiKey" ? "optional" : spec.fields[f];
-            const label = `${aiFieldLabels[f]}${need === "optional" ? " (optional)" : ""}`;
+            const label = `${tr(aiFieldLabels[f])}${need === "optional" ? ` ${tr("(optional)")}` : ""}`;
             if (f === "structuredOutput")
               return (
                 <div key={f}>
                   <span className="font-medium">{label}</span>
                   <DropdownSelect
-                    aria-label={aiFieldLabels[f]}
+                    aria-label={tr(aiFieldLabels[f])}
                     className="mt-1.5 w-full"
                     value={values[f] ?? "json-schema"}
                     onValueChange={(v) => set(f, v)}
                   >
                     <DropdownSelectOption value="json-schema">
-                      JSON schema (response_format)
+                      {tr("JSON schema (response_format)")}
                     </DropdownSelectOption>
                     <DropdownSelectOption value="json-object">
-                      JSON mode, schema in the instructions
+                      {tr("JSON mode, schema in the instructions")}
                     </DropdownSelectOption>
                   </DropdownSelect>
                   <span className="mt-1 block text-xs text-muted-foreground">
-                    JSON mode for servers or models that ignore JSON schemas.
+                    {tr(
+                      "JSON mode for servers or models that ignore JSON schemas.",
+                    )}
                   </span>
                 </div>
               );
@@ -864,14 +920,19 @@ function Fields({
                   <label htmlFor={`${id}-${f}`}>{label}</label>
                   {stored && (
                     <>
-                      <Badge tone="neutral">Stored</Badge>
+                      <Badge tone="neutral">{tr("Stored")}</Badge>
                       <button
                         type="button"
-                        aria-label={`Remove the stored ${aiFieldLabels[f].replace(/^[A-Z][a-z]/, (c) => c.toLowerCase())}`}
+                        aria-label={tr("Remove the stored {field}", {
+                          field: tr(aiFieldLabels[f]).replace(
+                            /^[A-Z][a-z]/,
+                            (c) => c.toLowerCase(),
+                          ),
+                        })}
                         className="text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
                         onClick={() => onRemove(f)}
                       >
-                        Remove
+                        {tr("Remove")}
                       </button>
                     </>
                   )}
@@ -884,7 +945,7 @@ function Fields({
                   spellCheck={false}
                   placeholder={
                     stored
-                      ? "Stored. Type to replace."
+                      ? tr("Stored. Type to replace.")
                       : f === "baseUrl"
                         ? (spec.defaultBaseUrl ?? "https://…")
                         : f === "model"
@@ -894,7 +955,7 @@ function Fields({
                             : f === "location"
                               ? "us-central1"
                               : f === "apiKey" && spec.vendor === "google-cloud"
-                                ? "API key, or a service account key's JSON"
+                                ? tr("API key, or a service account key's JSON")
                                 : ""
                   }
                   value={values[f] ?? ""}
@@ -912,12 +973,12 @@ function Fields({
                           variant="secondary"
                           className="mt-1"
                         >
-                          Choose a suggested model
+                          {tr("Choose a suggested model")}
                         </Button>
                       )}
                     >
                       <Picker
-                        title="Suggested models"
+                        title={tr("Suggested models")}
                         searchable
                         options={spec.models.map((m) => ({
                           value: m,
@@ -928,7 +989,7 @@ function Fields({
                       />
                     </Popover>
                     <span className="mt-1 block text-xs text-muted-foreground">
-                      {spec.modelHint}
+                      {tr(spec.modelHint)}
                     </span>
                   </>
                 )}
@@ -943,15 +1004,22 @@ function Fields({
                         className="mt-0.5 size-3.5 shrink-0"
                       />
                       <span>
-                        A server on this machine: set{" "}
-                        <code className="font-mono">
-                          LICTORY_HOST_MODEL_SERVER=true
-                        </code>{" "}
-                        on the server first (
-                        <code className="font-mono">
-                          sudo lictory config set LICTORY_HOST_MODEL_SERVER=true
-                        </code>
-                        ), and let the model server listen on 0.0.0.0.
+                        {rich(
+                          "A server on this machine: set {setting} on the server first ({command}), and let the model server listen on 0.0.0.0.",
+                          {
+                            setting: (
+                              <code className="font-mono">
+                                LICTORY_HOST_MODEL_SERVER=true
+                              </code>
+                            ),
+                            command: (
+                              <code className="font-mono">
+                                sudo lictory config set
+                                LICTORY_HOST_MODEL_SERVER=true
+                              </code>
+                            ),
+                          },
+                        )}
                       </span>
                     </span>
                   )}
@@ -961,8 +1029,9 @@ function Fields({
                       aria-hidden
                       className="mt-0.5 size-3.5 shrink-0"
                     />
-                    Inside a container, localhost is the container itself. For a
-                    server on the same machine use host.docker.internal.
+                    {tr(
+                      "Inside a container, localhost is the container itself. For a server on the same machine use host.docker.internal.",
+                    )}
                   </span>
                 )}
               </div>

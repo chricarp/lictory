@@ -15,6 +15,8 @@ import {
   SettingsBody,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export const isOwner = (role: string) => role.split(",").includes("owner");
 
@@ -24,7 +26,10 @@ const day = formatDate;
 
 // What deletion removes, said the same way wherever it is offered.
 export function deletionConsequences(graceDays: number) {
-  return `Locks the organization at once. After ${graceDays} days everything in it, every project (also ones you can’t see), stored credentials and the audit log included, is permanently deleted; an owner can cancel until then. Members are told by email. Accounts are kept.`;
+  return tr(
+    "Locks the organization at once. After {graceDays} days everything in it, every project (also ones you can’t see), stored credentials and the audit log included, is permanently deleted; an owner can cancel until then. Members are told by email. Accounts are kept.",
+    { graceDays },
+  );
 }
 
 // Organization settings → Delete organization. Owners only; the server
@@ -62,7 +67,7 @@ export function OrganizationDeletion() {
   if (!owner)
     return (
       <ReadOnlyNotice>
-        Only an owner of the organization can delete it.
+        {tr("Only an owner of the organization can delete it.")}
       </ReadOnlyNotice>
     );
 
@@ -80,9 +85,7 @@ export function OrganizationDeletion() {
       // The organization's profile now carries the deletion; the layout
       // switches to the locked page as soon as it arrives.
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The deletion was not scheduled.",
-      );
+      setError(errorText(e, tr("The deletion was not scheduled.")));
       setPending(false);
     }
   };
@@ -92,28 +95,44 @@ export function OrganizationDeletion() {
     <SettingsSection
       id="delete-organization"
       icon={<Trash2 className="text-destructive" />}
-      title="Delete organization"
+      title={tr("Delete organization")}
       description={deletionConsequences(graceDays)}
       className="ring-1 ring-destructive/30"
     >
       <SettingsBody className="space-y-4">
         <div className="rounded-lg bg-muted/50 px-3 py-2.5 text-[13px]">
-          <p className="font-medium">Export the data first</p>
+          <p className="font-medium">{tr("Export the data first")}</p>
           <p className="mt-0.5 text-muted-foreground">
             {latest === undefined
-              ? "Checking for an export…"
+              ? tr("Checking for an export…")
               : latest === null
-                ? "There is no recent export."
+                ? tr("There is no recent export.")
                 : latest.status === "ready"
-                  ? `An export from ${day(latest.createdAt)} is ready to download${latest.expiresAt ? ` until ${day(latest.expiresAt)}` : ""}.`
-                  : "An export is being prepared."}{" "}
-            Exports stay downloadable while locked.{" "}
-            <Link
-              href={exportsHref}
-              className="font-medium text-primary hover:underline"
-            >
-              Go to Data export
-            </Link>
+                  ? latest.expiresAt
+                    ? tr(
+                        "An export from {createdAt} is ready to download until {expiresAt}.",
+                        {
+                          createdAt: day(latest.createdAt),
+                          expiresAt: day(latest.expiresAt),
+                        },
+                      )
+                    : tr("An export from {createdAt} is ready to download.", {
+                        createdAt: day(latest.createdAt),
+                      })
+                  : tr("An export is being prepared.")}{" "}
+            {rich(
+              "Exports stay downloadable while locked. <link>Go to Data export</link>",
+              {
+                link: (text) => (
+                  <Link
+                    href={exportsHref}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {text}
+                  </Link>
+                ),
+              },
+            )}
           </p>
         </div>
         <form
@@ -127,8 +146,9 @@ export function OrganizationDeletion() {
             htmlFor="delete-organization-confirmation"
             className="block text-[13px] font-medium"
           >
-            Type <span className="font-mono">{organization.slug}</span> to
-            confirm
+            {rich("Type {handle} to confirm", {
+              handle: <span className="font-mono">{organization.slug}</span>,
+            })}
             <Input
               id="delete-organization-confirmation"
               autoComplete="off"
@@ -144,7 +164,7 @@ export function OrganizationDeletion() {
             variant="danger"
             disabled={!confirmed || pending}
           >
-            {pending ? "Scheduling…" : "Schedule deletion"}
+            {pending ? tr("Scheduling…") : tr("Schedule deletion")}
           </Button>
         </form>
       </SettingsBody>
@@ -178,9 +198,7 @@ export function DeletionScheduledNotice({
         organizationId: organization.id,
       });
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The deletion was not cancelled.",
-      );
+      setError(errorText(e, tr("The deletion was not cancelled.")));
       setPending(false);
     }
   };
@@ -196,18 +214,23 @@ export function DeletionScheduledNotice({
           className="flex items-center gap-2 text-base font-semibold"
         >
           <Trash2 className="size-4 text-destructive" aria-hidden />
-          {organization.name} is scheduled for deletion on {when}
+          {tr("{organization} is scheduled for deletion on {when}", {
+            organization: organization.name,
+            when,
+          })}
         </h1>
         <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
           {organization.deletion.requestedBy
-            ? `${organization.deletion.requestedBy} scheduled it. `
-            : ""}
-          It is locked until then. Accounts are kept.
+            ? tr(
+                "{requestedBy} scheduled it. It is locked until then. Accounts are kept.",
+                { requestedBy: organization.deletion.requestedBy },
+              )
+            : tr("It is locked until then. Accounts are kept.")}
         </p>
         <p className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
           {owner
-            ? "You can still export its data below, or cancel the deletion."
-            : "If this is a mistake, ask an owner to cancel the deletion."}
+            ? tr("You can still export its data below, or cancel the deletion.")
+            : tr("If this is a mistake, ask an owner to cancel the deletion.")}
         </p>
         {owner && (
           <div className="mt-3 flex items-center gap-3">
@@ -216,7 +239,7 @@ export function DeletionScheduledNotice({
               disabled={pending}
               onClick={() => void cancel()}
             >
-              {pending ? "Cancelling…" : "Cancel deletion"}
+              {pending ? tr("Cancelling…") : tr("Cancel deletion")}
             </Button>
             <InlineError>{error || undefined}</InlineError>
           </div>

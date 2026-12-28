@@ -23,6 +23,7 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr, trc, trServer } from "@lictory/core/i18n/text";
 
 // Organization settings → Connectors (docs/internals/agents-at-work.md#connectors):
 // outside systems (remote MCP servers) the organization connects once and
@@ -34,7 +35,7 @@ type AuthKind = ConnectorView["auth"]["kind"];
 type Tested = { result: RefreshResult; connector: ConnectorView };
 
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "The request failed. Try again.";
+  errorText(e, tr("The request failed. Try again."));
 
 export function OrganizationConnectors() {
   const { organization, isAdmin } = useWorkspace();
@@ -70,7 +71,7 @@ export function OrganizationConnectors() {
     setProblems((p) => {
       const next = { ...p };
       if (result.ok) delete next[connector.id];
-      else next[connector.id] = result.error;
+      else next[connector.id] = trServer(result.error);
       return next;
     });
   };
@@ -80,14 +81,16 @@ export function OrganizationConnectors() {
       <SettingsSection
         id="connectors"
         icon={<Plug />}
-        title="Connectors"
-        description="Agents that work in Lictory use the organization’s token for these calls."
+        title={tr("Connectors")}
+        description={tr(
+          "Agents that work in Lictory use the organization’s token for these calls.",
+        )}
         learnMore="connectors"
         action={
           isAdmin &&
           !adding && (
             <Button size="sm" onClick={() => setAdding(true)}>
-              Add connector
+              {tr("Add connector")}
             </Button>
           )
         }
@@ -108,7 +111,10 @@ export function OrganizationConnectors() {
           </div>
         )}
         {connectors && (
-          <SettingsList isEmpty={!connectors.length} empty="No connectors yet.">
+          <SettingsList
+            isEmpty={!connectors.length}
+            empty={tr("No connectors yet.")}
+          >
             {connectors.map((connector) => (
               <ConnectorRow
                 key={connector.id}
@@ -132,7 +138,7 @@ export function OrganizationConnectors() {
       </SettingsSection>
       {!isAdmin && (
         <ReadOnlyNotice>
-          Only administrators can add connectors and choose their tools.
+          {tr("Only administrators can add connectors and choose their tools.")}
         </ReadOnlyNotice>
       )}
     </>
@@ -141,13 +147,17 @@ export function OrganizationConnectors() {
 
 function connectorState(connector: ConnectorView, problem?: string) {
   const enabled = connector.tools.filter((t) => t.enabled).length;
-  if (!connector.enabled) return <StatusChip>Paused</StatusChip>;
+  if (!connector.enabled) return <StatusChip>{tr("Paused")}</StatusChip>;
   if (problem ?? connector.lastError)
-    return <StatusChip tone="danger">Check failed</StatusChip>;
-  if (!connector.lastSuccessAt) return <StatusChip>Not checked</StatusChip>;
+    return <StatusChip tone="danger">{tr("Check failed")}</StatusChip>;
+  if (!connector.lastSuccessAt)
+    return <StatusChip>{tr("Not checked")}</StatusChip>;
   return (
     <StatusChip tone={enabled ? "success" : "neutral"}>
-      {enabled} of {connector.tools.filter((t) => !t.removed).length} tools
+      {tr("{enabled} of {count} tools", {
+        enabled,
+        count: connector.tools.filter((t) => !t.removed).length,
+      })}
     </StatusChip>
   );
 }
@@ -216,7 +226,8 @@ function ConnectorRow({
     setRemoving(false);
     setError(undefined);
   };
-  const failure = problem ?? connector.lastError;
+  const failure =
+    problem ?? (connector.lastError && trServer(connector.lastError));
 
   return (
     <div>
@@ -235,7 +246,7 @@ function ConnectorRow({
           aria-controls={detailsId}
           onClick={onToggle}
         >
-          {open ? "Close" : isAdmin ? "Manage" : "Tools"}
+          {open ? tr("Close") : isAdmin ? tr("Manage") : tr("Tools")}
           <span className="sr-only"> {connector.name}</span>
         </Button>
       </div>
@@ -243,12 +254,18 @@ function ConnectorRow({
         <div id={detailsId} className="space-y-3 px-5 pb-4">
           <p className="text-xs text-muted-foreground">
             {connector.server
-              ? `${connector.server.name ?? "MCP server"}${connector.server.version ? ` ${connector.server.version}` : ""} · `
+              ? `${connector.server.name ?? tr("MCP server")}${connector.server.version ? ` ${connector.server.version}` : ""} · `
               : ""}
             {connector.lastCheckedAt
-              ? `Checked ${relativeTime(connector.lastCheckedAt)}`
-              : "Not checked yet"}
-            {` · ${connector.agentCount} ${connector.agentCount === 1 ? "agent" : "agents"}`}
+              ? tr("Checked {time}", {
+                  time: relativeTime(connector.lastCheckedAt),
+                })
+              : tr("Not checked yet")}
+            {" · "}
+            {tr(
+              { one: "{count} agent", other: "{count} agents" },
+              { count: connector.agentCount },
+            )}
           </p>
           {failure && (
             <p role="status" className="text-xs text-destructive">
@@ -264,7 +281,7 @@ function ConnectorRow({
                 onClick={() => void test()}
               >
                 <RefreshCw className="size-3.5" aria-hidden />
-                {pending === "test" ? "Testing…" : "Test connection"}
+                {pending === "test" ? tr("Testing…") : tr("Test connection")}
               </Button>
               <Button
                 size="sm"
@@ -272,7 +289,7 @@ function ConnectorRow({
                 disabled={pending !== null}
                 onClick={() => setEditing((e) => !e)}
               >
-                Edit
+                {tr("Edit")}
               </Button>
               <Button
                 size="sm"
@@ -285,7 +302,7 @@ function ConnectorRow({
                 ) : (
                   <Play className="size-3.5" aria-hidden />
                 )}
-                {connector.enabled ? "Pause" : "Resume"}
+                {connector.enabled ? tr("Pause") : tr("Resume")}
               </Button>
               <Button
                 size="sm"
@@ -297,15 +314,15 @@ function ConnectorRow({
                 }}
               >
                 <Trash2 className="size-3.5" aria-hidden />
-                Remove
+                {tr("Remove")}
               </Button>
             </div>
           )}
           {!removing && <InlineError>{error}</InlineError>}
           {removing && (
             <Dialog
-              title={`Remove ${connector.name}?`}
-              description="Its token is deleted and every agent loses it."
+              title={tr("Remove {name}?", { name: connector.name })}
+              description={tr("Its token is deleted and every agent loses it.")}
               onClose={closeRemove}
               onSubmit={() => {
                 if (pending === null) void remove();
@@ -318,14 +335,14 @@ function ConnectorRow({
                     disabled={pending === "remove"}
                     onClick={closeRemove}
                   >
-                    Cancel
+                    {tr("Cancel")}
                   </Button>
                   <Button
                     type="submit"
                     variant="danger"
                     disabled={pending !== null}
                   >
-                    {pending === "remove" ? "Removing…" : "Remove"}
+                    {pending === "remove" ? tr("Removing…") : tr("Remove")}
                   </Button>
                 </>
               }
@@ -389,14 +406,14 @@ function ToolList({
   if (!connector.tools.length)
     return (
       <p className="text-[13px] text-muted-foreground">
-        No tools listed yet. Test the connection to list them.
+        {tr("No tools listed yet. Test the connection to list them.")}
       </p>
     );
   return (
     <div>
       <InlineError>{error}</InlineError>
       <ul
-        aria-label={`${connector.name} tools`}
+        aria-label={tr("{connector} tools", { connector: connector.name })}
         className="divide-y divide-border rounded-lg border"
       >
         {connector.tools.map((tool) => (
@@ -409,15 +426,19 @@ function ToolList({
                 <span className="font-mono text-xs font-medium break-all">
                   {tool.name}
                 </span>
-                {tool.readOnlyHint && <StatusChip>Says read-only</StatusChip>}
+                {tool.readOnlyHint && (
+                  <StatusChip>{tr("Says read-only")}</StatusChip>
+                )}
                 {tool.destructiveHint && (
-                  <StatusChip tone="attention">Says destructive</StatusChip>
+                  <StatusChip tone="attention">
+                    {tr("Says destructive")}
+                  </StatusChip>
                 )}
                 {tool.removed ? (
-                  <StatusChip>No longer offered</StatusChip>
+                  <StatusChip>{tr("No longer offered")}</StatusChip>
                 ) : tool.disabledReason === "changed" ? (
                   <StatusChip tone="attention">
-                    Changed since enabled
+                    {tr("Changed since enabled")}
                   </StatusChip>
                 ) : null}
               </p>
@@ -435,9 +456,11 @@ function ToolList({
                   onCheckedChange={(checked) =>
                     void set(tool, { asksFirst: checked === true })
                   }
-                  aria-label={`${tool.name} asks a person first`}
+                  aria-label={tr("{tool} asks a person first", {
+                    tool: tool.name,
+                  })}
                 />
-                Ask first
+                {tr("Ask first")}
               </label>
               <Switch
                 size="sm"
@@ -446,7 +469,7 @@ function ToolList({
                 onCheckedChange={(checked) =>
                   void set(tool, { enabled: checked })
                 }
-                aria-label={`Enable ${tool.name}`}
+                aria-label={tr("Enable {tool}", { tool: tool.name })}
               />
             </div>
           </li>
@@ -547,23 +570,27 @@ function ConnectorForm({
   return (
     <form
       onSubmit={submit}
-      aria-label={connector ? `Edit ${connector.name}` : "New connector"}
+      aria-label={
+        connector
+          ? tr("Edit {name}", { name: connector.name })
+          : tr("New connector")
+      }
       className="space-y-3 border-b border-border px-5 py-4 text-[13px]"
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block font-medium">
-          Name
+          {tr("Name")}
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Product analytics"
+            placeholder={tr("e.g. Product analytics")}
             maxLength={60}
             required
             className={field}
           />
         </label>
         <label className="block font-medium">
-          MCP server URL
+          {tr("MCP server URL")}
           <Input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
@@ -576,22 +603,22 @@ function ConnectorForm({
       </div>
       <div className="space-y-2">
         <p id={authLabel} className="font-medium">
-          Authentication
+          {tr("Authentication")}
         </p>
         <Segmented<AuthKind>
           value={kind}
           onValueChange={setKind}
           aria-labelledby={authLabel}
         >
-          <SegmentedItem value="bearer">Bearer token</SegmentedItem>
-          <SegmentedItem value="header">Header</SegmentedItem>
-          <SegmentedItem value="none">None</SegmentedItem>
+          <SegmentedItem value="bearer">{tr("Bearer token")}</SegmentedItem>
+          <SegmentedItem value="header">{tr("Header")}</SegmentedItem>
+          <SegmentedItem value="none">{trc("feminine", "None")}</SegmentedItem>
         </Segmented>
         {kind !== "none" && (
           <div className="grid gap-3 sm:grid-cols-2">
             {kind === "header" && (
               <label className="block font-medium">
-                Header name
+                {tr("Header name")}
                 <Input
                   value={header}
                   onChange={(e) => setHeader(e.target.value)}
@@ -600,7 +627,7 @@ function ConnectorForm({
               </label>
             )}
             <label className="block font-medium">
-              Token
+              {tr("Token")}
               <Input
                 type="password"
                 autoComplete="off"
@@ -608,28 +635,28 @@ function ConnectorForm({
                 onChange={(e) => setSecret(e.target.value)}
                 placeholder={
                   connector?.auth.hasSecret
-                    ? "Leave empty to keep the current token"
-                    : "Paste the token"
+                    ? tr("Leave empty to keep the current token")
+                    : tr("Paste the token")
                 }
                 className={`${field} font-mono text-xs`}
               />
               <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                Stored encrypted and never shown again
+                {tr("Stored encrypted and never shown again")}
               </span>
             </label>
           </div>
         )}
       </div>
       <Limit
-        label="Limit to agents"
-        hint="Only these agents can be given it"
+        label={tr("Limit to agents")}
+        hint={tr("Only these agents can be given it")}
         options={hosted.map((a) => ({ id: a.id, label: a.name }))}
         value={agentIds}
         onChange={setAgentIds}
       />
       <Limit
-        label="Limit to projects"
-        hint="Only agents whose scope lies inside these projects"
+        label={tr("Limit to projects")}
+        hint={tr("Only agents whose scope lies inside these projects")}
         options={directory.projects.map((p) => ({
           id: p.id,
           label: `${p.key} · ${p.name}`,
@@ -642,14 +669,14 @@ function ConnectorForm({
         <Button type="submit" size="sm" disabled={pending}>
           {pending
             ? connector
-              ? "Saving…"
-              : "Connecting…"
+              ? tr("Saving…")
+              : tr("Connecting…")
             : connector
-              ? "Save"
-              : "Add and test"}
+              ? tr("Save")
+              : tr("Add and test")}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </form>

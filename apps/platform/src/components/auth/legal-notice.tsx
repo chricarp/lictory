@@ -1,7 +1,11 @@
+import type { ReactNode } from "react";
+
 import { analyticsConfigured } from "@lictory/core/lib/analytics/client";
 import { cn } from "@lictory/core/lib/utils";
 import { publicConfig } from "@lictory/platform/lib/public-config";
 import { AuthLink } from "@lictory/platform/components/auth/auth-layout";
+import { rich } from "@lictory/core/i18n/rich";
+import { tr } from "@lictory/core/i18n/text";
 
 // The installation operator's own notices (LEGAL_TERMS_URL,
 // LEGAL_PRIVACY_URL). Lictory publishes no terms on an operator's behalf:
@@ -15,12 +19,42 @@ export function AccountLegalNotice({
 }) {
   const { termsUrl, privacyUrl } = publicConfig.legal;
   if (!termsUrl && !privacyUrl) return null;
-  const terms = termsUrl && (
-    <AuthLink href={termsUrl}>Terms of Service</AuthLink>
-  );
-  const privacy = privacyUrl && (
-    <AuthLink href={privacyUrl}>Privacy Notice</AuthLink>
-  );
+  const links = {
+    terms: (text: ReactNode) => <AuthLink href={termsUrl!}>{text}</AuthLink>,
+    privacy: (text: ReactNode) => (
+      <AuthLink href={privacyUrl!}>{text}</AuthLink>
+    ),
+  };
+  const acceptance =
+    termsUrl && privacyUrl
+      ? signIn
+        ? rich(
+            "If continuing creates a new account, you agree to the <terms>Terms of Service</terms> and acknowledge the <privacy>Privacy Notice</privacy>.",
+            links,
+          )
+        : rich(
+            "By creating an account, you agree to the <terms>Terms of Service</terms> and acknowledge the <privacy>Privacy Notice</privacy>.",
+            links,
+          )
+      : termsUrl
+        ? signIn
+          ? rich(
+              "If continuing creates a new account, you agree to the <terms>Terms of Service</terms>.",
+              links,
+            )
+          : rich(
+              "By creating an account, you agree to the <terms>Terms of Service</terms>.",
+              links,
+            )
+        : signIn
+          ? rich(
+              "If continuing creates a new account, you acknowledge the <privacy>Privacy Notice</privacy>.",
+              links,
+            )
+          : rich(
+              "By creating an account, you acknowledge the <privacy>Privacy Notice</privacy>.",
+              links,
+            );
   return (
     <p
       className={cn(
@@ -28,15 +62,10 @@ export function AccountLegalNotice({
         className,
       )}
     >
-      {signIn
-        ? "If continuing creates a new account, you "
-        : "By creating an account, you "}
-      {terms && <>agree to the {terms}</>}
-      {terms && privacy && " and "}
-      {privacy && <>acknowledge the {privacy}</>}.
-      {privacy &&
+      {acceptance}
+      {privacyUrl &&
         analyticsConfigured() &&
-        " Optional analytics is a separate choice in Privacy preferences."}
+        ` ${tr("Optional analytics is a separate choice in Privacy preferences.")}`}
     </p>
   );
 }

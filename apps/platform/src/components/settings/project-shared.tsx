@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { cn } from "@lictory/core/lib/utils";
-import type { Command } from "@lictory/core/contracts/protocol";
+import type { Command, LabelColor } from "@lictory/core/contracts/protocol";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { InlineError } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Commands fail with an actionable server message; show it where it happened.
 export function useCommand() {
@@ -15,7 +16,7 @@ export function useCommand() {
       await mutate(command);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The change was not saved.");
+      setError(errorText(e, tr("The change was not saved.")));
       return false;
     }
   };
@@ -126,6 +127,13 @@ export function Field({
   );
 }
 
-export function plural(n: number, one: string, many = `${one}s`) {
-  return `${n} ${n === 1 ? one : many}`;
-}
+export const colorNames: Record<LabelColor, Message> = {
+  gray: msg("gray"),
+  blue: msg("blue"),
+  green: msg("green"),
+  amber: msg("amber"),
+  red: msg("red"),
+  purple: msg("purple"),
+  pink: msg("pink"),
+  teal: msg("teal"),
+};

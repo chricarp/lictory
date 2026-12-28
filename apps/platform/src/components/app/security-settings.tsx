@@ -14,6 +14,8 @@ import {
 } from "@lictory/platform/components/workspace/settings-section";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { formValue } from "@lictory/core/lib/utils";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Better Auth error codes, when the error carries one.
 const errorCode = (error: object) => (error as { code?: string }).code;
@@ -50,7 +52,7 @@ function QrCode({ value }: { value: string }) {
   return (
     <svg
       role="img"
-      aria-label="QR code to scan with your authenticator app"
+      aria-label={tr("QR code to scan with your authenticator app")}
       viewBox={`0 0 ${size} ${size}`}
       className="size-40 shrink-0 rounded-md bg-white"
       shapeRendering="crispEdges"
@@ -73,11 +75,13 @@ function BackupCodes({ codes }: { codes: string[] }) {
   return (
     <div className="space-y-3">
       <p className="text-[13px] leading-5">
-        Save these backup codes somewhere safe. Each signs you in once.{" "}
-        <strong className="font-medium">They are shown only now.</strong>
+        {rich(
+          "Save these backup codes somewhere safe. Each signs you in once. <b>They are shown only now.</b>",
+          { b: (text) => <strong className="font-medium">{text}</strong> },
+        )}
       </p>
       <ul
-        aria-label="Backup codes"
+        aria-label={tr("Backup codes")}
         className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-md bg-muted px-4 py-3 font-mono text-[13px]"
       >
         {codes.map((code) => (
@@ -94,7 +98,7 @@ function BackupCodes({ codes }: { codes: string[] }) {
             .catch(() => setCopied(false));
         }}
       >
-        {copied ? "Copied" : "Copy codes"}
+        {copied ? tr("Copied") : tr("Copy codes")}
       </Button>
     </div>
   );
@@ -151,8 +155,10 @@ export function TwoFactorSection({
       setPending(false);
       if (result.error || !result.data || !("totpURI" in result.data)) {
         setError(
-          result.error?.message ??
-            "Two-factor setup could not start. Try again.",
+          errorText(
+            result.error,
+            tr("Two-factor setup could not start. Try again."),
+          ),
         );
         return;
       }
@@ -169,13 +175,15 @@ export function TwoFactorSection({
       );
       setPending(false);
       if (result.error || !result.data) {
-        setError(result.error?.message ?? "New backup codes were not created.");
+        setError(
+          errorText(result.error, tr("New backup codes were not created.")),
+        );
         return;
       }
       setStep({
         name: "codes",
         backupCodes: result.data.backupCodes,
-        title: "New backup codes. The previous codes no longer work.",
+        title: tr("New backup codes. The previous codes no longer work."),
       });
       return;
     }
@@ -185,14 +193,18 @@ export function TwoFactorSection({
       setError(
         errorCode(result.error) === "SESSION_EXPIRED" ||
           errorCode(result.error) === "SESSION_NOT_FRESH"
-          ? "For your security, sign out and sign in again before turning off two-factor authentication."
-          : (result.error.message ??
-              "Two-factor authentication is still on. Try again."),
+          ? tr(
+              "For your security, sign out and sign in again before turning off two-factor authentication.",
+            )
+          : errorText(
+              result.error,
+              tr("Two-factor authentication is still on. Try again."),
+            ),
       );
       return;
     }
     setStep({ name: "idle" });
-    setSuccess("Two-factor authentication is off.");
+    setSuccess(tr("Two-factor authentication is off."));
     changed();
   }
 
@@ -216,33 +228,43 @@ export function TwoFactorSection({
     setPending(false);
     if (result.error) {
       setError(
-        "That code is not valid. Check the time on your device and enter the current code.",
+        tr(
+          "That code is not valid. Check the time on your device and enter the current code.",
+        ),
       );
       return;
     }
     setStep({
       name: "codes",
       backupCodes: step.backupCodes,
-      title: "Two-factor authentication is on.",
+      title: tr("Two-factor authentication is on."),
     });
     changed();
   }
 
   const passwordLabels = {
-    enable: "Continue",
-    regenerate: "Create new backup codes",
-    disable: "Turn off two-factor",
+    enable: tr("Continue"),
+    regenerate: tr("Create new backup codes"),
+    disable: tr("Turn off two-factor"),
   } as const;
 
   return (
     <SettingsSection
       id="two-factor"
       icon={<ShieldCheck />}
-      title="Two-factor authentication"
-      action={enabled ? <Badge tone="good">On</Badge> : <Badge>Off</Badge>}
+      title={tr("Two-factor authentication")}
+      action={
+        enabled ? (
+          <Badge tone="good">{trc("feminine", "On")}</Badge>
+        ) : (
+          <Badge>{trc("feminine", "Off")}</Badge>
+        )
+      }
       footer={
         enabled
-          ? "Lost your device and backup codes? An administrator of your organization can reset it."
+          ? tr(
+              "Lost your device and backup codes? An administrator of your organization can reset it.",
+            )
           : undefined
       }
     >
@@ -257,7 +279,7 @@ export function TwoFactorSection({
                   disabled={pending}
                   onClick={() => start("regenerate")}
                 >
-                  New backup codes
+                  {tr("New backup codes")}
                 </Button>
                 <Button
                   size="sm"
@@ -265,7 +287,7 @@ export function TwoFactorSection({
                   disabled={pending}
                   onClick={() => start("disable")}
                 >
-                  Turn off
+                  {tr("Turn off")}
                 </Button>
               </>
             ) : (
@@ -275,7 +297,7 @@ export function TwoFactorSection({
                 disabled={pending}
                 onClick={() => start("enable")}
               >
-                {pending ? "Starting…" : "Set up authenticator app"}
+                {pending ? tr("Starting…") : tr("Set up authenticator app")}
               </Button>
             )}
           </div>
@@ -294,15 +316,16 @@ export function TwoFactorSection({
           >
             {step.action === "disable" && (
               <p className="text-[13px] leading-5">
-                Organizations that require two-factor authentication stay closed
-                to you until you turn it on again.
+                {tr(
+                  "Organizations that require two-factor authentication stay closed to you until you turn it on again.",
+                )}
               </p>
             )}
             <label
               htmlFor="two-factor-password"
               className="block text-[13px] font-medium"
             >
-              Confirm with your password
+              {tr("Confirm with your password")}
               <Input
                 id="two-factor-password"
                 name="password"
@@ -319,7 +342,7 @@ export function TwoFactorSection({
                 variant={step.action === "disable" ? "danger" : "secondary"}
                 disabled={pending}
               >
-                {pending ? "Checking…" : passwordLabels[step.action]}
+                {pending ? tr("Checking…") : passwordLabels[step.action]}
               </Button>
               <Button
                 type="button"
@@ -327,7 +350,7 @@ export function TwoFactorSection({
                 variant="ghost"
                 onClick={() => setStep({ name: "idle" })}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
             </div>
           </form>
@@ -338,11 +361,12 @@ export function TwoFactorSection({
             <QrCode value={step.totpURI} />
             <form className="max-w-sm min-w-0 space-y-3" onSubmit={verify}>
               <p className="text-[13px] leading-5">
-                Scan the QR code with your authenticator app, or enter the setup
-                key by hand. Then enter the 6-digit code it shows.
+                {tr(
+                  "Scan the QR code with your authenticator app, or enter the setup key by hand. Then enter the 6-digit code it shows.",
+                )}
               </p>
               <div className="text-[13px]">
-                <span className="font-medium">Setup key</span>
+                <span className="font-medium">{tr("Setup key")}</span>
                 <code
                   data-testid="two-factor-setup-key"
                   className="mt-1 block rounded-md bg-muted px-2 py-1.5 font-mono text-xs break-all select-all"
@@ -354,7 +378,7 @@ export function TwoFactorSection({
                 htmlFor="two-factor-setup-code"
                 className="block text-[13px] font-medium"
               >
-                Code from your app
+                {tr("Code from your app")}
                 <Input
                   id="two-factor-setup-code"
                   name="code"
@@ -373,7 +397,7 @@ export function TwoFactorSection({
                   variant="secondary"
                   disabled={pending}
                 >
-                  {pending ? "Verifying…" : "Turn on"}
+                  {pending ? tr("Verifying…") : tr("Turn on")}
                 </Button>
                 <Button
                   type="button"
@@ -381,7 +405,7 @@ export function TwoFactorSection({
                   variant="ghost"
                   onClick={() => setStep({ name: "idle" })}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </Button>
               </div>
             </form>
@@ -395,7 +419,7 @@ export function TwoFactorSection({
             </p>
             <BackupCodes codes={step.backupCodes} />
             <Button size="sm" onClick={() => setStep({ name: "idle" })}>
-              I saved my backup codes
+              {tr("I saved my backup codes")}
             </Button>
           </div>
         )}
@@ -424,7 +448,7 @@ export function PasskeysSection() {
   const load = useCallback(
     () =>
       authClient.passkey.listUserPasskeys().then((result) => {
-        if (result.error) setError("Your passkeys could not be loaded.");
+        if (result.error) setError(tr("Your passkeys could not be loaded."));
         else setPasskeys(result.data ?? []);
       }),
     [],
@@ -448,16 +472,18 @@ export function PasskeysSection() {
       setError(
         errorCode(result.error) === "SESSION_NOT_FRESH" ||
           errorCode(result.error) === "SESSION_EXPIRED"
-          ? "For your security, sign out and sign in again before adding a passkey."
+          ? tr(
+              "For your security, sign out and sign in again before adding a passkey.",
+            )
           : errorCode(result.error) === "AUTH_CANCELLED" ||
               errorCode(result.error) === "ERROR_CEREMONY_ABORTED"
-            ? "Adding the passkey was cancelled."
-            : (result.error.message ?? "The passkey was not added."),
+            ? tr("Adding the passkey was cancelled.")
+            : errorText(result.error, tr("The passkey was not added.")),
       );
       return;
     }
     form.reset();
-    setSuccess("Passkey added. You can sign in with it.");
+    setSuccess(tr("Passkey added. You can sign in with it."));
     await load();
   }
 
@@ -468,11 +494,13 @@ export function PasskeysSection() {
     const result = await authClient.passkey.deletePasskey({ id: passkey.id });
     setPending(null);
     if (result.error) {
-      setError(result.error.message ?? "The passkey was not removed.");
+      setError(errorText(result.error, tr("The passkey was not removed.")));
       return;
     }
     setSuccess(
-      "Passkey removed. Also delete it from your device or password manager.",
+      tr(
+        "Passkey removed. Also delete it from your device or password manager.",
+      ),
     );
     await load();
   }
@@ -481,34 +509,41 @@ export function PasskeysSection() {
     <SettingsSection
       id="passkeys"
       icon={<Fingerprint />}
-      title="Passkeys"
-      description="Fingerprint, face, screen lock or a security key."
-      footer={
-        <>They don’t replace two-factor authentication for password sign-ins.</>
-      }
+      title={tr("Passkeys")}
+      description={tr("Fingerprint, face, screen lock or a security key.")}
+      footer={tr(
+        "They don’t replace two-factor authentication for password sign-ins.",
+      )}
     >
-      <SettingsList isEmpty={passkeys?.length === 0} empty="No passkeys yet.">
+      <SettingsList
+        isEmpty={passkeys?.length === 0}
+        empty={tr("No passkeys yet.")}
+      >
         {(passkeys ?? []).map((passkey) => (
           <div
             key={passkey.id}
             className="flex items-center gap-3 px-5 py-2.5 text-[13px]"
           >
             <span className="min-w-0 flex-1 truncate font-medium">
-              {passkey.name ?? "Passkey"}
+              {passkey.name ?? tr("Passkey")}
             </span>
             {passkey.createdAt && (
               <span className="text-xs text-muted-foreground">
-                Added {formatDate(passkey.createdAt)}
+                {tr("Added {time}", { time: formatDate(passkey.createdAt) })}
               </span>
             )}
             <Button
               size="sm"
               variant="ghost"
               disabled={pending !== null}
-              aria-label={`Remove passkey ${passkey.name ?? ""}`.trim()}
+              aria-label={
+                passkey.name
+                  ? tr("Remove passkey {name}", { name: passkey.name })
+                  : tr("Remove passkey")
+              }
               onClick={() => remove(passkey)}
             >
-              {pending === passkey.id ? "Removing…" : "Remove"}
+              {pending === passkey.id ? tr("Removing…") : tr("Remove")}
             </Button>
           </div>
         ))}
@@ -520,11 +555,11 @@ export function PasskeysSection() {
               htmlFor="passkey-name"
               className="block flex-1 text-[13px] font-medium"
             >
-              Passkey name
+              {tr("Passkey name")}
               <Input
                 id="passkey-name"
                 name="name"
-                placeholder="e.g. Work laptop"
+                placeholder={tr("e.g. Work laptop")}
                 maxLength={80}
                 className="mt-1.5 h-8 rounded-md text-sm"
               />
@@ -535,12 +570,14 @@ export function PasskeysSection() {
               variant="secondary"
               disabled={pending !== null}
             >
-              {pending === "add" ? "Waiting for your device…" : "Add passkey"}
+              {pending === "add"
+                ? tr("Waiting for your device…")
+                : tr("Add passkey")}
             </Button>
           </form>
         ) : (
           <p className="text-[13px] text-muted-foreground">
-            This browser does not support passkeys.
+            {tr("This browser does not support passkeys.")}
           </p>
         )}
         <InlineError>{error ?? undefined}</InlineError>

@@ -6,6 +6,7 @@ import { siteUrl } from "@lictory/platform/lib/site";
 import { PrivacyPreferencesButton } from "@lictory/platform/routes/consent";
 import { LogoMark } from "@lictory/ui/logo";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // One frame for signing in, signing up and setting up an organization
 // (`OnboardingFrame` uses these too): the mark and the card's top edge stay
@@ -25,7 +26,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <div className="lictory-enter flex w-full max-w-[400px] flex-1 flex-col">
         <a
           href={siteUrl}
-          aria-label="Lictory home"
+          aria-label={tr("Lictory home")}
           className={cn(
             frameMarkClass,
             "transition-transform duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.97]",
@@ -42,11 +43,11 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           onClick={() => app.showServers?.()}
           className="mt-10 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          Use another server
+          {tr("Use another server")}
         </button>
       )}
       <PrivacyPreferencesButton className="mt-10 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-        Privacy preferences
+        {tr("Privacy preferences")}
       </PrivacyPreferencesButton>
     </main>
   );

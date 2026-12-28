@@ -13,6 +13,7 @@ import {
   normalizeHandle,
 } from "@lictory/core/lib/handles";
 import { cn } from "@lictory/core/lib/utils";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
 
 type Checked =
   | { handle: string; available: true }
@@ -23,7 +24,7 @@ export function HandleForm({
   current = null,
   suggestions,
   next,
-  submitLabel = "Continue",
+  submitLabel = tr("Continue"),
   onSaved,
 }: {
   initial: string;
@@ -86,8 +87,12 @@ export function HandleForm({
     } | null;
     if (!response?.ok || !body?.handle) {
       setError(
-        body?.error?.message ??
-          "We could not save your handle. Check your connection and try again.",
+        errorText(
+          body?.error,
+          tr(
+            "We could not save your handle. Check your connection and try again.",
+          ),
+        ),
       );
       setPending(false);
       return;
@@ -107,12 +112,12 @@ export function HandleForm({
     : problem
       ? { tone: "error", text: problem }
       : unchanged
-        ? { tone: "muted", text: "Your current handle." }
+        ? { tone: "muted", text: tr("Your current handle.") }
         : !result
-          ? { tone: "muted", text: "Checking availability…" }
+          ? { tone: "muted", text: tr("Checking availability…") }
           : result.available
-            ? { tone: "ok", text: `@${handle} is available.` }
-            : { tone: "error", text: result.reason };
+            ? { tone: "ok", text: tr("@{handle} is available.", { handle }) }
+            : { tone: "error", text: trServer(result.reason) };
   const blocked =
     pending ||
     !handle ||
@@ -124,7 +129,7 @@ export function HandleForm({
     <form onSubmit={onSubmit} className="grid gap-4">
       <div className="grid gap-1.5">
         <label htmlFor="handle-field" className="text-[13px] font-medium">
-          Handle
+          {tr("Handle")}
         </label>
         <div className="relative">
           <span
@@ -164,12 +169,12 @@ export function HandleForm({
                 : "text-muted-foreground",
           )}
         >
-          {status?.text ?? "Letters, numbers and underscores."}
+          {status?.text ?? tr("Letters, numbers and underscores.")}
         </p>
       </div>
       {suggestions.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span>Suggestions:</span>
+          <span>{tr("Suggestions:")}</span>
           {suggestions.map((s) => (
             <button
               key={s}
@@ -197,7 +202,7 @@ export function HandleForm({
         }
         disabled={blocked}
       >
-        {pending ? "Saving…" : submitLabel}
+        {pending ? tr("Saving…") : submitLabel}
       </Button>
     </form>
   );

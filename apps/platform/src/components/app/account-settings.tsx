@@ -4,6 +4,7 @@ import {
   AtSign,
   Check,
   Keyboard,
+  Languages,
   Monitor,
   Moon,
   Palette,
@@ -59,7 +60,19 @@ import {
 import { refreshSession, useSessionUser } from "@lictory/platform/lib/session";
 import { Switch } from "@lictory/ui/switch";
 import { oauthErrorMessage } from "@lictory/core/lib/oauth-errors";
+import { MIN_PASSWORD_LENGTH } from "@lictory/core/lib/password-policy";
 import { cn, formValue } from "@lictory/core/lib/utils";
+import {
+  activeLocale,
+  errorText,
+  localeNames,
+  LOCALES,
+  msg,
+  tr,
+  type Locale,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { chooseLocale } from "@lictory/platform/lib/locale";
 
 type AccountSettingsProps = {
   user: {
@@ -156,26 +169,31 @@ export function AccountSettings(props: AccountSettingsProps) {
     (account) => account.providerId === "credential",
   );
   const nav = [
-    { id: "profile", label: "Profile" },
-    { id: "handle", label: "Handle" },
-    { id: "email", label: "Email" },
-    { id: "appearance", label: "Appearance" },
-    { id: "keyboard", label: "Keyboard" },
-    ...(props.signIn.password ? [{ id: "password", label: "Password" }] : []),
-    { id: "two-factor", label: "Two-factor" },
-    ...(props.signIn.password ? [{ id: "passkeys", label: "Passkeys" }] : []),
-    { id: "connections", label: "Connected accounts" },
-    { id: "sessions", label: "Sessions" },
-    { id: "tokens", label: "Access tokens" },
-    { id: "webhooks", label: "Event webhooks" },
-    { id: "delete", label: "Delete account" },
+    { id: "profile", label: tr("Profile") },
+    { id: "handle", label: tr("Handle") },
+    { id: "email", label: tr("Email") },
+    { id: "appearance", label: tr("Appearance") },
+    { id: "language", label: tr("Language") },
+    { id: "keyboard", label: tr("Keyboard") },
+    ...(props.signIn.password
+      ? [{ id: "password", label: tr("Password") }]
+      : []),
+    { id: "two-factor", label: tr("Two-factor") },
+    ...(props.signIn.password
+      ? [{ id: "passkeys", label: tr("Passkeys") }]
+      : []),
+    { id: "connections", label: tr("Connected accounts") },
+    { id: "sessions", label: tr("Sessions") },
+    { id: "tokens", label: tr("Access tokens") },
+    { id: "webhooks", label: tr("Event webhooks") },
+    { id: "delete", label: tr("Delete account") },
   ];
 
   const [active, jump] = useActiveSection(nav.map((n) => n.id));
   return (
     <div className="mt-8 gap-10 lg:grid lg:grid-cols-[160px_minmax(0,1fr)]">
       <nav
-        aria-label="Settings sections"
+        aria-label={tr("Settings sections")}
         className="hidden pt-14 lg:sticky lg:top-11 lg:block lg:self-start"
       >
         <ul className="space-y-0.5">
@@ -199,18 +217,19 @@ export function AccountSettings(props: AccountSettingsProps) {
       </nav>
 
       <div className="space-y-10">
-        <SettingsGroup title="Identity">
+        <SettingsGroup title={tr("Identity")}>
           <ProfileSection user={props.user} />
           <HandleSection handle={props.user.handle} />
           <EmailSection user={props.user} />
         </SettingsGroup>
 
-        <SettingsGroup title="Preferences">
+        <SettingsGroup title={tr("Preferences")}>
           <AppearanceSection />
+          <LanguageSection />
           <KeyboardSection />
         </SettingsGroup>
 
-        <SettingsGroup title="Sign-in & security">
+        <SettingsGroup title={tr("Sign-in & security")}>
           {!props.signIn.password ? null : hasPassword ? (
             <PasswordSection />
           ) : (
@@ -233,12 +252,12 @@ export function AccountSettings(props: AccountSettingsProps) {
           <SessionsSection sessionCount={props.sessionCount} />
         </SettingsGroup>
 
-        <SettingsGroup title="Integrations">
+        <SettingsGroup title={tr("Integrations")}>
           <AgentAccessSection />
           <EventWebhooksSection />
         </SettingsGroup>
 
-        <SettingsGroup title="Danger zone">
+        <SettingsGroup title={tr("Danger zone")}>
           <DeleteSection hasPassword={hasPassword} />
         </SettingsGroup>
       </div>
@@ -276,6 +295,8 @@ function Field({
   );
 }
 
+type Outcome = { tone: "success" | "error"; text: string };
+
 // Outcome of the last submit, in the same quiet register as InlineError.
 function Status({
   children,
@@ -295,7 +316,7 @@ function Status({
 
 function ProfileSection({ user }: Pick<AccountSettingsProps, "user">) {
   const [value, setValue] = useState(user.name);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Outcome | null>(null);
   const [pending, setPending] = useState(false);
   const dirty = value.trim() !== "" && value.trim() !== user.name;
 
@@ -305,22 +326,22 @@ function ProfileSection({ user }: Pick<AccountSettingsProps, "user">) {
     const result = await authClient.updateUser({ name: value.trim() });
     setMessage(
       result.error
-        ? (result.error.message ?? "Update failed.")
-        : "Profile updated.",
+        ? { tone: "error", text: errorText(result.error, tr("Update failed.")) }
+        : { tone: "success", text: tr("Profile updated.") },
     );
     setPending(false);
     if (!result.error) void accountChanged();
   }
 
   return (
-    <SettingsSection id="profile" icon={<UserRound />} title="Profile">
+    <SettingsSection id="profile" icon={<UserRound />} title={tr("Profile")}>
       <SettingsBody>
         <div className="mb-6">
           <ProfilePhoto name={user.name} image={user.image} />
         </div>
         <form onSubmit={submit} className="space-y-2">
           <label className="block text-[13px] font-medium">
-            Full name
+            {tr("Full name")}
             <div className="mt-1.5 flex gap-2">
               <Input
                 name="name"
@@ -331,13 +352,11 @@ function ProfileSection({ user }: Pick<AccountSettingsProps, "user">) {
                 required
               />
               <Button type="submit" disabled={pending || !dirty}>
-                {pending ? "Saving…" : "Save"}
+                {pending ? tr("Saving…") : tr("Save")}
               </Button>
             </div>
           </label>
-          <Status tone={message === "Profile updated." ? "success" : "error"}>
-            {message}
-          </Status>
+          {message && <Status tone={message.tone}>{message.text}</Status>}
         </form>
       </SettingsBody>
     </SettingsSection>
@@ -347,7 +366,7 @@ function ProfileSection({ user }: Pick<AccountSettingsProps, "user">) {
 function HandleSection({ handle }: { handle: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   return (
-    <SettingsSection id="handle" icon={<AtSign />} title="Handle">
+    <SettingsSection id="handle" icon={<AtSign />} title={tr("Handle")}>
       <SettingsBody>
         <div className="max-w-sm space-y-2">
           <HandleForm
@@ -355,8 +374,10 @@ function HandleSection({ handle }: { handle: string }) {
             initial={handle}
             current={handle}
             suggestions={[]}
-            submitLabel="Save handle"
-            onSaved={(h) => setSaved(`Your handle is now @${h}.`)}
+            submitLabel={tr("Save handle")}
+            onSaved={(h) =>
+              setSaved(tr("Your handle is now @{handle}.", { handle: h }))
+            }
           />
           <Status tone="success">{saved}</Status>
         </div>
@@ -368,7 +389,7 @@ function HandleSection({ handle }: { handle: string }) {
 function EmailSection({ user }: Pick<AccountSettingsProps, "user">) {
   const pathname = usePathname();
   const [value, setValue] = useState(user.email);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Outcome | null>(null);
   const [pending, setPending] = useState(false);
   const dirty = value.trim() !== "" && value.trim() !== user.email;
 
@@ -381,8 +402,14 @@ function EmailSection({ user }: Pick<AccountSettingsProps, "user">) {
     });
     setMessage(
       result.error
-        ? (result.error.message ?? "Email change failed.")
-        : "Check the new address to confirm this change.",
+        ? {
+            tone: "error",
+            text: errorText(result.error, tr("Email change failed.")),
+          }
+        : {
+            tone: "success",
+            text: tr("Check the new address to confirm this change."),
+          },
     );
     setPending(false);
   }
@@ -391,19 +418,19 @@ function EmailSection({ user }: Pick<AccountSettingsProps, "user">) {
     <SettingsSection
       id="email"
       icon={<Mail />}
-      title="Email"
+      title={tr("Email")}
       action={
         user.emailVerified ? (
-          <Badge tone="good">Verified</Badge>
+          <Badge tone="good">{tr("Verified")}</Badge>
         ) : (
-          <Badge tone="warning">Unverified</Badge>
+          <Badge tone="warning">{tr("Unverified")}</Badge>
         )
       }
     >
       <SettingsBody>
         <form onSubmit={submit} className="space-y-2">
           <label className="block text-[13px] font-medium">
-            Email address
+            {tr("Email address")}
             <div className="mt-1.5 flex gap-2">
               <Input
                 name="email"
@@ -419,13 +446,11 @@ function EmailSection({ user }: Pick<AccountSettingsProps, "user">) {
                 variant="secondary"
                 disabled={pending || !dirty}
               >
-                {pending ? "Sending…" : "Change"}
+                {pending ? tr("Sending…") : tr("Change")}
               </Button>
             </div>
           </label>
-          <Status tone={message?.startsWith("Check") ? "success" : "error"}>
-            {message}
-          </Status>
+          {message && <Status tone={message.tone}>{message.text}</Status>}
         </form>
       </SettingsBody>
     </SettingsSection>
@@ -433,7 +458,7 @@ function EmailSection({ user }: Pick<AccountSettingsProps, "user">) {
 }
 
 function PasswordSection() {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Outcome | null>(null);
   const [pending, setPending] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -448,8 +473,14 @@ function PasswordSection() {
     });
     setMessage(
       result.error
-        ? (result.error.message ?? "Password change failed.")
-        : "Password changed and other sessions signed out.",
+        ? {
+            tone: "error",
+            text: errorText(result.error, tr("Password change failed.")),
+          }
+        : {
+            tone: "success",
+            text: tr("Password changed and other sessions signed out."),
+          },
     );
     setPending(false);
     if (!result.error) form.reset();
@@ -459,15 +490,15 @@ function PasswordSection() {
     <SettingsSection
       id="password"
       icon={<KeyRound />}
-      title="Password"
-      description="Changing it signs out every other session."
+      title={tr("Password")}
+      description={tr("Changing it signs out every other session.")}
     >
       <SettingsBody>
         <form onSubmit={submit} className="max-w-sm space-y-3">
           <Field
             id="current-password"
             name="currentPassword"
-            label="Current password"
+            label={tr("Current password")}
             type="password"
             autoComplete="current-password"
             required
@@ -475,24 +506,20 @@ function PasswordSection() {
           <Field
             id="new-password"
             name="newPassword"
-            label="New password"
-            hint="10 characters minimum"
+            label={tr("New password")}
+            hint={tr("{limit} characters minimum", {
+              limit: MIN_PASSWORD_LENGTH,
+            })}
             type="password"
             autoComplete="new-password"
-            minLength={10}
+            minLength={MIN_PASSWORD_LENGTH}
             required
           />
           <div className="flex items-center gap-3 pt-1">
             <Button type="submit" variant="secondary" disabled={pending}>
-              {pending ? "Updating…" : "Update password"}
+              {pending ? tr("Updating…") : tr("Update password")}
             </Button>
-            <Status
-              tone={
-                message?.startsWith("Password changed") ? "success" : "error"
-              }
-            >
-              {message}
-            </Status>
+            {message && <Status tone={message.tone}>{message.text}</Status>}
           </div>
         </form>
       </SettingsBody>
@@ -501,7 +528,7 @@ function PasswordSection() {
 }
 
 function SetPasswordSection({ email }: { email: string }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Outcome | null>(null);
   const [sent, setSent] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -516,8 +543,16 @@ function SetPasswordSection({ email }: { email: string }) {
     setSent(!result.error);
     setMessage(
       result.error
-        ? (result.error.message ?? "We could not send the link.")
-        : `Check ${email} for a link to set your password.`,
+        ? {
+            tone: "error",
+            text: errorText(result.error, tr("We could not send the link.")),
+          }
+        : {
+            tone: "success",
+            text: tr("Check {email} for a link to set your password.", {
+              email,
+            }),
+          },
     );
     setPending(false);
   }
@@ -526,22 +561,22 @@ function SetPasswordSection({ email }: { email: string }) {
     <SettingsSection
       id="password"
       icon={<KeyRound />}
-      title="Password"
-      action={<Badge>Not set</Badge>}
+      title={tr("Password")}
+      action={<Badge>{tr("Not set")}</Badge>}
     >
       <SettingsBody className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-md text-[13px] leading-5 text-muted-foreground">
-          Setting one signs out every session.
+          {tr("Setting one signs out every session.")}
         </p>
         <div className="flex items-center gap-3">
-          <Status tone={sent ? "success" : "error"}>{message}</Status>
+          {message && <Status tone={message.tone}>{message.text}</Status>}
           <Button
             size="sm"
             variant="secondary"
             onClick={send}
             disabled={pending || sent}
           >
-            {pending ? "Sending…" : "Email me a link"}
+            {pending ? tr("Sending…") : tr("Email me a link")}
           </Button>
         </div>
       </SettingsBody>
@@ -549,11 +584,13 @@ function SetPasswordSection({ email }: { email: string }) {
   );
 }
 
-const unlinkErrors: Record<string, string> = {
-  SESSION_EXPIRED:
+const unlinkErrors: Record<string, Message> = {
+  SESSION_EXPIRED: msg(
     "For your security, sign out and sign in again before disconnecting.",
-  FAILED_TO_UNLINK_LAST_ACCOUNT:
+  ),
+  FAILED_TO_UNLINK_LAST_ACCOUNT: msg(
     "This is your only way to sign in. Set a password first.",
+  ),
 };
 
 function ConnectionsSection({
@@ -570,16 +607,13 @@ function ConnectionsSection({
   const label = (provider: SocialProvider) => providerLabel(provider, ssoName);
   const router = useRouter();
   const [pending, setPending] = useState<SocialProvider | null>(null);
-  const [message, setMessage] = useState<{
-    tone: "success" | "error";
-    text: string;
-  } | null>(() => {
+  const [message, setMessage] = useState<Outcome | null>(() => {
     const error = oauthErrorMessage(connectionError, "connect");
     if (error) return { tone: "error", text: error };
     if (connected && isSocialProvider(connected))
       return {
         tone: "success",
-        text: `${label(connected)} connected.`,
+        text: tr("{provider} connected.", { provider: label(connected) }),
       };
     return null;
   });
@@ -613,9 +647,12 @@ function ConnectionsSection({
     if (result.error) {
       setMessage({
         tone: "error",
-        text:
-          result.error.message ??
-          `We couldn't reach ${label(provider)}. Try again.`,
+        text: errorText(
+          result.error,
+          tr("We couldn't reach {provider}. Try again.", {
+            provider: label(provider),
+          }),
+        ),
       });
       setPending(null);
     }
@@ -627,18 +664,18 @@ function ConnectionsSection({
     const result = await authClient.unlinkAccount({ accountId });
     setPending(null);
     if (result.error) {
+      const known = unlinkErrors[result.error.code ?? ""];
       setMessage({
         tone: "error",
-        text:
-          unlinkErrors[result.error.code ?? ""] ??
-          result.error.message ??
-          "Could not disconnect that account.",
+        text: known
+          ? tr(known)
+          : errorText(result.error, tr("Could not disconnect that account.")),
       });
       return;
     }
     setMessage({
       tone: "success",
-      text: `${label(provider)} disconnected.`,
+      text: tr("{provider} disconnected.", { provider: label(provider) }),
     });
     void accountChanged();
   }
@@ -647,7 +684,7 @@ function ConnectionsSection({
     <SettingsSection
       id="connections"
       icon={<Link2 />}
-      title="Connected accounts"
+      title={tr("Connected accounts")}
       footer={
         message ? (
           <Status tone={message.tone}>{message.text}</Status>
@@ -656,7 +693,7 @@ function ConnectionsSection({
     >
       <SettingsList
         isEmpty={visible.length === 0}
-        empty="No identity providers are enabled on this installation."
+        empty={tr("No identity providers are enabled on this installation.")}
       >
         {visible.map((provider) => {
           const account = accounts.find((a) => a.providerId === provider);
@@ -671,12 +708,13 @@ function ConnectionsSection({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{label(provider)}</span>
-                  {account && <Badge tone="good">Connected</Badge>}
+                  {account && <Badge tone="good">{tr("Connected")}</Badge>}
                 </div>
                 {account && !canDisconnect && (
                   <p className="text-xs text-muted-foreground">
-                    Your only way to sign in. Set a password before
-                    disconnecting it.
+                    {tr(
+                      "Your only way to sign in. Set a password before disconnecting it.",
+                    )}
                   </p>
                 )}
               </div>
@@ -687,7 +725,9 @@ function ConnectionsSection({
                   disabled={pending !== null || !canDisconnect}
                   onClick={() => disconnect(provider, account.id)}
                 >
-                  {pending === provider ? "Disconnecting…" : "Disconnect"}
+                  {pending === provider
+                    ? tr("Disconnecting…")
+                    : tr("Disconnect")}
                 </Button>
               ) : (
                 <Button
@@ -696,7 +736,7 @@ function ConnectionsSection({
                   disabled={pending !== null || !providers[provider]}
                   onClick={() => connect(provider)}
                 >
-                  {pending === provider ? "Redirecting…" : "Connect"}
+                  {pending === provider ? tr("Redirecting…") : tr("Connect")}
                 </Button>
               )}
             </div>
@@ -709,12 +749,12 @@ function ConnectionsSection({
 
 const appearanceOptions: {
   value: Appearance;
-  label: string;
+  label: Message;
   icon: typeof Sun;
 }[] = [
-  { value: "system", label: "System", icon: Monitor },
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: msg("System"), icon: Monitor },
+  { value: "light", label: msg("Light"), icon: Sun },
+  { value: "dark", label: msg("Dark"), icon: Moon },
 ];
 
 function AppearanceSection() {
@@ -749,11 +789,15 @@ function AppearanceSection() {
   }
 
   return (
-    <SettingsSection id="appearance" icon={<Palette />} title="Appearance">
+    <SettingsSection
+      id="appearance"
+      icon={<Palette />}
+      title={tr("Appearance")}
+    >
       <SettingsBody className="space-y-5">
         <div className="space-y-2">
           <p id="appearance-mode-label" className="text-[13px] font-medium">
-            Mode
+            {tr("Mode")}
           </p>
           <Segmented
             aria-labelledby="appearance-mode-label"
@@ -768,7 +812,7 @@ function AppearanceSection() {
                 className="h-7 flex-none rounded-md px-3 text-[13px] font-normal transition-colors duration-100 data-checked:font-medium"
               >
                 <Icon aria-hidden className="size-3.5" strokeWidth={1.75} />
-                {label}
+                {tr(label)}
               </SegmentedItem>
             ))}
           </Segmented>
@@ -776,7 +820,7 @@ function AppearanceSection() {
 
         <div className="space-y-2">
           <p id="appearance-theme-label" className="text-[13px] font-medium">
-            Theme
+            {tr("Theme")}
           </p>
           <RadioGroup
             aria-labelledby="appearance-theme-label"
@@ -817,6 +861,49 @@ function AppearanceSection() {
   );
 }
 
+// Applied by reloading: the whole app is written in one language.
+function LanguageSection() {
+  const [pending, setPending] = useState<Locale | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function choose(next: Locale) {
+    if (next === activeLocale()) return;
+    setError(null);
+    setPending(next);
+    if (await chooseLocale(next)) return;
+    setPending(null);
+    setError(
+      tr("The language was not saved. Check your connection and try again."),
+    );
+  }
+
+  return (
+    <SettingsSection
+      id="language"
+      icon={<Languages />}
+      title={tr("Language")}
+      description={tr("For the app and the email Lictory sends you.")}
+    >
+      <SettingsBody className="space-y-3">
+        <Segmented
+          aria-label={tr("Language")}
+          value={pending ?? activeLocale()}
+          disabled={pending !== null}
+          onValueChange={(value) => void choose(value)}
+        >
+          {LOCALES.map((locale) => (
+            // Each language is named in itself.
+            <SegmentedItem key={locale} value={locale}>
+              <span lang={locale}>{localeNames[locale]}</span>
+            </SegmentedItem>
+          ))}
+        </Segmented>
+        <Status tone="error">{error}</Status>
+      </SettingsBody>
+    </SettingsSection>
+  );
+}
+
 // Single-character shortcuts can fire by accident, from a speech-input
 // command or a stray key (WCAG 2.1.4), so each person may turn them off.
 // Applied at once; saved in the background and reverted if it fails.
@@ -837,7 +924,9 @@ function KeyboardSection() {
     if (!response?.ok) {
       setChosen(null);
       setError(
-        "The shortcut setting was not saved. Check your connection and try again.",
+        tr(
+          "The shortcut setting was not saved. Check your connection and try again.",
+        ),
       );
       return;
     }
@@ -849,8 +938,8 @@ function KeyboardSection() {
     <SettingsSection
       id="keyboard"
       icon={<Keyboard />}
-      title="Keyboard"
-      description="Shortcuts with Ctrl, ⌘ or Alt always work."
+      title={tr("Keyboard")}
+      description={tr("Shortcuts with Ctrl, ⌘ or Alt always work.")}
       learnMore="shortcuts"
     >
       <SettingsBody className="space-y-3">
@@ -860,14 +949,15 @@ function KeyboardSection() {
               id="single-key-shortcuts-label"
               className="block text-[13px] font-medium"
             >
-              Single-key shortcuts
+              {tr("Single-key shortcuts")}
             </span>
             <span
               id="single-key-shortcuts-hint"
               className="block text-[13px] leading-5 text-muted-foreground"
             >
-              ?, N, C, /, [, G then a letter, J, K, O and X. Turn them off if
-              you use speech input.
+              {tr(
+                "?, N, C, /, [, G then a letter, J, K, O and X. Turn them off if you use speech input.",
+              )}
             </span>
           </span>
           <Switch
@@ -912,7 +1002,7 @@ function ThemePreview({ theme, dark }: { theme: Theme; dark?: boolean }) {
 function SessionsSection({
   sessionCount,
 }: Pick<AccountSettingsProps, "sessionCount">) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Outcome | null>(null);
   const [pending, setPending] = useState(false);
   // Once the others are signed out only this browser remains; the count
   // came with the page and is not refetched.
@@ -926,8 +1016,11 @@ function SessionsSection({
     if (!result.error) setRevoked(true);
     setMessage(
       result.error
-        ? (result.error.message ?? "Could not revoke sessions.")
-        : "Other sessions have been signed out.",
+        ? {
+            tone: "error",
+            text: errorText(result.error, tr("Could not revoke sessions.")),
+          }
+        : { tone: "success", text: tr("Other sessions have been signed out.") },
     );
     setPending(false);
   }
@@ -936,28 +1029,31 @@ function SessionsSection({
     <SettingsSection
       id="sessions"
       icon={<MonitorSmartphone />}
-      title="Sessions"
+      title={tr("Sessions")}
       action={
         <span className="text-xs text-muted-foreground tabular-nums">
-          {active} active {active === 1 ? "session" : "sessions"}
+          {tr(
+            { one: "{count} active session", other: "{count} active sessions" },
+            { count: active },
+          )}
         </span>
       }
     >
       <SettingsBody className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-md text-[13px] leading-5 text-muted-foreground">
-          {others > 0 ? "This browser stays signed in." : "No other sessions."}
+          {others > 0
+            ? tr("This browser stays signed in.")
+            : tr("No other sessions.")}
         </p>
         <div className="flex items-center gap-3">
-          <Status tone={message?.startsWith("Other") ? "success" : "error"}>
-            {message}
-          </Status>
+          {message && <Status tone={message.tone}>{message.text}</Status>}
           <Button
             size="sm"
             variant="secondary"
             onClick={revoke}
             disabled={pending || others <= 0}
           >
-            {pending ? "Revoking…" : "Sign out other sessions"}
+            {pending ? tr("Revoking…") : tr("Sign out other sessions")}
           </Button>
         </div>
       </SettingsBody>
@@ -982,8 +1078,10 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
     if (result.error) {
       setError(
         result.error.code === "SESSION_EXPIRED"
-          ? "For your security, sign out and sign in again, then delete your account."
-          : (result.error.message ?? "Account deletion failed."),
+          ? tr(
+              "For your security, sign out and sign in again, then delete your account.",
+            )
+          : errorText(result.error, tr("Account deletion failed.")),
       );
       setPending(false);
       return;
@@ -996,12 +1094,14 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
     <SettingsSection
       id="delete"
       icon={<Trash2 className="text-destructive" />}
-      title="Delete account"
-      description="Removes your sign-in methods, email address, photo and memberships. This cannot be undone."
+      title={tr("Delete account")}
+      description={tr(
+        "Removes your sign-in methods, email address, photo and memberships. This cannot be undone.",
+      )}
       action={
         !open ? (
           <Button size="sm" variant="danger" onClick={() => setOpen(true)}>
-            Delete account…
+            {tr("Delete account…")}
           </Button>
         ) : undefined
       }
@@ -1014,7 +1114,7 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
               <Field
                 id="delete-password"
                 name="password"
-                label="Confirm with your password"
+                label={tr("Confirm with your password")}
                 type="password"
                 autoComplete="current-password"
                 autoFocus
@@ -1024,7 +1124,7 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
             <InlineError>{error ?? undefined}</InlineError>
             <div className="flex gap-2 pt-1">
               <Button type="submit" variant="danger" disabled={pending}>
-                {pending ? "Deleting…" : "Delete permanently"}
+                {pending ? tr("Deleting…") : tr("Delete permanently")}
               </Button>
               <Button
                 type="button"
@@ -1034,7 +1134,7 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
                   setError(null);
                 }}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
             </div>
           </form>
@@ -1042,10 +1142,9 @@ function DeleteSection({ hasPassword }: { hasPassword: boolean }) {
       ) : (
         <SettingsBody>
           <p className="text-[13px] text-muted-foreground">
-            Your name stays on what you contributed, as a former member. If you
-            are an organization’s only owner, make another member an owner or
-            delete it first; once you are gone, nobody can cancel its scheduled
-            deletion.
+            {tr(
+              "Your name stays on what you contributed, as a former member. If you are an organization’s only owner, make another member an owner or delete it first; once you are gone, nobody can cancel its scheduled deletion.",
+            )}
           </p>
         </SettingsBody>
       )}

@@ -10,52 +10,57 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 import { message, QueryState, useSettingsQuery } from "./factory-fields";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 const fields = [
   [
     "total",
-    "Tasks in total",
-    "All tasks started under the lead, even after they finish. Set to 0 to turn this off.",
+    msg("Tasks in total"),
+    msg(
+      "All tasks started under the lead, even after they finish. Set to 0 to turn this off.",
+    ),
     0,
     100,
     20,
   ],
   [
     "parallel",
-    "Open at once",
-    "Includes queued and waiting tasks. The lead doesn’t count.",
+    msg("Open at once"),
+    msg("Includes queued and waiting tasks. The lead doesn’t count."),
     1,
     50,
     10,
   ],
   [
     "depth",
-    "Levels below the lead",
-    "At 1, only the lead can start tasks. At 2, its agents can too.",
+    msg("Levels below the lead"),
+    msg("At 1, only the lead can start tasks. At 2, its agents can too."),
     0,
     5,
     2,
   ],
   [
     "wakes",
-    "Waits for results",
-    "How many times agents can release a machine and wait for tasks.",
+    msg("Waits for results"),
+    msg("How many times agents can release a machine and wait for tasks."),
     0,
     200,
     30,
   ],
   [
     "workMinutes",
-    "Minutes of work",
-    "Time across all machines, including the lead and retries. Budgets still apply.",
+    msg("Minutes of work"),
+    msg(
+      "Time across all machines, including the lead and retries. Budgets still apply.",
+    ),
     5,
     10080,
     1440,
   ],
 ] as const satisfies readonly [
   keyof TaskLimits,
-  string,
-  string,
+  Message,
+  Message,
   number,
   number,
   number,
@@ -100,8 +105,10 @@ export function OrganizationTaskLimits() {
     <SettingsSection
       id="task-limits"
       icon={<ListTree />}
-      title="Task limits"
-      description="For each new lead and all the tasks it starts, including tasks started by those agents. Existing work keeps its limits."
+      title={tr("Task limits")}
+      description={tr(
+        "For each new lead and all the tasks it starts, including tasks started by those agents. Existing work keeps its limits.",
+      )}
     >
       {limits ? (
         <form
@@ -121,13 +128,13 @@ export function OrganizationTaskLimits() {
                     htmlFor={"limit-" + key}
                     className="text-[13px] font-medium"
                   >
-                    {label}
+                    {tr(label)}
                   </label>
                   <p
                     id={"hint-" + key}
                     className="text-xs leading-5 text-muted-foreground"
                   >
-                    {help}
+                    {tr(help)}
                   </p>
                 </div>
                 <div className="w-24 shrink-0 space-y-1 text-right">
@@ -148,7 +155,7 @@ export function OrganizationTaskLimits() {
                     }}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Default {initial}
+                    {tr("Default {initial}", { initial })}
                   </p>
                 </div>
               </div>
@@ -165,7 +172,7 @@ export function OrganizationTaskLimits() {
                 role="status"
                 className="mr-auto text-xs text-muted-foreground"
               >
-                Limits saved
+                {tr("Limits saved")}
               </span>
             )}
             <Button
@@ -186,14 +193,14 @@ export function OrganizationTaskLimits() {
                 setError(undefined);
               }}
             >
-              Restore defaults
+              {tr("Restore defaults")}
             </Button>
             <Button
               type="submit"
               size="sm"
               disabled={!changed || busy || saved}
             >
-              Save limits
+              {tr("Save limits")}
             </Button>
           </SettingsBody>
         </form>

@@ -10,6 +10,8 @@ import { FormMessage } from "@lictory/platform/components/auth/form-field";
 import { Button } from "@lictory/ui/button";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { track } from "@lictory/core/lib/analytics/client";
+import { rich } from "@lictory/core/i18n/rich";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function VerificationStatus({
   email,
@@ -22,7 +24,10 @@ export function VerificationStatus({
   errorCode?: string;
   callbackURL?: string;
 }) {
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
 
   async function resend() {
@@ -35,8 +40,14 @@ export function VerificationStatus({
     if (!result.error) track("verification_email_requested");
     setMessage(
       result.error
-        ? (result.error.message ?? "We could not resend the email.")
-        : "A fresh verification link is on its way.",
+        ? {
+            tone: "error",
+            text: errorText(result.error, tr("We could not resend the email.")),
+          }
+        : {
+            tone: "success",
+            text: tr("A fresh verification link is on its way."),
+          },
     );
     setPending(false);
   }
@@ -44,15 +55,15 @@ export function VerificationStatus({
   if (verified && !errorCode) {
     return (
       <>
-        <AuthHeading title="Email verified" />
+        <AuthHeading title={tr("Email verified")} />
         <Button
           size="lg"
           className="w-full"
           render={<Link href={callbackURL} />}
         >
           {callbackURL.startsWith("/invitation")
-            ? "Continue to your invitation"
-            : "Open workspace"}
+            ? tr("Continue to your invitation")
+            : tr("Open workspace")}
         </Button>
       </>
     );
@@ -61,29 +72,23 @@ export function VerificationStatus({
   return (
     <>
       <AuthHeading
-        title={errorCode ? "Verification link expired" : "Check your inbox"}
+        title={
+          errorCode ? tr("Verification link expired") : tr("Check your inbox")
+        }
         description={
-          errorCode ? (
-            "Request a new link."
-          ) : (
-            <>
-              We sent a verification link to{" "}
-              {email ? (
-                <span className="font-medium text-foreground">{email}</span>
-              ) : (
-                "your email"
-              )}
-              .
-            </>
-          )
+          errorCode
+            ? tr("Request a new link.")
+            : !email
+              ? tr("We sent a verification link to your email.")
+              : rich("We sent a verification link to {email}.", {
+                  email: (
+                    <span className="font-medium text-foreground">{email}</span>
+                  ),
+                })
         }
       />
       <div className="grid gap-4">
-        <FormMessage
-          tone={message?.startsWith("A fresh") ? "success" : "error"}
-        >
-          {message}
-        </FormMessage>
+        <FormMessage tone={message?.tone}>{message?.text}</FormMessage>
         {email ? (
           <Button
             size="lg"
@@ -92,7 +97,7 @@ export function VerificationStatus({
             onClick={resend}
             disabled={pending}
           >
-            {pending ? "Sending…" : "Resend verification email"}
+            {pending ? tr("Sending…") : tr("Resend verification email")}
           </Button>
         ) : null}
       </div>
@@ -100,7 +105,7 @@ export function VerificationStatus({
         <AuthLink
           href={`/sign-in?callbackUrl=${encodeURIComponent(callbackURL)}`}
         >
-          Back to sign in
+          {tr("Back to sign in")}
         </AuthLink>
       </AuthFooter>
     </>

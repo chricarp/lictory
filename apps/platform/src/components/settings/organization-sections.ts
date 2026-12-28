@@ -1,4 +1,5 @@
 import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
+import { msg, type Message } from "@lictory/core/i18n/text";
 
 // The sections of organization settings, in their navigation order. Shared
 // by the settings layout and the command palette, which offers each one as a
@@ -7,105 +8,105 @@ import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
 export const organizationSettingsSections = [
   {
     id: "general",
-    label: "General",
-    group: "Organization",
+    label: msg("General"),
+    group: msg("Organization"),
     keywords: "name handle logo organization parts work spaces factory",
   },
   {
     id: "members",
-    label: "Members",
-    group: "Organization",
+    label: msg("Members"),
+    group: msg("Organization"),
     keywords: "people invite invitations roles administrators",
   },
   {
     id: "projects",
-    label: "Projects",
-    group: "Organization",
+    label: msg("Projects"),
+    group: msg("Organization"),
     keywords: "create archive project list",
   },
   {
     id: "types",
-    label: "Work item types",
+    label: msg("Work item types"),
     part: "work",
-    group: "Organization",
+    group: msg("Organization"),
     keywords: "types epic story task bug subtask",
   },
   {
     id: "intelligence",
-    label: "Lictory Intelligence",
+    label: msg("Lictory Intelligence"),
     part: "work",
-    group: "Organization",
+    group: msg("Organization"),
     keywords: "ai model provider litto intelligence context",
   },
   {
     id: "code",
-    label: "Code hosts",
+    label: msg("Code hosts"),
     part: "factory",
-    group: "Connections",
+    group: msg("Connections"),
     keywords: "github gitlab bitbucket repositories webhook token",
   },
   {
     id: "models",
-    label: "Models",
-    group: "Connections",
+    label: msg("Models"),
+    group: msg("Connections"),
     keywords: "ai provider API key plan model litto",
   },
   {
     id: "spend",
-    label: "Spend and budgets",
-    group: "Connections",
+    label: msg("Spend and budgets"),
+    group: msg("Connections"),
     keywords: "cost money limits tokens spend budget",
   },
   {
     // Slack is its only content; the address keeps its older name.
     id: "integrations",
-    label: "Slack",
+    label: msg("Slack"),
     part: "work",
-    group: "Connections",
+    group: msg("Connections"),
     keywords: "slack chat integrations connect",
   },
   {
     id: "connectors",
-    label: "Connectors",
+    label: msg("Connectors"),
     part: "factory",
-    group: "Connections",
+    group: msg("Connections"),
     keywords: "mcp connectors tools agents analytics error tracking metrics",
   },
   {
     id: "factory",
-    label: "Factory",
+    label: msg("Factory"),
     part: "factory",
-    group: "Safety",
+    group: msg("Safety"),
     keywords: "approve review merge agents tasks limits",
   },
   {
     id: "security",
-    label: "Security",
-    group: "Safety",
+    label: msg("Security"),
+    group: msg("Safety"),
     keywords: "two-factor 2fa sso single sign-on webhooks events",
   },
   {
     id: "audit",
-    label: "Audit log",
-    group: "Safety",
+    label: msg("Audit log"),
+    group: msg("Safety"),
     keywords: "audit history who changed export csv compliance",
   },
   {
     id: "export",
-    label: "Data export",
-    group: "Safety",
+    label: msg("Data export"),
+    group: msg("Safety"),
     keywords: "export download backup archive",
   },
   {
     id: "delete",
-    label: "Delete organization",
-    group: "Safety",
+    label: msg("Delete organization"),
+    group: msg("Safety"),
     keywords: "delete remove organization",
   },
 ] as const satisfies readonly {
   id: string;
-  label: string;
-  group: string;
+  label: Message;
+  group: Message;
   part?: Part;
   keywords: string;
 }[];

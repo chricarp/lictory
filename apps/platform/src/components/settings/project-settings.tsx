@@ -27,9 +27,10 @@ import { ProjectWorkflow } from "@lictory/platform/components/settings/project-w
 import { ProjectReadiness } from "@lictory/platform/components/settings/project-readiness";
 import { ProjectPlanning } from "@lictory/platform/components/settings/project-planning";
 import { ProjectDelivery } from "@lictory/platform/components/settings/project-delivery";
-import { plural } from "@lictory/platform/components/settings/project-shared";
+
 import { ProjectAutonomy } from "@lictory/platform/components/claims/project-autonomy";
 import { ProjectDefinitionOfDone } from "@lictory/platform/components/claims/project-done";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 type SectionId =
   | "general"
@@ -49,42 +50,57 @@ type SectionId =
 
 const sections: readonly {
   id: SectionId;
-  label: string;
-  group: string;
+  label: Message;
+  group: Message;
   part?: Part;
 }[] = [
-  { id: "general", label: "General", group: "Project" },
-  { id: "audit", label: "Audit log", group: "Project" },
-  { id: "members", label: "Members", group: "People" },
-  { id: "disciplines", label: "Disciplines", group: "People", part: "work" },
-  { id: "teams", label: "Teams", group: "People", part: "work" },
-  { id: "workflow", label: "Workflow & types", group: "Work" },
+  { id: "general", label: msg("General"), group: msg("Project") },
+  { id: "audit", label: msg("Audit log"), group: msg("Project") },
+  { id: "members", label: msg("Members"), group: msg("People") },
+  {
+    id: "disciplines",
+    label: msg("Disciplines"),
+    group: msg("People"),
+    part: "work",
+  },
+  { id: "teams", label: msg("Teams"), group: msg("People"), part: "work" },
+  { id: "workflow", label: msg("Workflow & types"), group: msg("Work") },
   {
     id: "readiness",
-    label: "Definition of Ready",
-    group: "Work",
+    label: msg("Definition of Ready"),
+    group: msg("Work"),
     part: "work",
   },
-  { id: "done", label: "Definition of Done", group: "Work", part: "factory" },
-  { id: "planning", label: "Planning", group: "Work", part: "work" },
   {
-    id: "pull-requests",
-    label: "Pull requests",
-    group: "Work",
-    part: "work",
-  },
-  { id: "labels", label: "Labels & milestones", group: "Work" },
-  {
-    id: "environment",
-    label: "Agents’ environment",
-    group: "Agents",
+    id: "done",
+    label: msg("Definition of Done"),
+    group: msg("Work"),
     part: "factory",
   },
-  { id: "autonomy", label: "Autonomy", group: "Agents", part: "factory" },
+  { id: "planning", label: msg("Planning"), group: msg("Work"), part: "work" },
+  {
+    id: "pull-requests",
+    label: msg("Pull requests"),
+    group: msg("Work"),
+    part: "work",
+  },
+  { id: "labels", label: msg("Labels & milestones"), group: msg("Work") },
+  {
+    id: "environment",
+    label: msg("Agents’ environment"),
+    group: msg("Agents"),
+    part: "factory",
+  },
+  {
+    id: "autonomy",
+    label: msg("Autonomy"),
+    group: msg("Agents"),
+    part: "factory",
+  },
   {
     id: "context",
-    label: "Intelligence context",
-    group: "Lictory Intelligence",
+    label: msg("Intelligence context"),
+    group: msg("Lictory Intelligence"),
     part: "work",
   },
 ];
@@ -110,8 +126,11 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
     )
     .map((s) => ({
       id: s.id,
-      label: s.id === "labels" && !organization.parts.work ? "Labels" : s.label,
-      group: s.group,
+      label:
+        s.id === "labels" && !organization.parts.work
+          ? tr("Labels")
+          : tr(s.label),
+      group: tr(s.group),
       href: paths.projectSettings(organization.slug, project.key, s.id),
     }));
   return (
@@ -119,7 +138,13 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
       title={project.name}
       subtitle={
         <>
-          Project settings · {plural(members, "member")}
+          {tr(
+            {
+              one: "Project settings · {count} member",
+              other: "Project settings · {count} members",
+            },
+            { count: members },
+          )}
           {project.visibility === "members" && (
             <>
               {" · "}
@@ -153,10 +178,16 @@ export function ProjectSettingsSection({ section }: { section: string }) {
       {readOnly && (
         <ReadOnlyNotice>
           {active === "labels"
-            ? "Only project administrators and people who change properties can edit labels."
+            ? tr(
+                "Only project administrators and people who change properties can edit labels.",
+              )
             : project.visibility === "members"
-              ? "Only this project’s administrators can change these settings."
-              : "Only project and organization administrators can change these settings."}
+              ? tr(
+                  "Only this project’s administrators can change these settings.",
+                )
+              : tr(
+                  "Only project and organization administrators can change these settings.",
+                )}
         </ReadOnlyNotice>
       )}
       {active === "general" && (
