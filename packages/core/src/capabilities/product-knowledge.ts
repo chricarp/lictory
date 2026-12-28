@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import { authorize, directory } from "@lictory/core/domain/service";
 import { paths } from "@lictory/core/lib/paths";
 import {
@@ -44,8 +45,11 @@ async function organizationSlug(tx: Tx, organizationId: string) {
 
 async function requireProject(
   tx: Tx,
-  organizationId: string,
-  projectId: string | undefined,
+  userId: string,
+  {
+    organizationId,
+    projectId,
+  }: { organizationId: string; projectId?: string | undefined },
 ) {
   if (!projectId) return;
   const [project] = await tx
@@ -55,6 +59,7 @@ async function requireProject(
       and(
         eq(s.project.organizationId, organizationId),
         eq(s.project.id, projectId),
+        projectReadable(userId, organizationId, s.project.id),
       ),
     );
   if (!project)
@@ -150,14 +155,13 @@ export const searchProductKnowledge = defineCapability({
         (o) => o.id === q.organizationId,
       )!.slug;
       const wanted = new Set(q.kinds ?? productKnowledgeKinds);
+      const scope = { ...q, userId: ctx.principal.userId };
       const [decisions, specifications, pages] = await Promise.all([
-        wanted.has("decision") ? searchDecisions(tx, q) : [],
+        wanted.has("decision") ? searchDecisions(tx, scope) : [],
         wanted.has("approved") || wanted.has("delivered")
-          ? searchSpecifications(tx, q)
+          ? searchSpecifications(tx, scope)
           : [],
-        wanted.has("page")
-          ? searchPublishedPages(tx, { ...q, userId: ctx.principal.userId })
-          : [],
+        wanted.has("page") ? searchPublishedPages(tx, scope) : [],
       ]);
       const results = [
         ...decisions.map(({ window: _, cursor: _c, titleMatch, ...d }) => ({
@@ -366,7 +370,7 @@ export const searchKnowledge = defineCapability({
         ctx.principal.userId,
         q.organizationId,
       );
-      await requireProject(tx, q.organizationId, q.projectId);
+      await requireProject(tx, ctx.principal.userId, q);
       const slug = await organizationSlug(tx, q.organizationId);
       // Only work items are left to find while Work & Spaces is off.
       const wanted = new Set(
@@ -376,6 +380,7 @@ export const searchKnowledge = defineCapability({
       );
       const scope = {
         organizationId: q.organizationId,
+        userId: ctx.principal.userId,
         projectId: q.projectId,
         query: q.query,
         // One more than asked tells whether another batch exists.
@@ -387,7 +392,6 @@ export const searchKnowledge = defineCapability({
             ? searchPublishedPages(tx, {
                 ...scope,
                 after: positions.page,
-                userId: ctx.principal.userId,
                 withDocument: true,
               })
             : [],

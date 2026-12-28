@@ -31,6 +31,10 @@ import {
   type AiProviderConfig,
 } from "@lictory/core/ai/provider";
 import {
+  readerOf,
+  withholdHiddenProjects,
+} from "@lictory/core/intelligence/chat/hidden";
+import {
   verifyPageContexts,
   withholdUnreadablePages,
 } from "@lictory/core/intelligence/chat/context";
@@ -82,15 +86,21 @@ export function chatGenerator(
     }
     const me = roster.members.find((m) => m.id === owner.userId);
     const message = messages.at(-1)!;
-    // Page contexts are re-checked with the person's access now, every turn.
     const actor = {
       organizationId: owner.organizationId,
       userId: owner.userId,
     };
-    const pages = await verifyPageContexts(ctx.db, actor, messages);
-    // Nor do earlier tool results and answers about a page they lost.
+    // What the person lost is not said again: a project they left, then a
+    // page. Both are checked with their access now, every turn.
+    const theirs = await withholdHiddenProjects(
+      ctx.db,
+      actor,
+      messages,
+      "model",
+    );
+    const pages = await verifyPageContexts(ctx.db, actor, theirs.messages);
     const sent = replayableMessages(
-      await withholdUnreadablePages(ctx.db, actor, messages, pages),
+      await withholdUnreadablePages(ctx.db, actor, theirs.messages, pages),
       fingerprint,
     );
     // The UI message stream reports a failed model call only as text; keep
@@ -121,6 +131,16 @@ export function chatGenerator(
         failure = error;
       },
     });
+    const continued = continuedBy(structuredClone(message), fingerprint);
+    continued.metadata = {
+      ...continued.metadata,
+      reader: readerOf(
+        message,
+        // Those open to everyone too: one may be limited to its members later.
+        roster.projects.map((p) => p.id),
+        theirs.without,
+      ),
+    };
     const stream = toUIMessageStream({
       stream: result.stream,
       tools,
@@ -130,7 +150,7 @@ export function chatGenerator(
     try {
       for await (const updated of readUIMessageStream<ChatMessage>({
         // The steps generated now come from this provider.
-        message: continuedBy(structuredClone(message), fingerprint),
+        message: continued,
         stream,
         terminateOnError: true,
       }))

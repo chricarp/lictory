@@ -248,6 +248,8 @@ Access is decided per space, from its home, with one restriction mechanism.
 
 - Inherited access is live: joining a team gives edit access to its spaces;
   leaving takes it away. In Inherited mode named grants only add access.
+- In a members-only project only its members read a space, whatever the mode, and
+  the space cannot move to another home ([project access](project-access.md)).
 - A Restricted space ignores home membership. Switching back to Inherited keeps
   the named grants.
 - Levels are view, comment and edit. Editing a branch also requires being its
@@ -797,8 +799,7 @@ palette's footer, until a re-read succeeds.
   administrators without a grant. Archived pages, the pages under them and
   archived spaces are left out; restoring brings them back. Nothing about an
   unreadable page reaches the result: no title, excerpt, version or count.
-  Work items follow organization membership (every member reads every
-  project); archived items and projects are left out with their decisions.
+  Work items follow their project ([project access](project-access.md)); archived items and projects are left out with their decisions.
 - **One snapshot.** Membership and every search are read in one read-only,
   repeatable-read transaction, so a change in the middle of a search cannot
   mix old and new access.

@@ -18,13 +18,16 @@ export const auditLogFilterInput = z.object({
   actorId: id.nullish(),
   from: day.nullish(),
   to: day.nullish(),
+  projectId: id
+    .nullish()
+    .describe("Only what concerns this project. Its administrators may ask."),
 });
 
 const listAuditLog = defineCapability({
   name: "listAuditLog",
   title: "List the audit log",
   description:
-    "The organization's audit log, newest first: membership, application roles, invitations, access tokens, configuration changes and agent calls. Organization administrators only.",
+    "The organization's audit log, newest first: membership, application roles, invitations, access tokens, configuration changes and agent calls. Organization administrators only; a project's administrators with its `projectId`.",
   kind: "query",
   surfaces: webOnly,
   humanOnly: {

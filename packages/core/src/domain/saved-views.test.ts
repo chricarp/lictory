@@ -106,6 +106,7 @@ async function fixture() {
   const projectId = crypto.randomUUID();
   await run(owner!, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
@@ -383,6 +384,7 @@ void test("an agent limited to other projects reaches none of this project's vie
   const otherProjectId = crypto.randomUUID();
   await run(owner, {
     type: "createProject",
+    visibility: "organization",
     projectId: otherProjectId,
     name: "Ledger",
     key: "LED",

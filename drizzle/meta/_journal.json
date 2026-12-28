@@ -687,6 +687,20 @@
       "when": 1798282146651,
       "tag": "0097_terminal_access",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1798457179118,
+      "tag": "0098_project_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1798457946702,
+      "tag": "0099_project_visibility_zero_publication",
+      "breakpoints": true
     }
   ]
 }

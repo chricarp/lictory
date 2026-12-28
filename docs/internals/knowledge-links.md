@@ -56,8 +56,7 @@ but are excluded from every reader.
 
 Consequences, deliberate:
 
-- An item's activity never records attachments or sources (every member
-  reads it). Page activity records them (`page_attached`, `page_detached`,
+- An item's activity never records attachments or sources (everyone who reads the project reads it). Page activity records them (`page_attached`, `page_detached`,
   `context_page_linked`, `context_page_unlinked`,
   `work_item_created_from_page`, and `origin` on `branch_created` /
   `page_change_proposed`), visible to the page's readers.

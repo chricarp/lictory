@@ -74,7 +74,13 @@ test.beforeAll(async () => {
         },
       );
     projectId = crypto.randomUUID();
-    await run({ type: "createProject", projectId, name: "Atlas", key: "ATLS" });
+    await run({
+      type: "createProject",
+      visibility: "organization",
+      projectId,
+      name: "Atlas",
+      key: "ATLS",
+    });
     // The lead administers the project; the engineer is only a member.
     await run({
       type: "setProjectMember",

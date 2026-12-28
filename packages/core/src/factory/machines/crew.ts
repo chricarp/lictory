@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
+import { agentReadable } from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import {
   harnessOf,
@@ -52,7 +53,8 @@ const idOf = (choice: CrewChoice) =>
         .digest("hex")
         .slice(0, 20);
 
-async function roster(tx: Tx, lead: Lead, crew: CrewChoice[]) {
+// The agents of a crew, as far as `reader` knows them.
+async function roster(tx: Tx, lead: Lead, crew: CrewChoice[], reader?: string) {
   const ids = crew.filter((c) => typeof c === "string");
   const found = ids.length
     ? await tx
@@ -69,6 +71,7 @@ async function roster(tx: Tx, lead: Lead, crew: CrewChoice[]) {
           and(
             eq(s.agent.organizationId, lead.organizationId),
             inArray(s.agent.id, ids),
+            reader ? agentReadable(reader) : undefined,
           ),
         )
     : [];
@@ -145,7 +148,7 @@ export async function resolveCrew<C extends CrewChoice>(
   if (projectId === undefined && crew.some((c) => typeof c !== "string"))
     throw invalid("Choose a guest model when starting a task.");
   const omitted = new Map<string, string>();
-  for (const { choice, agent } of await roster(tx, lead, crew)) {
+  for (const { choice, agent } of await roster(tx, lead, crew, userId)) {
     if (typeof choice !== "string") continue;
     const why = problem(agent, lead, userId, projectId, readOnly);
     if (!why) continue;

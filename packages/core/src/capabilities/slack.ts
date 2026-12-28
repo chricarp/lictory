@@ -122,7 +122,7 @@ const listSlackChannelsCapability = defineCapability({
 const linkSlackChannelCapability = defineCapability({
   name: "linkSlackChannel",
   title: "Link channel to Slack",
-  description: `Link a Lictory channel you manage (public or private, not direct) to a Slack channel the Lictory app is in (\`slackChannelId\` from listSlackChannels): from then on both sides see the same conversation. Public channels link to public Slack channels and private ones to private ones. \`backfill\` imports up to ${BACKFILL_MAX} of the Slack channel's latest messages once. Messages stay owned by the side they were written on. Linking shares the conversation with Slack: only call this when the person explicitly asked.`,
+  description: `Link a Lictory channel you manage (public or private, not direct) to a Slack channel the Lictory app is in (\`slackChannelId\` from listSlackChannels): from then on both sides see the same conversation. Public channels link to public Slack channels; private ones, and those of a members-only project, to private ones. \`backfill\` imports up to ${BACKFILL_MAX} of the Slack channel's latest messages once. Messages stay owned by the side they were written on. Linking shares the conversation with Slack: only call this when the person explicitly asked.`,
   kind: "command",
   surfaces: everywhere,
   external: true,

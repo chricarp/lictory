@@ -10,9 +10,12 @@ import {
 } from "@lictory/core/contracts/protocol";
 import { rankBetween } from "@lictory/core/contracts/rank";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectOfIds } from "@lictory/core/domain/named-ids";
+import { isMembersOnly } from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import {
   canManageSpaceAccess,
+  canReadSpace,
   pageAccess,
   refreshSpaceAccess,
   spaceAccess,
@@ -154,7 +157,7 @@ function resolveHome(
 
 async function requireFreeSlug(
   tx: Tx,
-  organizationId: string,
+  actor: SpaceActor,
   slug: string,
   exceptId?: string,
 ) {
@@ -163,15 +166,18 @@ async function requireFreeSlug(
     .from(s.space)
     .where(
       and(
-        eq(s.space.organizationId, organizationId),
+        eq(s.space.organizationId, actor.organizationId),
         isNull(s.space.archivedAt),
         sql`lower(${s.space.slug}) = ${slug.toLowerCase()}`,
         exceptId ? ne(s.space.id, exceptId) : undefined,
       ),
     );
+  // One they cannot read does not exist for them.
   if (taken)
     fail(
-      `Another space already uses the handle “${slug}”. Choose a different one.`,
+      (await canReadSpace(tx, actor, taken.id))
+        ? `Another space already uses the handle “${slug}”. Choose a different one.`
+        : `The handle “${slug}” can't be used. Choose a different one.`,
       "conflict",
     );
 }
@@ -191,6 +197,7 @@ async function audit(
 ) {
   await tx.insert(s.configurationAudit).values({
     organizationId: ctx.organizationId,
+    projectId: await projectOfIds(tx, ctx.organizationId, [command.spaceId]),
     actorId: ctx.userId,
     action: command.type,
     detail: { command, ...extra },
@@ -432,7 +439,7 @@ export async function applySpaceCommand(
     case "createSpace": {
       await requireNewId(tx, "space", c.spaceId);
       const home = resolveHome(roster, c.home);
-      await requireFreeSlug(tx, organizationId, c.slug);
+      await requireFreeSlug(tx, actor, c.slug);
       const accessMode = c.accessMode ?? "inherited";
       const publishing = c.publishing ?? "direct";
       await tx.insert(s.space).values({
@@ -511,8 +518,18 @@ export async function applySpaceCommand(
       // Only a new home is validated: a space may stay in a project that
       // was archived after it was created.
       const home = homeChanged ? resolveHome(roster, c.home) : undefined;
+      // What was written in a members-only project stays with it.
+      if (
+        home &&
+        home.projectId !== space.projectId &&
+        (await isMembersOnly(tx, organizationId, space.projectId))
+      )
+        fail(
+          `${space.name} belongs to a members-only project and stays there. Create another space instead.`,
+          "conflict",
+        );
       if (details.slug !== undefined)
-        await requireFreeSlug(tx, organizationId, details.slug, space.id);
+        await requireFreeSlug(tx, actor, details.slug, space.id);
       if (publishingChanged)
         await changePublishing(tx, organizationId, space.id, c.publishing!);
       await tx
@@ -628,8 +645,7 @@ export async function applySpaceCommand(
     case "archiveSpace": {
       const { space } = await requireManager(tx, actor, c.spaceId);
       if (Boolean(space.archivedAt) === c.archived) return undefined;
-      if (!c.archived)
-        await requireFreeSlug(tx, organizationId, space.slug, space.id);
+      if (!c.archived) await requireFreeSlug(tx, actor, space.slug, space.id);
       await tx
         .update(s.space)
         .set({

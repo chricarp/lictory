@@ -212,7 +212,11 @@ export function CommandPalette({
     : dockStore;
   const agents = useAgents();
   const canStartAgent =
-    parts.factory && startableAgents(agents.values(), userId).length > 0;
+    parts.factory &&
+    startableAgents(agents.values(), userId, {
+      directory,
+      projectId: currentItem?.projectId,
+    }).length > 0;
   const savedViews = useSavedViews();
   const savedViewHref = useSavedViewHref();
   const [query, setQuery] = useState(initialQuery);

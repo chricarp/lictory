@@ -1,19 +1,36 @@
 import type { Claimability } from "@lictory/core/claims/claimability";
 import type { CodeRepositoryEntity } from "@lictory/core/code/entities";
 import type { AgentEntity } from "@lictory/core/factory/entities";
+import type { Directory } from "@lictory/core/contracts/protocol";
+import {
+  isMembersOnly,
+  mayNameAgent,
+  peopleIn,
+} from "@lictory/platform/components/workspace/readers";
 import { splitFiles } from "@lictory/machine-protocol/files";
 
 // The agents this person may start: runner and hosted agents they own or
-// that are shared, not archived (the server's `assertCanStart` decides).
+// that are shared, not archived (the server's `assertCanStart` decides). For
+// work of a project, those every reader of it knows, whose owner is one.
 export function startableAgents(
   agents: Iterable<AgentEntity>,
   userId: string,
+  place?: {
+    directory: Pick<Directory, "projects" | "projectMembers" | "members">;
+    projectId: string | null | undefined;
+  },
 ): AgentEntity[] {
+  const closed =
+    place && isMembersOnly(place.directory, place.projectId)
+      ? new Set(peopleIn(place.directory, place.projectId).map((m) => m.id))
+      : null;
   return [...agents].filter(
     (a) =>
       (a.kind === "runner" || a.kind === "hosted") &&
       !a.archivedAt &&
-      (a.ownerId === userId || a.shared),
+      (a.ownerId === userId || a.shared) &&
+      (!place || mayNameAgent(place.directory, place.projectId, a)) &&
+      (!closed || closed.has(a.ownerId)),
   );
 }
 

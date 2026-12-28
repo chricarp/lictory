@@ -28,43 +28,48 @@ const large = 60;
 // labels). Project configuration commands that can move items compare the
 // whole project and grow with it; `updateStatus` here renames a status,
 // which compares the project row alone.
+//
+// Whoever writes must read the project (docs/internals/project-access.md):
+// one more row, the project's, in the statement that asks for their rights;
+// for a claim the agent's owner's too. A channel asks whether its project is
+// members only.
 const budget: Record<
   string,
   { statements: number; rows: number; growth: number }
 > = {
-  createWorkItem: { statements: 22, rows: 57, growth: 0 },
-  "updateWorkItem priority": { statements: 15, rows: 106, growth: 16 },
-  "updateWorkItem status": { statements: 17, rows: 107, growth: 11 },
-  "updateWorkItem parent": { statements: 14, rows: 146, growth: 22 },
-  "updateWorkItem labels": { statements: 14, rows: 108, growth: 19 },
-  "updateWorkItem assignee": { statements: 13, rows: 105, growth: 15 },
-  rankWorkItem: { statements: 15, rows: 108, growth: 16 },
-  updateSpecification: { statements: 22, rows: 107, growth: 14 },
+  createWorkItem: { statements: 22, rows: 58, growth: 0 },
+  "updateWorkItem priority": { statements: 15, rows: 107, growth: 16 },
+  "updateWorkItem status": { statements: 17, rows: 108, growth: 11 },
+  "updateWorkItem parent": { statements: 14, rows: 147, growth: 22 },
+  "updateWorkItem labels": { statements: 14, rows: 109, growth: 19 },
+  "updateWorkItem assignee": { statements: 13, rows: 106, growth: 15 },
+  rankWorkItem: { statements: 15, rows: 109, growth: 16 },
+  updateSpecification: { statements: 22, rows: 108, growth: 14 },
   "updateSpecification stales approval": {
     statements: 25,
-    rows: 138,
+    rows: 139,
     growth: 27,
   },
-  createThread: { statements: 18, rows: 111, growth: 20 },
-  replyToThread: { statements: 14, rows: 114, growth: 17 },
-  setThreadState: { statements: 15, rows: 117, growth: 16 },
+  createThread: { statements: 18, rows: 112, growth: 20 },
+  replyToThread: { statements: 14, rows: 115, growth: 17 },
+  setThreadState: { statements: 15, rows: 118, growth: 16 },
   // The review samples cancel what they request (asking the same reviewer
   // twice on one revision is refused), so the items keep those reviews and
   // their activity as history.
-  requestReview: { statements: 16, rows: 110, growth: 21 },
-  decideReview: { statements: 17, rows: 126, growth: 21 },
-  addRelation: { statements: 15, rows: 90, growth: 2 },
-  archiveWorkItem: { statements: 16, rows: 89, growth: 2 },
+  requestReview: { statements: 16, rows: 111, growth: 21 },
+  decideReview: { statements: 17, rows: 127, growth: 21 },
+  addRelation: { statements: 15, rows: 91, growth: 2 },
+  archiveWorkItem: { statements: 16, rows: 90, growth: 2 },
   // A new pull request or head queues the Lictory Intelligence review action
   // (the default advisory policy): the open pull requests, their source
   // branches and the item's runs are read, and a run is written and signalled.
-  createBranch: { statements: 21, rows: 129, growth: 36 },
-  commitBranch: { statements: 24, rows: 149, growth: 45 },
-  createPullRequest: { statements: 26, rows: 174, growth: 42 },
-  createLabel: { statements: 12, rows: 52, growth: 4 },
-  updateStatus: { statements: 16, rows: 81, growth: 0 },
-  createChannel: { statements: 10, rows: 41, growth: 0 },
-  claimItem: { statements: 38, rows: 109, growth: 0 },
+  createBranch: { statements: 21, rows: 130, growth: 36 },
+  commitBranch: { statements: 24, rows: 150, growth: 45 },
+  createPullRequest: { statements: 26, rows: 175, growth: 42 },
+  createLabel: { statements: 12, rows: 53, growth: 4 },
+  updateStatus: { statements: 16, rows: 82, growth: 0 },
+  createChannel: { statements: 11, rows: 42, growth: 0 },
+  claimItem: { statements: 38, rows: 111, growth: 0 },
   // The writers outside the command boundary.
   postMessage: { statements: 12, rows: 7, growth: 0 },
   appendDraftUpdates: { statements: 11, rows: 8, growth: 0 },

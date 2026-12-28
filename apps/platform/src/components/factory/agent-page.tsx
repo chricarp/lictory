@@ -353,12 +353,14 @@ function About({
         ] as [string, ReactNode][])
       : []),
     ["Access", agent.access === "read" ? "Read only" : "Read and write"],
-    [
-      "Projects",
-      projects?.length
-        ? projects.map((p) => p!.key).join(", ")
-        : "Every project",
-    ],
+    ...((!projects || projects.length
+      ? [
+          [
+            "Projects",
+            projects ? projects.map((p) => p!.key).join(", ") : "Every project",
+          ],
+        ]
+      : []) as [string, ReactNode][]),
     ...(agent.kind === "runner" || agent.kind === "hosted"
       ? ([
           ...(agent.kind === "runner"
@@ -555,16 +557,14 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
   const { byId: channelById } = useChannels();
   const { agentById, sessions } = useFactory();
   // What the call named, by its name: a work item by its key, a channel
-  // as "#field-devices", a project, an agent or a session by name. An id
-  // only for what this browser cannot name.
+  // as "#field-devices", a project, an agent or a session by name. What
+  // this browser cannot name is only the kind of thing it is.
   const targetLabel = (target: { field: string; id: string } | undefined) => {
     if (!target) return null;
     if (target.field === "workItemId" || target.field === "key") {
       const item = items.find((i) => i.id === target.id);
       const project = item && projects.find((p) => p.id === item.projectId);
-      return item && project
-        ? identifier(project, item.number)
-        : target.id.toUpperCase();
+      return item && project ? identifier(project, item.number) : "work item";
     }
     const channel =
       target.field === "channelId" ? channelById.get(target.id) : undefined;
@@ -582,7 +582,7 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
             ? sessions.find((s) => s.id === target.id)?.title
             : undefined;
     if (name) return channel && channel.kind !== "direct" ? `#${name}` : name;
-    return `${targetNouns[target.field] ?? "on"} ${target.id.slice(0, 8)}`;
+    return targetNouns[target.field];
   };
   const [calls, setCalls] = useState<AgentCall[] | null>(null);
   useEffect(() => {

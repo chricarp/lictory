@@ -256,6 +256,7 @@ void test("channel rows reach exactly the people who can read the channel", asyn
   const projectId = crypto.randomUUID();
   await run(owner!, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
@@ -277,4 +278,11 @@ void test("channel rows reach exactly the people who can read the channel", asyn
     });
   assert.equal((await conversations(cy!)).length, 1);
   assert.deepEqual(await conversations(outsider!), []);
+
+  // An item outside every project is everyone's.
+  await db
+    .update(s.channelPromotion)
+    .set({ projectId: null })
+    .where(eq(s.channelPromotion.workItemId, promoted.workItemId));
+  assert.equal((await conversations(cy!)).length, 1);
 });

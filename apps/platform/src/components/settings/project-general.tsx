@@ -3,6 +3,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { Archive, ArchiveRestore, FolderKanban } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
+import { canArchiveProject } from "@lictory/core/contracts/protocol";
 import type { Project } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { Input } from "@lictory/ui/input";
@@ -94,7 +95,8 @@ export function ProjectGeneral({
 }
 
 function ArchiveProject({ project }: { project: Project }) {
-  const { isAdmin, organization } = useWorkspace();
+  const { isAdmin, organization, directory, userId } = useWorkspace();
+  const allowed = canArchiveProject(directory, userId, isAdmin, project.id);
   const router = useRouter();
   const { run, error } = useCommand();
   const [confirming, setConfirming] = useState(false);
@@ -110,7 +112,7 @@ function ArchiveProject({ project }: { project: Project }) {
           : "Hides the project and stops new work. Everything is kept and can be restored."
       }
       action={
-        !isAdmin ? undefined : archived ? (
+        !allowed ? undefined : archived ? (
           <Button
             size="sm"
             variant="secondary"
@@ -160,9 +162,11 @@ function ArchiveProject({ project }: { project: Project }) {
         )
       }
       footer={
-        isAdmin
+        allowed
           ? undefined
-          : "Only organization administrators can archive or restore projects."
+          : project.visibility === "members"
+            ? "Only this project’s administrators can archive or restore it."
+            : "Only organization administrators can archive or restore this project."
       }
     >
       {error ? (

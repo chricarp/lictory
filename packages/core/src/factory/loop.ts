@@ -23,11 +23,17 @@ import {
   type ChannelAgent,
   type ThreadReplyEvent,
 } from "@lictory/core/channels/agents";
+import { channelHearsProject } from "@lictory/core/channels/access";
 import { appendSystemMessage } from "@lictory/core/channels/writer";
 import { intelligenceMayReadSlack } from "@lictory/core/channels/slack/ai-access";
 import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { organizationParts } from "@lictory/core/domain/parts";
+import {
+  agentHeardIn,
+  agentReadable,
+  projectReadable,
+} from "@lictory/core/domain/project-access";
 import type { Actor, Database, Tx } from "@lictory/core/domain/service";
 import { SLOT_STATUSES } from "@lictory/core/factory/entities";
 import {
@@ -1059,6 +1065,7 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
       and(
         eq(s.agent.organizationId, event.organizationId),
         inArray(s.agent.id, event.agentIds),
+        agentHeardIn(event.channelId),
         // External agents read channels through their own client and
         // Lictory Intelligence runs no sessions: a mention is only text.
         inArray(s.agent.kind, ["runner", "hosted"]),
@@ -1115,11 +1122,22 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
             eq(s.workItem.organizationId, event.organizationId),
             eq(s.workItem.id, itemId),
             isNull(s.workItem.archivedAt),
+            projectReadable(
+              event.mentionedById,
+              event.organizationId,
+              s.workItem.projectId,
+            ),
           ),
         );
       if (
         item &&
-        (!agent.projectIds || agent.projectIds.includes(item.projectId))
+        (!agent.projectIds || agent.projectIds.includes(item.projectId)) &&
+        (await channelHearsProject(
+          tx,
+          event.organizationId,
+          event.channelId,
+          item.projectId,
+        ))
       ) {
         workItemId = itemId;
         projectId = item.projectId;
@@ -1257,7 +1275,7 @@ async function replied(tx: Tx, event: ThreadReplyEvent) {
 }
 
 const channelAgents = (): ChannelAgentDirectory => ({
-  agents: async (tx, organizationId, ids) => {
+  agents: async (tx, organizationId, ids, audience) => {
     if (!ids.length) return [];
     const rows = await tx
       .select()
@@ -1267,11 +1285,14 @@ const channelAgents = (): ChannelAgentDirectory => ({
           eq(s.agent.organizationId, organizationId),
           inArray(s.agent.id, [...ids]),
           isNull(s.agent.archivedAt),
+          ...("channelId" in audience
+            ? [agentHeardIn(audience.channelId)]
+            : audience.userIds.map(agentReadable)),
         ),
       );
     return rows.map(channelAgent);
   },
-  search: async (tx, organizationId, prefix, limit) => {
+  search: async (tx, organizationId, userId, prefix, limit) => {
     const rows = await tx
       .select()
       .from(s.agent)
@@ -1279,6 +1300,7 @@ const channelAgents = (): ChannelAgentDirectory => ({
         and(
           eq(s.agent.organizationId, organizationId),
           isNull(s.agent.archivedAt),
+          agentReadable(userId),
           inArray(s.agent.kind, ["runner", "hosted", "external"]),
           sql`${s.agent.handle} like ${`${prefix.toLowerCase().replace(/[%_\\]/g, "\\$&")}%`}`,
         ),
@@ -1303,14 +1325,20 @@ const channelAgents = (): ChannelAgentDirectory => ({
   },
   // Who may address an agent from a linked external channel (a Slack
   // mention by a mapped person): the same rule as starting a session, an
-  // active agent the person owns, or a shared one.
+  // active agent the person owns, or a shared one they know.
   mayAddress: async (tx, organizationId, userId, candidate) => {
-    const agent = await agentRow(tx, candidate.id);
-    return (
-      agent?.organizationId === organizationId &&
-      !agent.archivedAt &&
-      (agent.ownerId === userId || agent.shared)
-    );
+    const [agent] = await tx
+      .select({ ownerId: s.agent.ownerId, shared: s.agent.shared })
+      .from(s.agent)
+      .where(
+        and(
+          eq(s.agent.organizationId, organizationId),
+          eq(s.agent.id, candidate.id),
+          isNull(s.agent.archivedAt),
+          agentReadable(userId),
+        ),
+      );
+    return !!agent && (agent.ownerId === userId || agent.shared);
   },
   mentioned,
   replied,

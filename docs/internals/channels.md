@@ -59,8 +59,9 @@ shown as "Forge via Ada".
 
 ## Access
 
-- **Read.** A public channel: every member of the organization. A private or
-  direct channel: its members only. People who cannot read a private channel
+- **Read.** A public channel: every member of the organization, or, when its home
+  is a members-only project, that project's members. A private or direct channel:
+  its members only, who in a members-only project are among the project's. People who cannot read a private channel
   cannot tell it exists: every refusal reads "not found", and administrators
   who are not members are no exception.
 - **Post and reply.** Members of an active (unarchived) channel. Public
@@ -68,7 +69,8 @@ shown as "Forge via Ada".
 - **React.** Anyone who can read an active channel.
 - **Manage** (rename, topic, home, archive, restore, add and remove members):
   members of a public or private channel; organization administrators for
-  public channels. Direct conversations have fixed members and cannot be
+  public channels they can read. A channel of a members-only project keeps its
+  home. Direct conversations have fixed members and cannot be
   renamed, archived or left (mute them instead).
 - **Edit** your own messages; **delete** your own, and organization
   administrators any message of a channel they can read.
@@ -286,7 +288,7 @@ is refused.
 
 A person who manages a Lictory channel links it to a Slack channel the
 Lictory app is in (`linkSlackChannel`, a `decision`: agents link only when
-their person asked). Public links only to public and private only to
+their person asked). Public links only to public, and private or a members-only project's only to
 private, so linking never widens who reads a conversation; direct
 conversations are never linked. The link row and `channel.external_source`
 / `external_id` are written together under the exclusive organization lock,

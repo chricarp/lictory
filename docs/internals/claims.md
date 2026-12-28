@@ -68,7 +68,9 @@ stored projections and the domain's relations and backoffs (`readClaimable` in
 - it is not archived and its status category is backlog or unstarted;
 - no live claim holds it;
 - every item that `blocks` it is done (a canceled blocker still blocks: the
-  relation should be removed if it no longer applies);
+  relation should be removed if it no longer applies). A blocker in a
+  members-only project never holds work of another project: nobody there could
+  see why it waits;
 - the readiness policy allows starting it:
   - a spec-backed item has an accepted scope, and is Ready, or its accepted
     revision differs from the current one (an amendment being refined keeps

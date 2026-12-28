@@ -57,14 +57,15 @@ one setting.
 **Application role** (organization membership): _can this person administer
 the organization?_ `owner`/`admin` are organization administrators; everyone
 else is a member. Administrators manage organization settings and every
-project. An application role grants no work item capability by itself.
+project they can read. An application role grants no work item capability by itself.
 
 **Project role** (`project_member`): _can this person configure the project?_
 `admin` manages the project's configuration listed above; `member` works in
 it. Organization administrators decide who administers a project; project
 administrators can add members and promote other project administrators.
-Every organization member can read every project; private projects are not
-implemented (see [synchronization](synchronization.md)).
+Who reads a project is the project's own setting: its members only (the
+default), or every member of the organization ([project
+access](project-access.md)).
 
 **Discipline** (`discipline`, per project): _what kind of work does this
 person do here, and what may they do to work items?_ Product, Engineering and

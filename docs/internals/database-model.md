@@ -26,8 +26,8 @@ request time), not foreign keys. A review may have multiple individual or
 discipline assignments; each assignment targets exactly one kind. Withdrawing
 an assignment retains its record and permits reassignment. Active discipline
 names are unique per project case-insensitively; archived disciplines keep
-their rows so history stays legible. Private projects are intentionally
-deferred.
+their rows so history stays legible. `project.visibility` says whether a project exists only for its members or for
+the whole organization ([project access](project-access.md)).
 
 ## Tenancy and authorization
 

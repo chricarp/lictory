@@ -10,6 +10,10 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+import {
+  projectReadable,
+  readableProjectIds,
+} from "@lictory/core/domain/project-access";
 import { pageAccess } from "@lictory/core/spaces/access";
 import { knowledgeRows } from "@lictory/core/spaces/projections";
 
@@ -104,10 +108,10 @@ export type ItemSummary = {
   archived: boolean;
 };
 
-// Work items of the organization (every member reads every item).
+// Work items of the projects the reader reads.
 async function itemSummaries(
   tx: Database | Tx,
-  organizationId: string,
+  { organizationId, userId }: Reader,
   ids: string[],
 ): Promise<Map<string, ItemSummary>> {
   const wanted = [...new Set(ids)];
@@ -134,6 +138,7 @@ async function itemSummaries(
         and(
           eq(s.workItem.organizationId, organizationId),
           inArray(s.workItem.id, wanted),
+          projectReadable(userId, organizationId, s.workItem.projectId),
         ),
       ),
     tx
@@ -169,6 +174,31 @@ async function itemSummaries(
   );
 }
 
+// The items and decisions among these references that the reader reads.
+async function readableTargets(
+  tx: Database | Tx,
+  { organizationId, userId }: Reader,
+  references: { kind: string; targetId: string }[],
+) {
+  const ids = references.flatMap((r) => (r.kind === "page" ? [] : r.targetId));
+  if (!ids.length) return new Set<string>();
+  const [items, decisions] = await Promise.all(
+    ([s.workItem, s.decision] as const).map((table) =>
+      tx
+        .select({ id: table.id })
+        .from(table)
+        .where(
+          and(
+            eq(table.organizationId, organizationId),
+            inArray(table.id, ids),
+            projectReadable(userId, organizationId, table.projectId),
+          ),
+        ),
+    ),
+  );
+  return new Set([...items!, ...decisions!].map((r) => r.id));
+}
+
 const of = <T extends SpaceEntity["type"]>(
   rows: { data: unknown }[],
   type: T,
@@ -202,7 +232,7 @@ export async function getWorkItemKnowledge(
   return db.transaction(async (tx) => {
     await authorize(tx, userId, organizationId);
     const reader = { organizationId, userId };
-    const item = (await itemSummaries(tx, organizationId, [workItemId])).get(
+    const item = (await itemSummaries(tx, reader, [workItemId])).get(
       workItemId,
     );
     if (!item)
@@ -283,6 +313,7 @@ export async function getWorkItemKnowledge(
           )
           .orderBy(asc(s.specificationReference.position))
       : [];
+    const targets = await readableTargets(tx, reader, currentReferences);
     const sourceRow = withPage(of(rows, "workItemSource"))[0];
     return {
       workItem: item,
@@ -334,10 +365,10 @@ export async function getWorkItemKnowledge(
           pullRequests: entity.pullRequests,
         }),
       ),
-      // What the current revision references besides pages: items and
-      // decisions (every member reads them).
+      // What the current revision references besides pages: the items and
+      // decisions the reader reads.
       currentRevisionReferences: currentReferences
-        .filter((r) => r.kind !== "page" || readable.has(r.targetId))
+        .filter((r) => (r.kind === "page" ? readable : targets).has(r.targetId))
         .map((r) => ({
           kind: r.kind,
           id: r.targetId,
@@ -369,7 +400,7 @@ export async function listPageWork(
     const rows = await knowledgeRows(tx, organizationId, [pageId]);
     const items = await itemSummaries(
       tx,
-      organizationId,
+      reader,
       rows.flatMap((r) => (r.workItemId ? [r.workItemId] : [])),
     );
     const withItem = <T extends { workItemId: string }>(entities: T[]) =>
@@ -414,6 +445,10 @@ export async function listPageWork(
       } else entry.latest = true;
       referencedBy.set(b.pageId, entry);
     }
+    const projects = await readableProjectIds(tx, userId, organizationId);
+    const contexts = of(rows, "pageContextLink").filter((link) =>
+      projects.has(link.projectId),
+    );
     return {
       page: {
         pageId,
@@ -468,7 +503,7 @@ export async function listPageWork(
           pullRequests: entity.pullRequests,
         }),
       ),
-      contexts: of(rows, "pageContextLink").map((link) => ({
+      contexts: contexts.map((link) => ({
         linkId: link.id,
         projectId: link.projectId,
         teamId: link.teamId,
@@ -505,6 +540,7 @@ export async function listContextPages(
         and(
           eq(s.project.organizationId, organizationId),
           eq(s.project.id, filter.projectId),
+          projectReadable(userId, organizationId, s.project.id),
         ),
       );
     if (!projectRow)
@@ -578,7 +614,7 @@ export async function listReferencesTo(
       if (!found?.level)
         throw new DomainError("not_found", "This page is unavailable.");
     } else if (target.kind === "item") {
-      if (!(await itemSummaries(tx, organizationId, [target.id])).size)
+      if (!(await itemSummaries(tx, reader, [target.id])).size)
         throw new DomainError("not_found", "This work item is unavailable.");
     } else {
       const [decision] = await tx
@@ -588,6 +624,7 @@ export async function listReferencesTo(
           and(
             eq(s.decision.organizationId, organizationId),
             eq(s.decision.id, target.id),
+            projectReadable(userId, organizationId, s.decision.projectId),
           ),
         );
       if (!decision)
@@ -667,7 +704,7 @@ export async function listReferencesTo(
     }
     const items = await itemSummaries(
       tx,
-      organizationId,
+      reader,
       specificationRows.map((r) => r.reference.workItemId),
     );
     const specifications = new Map<

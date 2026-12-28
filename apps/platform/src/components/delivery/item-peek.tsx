@@ -258,13 +258,18 @@ function PeekContent({
     delivery,
     organization,
     userId,
+    directory,
     mutate,
     capabilitiesIn,
   } = useWorkspace();
   const { openStartSession } = useShell();
   const agents = useAgents();
   const canStartAgent =
-    !item.archivedAt && startableAgents(agents.values(), userId).length > 0;
+    !item.archivedAt &&
+    startableAgents(agents.values(), userId, {
+      directory,
+      projectId: item.projectId,
+    }).length > 0;
   const type = typeOf(delivery, item);
   const id = identifier(project, item.number);
   const pages = useItemPageCounts().get(item.id);
@@ -377,6 +382,7 @@ function PeekContent({
             <Row label="Assignee">
               <OwnerField
                 itemId={item.id}
+                projectId={item.projectId}
                 assigneeId={item.assigneeId}
                 onChange={
                   canChange && !item.archivedAt

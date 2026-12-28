@@ -1,6 +1,9 @@
 import { useMemo, useState } from "react";
 import { FileText } from "lucide-react";
 import { Picker } from "@lictory/ui/popover";
+import { usePlace } from "@lictory/platform/components/workspace/place";
+import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
 import type { Space, SpacePage } from "@lictory/platform/data/spaces";
 
@@ -28,19 +31,28 @@ export function PagePicker({
   keepOpen?: boolean;
 }) {
   const { index, levelOf } = useSpaces();
+  const { directory } = useWorkspace();
+  const place = usePlace();
   const [query, setQuery] = useState("");
   const all = useMemo(() => {
     const out: PageChoice[] = [];
     for (const space of index.spaces) {
       if (space.archivedAt) continue;
       if (editable && levelOf(space.id) !== "edit") continue;
+      // What is written on a page is read by the page's readers.
+      if (
+        editable
+          ? !mayName(directory, space.projectId, place)
+          : !mayName(directory, place, space.projectId)
+      )
+        continue;
       for (const page of index.pagesBySpace.get(space.id) ?? [])
         if (!page.archivedAt && !exclude?.has(page.id))
           out.push({ page, space });
     }
     // Recently published first: what people are likely looking for.
     return out.sort((a, b) => b.page.updatedAt.localeCompare(a.page.updatedAt));
-  }, [index, levelOf, editable, exclude]);
+  }, [index, levelOf, editable, exclude, directory, place]);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matches = q

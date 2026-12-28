@@ -322,6 +322,7 @@ void test("steering never falls back to the lead, even after loss, and one quest
     .from(s.factoryEntity)
     .where(
       and(
+        eq(s.factoryEntity.type, "sessionMember"),
         eq(s.factoryEntity.sessionId, sessionId),
         eq(s.factoryEntity.organizationId, organizationId),
       ),
@@ -859,7 +860,12 @@ void test("a lost crew stays stopped on cancellation and when recovery gives up"
     const members = await db
       .select()
       .from(s.factoryEntity)
-      .where(eq(s.factoryEntity.sessionId, sessionId));
+      .where(
+        and(
+          eq(s.factoryEntity.type, "sessionMember"),
+          eq(s.factoryEntity.sessionId, sessionId),
+        ),
+      );
     assert.equal(members.length, 2);
     assert.ok(
       members.every(

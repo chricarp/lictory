@@ -8,6 +8,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Way } from "@lictory/machine-protocol/events";
+import { followCodeEvidence } from "@lictory/core/code/follow";
+import { writeAgentCode } from "@lictory/core/code/projections";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
@@ -22,12 +24,20 @@ import {
   type SteeringVersion,
 } from "@lictory/core/factory/entities";
 import { resolveCrew } from "@lictory/core/factory/machines/crew";
+import {
+  agentReadable,
+  projectReadable,
+  readableProjectIds,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import { harnessIds, type HarnessId } from "@lictory/core/factory/protocol";
 import { inService } from "@lictory/core/factory/retired";
 import {
   factoryWrite,
+  homeScope,
   present,
   projectAgent,
+  requireKnownCrew,
 } from "@lictory/core/factory/store";
 import { handleProblem, normalizeHandle } from "@lictory/core/lib/handles";
 import { ensureHostedRunnerIn } from "@lictory/core/factory/runners";
@@ -140,6 +150,49 @@ function checkProfile(
   }
 }
 
+// The agent as this person knows it: without the members-only projects they
+// are not in.
+export async function agentKnownTo(
+  db: Database | Tx,
+  userId: string,
+  rows: AgentRow[],
+) {
+  const [first] = rows;
+  if (!first) return [];
+  const readable = await readableProjectIds(db, userId, first.organizationId);
+  return rows.map((row) => {
+    const entity = agentEntity(row);
+    const homeless = row.homeProjectId && !readable.has(row.homeProjectId);
+    return {
+      ...entity,
+      projectIds: entity.projectIds?.filter((id) => readable.has(id)) ?? null,
+      ...(homeless && { homeProjectId: null, homeTeamId: null }),
+    };
+  });
+}
+
+const known = async (tx: Tx, userId: string, row: AgentRow) =>
+  (await agentKnownTo(tx, userId, [row]))[0]!;
+
+// A new scope as its owner gave it, with the projects of the present one
+// they are not in, which they were not shown.
+async function keptScope(
+  tx: Tx,
+  userId: string,
+  current: AgentRow,
+  given: string[] | null | undefined,
+) {
+  if (given === undefined) return current.projectIds;
+  if (!given?.length) return null;
+  const readable = await readableProjectIds(tx, userId, current.organizationId);
+  return [
+    ...new Set([
+      ...given,
+      ...(current.projectIds?.filter((id) => !readable.has(id)) ?? []),
+    ]),
+  ];
+}
+
 async function validate(
   tx: Tx,
   userId: string,
@@ -167,7 +220,11 @@ async function validate(
     const problem = handleProblem(handle);
     if (problem) throw new DomainError("validation", problem);
     const [taken] = await tx
-      .select({ id: s.agent.id })
+      .select({
+        id: s.agent.id,
+        // Nested, so that its columns keep their table's name.
+        readable: sql<boolean>`${agentReadable(userId)}`,
+      })
       .from(s.agent)
       .where(
         and(
@@ -178,7 +235,9 @@ async function validate(
     if (taken && taken.id !== current?.id)
       throw new DomainError(
         "validation",
-        `Another agent is already @${handle}. Choose another handle.`,
+        taken.readable
+          ? `Another agent is already @${handle}. Choose another handle.`
+          : `The handle @${handle} can't be used. Choose another handle.`,
       );
     // Mentions must not be ambiguous with a member of the organization.
     const [person] = await tx
@@ -205,6 +264,7 @@ async function validate(
         and(
           eq(s.project.organizationId, organizationId),
           inArray(s.project.id, input.projectIds),
+          projectReadable(userId, organizationId, s.project.id),
         ),
       );
     if (found.length !== new Set(input.projectIds).size)
@@ -231,7 +291,7 @@ async function validate(
     if (!found)
       throw new DomainError("validation", "That machine is unavailable.");
   }
-  return resolveHome(tx, organizationId, input, current);
+  return resolveHome(tx, userId, organizationId, input, current);
 }
 
 // The agent's home after a change: given (either field), or its current
@@ -240,6 +300,7 @@ async function validate(
 // too. The organization is every agent's home by default.
 async function resolveHome(
   tx: Tx,
+  userId: string,
   organizationId: string,
   input: Partial<AgentInput>,
   current?: AgentRow,
@@ -257,7 +318,11 @@ async function resolveHome(
       .select({ projectId: s.team.projectId, archivedAt: s.team.archivedAt })
       .from(s.team)
       .where(
-        and(eq(s.team.organizationId, organizationId), eq(s.team.id, teamId)),
+        and(
+          eq(s.team.organizationId, organizationId),
+          eq(s.team.id, teamId),
+          projectReadable(userId, organizationId, s.team.projectId),
+        ),
       );
     if (!team || team.archivedAt)
       throw new DomainError("validation", "That team is unavailable.");
@@ -277,18 +342,20 @@ async function resolveHome(
         and(
           eq(s.project.organizationId, organizationId),
           eq(s.project.id, projectId),
+          given
+            ? projectReadable(userId, organizationId, s.project.id)
+            : undefined,
         ),
       );
     if (!project || (given && project.archivedAt))
       throw new DomainError("validation", "That project is unavailable.");
     projectName = project.name;
   }
-  const scope =
-    input.projectIds !== undefined
-      ? input.projectIds?.length
-        ? input.projectIds
-        : null
-      : (current?.projectIds ?? null);
+  const scope = current
+    ? await keptScope(tx, userId, current, input.projectIds)
+    : input.projectIds?.length
+      ? input.projectIds
+      : null;
   if (scope && projectId && !scope.includes(projectId))
     throw new DomainError(
       "validation",
@@ -340,7 +407,7 @@ export async function insertAgent(
   if (existing) {
     if (existing.ownerId !== userId)
       throw new DomainError("conflict", "This agent id is already used.");
-    return { agent: agentEntity(existing), created: false };
+    return { agent: await known(tx, userId, existing), created: false };
   }
   const home = await validate(tx, userId, organizationId, input);
   const engine = engineOf(input.kind, input);
@@ -398,7 +465,12 @@ export async function insertAgent(
       instructions: steering,
       steeringVersion: steering ? 1 : 0,
       access: input.access,
-      projectIds: input.projectIds?.length ? input.projectIds : null,
+      projectIds: await homeScope(
+        tx,
+        organizationId,
+        home.homeProjectId,
+        input.projectIds?.length ? input.projectIds : null,
+      ),
       shared: input.shared ?? false,
     })
     .returning();
@@ -410,6 +482,7 @@ export async function insertAgent(
       text: steering,
       authorId: userId,
     });
+  if (input.crew?.length) await requireKnownCrew(tx, row!);
   await projectAgent(tx, row!);
   // Lictory's own runner appears with the first agent that works there.
   if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
@@ -431,15 +504,24 @@ export async function insertAgent(
       ...(origin ? { roleTemplate: origin } : {}),
     },
   });
-  return { agent: agentEntity(row!), created: true };
+  return { agent: await known(tx, userId, row!), created: true };
 }
 
-async function lockAgent(tx: Tx, organizationId: string, agentId: string) {
+async function lockAgent(
+  tx: Tx,
+  userId: string,
+  organizationId: string,
+  agentId: string,
+) {
   const [row] = await tx
     .select()
     .from(s.agent)
     .where(
-      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.id, agentId),
+        agentReadable(userId),
+      ),
     )
     .for("update");
   return requireAgent(row);
@@ -467,7 +549,7 @@ export async function updateAgent(
       userId,
       changes.modelConnectionId,
     );
-    const current = await lockAgent(tx, organizationId, agentId);
+    const current = await lockAgent(tx, userId, organizationId, agentId);
     const kind = changes.kind ?? current.kind;
     const engine = engineOf(kind, changes, current);
     const moved = kind !== current.kind;
@@ -574,9 +656,12 @@ export async function updateAgent(
         }),
         ...(changes.avatar !== undefined && { avatar: changes.avatar }),
         ...(changes.access !== undefined && { access: changes.access }),
-        ...(changes.projectIds !== undefined && {
-          projectIds: changes.projectIds?.length ? changes.projectIds : null,
-        }),
+        projectIds: await homeScope(
+          tx,
+          organizationId,
+          home.homeProjectId,
+          await keptScope(tx, userId, current, changes.projectIds),
+        ),
         ...(changes.shared !== undefined && { shared: changes.shared }),
         // Only runner sessions have these limits.
         ...(changes.maxWorkMinutes !== undefined &&
@@ -591,6 +676,7 @@ export async function updateAgent(
       })
       .where(eq(s.agent.id, agentId))
       .returning();
+    if (changes.crew?.length) await requireKnownCrew(tx, row!);
     await projectAgent(tx, row!);
     if (row!.kind === "hosted") await ensureHostedRunnerIn(tx, organizationId);
     const modelChanged =
@@ -605,6 +691,13 @@ export async function updateAgent(
     const homeChanged =
       row!.homeProjectId !== current.homeProjectId ||
       row!.homeTeamId !== current.homeTeamId;
+    if (scopeChanged || homeChanged) {
+      const pullRequestIds = await writeAgentCode(tx, organizationId, agentId);
+      await followCodeEvidence(tx, organizationId, {
+        pullRequestIds: new Set(pullRequestIds),
+        workItemIds: new Set(await awaitingReviewer(tx, row!)),
+      });
+    }
     const limitsChanged =
       row!.maxWorkMinutes !== current.maxWorkMinutes ||
       row!.maxConcurrentSessions !== current.maxConcurrentSessions;
@@ -663,8 +756,30 @@ export async function updateAgent(
           : {}),
       },
     });
-    return agentEntity(row!);
+    return known(tx, userId, row!);
   });
+}
+
+// Items whose Definition of Done names this agent as their reviewer.
+async function awaitingReviewer(tx: Tx, agent: typeof s.agent.$inferSelect) {
+  const rows = await tx
+    .select({ id: s.syncEntity.workItemId })
+    .from(s.syncEntity)
+    .innerJoin(
+      s.autonomyPolicy,
+      and(
+        eq(s.autonomyPolicy.organizationId, s.syncEntity.organizationId),
+        eq(s.autonomyPolicy.projectId, s.syncEntity.projectId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.syncEntity.organizationId, agent.organizationId),
+        eq(s.syncEntity.type, "doneEvaluation"),
+        eq(s.autonomyPolicy.reviewerAgentId, agent.id),
+      ),
+    );
+  return rows.flatMap((r) => r.id ?? []);
 }
 
 // ---------------------------------------------------------------- steering
@@ -692,7 +807,7 @@ export async function setAgentSteering(
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, userId, organizationId);
-    const current = await lockAgent(tx, organizationId, input.agentId);
+    const current = await lockAgent(tx, userId, organizationId, input.agentId);
     if (current.ownerId !== userId)
       throw new DomainError(
         "forbidden",
@@ -729,7 +844,7 @@ export async function setAgentSteering(
         "validation",
         `Keep the steering under ${MAX_STEERING.toLocaleString("en")} characters.`,
       );
-    if (text === current.instructions) return agentEntity(current);
+    if (text === current.instructions) return known(tx, userId, current);
     const version = current.steeringVersion + 1;
     await tx.insert(s.agentSteeringVersion).values({
       organizationId,
@@ -756,7 +871,7 @@ export async function setAgentSteering(
       target: agentTarget(row!),
       detail: { version, ...(restoredFrom ? { restoredFrom } : {}) },
     });
-    return agentEntity(row!);
+    return known(tx, userId, row!);
   });
 }
 
@@ -773,7 +888,11 @@ export async function listAgentSteering(
     .select({ id: s.agent.id })
     .from(s.agent)
     .where(
-      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.id, agentId),
+        agentReadable(userId),
+      ),
     );
   requireAgent(agent);
   const rows = await db
@@ -822,13 +941,14 @@ export async function setAgentArchived(
 ) {
   return factoryWrite(db, organizationId, async (tx) => {
     const membership = await authorize(tx, userId, organizationId);
-    const current = await lockAgent(tx, organizationId, agentId);
+    const current = await lockAgent(tx, userId, organizationId, agentId);
     if (current.ownerId !== userId && !isAdmin(membership))
       throw new DomainError(
         "forbidden",
         "Only the agent's owner or an organization administrator can archive or restore it.",
       );
-    if (Boolean(current.archivedAt) === archived) return agentEntity(current);
+    if (Boolean(current.archivedAt) === archived)
+      return known(tx, userId, current);
     const [row] = await tx
       .update(s.agent)
       .set({ archivedAt: archived ? new Date() : null, updatedAt: new Date() })
@@ -841,7 +961,7 @@ export async function setAgentArchived(
       action: archived ? "agent.archived" : "agent.restored",
       target: agentTarget(row!),
     });
-    return agentEntity(row!);
+    return known(tx, userId, row!);
   });
 }
 
@@ -858,11 +978,12 @@ export async function listAgents(
     .where(
       and(
         eq(s.agent.organizationId, organizationId),
+        agentReadable(userId),
         options.includeArchived ? undefined : isNull(s.agent.archivedAt),
       ),
     )
     .orderBy(s.agent.name);
-  return rows.map(agentEntity);
+  return agentKnownTo(db, userId, rows);
 }
 
 // Resolves `@handle` to an agent of the organization (mentions in
@@ -926,7 +1047,11 @@ async function ownedAgent(
     .select()
     .from(s.agent)
     .where(
-      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.id, agentId),
+        agentReadable(userId),
+      ),
     );
   const agent = requireAgent(row);
   if (agent.ownerId !== userId) throw new DomainError("forbidden", refusal);
@@ -1064,6 +1189,7 @@ export async function listAgentActivity(
           eq(s.capabilityInvocation.organizationId, organizationId),
           isNull(s.capabilityInvocation.organizationId),
         ),
+        rowReadable(userId, organizationId, s.capabilityInvocation.projectId),
       ),
     )
     .orderBy(desc(s.capabilityInvocation.createdAt))

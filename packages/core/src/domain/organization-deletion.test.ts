@@ -103,7 +103,13 @@ async function workspace(title: string, key: string) {
       },
     );
   const projectId = crypto.randomUUID();
-  await command({ type: "createProject", projectId, name: title, key });
+  await command({
+    type: "createProject",
+    visibility: "organization",
+    projectId,
+    name: title,
+    key,
+  });
   const roster = await directory(db, owner, organizationId);
   const engineering = roster.disciplines.find((d) => d.name === "Engineering")!;
   await command({

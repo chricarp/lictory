@@ -8,6 +8,7 @@ import {
   policyStarter,
 } from "@lictory/core/claims/contracts";
 import {
+  agentNameIn,
   claimPorts,
   type FactoryAgent,
   type FollowUpLaunch,
@@ -322,7 +323,9 @@ export async function planFollowUps(
     if (past.heads.has(`${pr.id}:${pr.headSha}`)) continue;
     const changesRequested = (pr.changesRequested ?? []).map((r) => ({
       by:
-        r.agentName ??
+        (r.agentId
+          ? (agentNameIn(agents, r.agentId, claim.projectId) ?? "An agent")
+          : r.agentName) ??
         roster.members.find((m) => m.id === r.userId)?.name ??
         roster.formerMembers.find((m) => m.id === r.userId)?.name ??
         "A reviewer",

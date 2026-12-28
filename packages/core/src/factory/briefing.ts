@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { SessionBriefingRecord } from "@lictory/core/factory/entities";
+import { isMembersOnly } from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import { briefingNotes } from "@lictory/core/factory/memory";
 import { composeIntelligenceContext } from "@lictory/core/intelligence/compose";
@@ -80,6 +81,7 @@ export async function composeBriefing(
   input: {
     agent: AgentRow;
     // The session's work item, when it names one.
+    // Its project, or the members-only one the session belongs to.
     item: { projectId: string; teamId: string | null } | null;
     // What the caller tells the agent besides the task.
     context: string | null;
@@ -87,14 +89,20 @@ export async function composeBriefing(
 ): Promise<Briefing> {
   const { agent } = input;
   const organizationId = agent.organizationId;
+  // A session elsewhere is not told of a members-only home.
+  const away =
+    agent.homeProjectId !== input.item?.projectId &&
+    (await isMembersOnly(tx, organizationId, agent.homeProjectId));
+  const at = away
+    ? { projectId: null, teamId: null }
+    : { projectId: agent.homeProjectId, teamId: agent.homeTeamId };
   const home = await names(tx, organizationId, {
-    projectId: agent.homeProjectId,
-    teamId: agent.homeTeamId,
+    ...at,
     ownerId: agent.ownerId,
   });
-  const homeScope = agent.homeTeamId
+  const homeScope = at.teamId
     ? "team"
-    : agent.homeProjectId
+    : at.projectId
       ? "project"
       : "organization";
   const homeName =
@@ -106,14 +114,19 @@ export async function composeBriefing(
   // The item's project and team win; else the agent's home.
   const contextFor = input.item
     ? { projectId: input.item.projectId, teamId: input.item.teamId }
-    : { projectId: agent.homeProjectId, teamId: agent.homeTeamId };
+    : at;
   const context = await composeIntelligenceContext(
     tx,
     organizationId,
     contextFor,
     BRIEFING_CONTEXT_BUDGET,
   );
-  const memory = await briefingNotes(tx, agent, BRIEFING_MEMORY_BUDGET);
+  const memory = await briefingNotes(
+    tx,
+    agent,
+    input.item?.projectId ?? null,
+    BRIEFING_MEMORY_BUDGET,
+  );
 
   const role = agent.role.trim();
   const steeringVersion = agent.steeringVersion;
@@ -179,8 +192,7 @@ export async function composeBriefing(
       role,
       home: {
         scope: homeScope,
-        projectId: agent.homeProjectId,
-        teamId: agent.homeTeamId,
+        ...at,
         name: homeName,
       },
       steeringVersion,

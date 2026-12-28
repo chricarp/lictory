@@ -59,6 +59,9 @@ type Options = {
   canRead: DraftAccess;
   // Must imply `canRead` for the same draft.
   canEdit: DraftAccess;
+  // Whether somebody who may not open this draft knows of it, and is told
+  // so. For anyone else it is a draft that never existed.
+  isKnown?: (userId: string, ref: DraftRef) => Promise<boolean>;
   // How long a database failure is retried before the connection is reset.
   retryForMs?: number;
   // Every open connection is rechecked this often, bounding how long a missed
@@ -290,7 +293,12 @@ export function draftCollaboration(options: Options) {
         const decided = verdict(grant!, true);
         if (decided === "replaced") throw forbidden(reasons.replaced);
         if (decided === "signedOut") throw forbidden(reasons.signedOut);
-        if (decided === "noAccess") throw forbidden(reasons.noAccess);
+        if (decided === "noAccess")
+          throw forbidden(
+            (await options.isKnown?.(author.userId, ref))
+              ? reasons.noAccess
+              : reasons.replaced,
+          );
         payload.connectionConfig.readOnly = decided === "read";
         // Waits for the room to load: a failed load resets this socket too.
         if (!payload.instance.documents.has(payload.documentName)) {

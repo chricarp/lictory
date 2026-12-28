@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import { directory } from "@lictory/core/domain/service";
 import {
   defineCapability,
@@ -14,8 +15,8 @@ import {
 // cards in Lictory Spaces): the conclusion, the work item and the exact
 // revision it was recorded on, and whether it was withdrawn. Archived
 // decisions are returned too, so a page that cites one can say it was
-// archived instead of losing it. Decisions are work item content: every
-// member of the organization reads them, like the item.
+// archived instead of losing it. Decisions are work item content: whoever
+// reads the item reads them.
 
 const EXCERPT = 2000;
 
@@ -92,6 +93,11 @@ const getDecisions = defineCapability({
             and(
               eq(s.decision.organizationId, q.organizationId),
               inArray(s.decision.id, [...new Set(q.decisionIds)]),
+              projectReadable(
+                ctx.principal.userId,
+                q.organizationId,
+                s.project.id,
+              ),
             ),
           );
         const iso = (d: Date | null) => (d ? d.toISOString() : null);

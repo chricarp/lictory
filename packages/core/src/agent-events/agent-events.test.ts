@@ -138,6 +138,7 @@ async function fixture() {
     projectId,
     name: "Payments",
     key: "PAY",
+    visibility: "organization",
   });
   const otherProjectId = crypto.randomUUID();
   await run(owner!, {
@@ -145,6 +146,7 @@ async function fixture() {
     projectId: otherProjectId,
     name: "Growth",
     key: "GRO",
+    visibility: "organization",
   });
   const channel = async (
     actor: string,

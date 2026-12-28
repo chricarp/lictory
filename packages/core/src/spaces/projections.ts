@@ -1,4 +1,5 @@
 import { and, asc, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { anyOf } from "@lictory/core/db/any-of";
 import * as s from "@lictory/core/db/schema";
 import {
   knowledgeEntityTypes,
@@ -39,7 +40,8 @@ import {
 // `pageThread`, `pageThreadMessage` and `pageActivity` rows (discussions)
 // carry their page. Knowledge links (`knowledgeEntityTypes`,
 // docs/internals/knowledge-links.md) carry their page too, and the work item
-// or project they concern in `work_item_id` / `project_id`.
+// and project they concern in `work_item_id` / `project_id`: a row that names
+// a project reaches only its readers.
 
 export type SpaceProjectionRow = {
   key: string;
@@ -72,6 +74,49 @@ function row(entity: SpaceEntity, pageId: string | null): SpaceProjectionRow {
     type: parsed.type,
     data: parsed,
   };
+}
+
+// The project each row concerns, so it reaches only that project's readers:
+// its work item's, or the one a page's history names (a branch, by the item it
+// was opened from).
+async function withProjects(
+  db: Database | Tx,
+  organizationId: string,
+  rows: SpaceProjectionRow[],
+) {
+  const itemOf = (r: SpaceProjectionRow) => {
+    const detail = r.data.detail as
+      { workItemId?: unknown; origin?: { workItemId?: unknown } } | undefined;
+    const id = r.workItemId ?? detail?.workItemId ?? detail?.origin?.workItemId;
+    return typeof id === "string" ? id : null;
+  };
+  const ids = [
+    ...new Set(rows.flatMap((r) => (r.projectId ? [] : (itemOf(r) ?? [])))),
+  ];
+  const items = ids.length
+    ? await db
+        .select({ id: s.workItem.id, projectId: s.workItem.projectId })
+        .from(s.workItem)
+        .where(
+          and(
+            eq(s.workItem.organizationId, organizationId),
+            anyOf(s.workItem.id, ids),
+          ),
+        )
+    : [];
+  const projectOf = new Map(items.map((i) => [i.id, i.projectId]));
+  return rows.map((r) => {
+    const named = (r.data.detail as { projectId?: unknown } | undefined)
+      ?.projectId;
+    return {
+      ...r,
+      projectId:
+        r.projectId ??
+        (typeof named === "string"
+          ? named
+          : (projectOf.get(itemOf(r) ?? "") ?? null)),
+    };
+  });
 }
 
 // Space summaries and named grants of the given spaces (all when omitted).
@@ -406,7 +451,7 @@ async function pageDiscussionRows(
       ),
     );
   }
-  return rows;
+  return withProjects(db, organizationId, rows);
 }
 
 // Commits (immutable) of the given pages or with the given ids.
@@ -953,7 +998,7 @@ export async function knowledgeRows(
       ),
     );
   }
-  return rows;
+  return withProjects(db, organizationId, rows);
 }
 
 const BATCH = 500;

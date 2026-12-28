@@ -79,6 +79,7 @@ async function fixture() {
     );
   await command({
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",

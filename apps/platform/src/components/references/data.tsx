@@ -9,6 +9,7 @@ import {
 import { paths } from "@lictory/core/lib/paths";
 import { identifier, typeOf } from "@lictory/core/lib/work-items";
 import { useOptionalWorkspace } from "@lictory/platform/components/workspace/provider";
+import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useOptionalSpaceIndex } from "@lictory/platform/components/spaces/store";
 import { ancestorsOf, type Space } from "@lictory/platform/data/spaces";
 import { ItemContext } from "@lictory/platform/components/items/item-context";
@@ -20,6 +21,7 @@ import { ItemContext } from "@lictory/platform/components/items/item-context";
 
 export type ItemReference = {
   id: string;
+  projectId: string;
   key: string;
   title: string;
   href: string | undefined;
@@ -63,15 +65,15 @@ type Resolver = {
   // The item a key such as PAY-142 names now (keys follow moves).
   itemByKey: (key: string) => ItemReference | undefined;
   page: (id: string) => PageReference | undefined;
-  // Items I can see, for the "#" picker.
-  items: () => readonly {
+  // Items the readers of a place see, for the "#" picker.
+  items: (place: string | null) => readonly {
     id: string;
     key: string;
     title: string;
     archived: boolean;
   }[];
-  // Pages I can read, for the "[[" picker.
-  pages: () => readonly {
+  // Pages the readers of a place see, for the "[[" picker.
+  pages: (place: string | null) => readonly {
     id: string;
     title: string;
     space: string;
@@ -92,6 +94,16 @@ const empty: Resolver = {
   organizationId: null,
 };
 
+// A list built once per place.
+function narrowed<T>(build: (place: string | null) => readonly T[]) {
+  const lists = new Map<string | null, readonly T[]>();
+  return (place: string | null) => {
+    const list = lists.get(place) ?? build(place);
+    lists.set(place, list);
+    return list;
+  };
+}
+
 const ResolverContext = createContext<Resolver | null>(null);
 
 function useResolverValue(enabled = true): Resolver {
@@ -99,12 +111,21 @@ function useResolverValue(enabled = true): Resolver {
   const index = useOptionalSpaceIndex();
   const items = workspace?.items;
   const projects = workspace?.projects;
+  const known = workspace?.directory.projects;
   const delivery = workspace?.delivery;
   const memberName = workspace?.memberName;
   const slug = workspace?.organization.slug;
   const organizationId = workspace?.organization.id ?? null;
   return useMemo<Resolver>(() => {
-    if (!enabled || !items || !projects || !delivery || !memberName || !slug)
+    if (
+      !enabled ||
+      !items ||
+      !projects ||
+      !known ||
+      !delivery ||
+      !memberName ||
+      !slug
+    )
       return empty;
     const itemById = new Map(items.map((i) => [i.id, i]));
     const projectById = new Map(projects.map((p) => [p.id, p]));
@@ -125,6 +146,7 @@ function useResolverValue(enabled = true): Resolver {
         : undefined;
       const reference: ItemReference = {
         id: found.id,
+        projectId: found.projectId,
         key,
         title: found.title,
         href: project ? paths.item(slug, project.key, key) : undefined,
@@ -170,8 +192,6 @@ function useResolverValue(enabled = true): Resolver {
         archived: Boolean(found.archivedAt ?? space.archivedAt),
       };
     };
-    let itemList: ReturnType<Resolver["items"]> | undefined;
-    let pageList: ReturnType<Resolver["pages"]> | undefined;
     let idByKey: Map<string, string> | undefined;
     return {
       item,
@@ -181,33 +201,38 @@ function useResolverValue(enabled = true): Resolver {
         return id ? item(id) : undefined;
       },
       page,
-      items: () =>
-        (itemList ??= items.map((i) => ({
-          id: i.id,
-          key: keyOf(i),
-          title: i.title,
-          archived: Boolean(i.archivedAt),
-        }))),
-      pages: () =>
-        (pageList ??= index
-          ? [...index.pageById.values()].map((p) => {
-              const space = index.spaceById.get(p.spaceId);
-              return {
+      items: narrowed((place) =>
+        items
+          .filter((i) => mayName({ projects: known }, place, i.projectId))
+          .map((i) => ({
+            id: i.id,
+            key: keyOf(i),
+            title: i.title,
+            archived: Boolean(i.archivedAt),
+          })),
+      ),
+      pages: narrowed((place) =>
+        [...(index?.pageById.values() ?? [])].flatMap((p) => {
+          const space = index?.spaceById.get(p.spaceId);
+          return space && mayName({ projects: known }, place, space.projectId)
+            ? {
                 id: p.id,
                 title: p.title,
-                space: space?.name ?? "",
-                path: ancestorsOf(index.pageById, p.id).map((a) => a.title),
+                space: space.name,
+                path: ancestorsOf(index!.pageById, p.id).map((a) => a.title),
                 publishedCommitId: p.publishedCommitId,
-                archived: Boolean(p.archivedAt ?? space?.archivedAt),
-              };
-            })
-          : []),
+                archived: Boolean(p.archivedAt ?? space.archivedAt),
+              }
+            : [];
+        }),
+      ),
       organizationId,
     };
   }, [
     enabled,
     items,
     projects,
+    known,
     delivery,
     memberName,
     slug,

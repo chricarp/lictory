@@ -1,7 +1,11 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
+import {
+  agentReadable,
+  sessionReadable,
+} from "@lictory/core/domain/project-access";
 import {
   authorize,
   isAdmin,
@@ -28,6 +32,16 @@ export const MAX_ACTIVE_NOTES = 200;
 type NoteRow = typeof s.agentMemoryNote.$inferSelect;
 type Actor = { userId: string; agent: AgentScope | null };
 
+// A note kept in a session is read by those who read the session.
+const noteReadable = (userId: string) =>
+  or(
+    isNull(s.agentMemoryNote.sessionId),
+    sql`exists (select 1 from ${s.agentSession}
+      where ${s.agentSession.organizationId} = ${s.agentMemoryNote.organizationId}
+        and ${s.agentSession.id} = ${s.agentMemoryNote.sessionId}
+        and ${sessionReadable(userId)})`,
+  )!;
+
 function noteEntity(row: NoteRow): MemoryNote {
   return {
     id: row.id,
@@ -47,13 +61,18 @@ function noteEntity(row: NoteRow): MemoryNote {
 async function memoryAgent(
   tx: Tx | Database,
   organizationId: string,
+  userId: string,
   agentId: string,
 ) {
   const [row] = await tx
     .select()
     .from(s.agent)
     .where(
-      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.id, agentId),
+        agentReadable(userId),
+      ),
     );
   if (!row) throw new DomainError("not_found", "This agent does not exist.");
   return row;
@@ -181,7 +200,12 @@ export async function rememberNote(
   const content = noteContent(input.content);
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, actor.userId, organizationId);
-    const agent = await memoryAgent(tx, organizationId, caller.id);
+    const agent = await memoryAgent(
+      tx,
+      organizationId,
+      actor.userId,
+      caller.id,
+    );
     if (agent.ownerId !== actor.userId || agent.archivedAt)
       throw new DomainError(
         "forbidden",
@@ -217,7 +241,12 @@ export async function addAgentMemoryNote(
   const content = noteContent(input.content);
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, actor.userId, organizationId);
-    const agent = await memoryAgent(tx, organizationId, input.agentId);
+    const agent = await memoryAgent(
+      tx,
+      organizationId,
+      actor.userId,
+      input.agentId,
+    );
     await assertMemoryReader(tx, actor, organizationId, agent);
     if (agent.archivedAt)
       throw new DomainError(
@@ -250,12 +279,18 @@ export async function forgetNote(
         and(
           eq(s.agentMemoryNote.organizationId, organizationId),
           eq(s.agentMemoryNote.id, input.noteId),
+          noteReadable(actor.userId),
         ),
       )
       .for("update");
     await authorize(tx, actor.userId, organizationId);
     if (!note) throw new DomainError("not_found", "This note does not exist.");
-    const agent = await memoryAgent(tx, organizationId, note.agentId);
+    const agent = await memoryAgent(
+      tx,
+      organizationId,
+      actor.userId,
+      note.agentId,
+    );
     await assertMemoryReader(tx, actor, organizationId, agent);
     if (note.retiredAt) return noteEntity(note);
     const [row] = await tx
@@ -296,7 +331,12 @@ export async function listAgentMemory(
   },
 ) {
   await authorize(db, actor.userId, organizationId);
-  const agent = await memoryAgent(db, organizationId, input.agentId);
+  const agent = await memoryAgent(
+    db,
+    organizationId,
+    actor.userId,
+    input.agentId,
+  );
   await assertMemoryReader(db, actor, organizationId, agent);
   const rows = await db
     .select()
@@ -313,6 +353,7 @@ export async function listAgentMemory(
           : input.includeRetired
             ? undefined
             : isNull(s.agentMemoryNote.retiredAt),
+        noteReadable(actor.userId),
       ),
     )
     .orderBy(desc(s.agentMemoryNote.createdAt), desc(s.agentMemoryNote.id))
@@ -320,10 +361,12 @@ export async function listAgentMemory(
   return rows.map(noteEntity);
 }
 
-// The newest active notes that fit the budget, for a briefing.
+// The newest active notes that fit the budget, for a briefing. What it kept in
+// a session of a members-only project is told to sessions of that project.
 export async function briefingNotes(
   tx: Tx,
   agent: { id: string; organizationId: string },
+  projectId: string | null,
   budget: { notes: number; characters: number },
 ) {
   const rows = await tx
@@ -334,6 +377,15 @@ export async function briefingNotes(
         eq(s.agentMemoryNote.organizationId, agent.organizationId),
         eq(s.agentMemoryNote.agentId, agent.id),
         isNull(s.agentMemoryNote.retiredAt),
+        sql`not exists (
+          select 1 from agent_session ns
+          join project np on np.organization_id = ns.organization_id
+            and np.id = ns.project_id
+          where ns.organization_id = ${s.agentMemoryNote.organizationId}
+            and ns.id = ${s.agentMemoryNote.sessionId}
+            and np.visibility = 'members'
+            and np.id is distinct from ${projectId}
+        )`,
       ),
     )
     .orderBy(desc(s.agentMemoryNote.createdAt), desc(s.agentMemoryNote.id))

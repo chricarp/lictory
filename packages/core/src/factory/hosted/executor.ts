@@ -772,6 +772,7 @@ function principalFor(state: State): Principal {
       access,
       projectIds: projectScope(agent, session),
       sessionId: session.id,
+      sessionProjectId: session.projectId,
     },
     parts: state.parts,
   };

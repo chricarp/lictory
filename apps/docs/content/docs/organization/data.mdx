@@ -15,8 +15,8 @@ cancelled.
 ### Start the export
 
 Go to **Organization settings → Data export** and choose **Export data**
-(organization administrators only). One export runs at a time; meanwhile the
-button says **Export in progress**.
+(organization administrators only). Your exports are yours alone, one at a
+time; meanwhile the button says **Export in progress**.
 
 </Step>
 <Step>
@@ -63,7 +63,8 @@ A complete copy of the organization as of one moment:
 - Lictory Intelligence runs and context;
 - the audit log.
 
-Not included: private Litto conversations, personal notifications and
+**Members only** projects are included only if you are in them. Not included
+either: private Litto conversations, personal notifications and
 preferences, and credentials of any kind (passwords, sessions, tokens).
 
 The archive is a `.tar.gz` of JSON Lines files (one per kind of record), a
@@ -108,6 +109,7 @@ After the grace period (30 days, unless your installation sets another),
 its projects, work items, specifications and every revision, reviews,
 approvals, discussions, decisions, spaces and pages with their history,
 attachments, stored credentials and its audit log are permanently deleted.
+That includes **Members only** projects you are not in.
 
 ### During the grace period
 

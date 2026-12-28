@@ -90,7 +90,13 @@ async function workspace() {
     );
   const projectId = crypto.randomUUID();
   await command(
-    { type: "createProject", projectId, name: "Payments", key: "PAY" },
+    {
+      type: "createProject",
+      visibility: "organization",
+      projectId,
+      name: "Payments",
+      key: "PAY",
+    },
     ownerId,
   );
   const roster = await directory(db, ownerId, organizationId);

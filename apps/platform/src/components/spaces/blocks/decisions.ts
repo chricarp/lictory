@@ -3,9 +3,9 @@ import { callCapability } from "@lictory/core/capabilities/client";
 
 // Recorded decisions that pages cite, read on demand (`getDecisions`) and
 // shared by every decision reference on screen: one batched request per
-// frame. Decisions are work item content (every member of the organization
-// reads them), so the cache is per person and organization, and dropped
-// when either changes. A decision can be archived (withdrawn from active
+// frame. Decisions are work item content, read with the item's project, so
+// the cache is per person and organization, and dropped when either changes
+// or the person leaves a project. A decision can be archived (withdrawn from active
 // knowledge) or restored at any time, so what is on screen is read again
 // when the window regains focus or becomes visible and at a bounded interval
 // while it is visible. A failed first read offers a retry; a failed refresh
@@ -52,6 +52,8 @@ const listeners = new Set<() => void>();
 const queued = new Set<string>();
 let scheduled = false;
 let organizationOfScope = "";
+// Answers asked for before the last reset are dropped.
+let generation = 0;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -64,17 +66,30 @@ function enter(userId: string, organizationId: string) {
   if (next === scope) return;
   scope = next;
   organizationOfScope = organizationId;
+  reset();
+}
+
+function reset() {
+  generation++;
   entries.clear();
   fetchedAt.clear();
   inFlight.clear();
   queued.clear();
 }
 
+// What was read of a project the person has left is not kept; what is still
+// on screen is asked for again.
+export function forgetDecisions() {
+  reset();
+  emit();
+  for (const id of shown.keys()) request(id, 0);
+}
+
 function flush() {
   scheduled = false;
   const ids = [...queued];
   queued.clear();
-  const requestScope = scope;
+  const asked = generation;
   const organizationId = organizationOfScope;
   for (let i = 0; i < ids.length; i += 100) {
     const batch = ids.slice(i, i + 100);
@@ -84,7 +99,7 @@ function flush() {
       decisionIds: batch,
     })
       .then(({ decisions }) => {
-        if (requestScope !== scope) return;
+        if (asked !== generation) return;
         const found = new Map(decisions.map((d) => [d.id, d]));
         const now = Date.now();
         for (const id of batch) {
@@ -99,7 +114,7 @@ function flush() {
         }
       })
       .catch(() => {
-        if (requestScope !== scope) return;
+        if (asked !== generation) return;
         // A refresh that fails keeps what was read, marked stale; a first
         // read fails.
         for (const id of batch) {
@@ -113,7 +128,7 @@ function flush() {
         }
       })
       .finally(() => {
-        if (requestScope !== scope) return;
+        if (asked !== generation) return;
         for (const id of batch) inFlight.delete(id);
         emit();
       });

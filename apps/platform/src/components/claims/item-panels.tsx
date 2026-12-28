@@ -383,7 +383,12 @@ function StartAgentAction({
 }) {
   const { openStartSession } = useShell();
   const agents = useAgents();
-  if (startableAgents(agents.values(), userId).length === 0) return null;
+  const { directory, items } = useWorkspace();
+  const projectId = items.find((i) => i.id === itemId)?.projectId;
+  if (
+    !startableAgents(agents.values(), userId, { directory, projectId }).length
+  )
+    return null;
   return (
     <Button
       size="sm"

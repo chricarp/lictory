@@ -66,6 +66,7 @@ export async function addProject(
 ) {
   const id = crypto.randomUUID();
   await db.insert(s.project).values({
+    visibility: "organization",
     id,
     organizationId,
     name,

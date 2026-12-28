@@ -15,7 +15,10 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { paths } from "@lictory/core/lib/paths";
-import { readChannelAccess } from "@lictory/core/channels/access";
+import {
+  channelHearsProject,
+  readChannelAccess,
+} from "@lictory/core/channels/access";
 import { appendSystemMessage } from "@lictory/core/channels/writer";
 import type { ChannelPromotionKind } from "@lictory/core/channels/shared";
 
@@ -171,33 +174,42 @@ export async function promoteMessage(
     const threadId = target.kind === "discussion" ? ids.threadId : null;
     const promotionId = crypto.randomUUID();
     const key = await itemKey(tx, source.organizationId, workItemId);
+    const { projectId, tells } = await cardPlace(
+      tx,
+      source.organizationId,
+      source.channelId,
+      workItemId,
+    );
     const label = key ?? "work item";
     const root = message.threadRootId ?? message.id;
     const reference =
       target.kind === "decision"
         ? formatReference({ kind: "decision", id: decisionId! }, target.title)
         : formatReference({ kind: "item", id: workItemId }, label);
-    const card = await appendSystemMessage(tx, {
-      organizationId: source.organizationId,
-      channelId: source.channelId,
-      actorId: actor.userId,
-      kind: "card",
-      threadRootId: root,
-      body:
-        target.kind === "proposal"
-          ? `promoted this to a proposal: ${reference}`
-          : target.kind === "decision"
-            ? `recorded a decision on ${formatReference({ kind: "item", id: workItemId }, label)}: ${reference}`
-            : `opened a discussion on ${reference}`,
-      payload: {
-        promotion: target.kind,
-        promotionId,
-        messageId: message.id,
-        workItemId,
-        decisionId,
-        threadId,
-      },
-    });
+    // The card names the item to everyone in the channel.
+    const card =
+      tells &&
+      (await appendSystemMessage(tx, {
+        organizationId: source.organizationId,
+        channelId: source.channelId,
+        actorId: actor.userId,
+        kind: "card",
+        threadRootId: root,
+        body:
+          target.kind === "proposal"
+            ? `promoted this to a proposal: ${reference}`
+            : target.kind === "decision"
+              ? `recorded a decision on ${formatReference({ kind: "item", id: workItemId }, label)}: ${reference}`
+              : `opened a discussion on ${reference}`,
+        payload: {
+          promotion: target.kind,
+          promotionId,
+          messageId: message.id,
+          workItemId,
+          decisionId,
+          threadId,
+        },
+      }));
     await tx.insert(s.channelPromotion).values({
       id: promotionId,
       organizationId: source.organizationId,
@@ -205,9 +217,10 @@ export async function promoteMessage(
       messageId: message.id,
       kind: target.kind,
       workItemId,
+      projectId,
       decisionId,
       threadId,
-      cardMessageId: card.id,
+      cardMessageId: card ? card.id : null,
       mutationId,
       createdById: actor.userId,
     });
@@ -218,7 +231,7 @@ export async function promoteMessage(
       key,
       decisionId,
       threadId,
-      cardMessageId: card.id,
+      cardMessageId: card ? card.id : null,
       mutationId,
       replayed: false,
     };
@@ -249,6 +262,29 @@ async function existingPromotion(
     threadId: row.threadId,
     cardMessageId: row.cardMessageId,
     mutationId: row.mutationId,
+  };
+}
+
+// The item's project, and whether this channel may hear of it.
+async function cardPlace(
+  tx: Tx,
+  organizationId: string,
+  channelId: string,
+  workItemId: string,
+) {
+  const [item] = await tx
+    .select({ projectId: s.workItem.projectId })
+    .from(s.workItem)
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        eq(s.workItem.id, workItemId),
+      ),
+    );
+  const projectId = item?.projectId ?? null;
+  return {
+    projectId,
+    tells: await channelHearsProject(tx, organizationId, channelId, projectId),
   };
 }
 

@@ -30,6 +30,11 @@ import {
   deletionScheduledError,
   isOwnerRole,
 } from "@lictory/core/domain/organization-access";
+import {
+  projectReadable,
+  readingForSession,
+} from "@lictory/core/domain/project-access";
+import { withoutHidden } from "@lictory/core/domain/named-ids";
 import { partOffError } from "@lictory/core/domain/errors";
 import {
   isTwoFactorHeld,
@@ -376,6 +381,8 @@ async function audit(
   record: {
     capability: string;
     organizationId: string | null;
+    // The members-only project it named by id.
+    projectId: string | null;
     organizationReference: string | null;
     outcome: string;
     mutationId: string | null;
@@ -410,13 +417,34 @@ async function audit(
           })
           .from(matches)})`
       : null;
+    // Otherwise the project of the key it named, if the person is in it (a
+    // guess says nothing), or the one the agent was at work in. Only that
+    // project's readers read of the call.
+    const { agent, userId } = ctx.principal;
+    const key = workItemKey.exec(fields.detail?.target?.id ?? "")?.[1];
+    const working =
+      agent?.sessionProjectId ??
+      (agent?.projectIds?.length === 1 ? agent.projectIds[0]! : null);
+    const projectId =
+      fields.projectId ??
+      (key
+        ? sql`coalesce((select p.id from project p
+            where p.organization_id = ${organizationId}
+              and p.key = ${key.toUpperCase()}
+              and (p.visibility = 'organization' or exists (
+                select 1 from project_member pm
+                where pm.organization_id = p.organization_id
+                  and pm.project_id = p.id and pm.user_id = ${userId}))),
+            ${working}::text)`
+        : working);
     await ctx.db.insert(s.capabilityInvocation).values({
-      userId: ctx.principal.userId,
+      userId,
       surface: ctx.principal.surface,
       tokenId: ctx.principal.tokenId ?? null,
       client: ctx.principal.client?.slice(0, 200) ?? null,
       ...fields,
       organizationId,
+      projectId,
     });
   } catch (error) {
     console.error(
@@ -527,6 +555,7 @@ async function assertAgentScope(
         and(
           eq(s.project.organizationId, organizationId),
           eq(s.project.key, key),
+          projectReadable(ctx.principal.userId, organizationId, s.project.id),
         ),
       );
     return assertAgentProject(agent, project?.id ?? null);
@@ -577,8 +606,8 @@ function refuseUnknownFields(capability: AnyCapability, input: unknown) {
 
 // People see work item keys (PAY-142) and agents copy them. Wherever an MCP
 // tool takes `workItemId`, a key is accepted too and resolved among the
-// organization's projects (every member reads every project); the domain
-// services then authorize the id as usual.
+// projects the person reads; the domain services then authorize the id as
+// usual.
 const workItemKey = /^([A-Za-z][A-Za-z0-9]{1,9})-(\d+)$/;
 async function resolveWorkItemKey(
   ctx: CapabilityContext,
@@ -612,6 +641,11 @@ async function resolveWorkItemKey(
         eq(s.workItem.organizationId, organizationId),
         sql`upper(${s.project.key}) = ${match[1]!.toUpperCase()}`,
         eq(s.workItem.number, Number(match[2])),
+        projectReadable(
+          ctx.principal.userId,
+          organizationId,
+          s.workItem.projectId,
+        ),
       ),
     )
     .limit(1);
@@ -623,11 +657,32 @@ async function resolveWorkItemKey(
   return { ...fields, workItemId: found.id };
 }
 
+function createdProject(...from: unknown[]) {
+  for (const each of from) {
+    const id = (each as { projectId?: unknown } | null)?.projectId;
+    if (typeof id === "string") return id;
+  }
+  return null;
+}
+
 // Validates, authorizes the surface and token, runs the capability and
 // normalizes every failure to a CapabilityError. Domain authorization
 // (membership, application role, organization-role capabilities) happens in
 // the domain services, identically for every surface.
-export async function invoke(
+export function invoke(
+  ctx: CapabilityContext,
+  name: string,
+  rawInput: unknown,
+): Promise<unknown> {
+  const agent = ctx.principal.agent;
+  return agent?.sessionId
+    ? readingForSession(agent.sessionProjectId ?? null, () =>
+        invokeAs(ctx, name, rawInput),
+      )
+    : invokeAs(ctx, name, rawInput);
+}
+
+async function invokeAs(
   ctx: CapabilityContext,
   name: string,
   rawInput: unknown,
@@ -638,6 +693,8 @@ export async function invoke(
   let mutationId: string | null = null;
   let outcome = "ok";
   let failure: CapabilityError | null = null;
+  let projectId: string | null = null;
+  let restore = <T>(value: T): T => value;
   try {
     if (
       !capability ||
@@ -670,10 +727,19 @@ export async function invoke(
       raw = await resolveWorkItemKey(ctx, memberships, raw);
     }
     const parsed = capability.input.parse(raw);
-    const input = mcp
+    let input = mcp
       ? await resolveMcpOrganization(memberships, parsed)
       : parsed;
     organizationId = organizationOf(input);
+    // What the call names in a project that does not exist for the person
+    // does not exist for the operation either, whichever it is.
+    if (organizationId)
+      ({ input, projectId, restore } = await withoutHidden(
+        ctx.db,
+        ctx.principal.userId,
+        organizationId,
+        input,
+      ));
     await assertAgentScope(ctx, capability, input);
     // An organization that requires two-factor holds members without it,
     // and one scheduled for deletion holds everyone but its owners in the
@@ -705,9 +771,19 @@ export async function invoke(
     );
     if (output && typeof output === "object" && "mutationId" in output)
       mutationId = String(output.mutationId);
-    return output;
+    // The project it made exists only now.
+    if (name === "createProject") projectId = createdProject(output, input);
+    return restore(output);
   } catch (error) {
-    const normalized = toCapabilityError(error);
+    const thrown = toCapabilityError(error);
+    const { message, details } = restore({
+      message: thrown.message,
+      details: thrown.details,
+    });
+    const normalized =
+      message === thrown.message && details === thrown.details
+        ? thrown
+        : new CapabilityError(thrown.category, message, details);
     outcome = normalized.category;
     failure = normalized;
     if (normalized.category === "server")
@@ -731,6 +807,7 @@ export async function invoke(
       await audit(ctx, {
         capability: name.slice(0, 120),
         organizationId,
+        projectId,
         organizationReference: organizationOf(rawInput),
         outcome,
         mutationId,

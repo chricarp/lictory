@@ -1,15 +1,4 @@
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gt,
-  inArray,
-  isNull,
-  lt,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
@@ -18,7 +7,11 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
-import { readChannelAccess } from "@lictory/core/channels/access";
+import { rowReadable } from "@lictory/core/domain/project-access";
+import {
+  channelReadable,
+  readChannelAccess,
+} from "@lictory/core/channels/access";
 import { agentDirectory } from "@lictory/core/channels/agents";
 import {
   attentionCount,
@@ -85,12 +78,8 @@ export async function listChannels(
       .where(
         and(
           eq(s.channel.organizationId, input.organizationId),
-          input.joinedOnly
-            ? sql`${s.channelMember.id} is not null`
-            : or(
-                eq(s.channel.kind, "public"),
-                sql`${s.channelMember.id} is not null`,
-              ),
+          channelReadable(userId, input.organizationId),
+          input.joinedOnly ? sql`${s.channelMember.id} is not null` : undefined,
           input.includeArchived ? undefined : isNull(s.channel.archivedAt),
           input.query
             ? sql`${s.channel.name} ilike ${`%${input.query.replace(/[%_\\]/g, "\\$&")}%`}`
@@ -102,7 +91,12 @@ export async function listChannels(
     const direct = rows
       .filter((r) => r.channel.kind === "direct")
       .map((r) => r.channel.id);
-    const directMembers = await membersOf(tx, input.organizationId, direct);
+    const directMembers = await membersOf(
+      tx,
+      input.organizationId,
+      userId,
+      direct,
+    );
     return rows.map(({ channel, member }) => ({
       id: channel.id,
       kind: channel.kind,
@@ -129,7 +123,12 @@ export async function listChannels(
   });
 }
 
-async function membersOf(tx: Tx, organizationId: string, channelIds: string[]) {
+async function membersOf(
+  tx: Tx,
+  organizationId: string,
+  userId: string,
+  channelIds: string[],
+) {
   const byChannel = new Map<
     string,
     { kind: "user" | "agent"; id: string; name: string }[]
@@ -157,6 +156,7 @@ async function membersOf(tx: Tx, organizationId: string, channelIds: string[]) {
         tx,
         organizationId,
         rows.flatMap((r) => (r.agentId ? [r.agentId] : [])),
+        { userIds: [userId] },
       )
     ).map((a) => [a.id, a]),
   );
@@ -260,6 +260,7 @@ async function views(
       tx,
       organizationId,
       messages.flatMap((m) => (m.authorAgentId ? [m.authorAgentId] : [])),
+      { userIds: [userId] },
     ),
   ]);
   const nameOf = (id: string | null) =>
@@ -506,10 +507,7 @@ export async function searchMessages(
             ? isNull(s.channelMessage.externalSource)
             : undefined,
           sql`to_tsvector('simple', ${s.channelMessage.body}) @@ ${tsquery}`,
-          or(
-            eq(s.channel.kind, "public"),
-            sql`exists (select 1 from ${s.channelMember} cm where cm.channel_id = ${s.channel.id} and cm.user_id = ${userId})`,
-          ),
+          channelReadable(userId, input.organizationId),
         ),
       )
       .orderBy(
@@ -571,7 +569,11 @@ export async function attentionCounts(db: Database, userId: string) {
         ),
       )
       .where(
-        and(eq(s.channelMember.userId, userId), isNull(s.channel.archivedAt)),
+        and(
+          eq(s.channelMember.userId, userId),
+          isNull(s.channel.archivedAt),
+          rowReadable(userId, s.channel.organizationId, s.channel.projectId),
+        ),
       );
     const byOrg = new Map<string, typeof rows>();
     for (const r of rows)

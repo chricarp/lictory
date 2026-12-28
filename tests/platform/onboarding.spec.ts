@@ -463,6 +463,7 @@ test("joining waits without creating an organization, discovers invitations, and
     .values({
       id: crypto.randomUUID(),
       organizationId: orgId,
+      visibility: "organization",
       name: "Existing project",
       slug: "exist",
       key: "EXIST",

@@ -49,6 +49,7 @@ void test("the members of the project open it, and the terminal needs its own pe
   // A member of another project of the same organization is no member of this one.
   const otherProject = crypto.randomUUID();
   await db.insert(s.project).values({
+    visibility: "organization",
     id: otherProject,
     organizationId: world.organizationId,
     name: "Payroll",

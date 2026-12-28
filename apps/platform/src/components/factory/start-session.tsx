@@ -28,6 +28,7 @@ import {
 import { Input, inputClass } from "@lictory/ui/input";
 import { popupContainer } from "@lictory/ui/popup";
 import { Link, useRouter } from "@lictory/platform/lib/navigation";
+import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import { useAgentFiles } from "@lictory/platform/components/factory/agent-files";
@@ -100,11 +101,10 @@ function StartSessionForm({
   workItemId: initialItem,
   again,
 }: StartSession) {
-  const { organization, userId, items } = useWorkspace();
+  const { organization, userId, items, directory } = useWorkspace();
   const { agents } = useFactory();
   const itemKeyOf = useItemKey();
   const router = useRouter();
-  const startable = startableAgents(agents, userId);
   const [agentId, setAgentId] = useState<string | null>(
     again?.agentId ?? initialAgent ?? null,
   );
@@ -136,11 +136,16 @@ function StartSessionForm({
   };
 
   const item = workItemId ? items.find((i) => i.id === workItemId) : undefined;
-  const effectiveAgentId = agentId ?? startable[0]?.id ?? "";
   const choices = useMemo(
     () => repositoryChoices(repositories, item?.projectId ?? null),
     [repositories, item?.projectId],
   );
+  const startable = startableAgents(
+    agents,
+    userId,
+    item && { directory, projectId: item.projectId },
+  );
+  const effectiveAgentId = agentId ?? startable[0]?.id ?? "";
   const {
     choice,
     url: chosenUrl,
@@ -227,7 +232,7 @@ function StartSessionForm({
           <WorksFrom item={item} agentName={chosen?.name ?? "The agent"} />
         )}
         {startable.length ? (
-          <div>
+          <Place projectId={item?.projectId}>
             <ChatField
               value={text}
               onValueChange={setText}
@@ -277,7 +282,7 @@ function StartSessionForm({
                 </p>
               )
             )}
-          </div>
+          </Place>
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
             <span>No agent you can start.</span>

@@ -3,7 +3,9 @@ import {
   requireQueuedApproval,
 } from "@lictory/core/code/approval";
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { AN_AGENT, agentNamedIn } from "@lictory/core/code/apart-agents";
 import * as s from "@lictory/core/db/schema";
 import { typeLevels } from "@lictory/core/lib/work-items";
 import type {
@@ -62,12 +64,18 @@ import {
   type CodeMergeMethod,
 } from "@lictory/core/code/provider";
 import { writeCodeProjections } from "@lictory/core/code/projections";
+import { withScopes } from "@lictory/core/contracts/scopes";
+import {
+  codeRowReadable,
+  projectReadable,
+} from "@lictory/core/domain/project-access";
 import { followCodeEvidence } from "@lictory/core/code/follow";
 import type { CodeHostProviders } from "@lictory/core/code/registry";
 import {
   addLink,
   connectionRepositoryIds,
   recordActivity,
+  touchPullRequest,
   touchRepositories,
   Touched,
 } from "@lictory/core/code/store";
@@ -107,6 +115,11 @@ const performedVia = (actor: Actor) =>
     ? null
     : (actor.agentName?.slice(0, 80) ?? actor.surface);
 
+const actedBy = (actor: Actor) => ({
+  agentId: actor.agentScope?.id ?? null,
+  agentSessionId: actor.agentSessionId ?? actor.agentScope?.sessionId ?? null,
+});
+
 export function createCodeService(
   db: Database,
   options: CodeServiceOptions = {},
@@ -120,11 +133,15 @@ export function createCodeService(
     organizationId: string,
     actorId: string,
     action: string,
-    detail: Record<string, unknown>,
+    detail: Record<string, unknown> & { projectId?: string },
   ) =>
-    tx
-      .insert(s.configurationAudit)
-      .values({ organizationId, actorId, action, detail });
+    tx.insert(s.configurationAudit).values({
+      organizationId,
+      projectId: detail.projectId ?? null,
+      actorId,
+      action,
+      detail,
+    });
 
   const repositoryRow = async (
     tx: Tx | Database,
@@ -285,31 +302,120 @@ export function createCodeService(
     result: write.result,
   });
 
-  // The person (or agent acting for them) as they sign what Lictory posts.
-  const signature = async (tx: Tx, actor: Actor) => {
+  // The person (or agent acting for them) as they sign what Lictory posts on
+  // a pull request. The agent is named when everyone the pull request is for
+  // knows it.
+  const signature = async (
+    tx: Tx,
+    actor: Actor,
+    pullRequest: { id: string; repositoryId: string; organizationId: string },
+  ) => {
     const [person] = await tx
       .select({ name: s.user.name })
       .from(s.user)
       .where(eq(s.user.id, actor.userId));
     const name = person?.name ?? "A Lictory member";
     const agent = performedVia(actor);
-    return agent ? `${agent} via ${name}` : name;
+    if (!agent) return name;
+    const { organizationId } = pullRequest;
+    const links = await tx
+      .selectDistinct({ projectId: s.codeWorkLink.projectId })
+      .from(s.codeWorkLink)
+      .where(
+        and(
+          eq(s.codeWorkLink.organizationId, organizationId),
+          eq(s.codeWorkLink.target, "pull_request"),
+          eq(s.codeWorkLink.targetId, pullRequest.id),
+          isNull(s.codeWorkLink.unlinkedAt),
+        ),
+      );
+    const projects = links.length
+      ? links.map((l) => l.projectId)
+      : await linkedProjectIds(tx, organizationId, pullRequest.repositoryId);
+    const named = await agentNamedIn(tx, organizationId, actedBy(actor));
+    const known = projects.length ? projects.every(named) : named(null);
+    return `${known ? agent : AN_AGENT} via ${name}`;
   };
 
+  // What this person reads, with what their members-only projects are told
+  // of it besides (docs/internals/project-access.md#shared-rows).
   const readEntities = async (
     tx: Tx | Database,
+    userId: string,
     organizationId: string,
     where: ReturnType<typeof and>,
     limit = 200,
   ) =>
     (
       await tx
-        .select({ data: s.codeEntity.data })
+        .select({
+          data: s.codeEntity.data,
+          scopes: sql<{ data: unknown }[]>`(
+            select coalesce(jsonb_agg(jsonb_build_object('data', es.data)), '[]')
+            from entity_scope es
+            where es.organization_id = ${organizationId}
+              and es.key = code_entity.key
+              and ${projectReadable(userId, organizationId, sql`es.project_id`)}
+          )`,
+        })
         .from(s.codeEntity)
-        .where(and(eq(s.codeEntity.organizationId, organizationId), where))
+        .where(
+          and(
+            eq(s.codeEntity.organizationId, organizationId),
+            codeRowReadable(userId),
+            where,
+          ),
+        )
         .orderBy(desc(s.codeEntity.updatedAt))
         .limit(limit)
-    ).map((r) => r.data as CodeEntity);
+    ).map((row) => withScopes<CodeEntity>(row));
+
+  // Whether the mirrored row exists for this person.
+  const readsEntity = async (
+    tx: Tx | Database,
+    userId: string,
+    organizationId: string,
+    entity: { type: CodeEntity["type"]; id: string },
+  ) =>
+    (
+      await readEntities(
+        tx,
+        userId,
+        organizationId,
+        eq(s.codeEntity.key, codeEntityKey(entity)),
+        1,
+      )
+    ).length > 0;
+
+  // A write is its item's project's, else its pull request's or repository's.
+  // Asked of those: a sent write has no row of its own among the entities.
+  const readsWrite = async (
+    tx: Tx,
+    userId: string,
+    organizationId: string,
+    write: typeof s.codeWrite.$inferSelect,
+  ) => {
+    if (!write.workItemId)
+      return readsEntity(
+        tx,
+        userId,
+        organizationId,
+        write.pullRequestId
+          ? { type: "codePullRequest", id: write.pullRequestId }
+          : { type: "codeRepository", id: write.repositoryId },
+      );
+    const items = await tx
+      .select({ id: s.workItem.id })
+      .from(s.workItem)
+      .where(
+        and(
+          eq(s.workItem.organizationId, organizationId),
+          eq(s.workItem.id, write.workItemId),
+          projectReadable(userId, organizationId, s.workItem.projectId),
+        ),
+      );
+    return items.length > 0;
+  };
 
   const member = async (userId: string, organizationId: string) =>
     db.transaction((tx) => codeAccess(tx, userId, organizationId));
@@ -574,7 +680,7 @@ export function createCodeService(
       connectionId: string,
       query?: string,
     ) {
-      const row = await db.transaction(async (tx) => {
+      const { row, known } = await db.transaction(async (tx) => {
         const access = await codeAccess(tx, actor.userId, organizationId);
         if (
           !access.roster.projects.some((p) => canLinkRepository(access, p.id))
@@ -583,7 +689,10 @@ export function createCodeService(
             "forbidden",
             "Only organization administrators and project administrators browse a host's repositories.",
           );
-        return connections.row(tx, organizationId, connectionId);
+        return {
+          row: await connections.row(tx, organizationId, connectionId),
+          known: access.roster.projects.map((p) => p.id),
+        };
       });
       const { provider, connection } = connections.open(row);
       let found;
@@ -613,6 +722,7 @@ export function createCodeService(
           and(
             eq(s.codeRepository.organizationId, organizationId),
             eq(s.codeRepository.connectionId, connectionId),
+            inArray(s.codeRepositoryProject.projectId, known),
           ),
         );
       return found.slice(0, 200).map((r) => ({
@@ -679,6 +789,23 @@ export function createCodeService(
           // Backfill: the worker mirrors it right away.
           syncDueAt: now(),
         };
+        const [known] = await tx
+          .select({ id: s.codeRepository.id })
+          .from(s.codeRepository)
+          .where(
+            and(
+              eq(s.codeRepository.organizationId, organizationId),
+              eq(s.codeRepository.connectionId, input.connectionId),
+              eq(s.codeRepository.externalId, info.externalId),
+            ),
+          );
+        // One that projects hidden from them already use is new to them.
+        const unseen =
+          known &&
+          !(await readsEntity(tx, actor.userId, organizationId, {
+            type: "codeRepository",
+            id: known.id,
+          }));
         const [repository] = await tx
           .insert(s.codeRepository)
           .values({
@@ -693,7 +820,10 @@ export function createCodeService(
               s.codeRepository.connectionId,
               s.codeRepository.externalId,
             ],
-            set: values,
+            set: {
+              ...values,
+              ...(unseen && { lastSyncedAt: null, lastSyncError: null }),
+            },
           })
           .returning();
         const [added] = await tx
@@ -759,6 +889,15 @@ export function createCodeService(
           throw new DomainError(
             "not_found",
             "This repository does not serve that project.",
+          );
+        await tx
+          .update(s.codeRepository)
+          .set({ lastProjectId: input.projectId })
+          .where(
+            and(
+              eq(s.codeRepository.organizationId, organizationId),
+              eq(s.codeRepository.id, input.repositoryId),
+            ),
           );
         await audit(tx, organizationId, actor.userId, "unlinkCodeRepository", {
           repositoryId: input.repositoryId,
@@ -887,6 +1026,7 @@ export function createCodeService(
       await member(actor.userId, organizationId);
       return readEntities(
         db,
+        actor.userId,
         organizationId,
         eq(s.codeEntity.type, "codeRepository"),
         500,
@@ -907,6 +1047,7 @@ export function createCodeService(
       await member(actor.userId, input.organizationId);
       const rows = (await readEntities(
         db,
+        actor.userId,
         input.organizationId,
         and(
           eq(s.codeEntity.type, "codePullRequest"),
@@ -936,6 +1077,7 @@ export function createCodeService(
       await member(actor.userId, organizationId);
       const [pr] = await readEntities(
         db,
+        actor.userId,
         organizationId,
         eq(
           s.codeEntity.key,
@@ -947,6 +1089,7 @@ export function createCodeService(
         throw new DomainError("not_found", "This pull request is unavailable.");
       const writes = await readEntities(
         db,
+        actor.userId,
         organizationId,
         and(
           eq(s.codeEntity.type, "codeWrite"),
@@ -1038,6 +1181,7 @@ export function createCodeService(
       await member(actor.userId, input.organizationId);
       return readEntities(
         db,
+        actor.userId,
         input.organizationId,
         and(
           eq(s.codeEntity.type, "codeIssue"),
@@ -1101,6 +1245,11 @@ export function createCodeService(
                 ? inArray(s.codeBranch.repositoryId, repositoryIds)
                 : undefined,
               input.includeDeleted ? undefined : isNull(s.codeBranch.deletedAt),
+              sql`exists (select 1 from ${s.codeEntity}
+                where ${s.codeEntity.organizationId} = ${organizationId}
+                  and ${s.codeEntity.key} = 'codeRepository:' || ${s.codeRepository.id}
+                  and ${codeRowReadable(actor.userId)})`,
+              readsRef(actor.userId, s.codeBranch, s.codeBranch.name),
             ),
           )
           .orderBy(desc(s.codeBranch.updatedAt))
@@ -1117,6 +1266,11 @@ export function createCodeService(
                   eq(s.codeWorkLink.organizationId, organizationId),
                   eq(s.codeWorkLink.target, "branch"),
                   isNull(s.codeWorkLink.unlinkedAt),
+                  projectReadable(
+                    actor.userId,
+                    organizationId,
+                    s.codeWorkLink.projectId,
+                  ),
                   inArray(
                     s.codeWorkLink.targetId,
                     rows.map((r) => r.branch.id),
@@ -1148,6 +1302,7 @@ export function createCodeService(
       await member(actor.userId, organizationId);
       const rows = await readEntities(
         db,
+        actor.userId,
         organizationId,
         and(
           eq(s.codeEntity.workItemId, workItemId),
@@ -1246,6 +1401,7 @@ export function createCodeService(
         const ref = input.ref.trim();
         const target = await findTarget(
           tx,
+          actor.userId,
           organizationId,
           repository.id,
           input.target,
@@ -1269,6 +1425,7 @@ export function createCodeService(
             source: input.agentSessionId ? "agent_session" : "manual",
             createdById: actor.userId,
             performedVia: performedVia(actor),
+            agentId: actor.agentScope?.id ?? null,
             agentSessionId: input.agentSessionId ?? null,
             ref: target.label,
             url: target.url,
@@ -1323,14 +1480,13 @@ export function createCodeService(
               : {}),
           },
         });
-        await writeCodeProjections(tx, organizationId, {
-          workItemIds: [link.workItemId],
-          targetIds: [link.targetId],
-          ...(link.target === "pull_request"
-            ? { pullRequestIds: [link.targetId] }
-            : {}),
-          ...(link.target === "issue" ? { issueIds: [link.targetId] } : {}),
-        });
+        const touched = new Touched();
+        touched.workItemIds.add(link.workItemId);
+        touched.targetIds.add(link.targetId);
+        if (link.target === "pull_request")
+          await touchPullRequest(tx, organizationId, link.targetId, touched);
+        if (link.target === "issue") touched.issueIds.add(link.targetId);
+        await writeCodeProjections(tx, organizationId, touched.toTouch());
         return { linkId, unlinked: true };
       });
     },
@@ -1542,7 +1698,7 @@ export function createCodeService(
           kind: "comment" as const,
           payload: {
             number: pr.number,
-            body: `${text.slice(0, 60_000)}\n\n— ${await signature(tx, actor)}, from Lictory`,
+            body: `${text.slice(0, 60_000)}\n\n— ${await signature(tx, actor, pr)}, from Lictory`,
           },
         };
       });
@@ -1856,7 +2012,7 @@ export function createCodeService(
               kind: "comment",
               payload: {
                 number: pullRequest.number,
-                body: `**${verdict}** at ${pullRequest.headSha.slice(0, 7)}${body ? `\n\n${body.slice(0, 60_000)}` : ""}\n\n— ${await signature(tx, actor)}, from Lictory`,
+                body: `**${verdict}** at ${pullRequest.headSha.slice(0, 7)}${body ? `\n\n${body.slice(0, 60_000)}` : ""}\n\n— ${await signature(tx, actor, pullRequest)}, from Lictory`,
               },
               pullRequestId: pullRequest.id,
               idempotencyKey: `code-review:${reviewId}`,
@@ -1877,6 +2033,7 @@ export function createCodeService(
               isNull(s.codeWorkLink.unlinkedAt),
             ),
           );
+        const named = await agentNamedIn(tx, organizationId, actedBy(actor));
         for (const link of linked) {
           touched.workItemIds.add(link.workItemId);
           await recordActivity(tx, {
@@ -1894,8 +2051,11 @@ export function createCodeService(
               title: pullRequest.title,
               url: pullRequest.webUrl,
               headSha: pullRequest.headSha,
-              ...(agentName ? { performedVia: agentName } : {}),
-              ...(agentId ? { agentId } : {}),
+              ...(agentName
+                ? named(link.projectId)
+                  ? { performedVia: agentName, ...(agentId ? { agentId } : {}) }
+                  : { performedVia: AN_AGENT }
+                : {}),
             },
           });
         }
@@ -2008,7 +2168,10 @@ export function createCodeService(
               eq(s.codeWrite.id, writeId),
             ),
           );
-        if (!write)
+        if (
+          !write ||
+          !(await readsWrite(tx, actor.userId, organizationId, write))
+        )
           throw new DomainError("not_found", "This write is unavailable.");
         return {
           ...writeView(write),
@@ -2052,8 +2215,23 @@ export function createCodeService(
           organizationId,
           issue.repositoryId,
         );
-        if (issue.importedWorkItemId)
-          return { workItemId: issue.importedWorkItemId, imported: false };
+        const [became] = issue.importedWorkItemId
+          ? await tx
+              .select({ id: s.workItem.id })
+              .from(s.workItem)
+              .where(
+                and(
+                  eq(s.workItem.organizationId, organizationId),
+                  eq(s.workItem.id, issue.importedWorkItemId),
+                  projectReadable(
+                    actor.userId,
+                    organizationId,
+                    s.workItem.projectId,
+                  ),
+                ),
+              )
+          : [];
+        if (became) return { workItemId: became.id, imported: false };
         const projects = await linkedProjectIds(
           tx,
           organizationId,
@@ -2087,10 +2265,12 @@ export function createCodeService(
             description: `${issue.bodyExcerpt}${issue.bodyExcerpt ? "\n\n" : ""}Imported from [${repository.fullName}#${issue.number}](${issue.webUrl}).`,
           },
         });
-        await tx
-          .update(s.codeIssue)
-          .set({ importedWorkItemId: workItemId })
-          .where(eq(s.codeIssue.id, issue.id));
+        // One it became in a project hidden from this person stays.
+        if (!issue.importedWorkItemId)
+          await tx
+            .update(s.codeIssue)
+            .set({ importedWorkItemId: workItemId })
+            .where(eq(s.codeIssue.id, issue.id));
         const touched = new Touched();
         touched.issueIds.add(issue.id);
         await addLink(
@@ -2282,7 +2462,10 @@ export function createCodeService(
             eq(s.codeWrite.id, writeId),
           ),
         );
-      if (!write)
+      if (
+        !write ||
+        !(await readsWrite(tx, actor.userId, organizationId, write))
+      )
         throw new DomainError("not_found", "This write is unavailable.");
       if (write.requestedById !== actor.userId)
         requireCodeWorker(
@@ -2543,8 +2726,48 @@ function describeTarget(target: CodeLinkTarget, ref: string) {
       : `${target === "issue" ? "issue" : "pull request"} #${ref.replace(/^#/, "")}`;
 }
 
+// A branch or commit is for the projects of the items it is linked to and
+// for whoever reads a pull request from its branch: this person is one of
+// them, or there are none.
+function readsRef(
+  userId: string,
+  table: typeof s.codeBranch | typeof s.codeCommit,
+  branch: AnyPgColumn,
+) {
+  const linked = (where?: SQL) => sql`exists (
+    select 1 from ${s.codeWorkLink}
+    where ${s.codeWorkLink.organizationId} = ${table.organizationId}
+      and ${s.codeWorkLink.target} = ${table === s.codeBranch ? "branch" : "commit"}
+      and ${s.codeWorkLink.targetId} = ${table.id}
+      and ${s.codeWorkLink.unlinkedAt} is null
+      ${where ? sql`and ${where}` : sql``}
+  )`;
+  const pulled = (where?: SQL) => sql`exists (
+    select 1 from ${s.codePullRequest}
+    where ${s.codePullRequest.organizationId} = ${table.organizationId}
+      and ${s.codePullRequest.repositoryId} = ${table.repositoryId}
+      and ${s.codePullRequest.headBranch} = ${branch}
+      ${where ? sql`and ${where}` : sql``}
+  )`;
+  const reads = sql`exists (select 1 from ${s.codeEntity}
+    where ${s.codeEntity.organizationId} = ${s.codePullRequest.organizationId}
+      and ${s.codeEntity.key} = 'codePullRequest:' || ${s.codePullRequest.id}
+      and ${codeRowReadable(userId)})`;
+  return sql`(${linked(
+    projectReadable(
+      userId,
+      s.codeWorkLink.organizationId,
+      s.codeWorkLink.projectId,
+    ),
+  )} or ${pulled(reads)} or not (${linked()} or ${pulled()}))`;
+}
+
+// What `ref` names in the repository, as far as this person knows: a branch,
+// commit, pull request or issue of a members-only project hidden from them was
+// never seen.
 async function findTarget(
   tx: Tx,
+  userId: string,
   organizationId: string,
   repositoryId: string,
   target: CodeLinkTarget,
@@ -2559,6 +2782,7 @@ async function findTarget(
           eq(s.codeBranch.organizationId, organizationId),
           eq(s.codeBranch.repositoryId, repositoryId),
           eq(s.codeBranch.name, ref),
+          readsRef(userId, s.codeBranch, s.codeBranch.name),
         ),
       );
     return b ? { id: b.id, label: b.name, url: null } : null;
@@ -2573,6 +2797,7 @@ async function findTarget(
           eq(s.codeCommit.organizationId, organizationId),
           eq(s.codeCommit.repositoryId, repositoryId),
           sql`${s.codeCommit.sha} like ${`${ref.toLowerCase()}%`}`,
+          readsRef(userId, s.codeCommit, s.codeCommit.branch),
         ),
       )
       .limit(2);
@@ -2581,6 +2806,7 @@ async function findTarget(
   const number = Number(ref.replace(/^#/, ""));
   if (!Number.isSafeInteger(number) || number < 1) return null;
   const table = target === "issue" ? s.codeIssue : s.codePullRequest;
+  const kind = target === "issue" ? "codeIssue" : "codePullRequest";
   const [found] = await tx
     .select({ id: table.id, webUrl: table.webUrl, number: table.number })
     .from(table)
@@ -2589,6 +2815,10 @@ async function findTarget(
         eq(table.organizationId, organizationId),
         eq(table.repositoryId, repositoryId),
         eq(table.number, number),
+        sql`exists (select 1 from ${s.codeEntity}
+          where ${s.codeEntity.organizationId} = ${organizationId}
+            and ${s.codeEntity.key} = ${`${kind}:`} || ${table.id}
+            and ${codeRowReadable(userId)})`,
       ),
     );
   return found

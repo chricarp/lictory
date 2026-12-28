@@ -107,6 +107,11 @@ capability and exports it from `GET /api/organizations/:id/audit-log.csv`
 under **Organization settings → Audit log**. Agents cannot read it (human-only
 reason `audit`).
 
+Entries of a members-only project are left out for an administrator who is not
+in it ([project access](project-access.md)). With `projectId`, the same
+capability and export give one project's entries, to that project's
+administrators.
+
 Each source is filtered by the organization **inside its own query branch**
 before the union, never after fetching, and ordered by `(created_at, id)`, so
 pages use a keyset cursor and cost the same at any size. Filters (category,
@@ -122,9 +127,7 @@ action, summary, target type, id and label, and the detail as JSON. A
 collector that needs the log elsewhere (a SIEM) exports by day range and
 de-duplicates by entry; continuous delivery to another system is not built.
 
-The log is not synchronized through Zero. Synced queries authorize by
-organization membership, so every member could read a projection, while the
-log is for administrators only; it is also history read on demand, not state
+The log is not synchronized through Zero. The log is for administrators only; it is also history read on demand, not state
 a workspace needs to stay current.
 
 ## Recording a new event

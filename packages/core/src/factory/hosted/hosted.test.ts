@@ -243,12 +243,14 @@ async function fixture(
   const ops = crypto.randomUUID();
   await run({
     type: "createProject",
+    visibility: "organization",
     projectId: pay,
     name: "Payments",
     key: "PAY",
   });
   await run({
     type: "createProject",
+    visibility: "organization",
     projectId: ops,
     name: "Operations",
     key: "OPS",

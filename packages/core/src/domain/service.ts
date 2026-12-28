@@ -13,11 +13,20 @@ import {
   or,
   sql,
   type Placeholder,
+  type SQL,
   type Table,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
+import {
+  completeProjectRows,
+  projectReadable,
+  projectReadableBy,
+  syncRowReadable,
+  viewerValues,
+  directoryRow,
+} from "@lictory/core/domain/project-access";
 import { anyOf } from "@lictory/core/db/any-of";
 import {
   compiledRead,
@@ -41,6 +50,7 @@ import {
   canManageProject,
   canReviewSuggestions,
   capabilitiesOf,
+  projectPeople,
   entityKey,
   entitySchema,
   estimateOptions,
@@ -101,6 +111,8 @@ import {
 import { auditConfiguration } from "@lictory/core/domain/audit";
 import { applySpaceCommand } from "@lictory/core/spaces/commands";
 import { refreshSpaceAccess } from "@lictory/core/spaces/access";
+import { writeProjectCode } from "@lictory/core/code/projections";
+import { projectAgentsOf } from "@lictory/core/factory/store";
 import {
   applyKnowledgeCommand,
   recordWorkItemSource,
@@ -116,9 +128,9 @@ import {
   type KnownDirectory,
 } from "@lictory/core/domain/projections";
 import {
-  directoryKey,
+  narrowDirectory,
   organizationLevelTypes,
-  organizationProfileKey,
+  projectDirectoryType,
   type DirectoryProjection,
 } from "@lictory/core/contracts/projection";
 import {
@@ -291,15 +303,20 @@ export async function writerPreamble(
   organizationId: string,
   mutationId: string,
 ) {
-  const [memberships, receipts, ...shared] = await readAll(
+  const [memberships, receipts, projects, ...shared] = await readAll(
     tx,
-    [membershipRead, receiptRead, ...directoryReads],
-    { organizationId, userId, mutationId },
+    [membershipRead, receiptRead, readableProjectsRead, ...directoryReads],
+    { organizationId, userId, mutationId, ...viewerValues(userId) },
   );
+  const whole = assembleDirectory(shared);
+  const mine = new Set(projects.map((p) => p.id));
   return {
     membership: admitted(memberships),
     receipt: receipts[0],
-    roster: assembleDirectory(shared),
+    // The projects that exist for the person, and the whole organization's
+    // for the projections.
+    roster: narrowDirectory(whole, (id) => mine.has(id)),
+    whole,
   };
 }
 
@@ -349,9 +366,13 @@ export async function directory(
   const [joined, logos, colors, parts, ...shared] = await readAll(
     db,
     organizationId
-      ? [...userOrganizationReads, ...directoryReads]
+      ? [...userOrganizationReads, ...readerDirectoryReads]
       : userOrganizationReads,
-    { userId, organizationId: organizationId ?? null },
+    {
+      userId,
+      organizationId: organizationId ?? null,
+      ...viewerValues(userId),
+    },
   );
   const organizations = userOrganizations(joined, logos, colors, parts);
   if (!organizationId)
@@ -484,163 +505,218 @@ function userOrganizations(
 
 // The reads the organization's shared directory is made of, sent as one
 // statement (`compiled-reads.ts`).
-const directoryReads = [
-  compiledRead("directory.projects", (q, p) =>
-    q
-      .select()
-      .from(s.project)
-      .where(eq(s.project.organizationId, p.organizationId!))
-      .orderBy(asc(s.project.createdAt), asc(s.project.id)),
-  ),
-  compiledRead("directory.members", (q, p) =>
-    q
-      .select({
-        id: s.user.id,
-        name: s.user.name,
-        image: s.user.image,
-        email: s.user.email,
-        handle: s.user.handle,
-        memberId: s.member.id,
-        rawRole: s.member.role,
-      })
-      .from(s.member)
-      .innerJoin(s.user, eq(s.member.userId, s.user.id))
-      .where(eq(s.member.organizationId, p.organizationId!))
-      .orderBy(asc(s.user.name), asc(s.user.email), asc(s.user.id)),
-  ),
-  compiledRead("directory.formerMembers", (q, p) =>
-    q
-      .select({ id: s.user.id, name: s.user.name })
-      .from(s.formerMember)
-      .innerJoin(s.user, eq(s.formerMember.userId, s.user.id))
-      .where(eq(s.formerMember.organizationId, p.organizationId!))
-      .orderBy(asc(s.user.name), asc(s.user.id)),
-  ),
-  compiledRead("directory.projectMembers", (q, p) =>
-    q
-      .select()
-      .from(s.projectMember)
-      .where(eq(s.projectMember.organizationId, p.organizationId!))
-      .orderBy(
-        asc(s.projectMember.createdAt),
-        asc(s.projectMember.projectId),
-        asc(s.projectMember.userId),
-      ),
-  ),
-  compiledRead("directory.disciplineMembers", (q, p) =>
-    q
-      .select()
-      .from(s.disciplineMember)
-      .where(eq(s.disciplineMember.organizationId, p.organizationId!)),
-  ),
-  compiledRead("directory.disciplines", (q, p) =>
-    q
-      .select()
-      .from(s.discipline)
-      .where(eq(s.discipline.organizationId, p.organizationId!))
-      .orderBy(asc(s.discipline.createdAt), asc(s.discipline.id)),
-  ),
-  compiledRead("directory.teams", (q, p) =>
-    q
-      .select()
-      .from(s.team)
-      .where(eq(s.team.organizationId, p.organizationId!))
-      .orderBy(asc(s.team.createdAt), asc(s.team.name), asc(s.team.id)),
-  ),
-  compiledRead("directory.teamMembers", (q, p) =>
-    q
-      .select()
-      .from(s.teamMember)
-      .where(eq(s.teamMember.organizationId, p.organizationId!)),
-  ),
-  compiledRead("directory.projectTypes", (q, p) =>
-    q
-      .select({
-        projectId: s.projectWorkItemType.projectId,
-        typeId: s.projectWorkItemType.typeId,
-      })
-      .from(s.projectWorkItemType)
-      .where(eq(s.projectWorkItemType.organizationId, p.organizationId!))
-      .orderBy(
-        asc(s.projectWorkItemType.projectId),
-        asc(s.projectWorkItemType.typeId),
-      ),
-  ),
-  compiledRead("directory.statuses", (q, p) =>
-    q
-      .select()
-      .from(s.workflowStatus)
-      .where(eq(s.workflowStatus.organizationId, p.organizationId!))
-      .orderBy(
-        asc(s.workflowStatus.position),
-        asc(s.workflowStatus.createdAt),
-        asc(s.workflowStatus.id),
-      ),
-  ),
-  compiledRead("directory.types", (q, p) =>
-    q
-      .select()
-      .from(s.workItemType)
-      .where(eq(s.workItemType.organizationId, p.organizationId!))
-      .orderBy(
-        asc(s.workItemType.position),
-        asc(s.workItemType.createdAt),
-        asc(s.workItemType.id),
-      ),
-  ),
-  // Completed iterations are bounded to the most recent per project;
-  // reports for older ones are fetched on demand.
-  compiledRead("directory.iterations", (q, p) =>
-    q
-      .select()
-      .from(s.iteration)
-      .where(
-        and(
-          eq(s.iteration.organizationId, p.organizationId!),
-          or(
-            sql`${s.iteration.state} <> 'completed'`,
-            sql`${s.iteration.number} > (select coalesce(max(i2.number), 0) - 12 from ${s.iteration} i2 where i2.organization_id = ${s.iteration.organizationId} and i2.project_id = ${s.iteration.projectId} and i2.state = 'completed')`,
+const directoryReadsOf = (
+  name: string,
+  within: (
+    p: Record<string, Placeholder>,
+    projectId: AnyPgColumn,
+  ) => SQL | undefined,
+) =>
+  [
+    compiledRead(`${name}.projects`, (q, p) =>
+      q
+        .select()
+        .from(s.project)
+        .where(
+          and(
+            eq(s.project.organizationId, p.organizationId!),
+            within(p, s.project.id),
           ),
+        )
+        .orderBy(asc(s.project.createdAt), asc(s.project.id)),
+    ),
+    compiledRead(`${name}.members`, (q, p) =>
+      q
+        .select({
+          id: s.user.id,
+          name: s.user.name,
+          image: s.user.image,
+          email: s.user.email,
+          handle: s.user.handle,
+          memberId: s.member.id,
+          rawRole: s.member.role,
+        })
+        .from(s.member)
+        .innerJoin(s.user, eq(s.member.userId, s.user.id))
+        .where(eq(s.member.organizationId, p.organizationId!))
+        .orderBy(asc(s.user.name), asc(s.user.email), asc(s.user.id)),
+    ),
+    compiledRead(`${name}.formerMembers`, (q, p) =>
+      q
+        .select({ id: s.user.id, name: s.user.name })
+        .from(s.formerMember)
+        .innerJoin(s.user, eq(s.formerMember.userId, s.user.id))
+        .where(eq(s.formerMember.organizationId, p.organizationId!))
+        .orderBy(asc(s.user.name), asc(s.user.id)),
+    ),
+    compiledRead(`${name}.projectMembers`, (q, p) =>
+      q
+        .select()
+        .from(s.projectMember)
+        .where(
+          and(
+            eq(s.projectMember.organizationId, p.organizationId!),
+            within(p, s.projectMember.projectId),
+          ),
+        )
+        .orderBy(
+          asc(s.projectMember.createdAt),
+          asc(s.projectMember.projectId),
+          asc(s.projectMember.userId),
         ),
-      )
-      .orderBy(asc(s.iteration.projectId), asc(s.iteration.number)),
-  ),
-  compiledRead("directory.readiness", (q, p) =>
-    q
-      .selectDistinctOn([s.readinessRevision.projectId])
-      .from(s.readinessRevision)
-      .where(eq(s.readinessRevision.organizationId, p.organizationId!))
-      .orderBy(s.readinessRevision.projectId, desc(s.readinessRevision.number)),
-  ),
-  compiledRead("directory.workModel", (q, p) =>
-    q
-      .select({
-        provider: s.modelConnection.provider,
-        model: s.modelConnection.workModel,
-        custom: typedSql<boolean>(
-          "boolean",
-          sql`${s.modelConnection.baseUrl} is not null`,
+    ),
+    compiledRead(`${name}.disciplineMembers`, (q, p) =>
+      q
+        .select()
+        .from(s.disciplineMember)
+        .where(eq(s.disciplineMember.organizationId, p.organizationId!)),
+    ),
+    compiledRead(`${name}.disciplines`, (q, p) =>
+      q
+        .select()
+        .from(s.discipline)
+        .where(
+          and(
+            eq(s.discipline.organizationId, p.organizationId!),
+            within(p, s.discipline.projectId),
+          ),
+        )
+        .orderBy(asc(s.discipline.createdAt), asc(s.discipline.id)),
+    ),
+    compiledRead(`${name}.teams`, (q, p) =>
+      q
+        .select()
+        .from(s.team)
+        .where(
+          and(
+            eq(s.team.organizationId, p.organizationId!),
+            within(p, s.team.projectId),
+          ),
+        )
+        .orderBy(asc(s.team.createdAt), asc(s.team.name), asc(s.team.id)),
+    ),
+    compiledRead(`${name}.teamMembers`, (q, p) =>
+      q
+        .select()
+        .from(s.teamMember)
+        .where(eq(s.teamMember.organizationId, p.organizationId!)),
+    ),
+    compiledRead(`${name}.projectTypes`, (q, p) =>
+      q
+        .select({
+          projectId: s.projectWorkItemType.projectId,
+          typeId: s.projectWorkItemType.typeId,
+        })
+        .from(s.projectWorkItemType)
+        .where(
+          and(
+            eq(s.projectWorkItemType.organizationId, p.organizationId!),
+            within(p, s.projectWorkItemType.projectId),
+          ),
+        )
+        .orderBy(
+          asc(s.projectWorkItemType.projectId),
+          asc(s.projectWorkItemType.typeId),
         ),
-      })
-      .from(s.modelConnection)
-      .where(workSelection(p.organizationId!)),
-  ),
-  compiledRead("directory.parts", (q, p) =>
-    q
-      .select({
-        work: s.organizationParts.work,
-        factory: s.organizationParts.factory,
-        stoppedAt: s.organizationParts.agentsStoppedAt,
-        stoppedBy: s.organizationParts.agentsStoppedBy,
-      })
-      .from(s.organizationParts)
-      .where(eq(s.organizationParts.organizationId, p.organizationId!)),
-  ),
-] as const;
+    ),
+    compiledRead(`${name}.statuses`, (q, p) =>
+      q
+        .select()
+        .from(s.workflowStatus)
+        .where(
+          and(
+            eq(s.workflowStatus.organizationId, p.organizationId!),
+            within(p, s.workflowStatus.projectId),
+          ),
+        )
+        .orderBy(
+          asc(s.workflowStatus.position),
+          asc(s.workflowStatus.createdAt),
+          asc(s.workflowStatus.id),
+        ),
+    ),
+    compiledRead(`${name}.types`, (q, p) =>
+      q
+        .select()
+        .from(s.workItemType)
+        .where(eq(s.workItemType.organizationId, p.organizationId!))
+        .orderBy(
+          asc(s.workItemType.position),
+          asc(s.workItemType.createdAt),
+          asc(s.workItemType.id),
+        ),
+    ),
+    // Completed iterations are bounded to the most recent per project;
+    // reports for older ones are fetched on demand.
+    compiledRead(`${name}.iterations`, (q, p) =>
+      q
+        .select()
+        .from(s.iteration)
+        .where(
+          and(
+            eq(s.iteration.organizationId, p.organizationId!),
+            within(p, s.iteration.projectId),
+            or(
+              sql`${s.iteration.state} <> 'completed'`,
+              sql`${s.iteration.number} > (select coalesce(max(i2.number), 0) - 12 from ${s.iteration} i2 where i2.organization_id = ${s.iteration.organizationId} and i2.project_id = ${s.iteration.projectId} and i2.state = 'completed')`,
+            ),
+          ),
+        )
+        .orderBy(asc(s.iteration.projectId), asc(s.iteration.number)),
+    ),
+    compiledRead(`${name}.readiness`, (q, p) =>
+      q
+        .selectDistinctOn([s.readinessRevision.projectId])
+        .from(s.readinessRevision)
+        .where(
+          and(
+            eq(s.readinessRevision.organizationId, p.organizationId!),
+            within(p, s.readinessRevision.projectId),
+          ),
+        )
+        .orderBy(
+          s.readinessRevision.projectId,
+          desc(s.readinessRevision.number),
+        ),
+    ),
+    compiledRead(`${name}.workModel`, (q, p) =>
+      q
+        .select({
+          provider: s.modelConnection.provider,
+          model: s.modelConnection.workModel,
+          custom: typedSql<boolean>(
+            "boolean",
+            sql`${s.modelConnection.baseUrl} is not null`,
+          ),
+        })
+        .from(s.modelConnection)
+        .where(workSelection(p.organizationId!)),
+    ),
+    compiledRead(`${name}.parts`, (q, p) =>
+      q
+        .select({
+          work: s.organizationParts.work,
+          factory: s.organizationParts.factory,
+          stoppedAt: s.organizationParts.agentsStoppedAt,
+          stoppedBy: s.organizationParts.agentsStoppedBy,
+        })
+        .from(s.organizationParts)
+        .where(eq(s.organizationParts.organizationId, p.organizationId!)),
+    ),
+  ] as const;
+// The whole organization's, for writers of the projections and the jobs that
+// act for nobody in particular; and a person's: only the projects that exist
+// for them.
+const directoryReads = directoryReadsOf("directory", () => undefined);
+const readerDirectoryReads = directoryReadsOf(
+  "readerDirectory",
+  projectReadableBy,
+);
 type DirectoryRows = RowsOf<typeof directoryReads>;
 
-// The organization's shared directory: everything but the per-user
-// organization list. Synchronized as the `directory` projection.
+// The organization's whole directory, its members-only projects included:
+// everything but the per-user organization list. Only for writers and jobs;
+// what a person sees is `directory`.
 export async function organizationDirectory(
   db: Database | Tx,
   organizationId: string,
@@ -979,6 +1055,7 @@ export async function searchEpics(
             eq(s.project.organizationId, organizationId),
             eq(s.project.id, projectId),
             isNull(s.project.archivedAt),
+            projectReadable(userId, organizationId, s.project.id),
           ),
         )
     )[0],
@@ -2001,6 +2078,11 @@ function scopeRead(reads: ScopeReads | undefined, scope: object) {
 // The reads of a selection (`ScopeSelection`): its items and their
 // children, pull requests and reviews, the item context, and the detail of
 // the items in `p.detail`, keyed by `p.selected` and sent as one statement.
+// The project of the item a relation points at.
+const relatedProject = typedSql<string>(
+  "text",
+  sql`select related.project_id from work_item related where related.organization_id = ${s.workItemRelation.organizationId} and related.id = ${s.workItemRelation.toId}`,
+);
 const selectionEntries = {
   items: entry(
     compiledRead("selection.items", (q, p) =>
@@ -2097,6 +2179,7 @@ const selectionEntries = {
         .select({
           relation: s.workItemRelation,
           projectId: s.workItem.projectId,
+          toProjectId: relatedProject,
         })
         .from(s.workItemRelation)
         .innerJoin(
@@ -2438,9 +2521,7 @@ type ScopeRows = {
   prReviews: (typeof s.pullRequestReview.$inferSelect)[];
   labels: (typeof s.label.$inferSelect)[];
   milestones: (typeof s.milestone.$inferSelect)[];
-  relations: (typeof s.workItemRelation.$inferSelect & {
-    projectId: string;
-  })[];
+  relations: ReturnType<typeof relationBetween>[];
   ctx: ItemContext;
   // The items whose summaries (and readiness) are computed, when not all of
   // `items` (a chunk of a whole scope, `organizationEntities`).
@@ -2572,8 +2653,11 @@ async function selectionRows(
       rows.relations as {
         relation: typeof s.workItemRelation.$inferSelect;
         projectId: string;
+        toProjectId: string;
       }[]
-    ).map((row) => ({ ...row.relation, projectId: row.projectId })),
+    ).map((row) =>
+      relationBetween(row.relation, row.projectId, row.toProjectId),
+    ),
     ctx,
     prBranches: more.pullRequestBranches,
     prCommits: more.pullRequestCommits,
@@ -2713,7 +2797,7 @@ async function wholeScopeBase(
     ),
     read("relations", null, [s.workItemRelation, s.workItem], () =>
       tx
-        .select()
+        .select({ relation: s.workItemRelation, toProjectId: relatedProject })
         .from(s.workItemRelation)
         .where(
           and(
@@ -2735,12 +2819,26 @@ async function wholeScopeBase(
     prReviews,
     labels,
     milestones,
-    relations: relationRows.flatMap((r) => {
-      const fromProject = itemProject.get(r.fromId);
-      return fromProject ? [{ ...r, projectId: fromProject }] : [];
+    relations: relationRows.flatMap(({ relation, toProjectId }) => {
+      const fromProject = itemProject.get(relation.fromId);
+      return fromProject
+        ? [relationBetween(relation, fromProject, toProjectId)]
+        : [];
     }),
   };
 }
+
+// A relation as it is projected: in the project of the item it leaves,
+// naming the other item's project only when that is another one.
+const relationBetween = (
+  relation: typeof s.workItemRelation.$inferSelect,
+  projectId: string,
+  toProjectId: string,
+) => ({
+  ...relation,
+  projectId,
+  ...(toProjectId !== projectId && { toProjectId }),
+});
 
 // The rows the entities of some items of a whole scope are computed from:
 // the summaries of `chunk` (every item for a command) and the detail of
@@ -3282,6 +3380,11 @@ export type MutationOutcome = {
 };
 export type MutationEffects = { applied?(outcome: MutationOutcome): void };
 
+// A key Lictory keeps for itself, or a project the person cannot see: the
+// answer is the same, so it tells nobody that such a project exists.
+const unusableKey = (key: string) =>
+  `The key ${key} can't be used. Choose another key.`;
+
 const receiptRead = compiledRead("receipt", (q, p) =>
   q
     .select()
@@ -3294,7 +3397,8 @@ const receiptRead = compiledRead("receipt", (q, p) =>
     ),
 );
 // The item a command names (`p.workItemId`, null for none) and its open
-// project: the command's own (`p.projectId`) or the item's.
+// project: the command's own (`p.projectId`) or the item's. Neither is found
+// by someone the project does not exist for (`project-access.ts`).
 const commandItemRead = compiledRead("commandItem", (q, p) =>
   q
     .select()
@@ -3303,6 +3407,7 @@ const commandItemRead = compiledRead("commandItem", (q, p) =>
       and(
         eq(s.workItem.organizationId, p.organizationId!),
         eq(s.workItem.id, p.workItemId!),
+        projectReadableBy(p, s.workItem.projectId),
       ),
     ),
 );
@@ -3326,20 +3431,31 @@ const commandProjectRead = compiledRead("commandProject", (q, p) =>
             )}))`,
         ),
         isNull(s.project.archivedAt),
+        projectReadableBy(p, s.project.id),
+      ),
+    ),
+);
+// The projects that exist for the person.
+const readableProjectsRead = compiledRead("readableProjects", (q, p) =>
+  q
+    .select({ id: s.project.id })
+    .from(s.project)
+    .where(
+      and(
+        eq(s.project.organizationId, p.organizationId!),
+        projectReadableBy(p, s.project.id),
       ),
     ),
 );
 
-// The stored directory and organization profile rows (`p.directoryKeys`).
+// The stored directory and organization profile rows, and those of the
+// members-only projects.
 const storedDirectoryRead = compiledRead("storedDirectory", (q, p) =>
   q
     .select({ key: s.syncEntity.key, data: s.syncEntity.data })
     .from(s.syncEntity)
     .where(
-      and(
-        eq(s.syncEntity.organizationId, p.organizationId!),
-        anyOf(s.syncEntity.key, p.directoryKeys!),
-      ),
+      and(eq(s.syncEntity.organizationId, p.organizationId!), directoryRow()),
     ),
 );
 
@@ -3398,6 +3514,7 @@ export async function applyMutation(
       commandItems,
       commandProjects,
       storedDirectory,
+      readableProjects,
       joined,
       logos,
       colors,
@@ -3411,6 +3528,7 @@ export async function applyMutation(
         commandItemRead,
         commandProjectRead,
         storedDirectoryRead,
+        readableProjectsRead,
         ...userOrganizationReads,
         ...directoryReads,
       ],
@@ -3418,10 +3536,7 @@ export async function applyMutation(
         organizationId,
         userId,
         mutationId: mutation.id,
-        directoryKeys: [
-          directoryKey(organizationId),
-          organizationProfileKey(organizationId),
-        ],
+        ...viewerValues(userId),
         ...named,
       },
     );
@@ -3429,10 +3544,14 @@ export async function applyMutation(
     // directory they read here: nothing in between writes them.
     stored = storedDirectory;
     const membership = admitted(memberships);
-    const roster: Directory = {
+    // The whole organization's, which the projections are written from, and
+    // the directory of the person: only the projects that exist for them.
+    const whole: Directory = {
       organizations: userOrganizations(joined, logos, colors, parts),
       ...assembleDirectory(shared),
     };
+    const mine = new Set(readableProjects.map((p) => p.id));
+    const roster = narrowDirectory(whole, (id) => mine.has(id));
     const uses = roster.parts ?? allParts;
     const part = commandPart(c.type);
     if (part && !uses[part]) throw partOffError(part);
@@ -3499,7 +3618,7 @@ export async function applyMutation(
           },
           { type: "linkContextPage", ...c.contextLink, pageId: c.pageId },
         );
-      unchangedDirectory = knownDirectory(roster, organizationId);
+      unchangedDirectory = knownDirectory(whole, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -3524,7 +3643,7 @@ export async function applyMutation(
         },
         c,
       );
-      unchangedDirectory = knownDirectory(roster, organizationId);
+      unchangedDirectory = knownDirectory(whole, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -3543,7 +3662,7 @@ export async function applyMutation(
         { organizationId, userId, admin },
         c,
       );
-      unchangedDirectory = knownDirectory(roster, organizationId);
+      unchangedDirectory = knownDirectory(whole, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -3562,7 +3681,7 @@ export async function applyMutation(
         { organizationId, userId, admin, roster, agentScope },
         c,
       );
-      unchangedDirectory = knownDirectory(roster, organizationId);
+      unchangedDirectory = knownDirectory(whole, organizationId);
       return receipt(
         tx,
         organizationId,
@@ -3634,6 +3753,18 @@ export async function applyMutation(
         },
         c,
       );
+      if (c.type === "setProjectVisibility") {
+        await completeProjectRows(tx, organizationId, c.projectId);
+        await projectAgentsOf(tx, organizationId, c.projectId);
+        await writeProjectCode(tx, organizationId, c.projectId);
+        // Live drafts stay open only for those who still read the project.
+        if (c.visibility === "members")
+          await signalSpaceAccess(
+            tx,
+            organizationId,
+            roster.members.map((m) => m.id),
+          );
+      }
       // Project and team members edit the spaces homed there.
       if (spaceAccessCommands.has(c.type))
         await refreshSpaceAccess(tx, organizationId, {
@@ -3744,6 +3875,11 @@ export async function applyMutation(
     const projectManager =
       c.type !== "createProject" &&
       canManageProject(roster, userId, admin, projectId);
+    // Whom the project's work can be given to, asked of or decided by.
+    const people =
+      c.type === "createProject"
+        ? roster.members
+        : projectPeople(roster, projectId);
     const project = () =>
       requireValue(
         roster.projects.find((p) => p.id === projectId),
@@ -3785,7 +3921,7 @@ export async function applyMutation(
                 : undefined,
             claims: true,
             project: projectRow!,
-            configuration: directoryItemConfiguration(roster),
+            configuration: directoryItemConfiguration(whole),
           };
     // The snapshot after the command reuses the reads of tables it did not
     // write (`scope-reads.ts`).
@@ -4028,7 +4164,7 @@ export async function applyMutation(
                         e.type === "approval" &&
                         e.reviewId === old.id &&
                         e.status === "granted" &&
-                        roster.members.some((m) => m.id === e.reviewerId),
+                        people.some((m) => m.id === e.reviewerId),
                     )
                     .map((a) => a.reviewerId),
                 ),
@@ -4525,10 +4661,7 @@ export async function applyMutation(
         require(admin, "An organization administrator must create projects.");
         // Keys become URL segments beside fixed workspace routes.
         if (reservedProjectKeys.has(c.key))
-          throw new DomainError(
-            "validation",
-            `${c.key} is reserved by Lictory. Choose another key.`,
-          );
+          throw new DomainError("validation", unusableKey(c.key));
         const taken = (
           await tx
             .select({ id: s.project.id })
@@ -4543,23 +4676,21 @@ export async function applyMutation(
         if (taken)
           throw new DomainError(
             "validation",
-            `The key ${c.key} is already used by another project.`,
+            mine.has(taken.id)
+              ? `The key ${c.key} is already used by another project.`
+              : unusableKey(c.key),
           );
-        if (c.setup) {
-          const previousSetup = await tx
-            .select({ id: s.organizationOnboarding.organizationId })
-            .from(s.organizationOnboarding)
-            .where(eq(s.organizationOnboarding.organizationId, organizationId))
-            .limit(1);
-          require(!roster.projects.length &&
-            !previousSetup.length, "Initial setup has already been completed. Use settings to change configuration.", "conflict");
-        }
+        // An administrator who reads no project sets one up like the first.
+        if (c.setup)
+          require(!roster.projects
+            .length, "Initial setup has already been completed. Use settings to change configuration.", "conflict");
         await tx.insert(s.project).values({
           id: projectId,
           organizationId,
           name: c.name,
           slug: c.key.toLowerCase(),
           key: c.key,
+          visibility: c.visibility ?? "members",
           description: c.description?.trim() ? c.description.trim() : null,
           createdById: userId,
           ...(c.setup
@@ -4574,12 +4705,15 @@ export async function applyMutation(
         });
         await seedProject(tx, organizationId, projectId, userId);
         if (c.setup) {
-          await tx.insert(s.organizationOnboarding).values({
-            organizationId,
-            projectId,
-            decidedById: userId,
-            decisions: c.setup,
-          });
+          await tx
+            .insert(s.organizationOnboarding)
+            .values({
+              organizationId,
+              projectId,
+              decidedById: userId,
+              decisions: c.setup,
+            })
+            .onConflictDoNothing();
           if (c.setup.iterationMode === "automatic")
             await advanceProjectSchedule(
               tx,
@@ -4632,8 +4766,8 @@ export async function applyMutation(
         if (c.iterationId) openIteration(c.iterationId);
         if (c.assigneeId)
           requireValue(
-            roster.members.find((m) => m.id === c.assigneeId),
-            "Assignee is outside this organization.",
+            people.find((m) => m.id === c.assigneeId),
+            "The assignee cannot see this project. Add them to it first.",
           );
         const [{ next }] = (await tx
           .select({
@@ -4984,8 +5118,8 @@ export async function applyMutation(
         if (c.assigneeId !== undefined && c.assigneeId !== item!.assigneeId) {
           if (c.assigneeId) {
             requireValue(
-              roster.members.find((m) => m.id === c.assigneeId),
-              "Assignee is outside this organization.",
+              people.find((m) => m.id === c.assigneeId),
+              "The assignee cannot see this project. Add them to it first.",
             );
           }
           patch.assigneeId = c.assigneeId;
@@ -5282,12 +5416,13 @@ export async function applyMutation(
         const target = requireValue(
           (
             await tx
-              .select({ id: s.workItem.id })
+              .select({ id: s.workItem.id, projectId: s.workItem.projectId })
               .from(s.workItem)
               .where(
                 and(
                   eq(s.workItem.organizationId, organizationId),
                   eq(s.workItem.id, c.toId),
+                  projectReadable(userId, organizationId, s.workItem.projectId),
                 ),
               )
           )[0],
@@ -5345,7 +5480,13 @@ export async function applyMutation(
           kind: c.kind,
           createdById: userId,
         });
-        log("relation_added", { kind: c.kind, toId: target.id });
+        log("relation_added", {
+          kind: c.kind,
+          toId: target.id,
+          ...(target.projectId !== projectId && {
+            otherProjectId: target.projectId,
+          }),
+        });
         break;
       }
       case "removeRelation": {
@@ -5368,6 +5509,25 @@ export async function applyMutation(
           )[0],
           "The relation is unavailable.",
         );
+        const [other] = await tx
+          .select({ projectId: s.workItem.projectId })
+          .from(s.workItem)
+          .where(
+            and(
+              eq(s.workItem.organizationId, organizationId),
+              eq(
+                s.workItem.id,
+                relation.fromId === workItemId
+                  ? relation.toId
+                  : relation.fromId,
+              ),
+              projectReadable(userId, organizationId, s.workItem.projectId),
+            ),
+          );
+        const otherProjectId = requireValue(
+          other,
+          "The relation is unavailable.",
+        ).projectId;
         await tx
           .delete(s.workItemRelation)
           .where(
@@ -5380,6 +5540,7 @@ export async function applyMutation(
           kind: relation.kind,
           fromId: relation.fromId,
           toId: relation.toId,
+          ...(otherProjectId !== projectId && { otherProjectId }),
         });
         break;
       }
@@ -5972,8 +6133,8 @@ export async function applyMutation(
                   0), "Only the author can choose reviewers for a suggestion. Someone who can accept it may take one nobody is asked to accept yet.");
             requireStep(suggestionMachine, suggestion.status, "setReviewer");
             requireValue(
-              roster.members.find((m) => m.id === c.userId),
-              "That person is not a member of this organization.",
+              people.find((m) => m.id === c.userId),
+              "That person cannot see this project.",
             );
             const existing = reviewers.find((r) => r.userId === c.userId);
             if (c.assigned) {
@@ -5984,7 +6145,7 @@ export async function applyMutation(
               ), "Suggestion reviewers need a discipline in this project that can both edit specifications and be asked to review.", "validation");
               require(!isAuthor ||
                 c.userId !== userId ||
-                roster.members.length ===
+                people.length ===
                   1, "You cannot review your own suggestion.", "validation");
               if (existing) break;
               await tx.insert(s.suggestionReviewer).values({
@@ -6019,8 +6180,7 @@ export async function applyMutation(
           case "decideSuggestion": {
             require(isReviewer, "Only an assigned reviewer can decide this suggestion.");
             require(!isAuthor ||
-              roster.members.length ===
-                1, "You cannot review your own suggestion.");
+              people.length === 1, "You cannot review your own suggestion.");
             requireStep(suggestionMachine, suggestion.status, "review");
             if (c.version !== suggestion.version)
               throw new DomainError(
@@ -6065,8 +6225,7 @@ export async function applyMutation(
           case "mergeSuggestion": {
             require(isReviewer, "Only an assigned reviewer can merge this suggestion.");
             require(!isAuthor ||
-              roster.members.length ===
-                1, "You cannot merge your own suggestion.");
+              people.length === 1, "You cannot merge your own suggestion.");
             // Merging writes the mainline: the reviewer must still hold
             // the editing capability they were chosen for.
             requireCapability(capabilities, "editSpecifications");
@@ -6089,8 +6248,7 @@ export async function applyMutation(
                 d.decision === "approved" &&
                 d.version === suggestion.version &&
                 reviewers.some((r) => r.userId === d.reviewerId) &&
-                (d.reviewerId !== suggestion.authorId ||
-                  roster.members.length === 1),
+                (d.reviewerId !== suggestion.authorId || people.length === 1),
             );
             require(approved.length >
               0, `Version ${suggestion.version} needs at least one reviewer approval before merging.`, "validation");
@@ -6167,7 +6325,7 @@ export async function applyMutation(
             ),
         );
         require(!asked, c.userId
-          ? `${roster.members.find((m) => m.id === c.userId)?.name ?? "This person"} is already asked to review revision ${latest!.number} for ${discipline.name}.`
+          ? `${people.find((m) => m.id === c.userId)?.name ?? "This person"} is already asked to review revision ${latest!.number} for ${discipline.name}.`
           : `Anyone in ${discipline.name} is already asked to review revision ${latest!.number}. To add a reviewer, name a member of ${discipline.name}.`, "conflict");
         await tx.insert(s.review).values({
           id: c.reviewId,
@@ -6489,7 +6647,7 @@ export async function applyMutation(
           disciplines: roster.disciplines.filter(
             (d) => d.projectId === projectId,
           ),
-          memberIds: roster.members.map((m) => m.id),
+          memberIds: people.map((m) => m.id),
           actionRequired: project().aiActionPolicy === "required",
           hash: resultHash,
         }))
@@ -6670,7 +6828,7 @@ export async function applyMutation(
     }
     snapshots = { before, after, directory: roster };
     // None of these commands writes a directory input.
-    if (selection) unchangedDirectory = knownDirectory(roster, organizationId);
+    if (selection) unchangedDirectory = knownDirectory(whole, organizationId);
     // The projections and the receipt are independent writes of the same
     // transaction: sent together, without waiting for each other.
     const [, written] = await Promise.all([
@@ -6773,7 +6931,12 @@ export function snapshotOrder(a: Entity, b: Entity) {
 // equal to a rebuild, docs/internals/synchronization.md), read from one
 // indexed table instead of recomputed. A project's rows have no work item;
 // an item's history is stored under the item.
-async function projectedScope(tx: Tx, scope: Scope): Promise<Entity[]> {
+// With a reader, only what exists for them.
+async function projectedScope(
+  tx: Tx,
+  scope: Scope,
+  readerId?: string,
+): Promise<Entity[]> {
   const rows = await tx
     .select({ data: s.syncEntity.data })
     .from(s.syncEntity)
@@ -6788,11 +6951,13 @@ async function projectedScope(tx: Tx, scope: Scope): Promise<Entity[]> {
               : undefined,
             ne(s.syncEntity.type, "directory"),
             ne(s.syncEntity.type, "organizationProfile"),
+            ne(s.syncEntity.type, projectDirectoryType),
           ),
           scope.workItemId
             ? eq(s.syncEntity.workItemId, scope.workItemId)
             : undefined,
         ),
+        readerId ? syncRowReadable(readerId) : undefined,
       ),
     );
   return rows.map((row) => row.data as Entity).sort(snapshotOrder);
@@ -6937,6 +7102,11 @@ export async function readWorkspace(
                     ? eq(s.workItem.projectId, scope.projectId)
                     : undefined,
                   eq(s.workItem.id, scope.workItemId),
+                  projectReadable(
+                    userId,
+                    scope.organizationId,
+                    s.workItem.projectId,
+                  ),
                 ),
               )
           : Promise.resolve([]),
@@ -6944,7 +7114,10 @@ export async function readWorkspace(
       if (scope.projectId !== undefined)
         requireValue(roster.projects.find((p) => p.id === scope.projectId));
       if (scope.workItemId) requireValue(scopedItem[0]);
-      return { entities: await projectedScope(tx, scope), directory: roster };
+      return {
+        entities: await projectedScope(tx, scope, userId),
+        directory: roster,
+      };
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -6987,6 +7160,7 @@ function leavesItemsUnchanged(c: ProjectConfigurationCommand) {
     case "updateStatus":
       return c.category === undefined;
     case "createStatus":
+    case "setProjectVisibility":
     case "setTerminalAccess":
     case "createTeam":
     case "updateTeam":
@@ -7003,6 +7177,7 @@ function leavesItemsUnchanged(c: ProjectConfigurationCommand) {
 // or team changes nothing: its spaces keep their access, and memberships of
 // an archived project cannot change until it is restored.
 const spaceAccessCommands = new Set<string>([
+  "setProjectVisibility",
   "setProjectMember",
   "setDisciplineMember",
   "setTeamMembership",
@@ -7096,6 +7271,7 @@ export async function readinessHistory(
             and(
               eq(s.project.organizationId, organizationId),
               eq(s.project.id, projectId),
+              projectReadable(userId, organizationId, s.project.id),
             ),
           )
       )[0],
@@ -7232,6 +7408,7 @@ export async function iterationReport(
             and(
               eq(s.iteration.organizationId, organizationId),
               eq(s.iteration.id, iterationId),
+              projectReadable(userId, organizationId, s.iteration.projectId),
             ),
           )
       )[0],

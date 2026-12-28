@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import { referencesInDocument } from "@lictory/core/contracts/references";
 import { iterationLabel } from "@lictory/core/contracts/protocol";
 import {
@@ -13,9 +14,8 @@ import type { PageNode } from "@lictory/core/spaces/document/canonical";
 
 // Resolves the work lists of a page's content at export time (getPage's
 // Markdown for agents and Litto): each list becomes the items it names now,
-// as static references. Work items are read by every member of the
-// organization, so the list is the same for every reader of the page.
-// Archived items are left out, as in the page.
+// as static references, of the projects the reader reads. Archived items
+// are left out, as in the page.
 
 const LIMIT = 200;
 
@@ -34,6 +34,7 @@ const keyOf = (attrs: WorkListAttrs) =>
 
 export async function workListResolver(
   tx: Tx,
+  userId: string,
   organizationId: string,
   content: unknown,
 ): Promise<MarkdownOptions | null> {
@@ -50,6 +51,7 @@ export async function workListResolver(
   const withProject = and(
     eq(s.project.organizationId, s.workItem.organizationId),
     eq(s.project.id, s.workItem.projectId),
+    projectReadable(userId, organizationId, s.project.id),
   );
   for (const list of lists) {
     const key = keyOf(list);
@@ -140,6 +142,7 @@ export async function workListResolver(
             and(
               eq(s.iteration.organizationId, organizationId),
               eq(s.iteration.id, filterId),
+              projectReadable(userId, organizationId, s.iteration.projectId),
             ),
           );
         if (iteration) label = iterationLabel(iteration);
@@ -151,6 +154,7 @@ export async function workListResolver(
             and(
               eq(s.label.organizationId, organizationId),
               eq(s.label.id, filterId),
+              projectReadable(userId, organizationId, s.label.projectId),
             ),
           );
         if (found) label = `Label: ${found.name}`;

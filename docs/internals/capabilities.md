@@ -166,8 +166,10 @@ MCP inputs are checked more strictly than the browser's: a field a tool does
 not take is a `validation` error naming it (a `mutationId` sent to a tool
 without one says so) instead of being dropped, and wherever a tool takes
 `workItemId` a work item key (`PAY-142`) is resolved to its id in the
-organization before validation (every member reads every project, so this
-reveals nothing). Write tools that take a retry key take it as `mutationId`
+organization before validation, among the projects the person reads. The ids of
+every input, on every surface, then pass `withoutHidden`: one that belongs to a
+project hidden from the caller becomes one that was never given out ([named
+ids](project-access.md#named-ids)). Write tools that take a retry key take it as `mutationId`
 (a UUID); channel messages accept it as their `clientMessageId`.
 `serverInfo.version` is the release the server runs (`APP_VERSION`).
 The [MCP tool reference](https://docs.lictory.com/reference/mcp) is generated

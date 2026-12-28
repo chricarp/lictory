@@ -60,15 +60,16 @@ other surface through the shared capability layer (see
 [capabilities.md](capabilities.md)). Route handlers obtain
 the user from Better Auth, validate Zod protocol input, and require same-origin
 cookie-authenticated writes. Every command checks current Better Auth organization
-membership inside its transaction. Projects are organization-wide in this baseline:
-there is deliberately no private-project ACL.
+membership inside its transaction. A members-only project exists only for its members, whatever their role
+([project access](project-access.md)): the synced queries apply the rule
+themselves, and rows several projects share are split by `entity_scope`.
 
 Three access concepts exist and must not be conflated (see
 [organizations, projects and teams](organization-model.md)). **Application
 roles** are fixed: Better Auth `member.role` owner/admin is `ADMIN` and
 everything else is `MEMBER`. Administrators create and archive projects, invite
 people, change application roles (through Better Auth `updateMemberRole`; the
-last administrator cannot be demoted in the UI) and administer every project.
+last administrator cannot be demoted in the UI) and administer every project they can read.
 **Project roles** (`project_member`: admin or member) decide who configures a
 project. **Disciplines** (`discipline`, `discipline_member`, per project) carry
 four work item capabilities: `editSpecifications` (create spec-backed items,
@@ -80,7 +81,7 @@ of its members can be assigned a review). A person's capabilities in a project a
 over the active disciplines they hold there; the server recomputes this from
 the database inside every mutation and rejects with a message naming the
 missing capability. Neither application nor project roles grant work item
-capabilities. Discussion and suggestions need only organization membership.
+capabilities. Discussion and suggestions need only to read the project.
 Only an assigned user, or a current member of an assigned discipline, can decide
 a review; holding a discipline never grants approval by itself.
 
@@ -111,10 +112,9 @@ members and disciplines, returned
 on every sync response. This also discovers membership and directory changes made
 through Better Auth; a client that changes an application role calls `sync()`.
 
-When adding private projects, change **both** bootstrap and delta authorization,
-and introduce access epochs/reset or scoped tombstones before enabling the UI.
-The existing organization-wide policy must never be mistaken for a private-project
-permission system. A denied sync clears all persisted caches and pending commands
+A person who leaves a members-only project loses its rows with the next change
+of the synced queries, and the app clears what the browser kept of it
+(`apps/platform/src/data/forget.ts`). A denied sync clears all persisted caches and pending commands
 for that user/organization and tells other tabs to synchronize. Offline browsers
 cannot discover revocation until they reconnect. Caches are partitioned by user,
 organization and scope; a different signed-in user never reads the previous user's
@@ -605,7 +605,7 @@ and a [saved view](saved-views.md) is a name for one such query;
 renders in pages of 50. Organization-level SSO setup (company sign-in is
 configured per installation, see [single sign-on](../operations/sso.md)), billing, custom fields,
 comments on items without a specification, advanced policy
-configuration, SCIM, private projects, service-worker offline
+configuration, SCIM, service-worker offline
 launch, and server-side pagination of organization-wide summaries
 and large histories are intentionally not implemented. No production UI pretends
 these deferred capabilities exist.

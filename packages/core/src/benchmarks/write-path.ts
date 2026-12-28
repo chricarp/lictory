@@ -105,6 +105,7 @@ export async function writePathFixture(
   const projectId = crypto.randomUUID();
   await run({
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Write path",
     key: `W${tag.toUpperCase().replace(/[^A-Z]/g, "X")}`.slice(0, 6),

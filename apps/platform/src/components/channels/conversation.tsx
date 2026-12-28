@@ -12,6 +12,11 @@ import { MissingState } from "@lictory/ui/status-page";
 import { Button } from "@lictory/ui/button";
 import { Spinner } from "@lictory/ui/spinner";
 import { toast } from "@lictory/ui/toast";
+import { Place } from "@lictory/platform/components/workspace/place";
+import {
+  mayNameAgent,
+  peopleIn,
+} from "@lictory/platform/components/workspace/readers";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   Link,
@@ -97,7 +102,11 @@ export function ChannelConversation() {
       </div>
     );
   // A new conversation (and its window) for every channel.
-  return <Conversation key={channel.id} channel={channel} />;
+  return (
+    <Place projectId={channel.projectId}>
+      <Conversation key={channel.id} channel={channel} />
+    </Place>
+  );
 }
 
 function Conversation({ channel }: { channel: Channel }) {
@@ -132,9 +141,14 @@ function Conversation({ channel }: { channel: Channel }) {
   // starts its session in the message's thread.
   const mentions = useMemo<Mentionable[]>(
     () => [
-      ...directory.members,
+      ...peopleIn(directory, channel.projectId),
       ...factory.agents
-        .filter((a) => !a.archivedAt && a.kind !== "intelligence")
+        .filter(
+          (a) =>
+            !a.archivedAt &&
+            a.kind !== "intelligence" &&
+            mayNameAgent(directory, channel.projectId, a),
+        )
         .map((a) => ({
           id: a.id,
           name: a.name,
@@ -144,7 +158,7 @@ function Conversation({ channel }: { channel: Channel }) {
           role: a.role,
         })),
     ],
-    [directory.members, factory.agents],
+    [directory, channel.projectId, factory.agents],
   );
   // Where the agent session of each thread stands, for the channel's thread
   // summaries, keyed so the map only changes when a state does (sessions

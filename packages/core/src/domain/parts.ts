@@ -9,6 +9,7 @@ import {
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, partOffError } from "@lictory/core/domain/errors";
+import { sessionReadable } from "@lictory/core/domain/project-access";
 import { writeDirectoryProjection } from "@lictory/core/domain/projections";
 import {
   authorize,
@@ -100,6 +101,9 @@ export async function setOrganizationParts(
   userId: string,
   organizationId: string,
   parts: OrganizationParts,
+  // Sends sessions back to the queue with their work saved
+  // (`factory/stop.ts`).
+  pause: (tx: Tx, sessionIds: string[]) => Promise<void>,
 ) {
   if (!partIds.some((part) => parts[part]))
     throw new DomainError("validation", "Keep at least one part on.");
@@ -113,7 +117,8 @@ export async function setOrganizationParts(
     const previous = await organizationParts(tx, organizationId);
     const changed = partIds.some((part) => previous[part] !== parts[part]);
     if (previous.factory && !parts.factory) {
-      const { sessions } = await sessionsInProgress(tx, organizationId);
+      const known = await sessionsInProgress(tx, userId, organizationId);
+      const sessions = known.length;
       if (sessions)
         throw new DomainError(
           "conflict",
@@ -123,6 +128,9 @@ export async function setOrganizationParts(
           undefined,
           "factory_in_progress",
         );
+      // Nobody can be asked to end what does not exist for them.
+      const others = await sessionsInProgress(tx, null, organizationId);
+      if (others.length) await pause(tx, others);
     }
     if (changed) {
       const values = { ...parts, updatedBy: userId, updatedAt: sql`now()` };
@@ -145,9 +153,14 @@ export async function setOrganizationParts(
   });
 }
 
-async function sessionsInProgress(db: Database | Tx, organizationId: string) {
-  const [row] = await db
-    .select({ sessions: sql<number>`count(*)::int` })
+// The sessions this person reads, or all of them.
+async function sessionsInProgress(
+  db: Database | Tx,
+  userId: string | null,
+  organizationId: string,
+) {
+  const rows = await db
+    .select({ id: s.agentSession.id })
     .from(s.agentSession)
     .where(
       and(
@@ -158,9 +171,10 @@ async function sessionsInProgress(db: Database | Tx, organizationId: string) {
           "running",
           "waiting",
         ]),
+        userId === null ? undefined : sessionReadable(userId),
       ),
     );
-  return { sessions: row?.sessions ?? 0 };
+  return rows.map((row) => row.id);
 }
 
 export async function factoryWorkInProgress(
@@ -169,5 +183,6 @@ export async function factoryWorkInProgress(
   organizationId: string,
 ) {
   await authorize(db, userId, organizationId);
-  return sessionsInProgress(db, organizationId);
+  const known = await sessionsInProgress(db, userId, organizationId);
+  return { sessions: known.length };
 }

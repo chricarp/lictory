@@ -83,7 +83,8 @@ attempt ends and is counted once when there is no gateway measurement.
 
 Purpose distinguishes machine and hosted agents, Litto, analysis, summaries
 and older session reports. Older reports use the session date. Missing
-prices, people, projects and models stay unknown.
+prices, people, projects and models stay unknown. The cost of a members-only
+project the reader is not in counts in the totals, under "No project".
 
 ## Budgets
 

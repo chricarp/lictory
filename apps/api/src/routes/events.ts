@@ -1,7 +1,10 @@
+import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { db } from "@lictory/core/db";
+import * as s from "@lictory/core/db/schema";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import { realtime } from "@lictory/core/domain/realtime";
-import { authorize } from "@lictory/core/domain/service";
+import { authorize, type Database } from "@lictory/core/domain/service";
 import { requestSession } from "@lictory/core/lib/session-lookup";
 import { readableChannelIds } from "@lictory/core/channels/access";
 
@@ -10,6 +13,25 @@ import { readableChannelIds } from "@lictory/core/channels/access";
 // after STREAM_LIFETIME so reconnection revalidates session and membership.
 const STREAM_LIFETIME = 240_000;
 const HEARTBEAT = 20_000;
+
+export async function readsWorkItem(
+  database: Database,
+  organizationId: string,
+  userId: string,
+  workItemId: string,
+) {
+  const [item] = await database
+    .select({ id: s.workItem.id })
+    .from(s.workItem)
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        eq(s.workItem.id, workItemId),
+        projectReadable(userId, organizationId, s.workItem.projectId),
+      ),
+    );
+  return !!item;
+}
 
 // Open streams, closed on shutdown so the server can drain.
 const open = new Set<() => void>();
@@ -44,25 +66,37 @@ export function eventRoutes() {
         };
         const send = (event: object) =>
           write(`data: ${JSON.stringify(event)}\n\n`);
-        // Typing in a channel reaches only people who can read it; access
-        // is checked once per channel and remembered for a minute.
+        // Typing in a channel and looking at an item reach only people who
+        // can read it; access is checked once for each and remembered for a
+        // minute, or until it changes.
         const readable = new Map<string, { ok: boolean; at: number }>();
-        const canRead = async (channelId: string) => {
-          const hit = readable.get(channelId);
+        let changes = 0;
+        const canRead = async (id: string, check: () => Promise<boolean>) => {
+          const hit = readable.get(id);
           if (hit && Date.now() - hit.at < 60_000) return hit.ok;
-          const ok = (
-            await readableChannelIds(db, organizationId, userId, [channelId])
-          ).has(channelId);
-          readable.set(channelId, { ok, at: Date.now() });
+          const asked = changes;
+          const ok = await check();
+          if (asked === changes) readable.set(id, { ok, at: Date.now() });
           return ok;
         };
+        const unsubscribeAccess = await realtime.subscribeAccess((userIds) => {
+          if (!userIds.includes(userId)) return;
+          changes++;
+          readable.clear();
+        });
         const unsubscribePresence = await realtime.subscribePresence(
           (event) => {
             if (event.organizationId !== organizationId) return;
             if (event.channelId) {
               if (event.userId === userId) return;
               const channelId = event.channelId;
-              void canRead(channelId)
+              void canRead(channelId, async () =>
+                (
+                  await readableChannelIds(db, organizationId, userId, [
+                    channelId,
+                  ])
+                ).has(channelId),
+              )
                 .then((ok) => {
                   if (ok)
                     send({
@@ -75,12 +109,23 @@ export function eventRoutes() {
                 .catch(() => undefined);
               return;
             }
-            send({
-              type: "presence",
-              workItemId: event.workItemId,
-              userId: event.userId,
-              at: event.at,
-            });
+            const { workItemId } = event;
+            const seen = () =>
+              send({
+                type: "presence",
+                workItemId,
+                userId: event.userId,
+                at: event.at,
+              });
+            if (!workItemId) seen();
+            else
+              void canRead(workItemId, () =>
+                readsWorkItem(db, organizationId, userId, workItemId),
+              )
+                .then((ok) => {
+                  if (ok) seen();
+                })
+                .catch(() => undefined);
           },
         );
         const unsubscribeNotifications = await realtime.subscribeNotifications(
@@ -107,6 +152,7 @@ export function eventRoutes() {
           if (closed) return;
           closed = true;
           open.delete(dispose);
+          unsubscribeAccess();
           unsubscribePresence();
           unsubscribeNotifications();
           unsubscribeReconnects();

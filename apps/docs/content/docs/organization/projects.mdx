@@ -17,32 +17,60 @@ The first project of a new organization is created in guided setup (see
    letters or digits, starting with a letter, such as `PAY`. Items are
    numbered `PAY-1`, `PAY-2`…; the key **never changes**. Optionally add a
    description.
-3. **Create project**. It starts with the default workflow, every work item
+3. Choose who can see it: **Members only** (the default) or **Everyone in
+   the organization**.
+4. **Create project**. It starts with the default workflow, every work item
    type and the Product, Engineering and QA disciplines, with you as admin.
    Its settings open next.
+
+## Who can see a project
+
+- **Members only**: for anyone who is not in the project it does not exist,
+  in the app, in search, in emails and for agents and AI. That includes the
+  organization's owners and administrators.
+- **Everyone in the organization**: every member can read it and take part in
+  discussions. Changing work takes a discipline in the project.
+
+The project's administrators change this in **Project settings → Members**,
+and read what happened to the project in **Project settings → Audit log**. A
+members-only project
+always keeps an administrator: name another before you leave or step down. If
+its last one leaves the organization, the organization's owners take over.
+
+A repository, agent or pull request can serve a members-only project and
+others. People outside see it without a word of that project. A channel or
+space of a members-only project stays in it.
+
+<Callout title="What outsiders can still meet">
+  Spend totals include every project; the cost of the ones you are not in is
+  under **No project**. And a key, channel name, space address or agent handle
+  that such a project uses cannot be used again: Lictory only says it can't be
+  used.
+</Callout>
 
 ## Project settings
 
 Open them from the gear beside the project's name in the sidebar, or from
-**Organization settings → Projects**. Everyone can read them; project and
-organization administrators change them.
+**Organization settings → Projects**. Everyone who can see the project can read
+them; its administrators, and organization administrators who can see it,
+change them.
 
 ![Project settings for Payments: the sections on the left grouped as Project (General), People (Members, Disciplines, Teams), Work (Workflow & types, Definition of Ready, Definition of Done, Planning, Pull requests, Labels & milestones), Agents (Agents’ environment, Autonomy) and Lictory Intelligence (Intelligence context), and General on the right](/screenshots/project-settings.webp)
 
-| Section                  | What it controls                                                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **General**              | Name, description and the key (read-only); archiving the project                                                                                                                                       |
-| **Members**              | Who is in the project, their project role (admin or member), [terminal access](/organization/members#terminal-access) and their disciplines ([members](/organization/members#add-people-to-a-project)) |
-| **Disciplines**          | The kinds of work in the project and what each may do with work items ([disciplines](/organization/disciplines))                                                                                       |
-| **Teams**                | Groups working on one part of the project, and their members ([teams](/delivery/teams))                                                                                                                |
-| **Workflow & types**     | The project's statuses and their categories, and which of the organization's work item types it uses ([board](/delivery/board))                                                                        |
-| **Definition of Ready**  | The checks for each type, and the readiness policy: what happens when work starts before it is ready ([readiness](/review/readiness))                                                                  |
-| **Definition of Done**   | Delivery checks (merged PR, CI checks, reviewer approval, sign-offs) that move items to Done ([Definition of Done](/factory/autonomy#definition-of-done))                                              |
-| **Planning**             | Sprints or cycles, their length and start day, and the estimate scale ([sprints](/delivery/iterations))                                                                                                |
-| **Pull requests**        | What happens when a pull request is ready, and Lictory Intelligence on pull requests ([AI reviews](/ai/reviews))                                                                                       |
-| **Labels & milestones**  | Labels and milestones for grouping and planning; anyone whose discipline changes properties can manage them                                                                                            |
-| **Autonomy**             | Autonomy level (**Assist**, **Build** or **Autopilot**), implementer and reviewer agents, and reporting channel ([autonomy](/factory/autonomy))                                                        |
-| **Intelligence context** | Product facts, vocabulary and standards Lictory Intelligence uses in reviews of this project's work ([context](/ai/context))                                                                           |
+| Section                  | What it controls                                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **General**              | Name, description and the key (read-only); archiving the project                                                                                                                                                       |
+| **Members**              | Who can see the project, who is in it, their project role (admin or member), [terminal access](/organization/members#terminal-access) and their disciplines ([members](/organization/members#add-people-to-a-project)) |
+| **Disciplines**          | The kinds of work in the project and what each may do with work items ([disciplines](/organization/disciplines))                                                                                                       |
+| **Teams**                | Groups working on one part of the project, and their members ([teams](/delivery/teams))                                                                                                                                |
+| **Workflow & types**     | The project's statuses and their categories, and which of the organization's work item types it uses ([board](/delivery/board))                                                                                        |
+| **Definition of Ready**  | The checks for each type, and the readiness policy: what happens when work starts before it is ready ([readiness](/review/readiness))                                                                                  |
+| **Definition of Done**   | Delivery checks (merged PR, CI checks, reviewer approval, sign-offs) that move items to Done ([Definition of Done](/factory/autonomy#definition-of-done))                                                              |
+| **Planning**             | Sprints or cycles, their length and start day, and the estimate scale ([sprints](/delivery/iterations))                                                                                                                |
+| **Pull requests**        | What happens when a pull request is ready, and Lictory Intelligence on pull requests ([AI reviews](/ai/reviews))                                                                                                       |
+| **Labels & milestones**  | Labels and milestones for grouping and planning; anyone whose discipline changes properties can manage them                                                                                                            |
+| **Autonomy**             | Autonomy level (**Assist**, **Build** or **Autopilot**), implementer and reviewer agents, and reporting channel ([autonomy](/factory/autonomy))                                                                        |
+| **Intelligence context** | Product facts, vocabulary and standards Lictory Intelligence uses in reviews of this project's work ([context](/ai/context))                                                                                           |
 
 ### Workflow
 
@@ -87,7 +115,7 @@ specification pull request is ready to merge, or do nothing) and
 
 ## Archive a project
 
-Organization administrators only. In **General**, **Archive…** removes the
+Organization administrators who can see the project. In **General**, **Archive…** removes the
 project from everyone's navigation and stops new work; items,
 specifications, reviews and history are kept, read-only. **Restore** under
 **Organization settings → Projects** brings it back for everyone.
@@ -96,8 +124,10 @@ specifications, reviews and history are kept, read-only. **Restore** under
 
 - **Keys are permanent.** Choose one people will recognize in links
   (`PAY-142`).
-- **There are no private projects.** Use a [restricted space](/spaces/access)
-  for knowledge that must stay with named people.
+- **Closing a project does not take back what was said.** Messages already
+  sent in other channels, emails and Slack stay where they are.
+- **Your own words are yours.** If you name a members-only project in a page
+  or message others read, they read it.
 - **Work item types are shared.** The list of types and their hierarchy
   belongs to the organization (**Organization settings → Work item types**);
   a project only chooses which types it uses.

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, getTableName, is } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres from "postgres";
@@ -15,7 +16,16 @@ import { DomainError } from "@lictory/core/domain/errors";
 import {
   EXPORT_FORMAT,
   EXPORT_FORMAT_VERSION,
+  exportedTables,
 } from "@lictory/core/export/archive";
+import { rowTold } from "@lictory/core/export/hidden";
+import {
+  hiddenProject,
+  mark,
+  traces,
+} from "@lictory/core/domain/hidden-project.test-helper";
+import { createIntelligenceContext } from "@lictory/core/intelligence/server";
+import type { ObjectStorage } from "@lictory/core/storage/s3";
 import {
   listOrganizationExports,
   openOrganizationExport,
@@ -87,7 +97,13 @@ async function workspace(title: string, key = "PAY") {
       { protocol: PROTOCOL, id: crypto.randomUUID(), organizationId, command },
     );
   const projectId = crypto.randomUUID();
-  await command({ type: "createProject", projectId, name: title, key });
+  await command({
+    type: "createProject",
+    visibility: "organization",
+    projectId,
+    name: title,
+    key,
+  });
   const roster = await directory(db, owner, organizationId);
   const engineering = roster.disciplines.find((d) => d.name === "Engineering")!;
   await command({
@@ -562,6 +578,231 @@ void test(
     );
   },
 );
+
+void test(
+  "an export holds what its requester reads, carries no trace of anything else, and is theirs alone",
+  { timeout: 120_000 },
+  async () => {
+    const f = await hiddenProject(db);
+    const { ada, olga, organizationId, ids } = f;
+    // Beside what the fixture holds, rows of both that name a hidden thing.
+    await createIntelligenceContext(
+      db,
+      organizationId,
+      ada,
+      { scope: "team", teamId: ids.teamId! },
+      { title: `${mark} team notes`, content: `${mark} background` },
+    );
+    await db.insert(s.fileObject).values(
+      [
+        { projectId: f.projectId, workItemId: ids.workItemId! },
+        { projectId: null, channelId: ids.channelId! },
+        { projectId: f.open.projectId, workItemId: f.open.itemId },
+      ].map((owner) => ({
+        id: crypto.randomUUID(),
+        organizationId,
+        ...owner,
+        objectKey: crypto.randomUUID(),
+        filename: owner.projectId === f.open.projectId ? "open" : `${mark}.pdf`,
+        mimeType: "application/pdf",
+        size: 1,
+        createdById: ada,
+        readyAt: new Date(),
+      })),
+    );
+    await db
+      .update(s.codeRepository)
+      .set({ lastProjectId: f.projectId })
+      .where(eq(s.codeRepository.id, f.open.repositoryId));
+    await db
+      .update(s.agent)
+      .set({
+        homeProjectId: f.projectId,
+        homeTeamId: ids.teamId!,
+        crew: [ids.agentId!, f.open.agentId],
+      })
+      .where(eq(s.agent.id, f.open.agentId));
+    await db
+      .update(s.codeWorkLink)
+      .set({ agentId: ids.agentId, performedVia: `${mark} bot` })
+      .where(eq(s.codeWorkLink.workItemId, f.open.itemId));
+    await db.insert(s.usageTotal).values({
+      organizationId,
+      day: "2026-01-01",
+      projectId: f.projectId,
+      calls: 1,
+    });
+    await db.insert(s.activity).values({
+      id: crypto.randomUUID(),
+      organizationId,
+      projectId: f.open.projectId,
+      workItemId: f.open.itemId,
+      actorId: ada,
+      action: "relation_added",
+      detail: { nested: [{ toId: ids.workItemId }] },
+    });
+
+    // Entries of the audit log older than the column that names a project.
+    await db.insert(s.auditEvent).values([
+      {
+        organizationId,
+        actorId: ada,
+        action: "autopilot.merged",
+        targetType: "code_pull_request",
+        targetId: f.open.pullRequestId,
+        detail: { workItem: "HELIO-1" },
+      },
+      {
+        organizationId,
+        actorId: ada,
+        action: "connector.created",
+        targetType: "connector",
+        targetId: ids.connectorId,
+        targetLabel: `${mark} tracker`,
+        detail: {},
+      },
+    ]);
+
+    // A call of its agent that names no project, found by its token.
+    const [token] = await db
+      .insert(s.accessToken)
+      .values({
+        userId: ada,
+        name: `${mark} bot`,
+        scope: "write",
+        prefix: "lct",
+        tokenHash: crypto.randomUUID(),
+        agentId: ids.agentId,
+      })
+      .returning();
+    await db.insert(s.capabilityInvocation).values({
+      userId: ada,
+      organizationId,
+      surface: "mcp",
+      tokenId: token!.id,
+      capability: "getWorkspace",
+      outcome: "forbidden",
+      durationMs: 1,
+      detail: { message: `${mark} bot is limited to some projects.` },
+    });
+
+    const asked: string[] = [];
+    const unused = () => Promise.reject(new Error("No storage."));
+    const attachments: ObjectStorage = {
+      presignUpload: unused,
+      presignDownload: (key) => {
+        asked.push(key);
+        return unused();
+      },
+      stat: unused,
+      copy: unused,
+      delete: unused,
+    };
+    const exportOf = async (userId: string) => {
+      const { export: requested, existing } = await requestOrganizationExport(
+        db,
+        userId,
+        organizationId,
+      );
+      assert.equal(existing, false);
+      return requested.id;
+    };
+    // One waiting for each: neither is told of the other's.
+    const [hers, all] = [await exportOf(olga), await exportOf(ada)];
+    for (let i = 0; i < 2; i++)
+      assert.equal(
+        (await processOrganizationExports(db, { storage: () => attachments }))
+          .ready,
+        1,
+      );
+    assert.equal(asked.length, 1 + 3);
+
+    const files = await download(olga, organizationId, hers);
+    for (const [name, bytes] of files)
+      assert.deepEqual(traces(f, bytes.toString("utf8")), [], name);
+    // What they read is all there.
+    assert.deepEqual(
+      jsonl(files, "project").map((x) => x.id),
+      [f.open.projectId],
+    );
+    assert.equal(jsonl(files, "work_item").length, 1);
+    assert.equal(jsonl(files, "file_object").length, 1);
+    assert.equal(jsonl(files, "channel_message").length, 1);
+    const agent = jsonl(files, "agent").find((x) => x.id === f.open.agentId);
+    assert.deepEqual(
+      [agent!.projectIds, agent!.homeProjectId, agent!.homeTeamId, agent!.crew],
+      [[f.open.projectId], null, null, [f.open.agentId]],
+    );
+    const [repository, ...more] = jsonl(files, "code_repository");
+    assert.equal(more.length, 0);
+    assert.equal(repository!.lastProjectId, null);
+    assert.equal(repository!.id, f.open.repositoryId);
+
+    // A row of theirs that names a hidden agent or session stays, unnamed.
+    const [link] = jsonl(files, "code_work_link");
+    assert.deepEqual(
+      [link!.workItemId, link!.agentId, link!.performedVia],
+      [f.open.itemId, null, null],
+    );
+    const [review] = jsonl(files, "code_review");
+    assert.deepEqual(
+      [review!.pullRequestId, review!.agentId, review!.agentName],
+      [f.open.pullRequestId, null, null],
+    );
+
+    const complete = await download(ada, organizationId, all);
+    assert.equal(jsonl(complete, "project").length, 2);
+    assert.equal(jsonl(complete, "work_item").length, 4);
+    assert.equal(jsonl(complete, "file_object").length, 3);
+
+    // Another administrator neither sees nor opens it.
+    const listed = async (userId: string) =>
+      (await listOrganizationExports(db, userId, organizationId)).exports;
+    assert.deepEqual(
+      (await listed(olga)).map((e) => e.id),
+      [hers],
+    );
+    await assert.rejects(
+      openOrganizationExport(db, olga, organizationId, all),
+      /does not exist/,
+    );
+    // Nor does its requester, once they no longer read all it holds.
+    await f.web(f.ada)("setProjectMember", {
+      projectId: f.projectId,
+      userId: f.cleo,
+      role: "admin",
+    });
+    await f.web(f.cleo)("setProjectMember", {
+      projectId: f.projectId,
+      userId: ada,
+      role: null,
+    });
+    await assert.rejects(
+      openOrganizationExport(db, ada, organizationId, all),
+      /read less than when this export was made/,
+    );
+    const [row] = await listed(ada);
+    assert.deepEqual([row?.status, row?.summary], ["expired", null]);
+    assert.deepEqual(traces(f, [await listed(ada), await listed(olga)]), []);
+  },
+);
+
+// A reference no rule knows of would tell of a hidden project: every column
+// that can name something is compared, except words people wrote.
+void test("every exported reference is compared with what is hidden", () => {
+  const reader = {
+    organizationId: "o",
+    userId: "u",
+    projects: [],
+    hidden: ["p"],
+  };
+  const unchecked = Object.values(s as Record<string, unknown>)
+    .filter((value): value is PgTable => is(value, PgTable))
+    .filter((table) => exportedTables.includes(getTableName(table)))
+    .filter((table) => !rowTold(table, reader))
+    .map(getTableName);
+  assert.deepEqual(unchecked, []);
+});
 
 void test("tar headers are valid ustar headers", () => {
   const header = tarHeader("export/manifest.json", 1234, new Date(0));

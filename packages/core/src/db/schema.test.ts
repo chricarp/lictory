@@ -159,6 +159,7 @@ async function fixture() {
       ),
     );
   await db.insert(s.project).values({
+    visibility: "organization",
     id: projectId,
     organizationId,
     name: "Project",
@@ -973,12 +974,10 @@ void test("the Story/Task hierarchy migration moves type levels by role and keep
         level,
         position,
       }));
-    await upgradeDb.insert(s.syncEntity).values([
-      {
-        key: `directory:${acme}`,
-        organizationId: acme,
-        type: "directory",
-        data: {
+    const directories = [
+      [
+        acme,
+        {
           members: ["kept"],
           types: [
             ...directoryTypes(acme, [...previous, ...custom]),
@@ -986,14 +985,11 @@ void test("the Story/Task hierarchy migration moves type levels by role and keep
             { id: "gone", name: "Gone", level: 1, position: 99 },
           ],
         },
-      },
-      {
-        key: `directory:${globex}`,
-        organizationId: globex,
-        type: "directory",
-        data: { types: directoryTypes(globex, previous) },
-      },
-    ]);
+      ],
+      [globex, { types: directoryTypes(globex, previous) }],
+    ] as const;
+    for (const [organizationId, data] of directories)
+      await upgradeClient`INSERT INTO sync_entity (key, organization_id, type, data) VALUES (${`directory:${organizationId}`}, ${organizationId}, 'directory', ${JSON.stringify(data)}::text::jsonb)`;
     const items = () =>
       upgradeClient<
         {
@@ -1072,6 +1068,83 @@ void test("the Story/Task hierarchy migration moves type levels by role and keep
     );
   } finally {
     await upgradeClient.end();
+    await admin`DROP DATABASE ${admin(name)} WITH (FORCE)`;
+    await rm(baseline, { recursive: true, force: true });
+  }
+});
+
+void test("the project visibility migration keeps projects open and completes rows that name another project", async () => {
+  const name = `lictory_visibility_upgrade_${crypto.randomUUID().replaceAll("-", "")}`;
+  const upgradeUrl = new URL(adminUrl);
+  upgradeUrl.pathname = `/${name}`;
+  await admin`CREATE DATABASE ${admin(name)}`;
+  const q = postgres(upgradeUrl.toString(), {
+    max: 1,
+    onnotice: () => undefined,
+  });
+  const baseline = await mkdtemp(join(tmpdir(), "lictory-visibility-upgrade-"));
+  try {
+    await mkdir(join(baseline, "meta"));
+    const journal = JSON.parse(
+      await readFile("drizzle/meta/_journal.json", "utf8"),
+    ) as { entries: { idx: number; tag: string }[] };
+    const migration = journal.entries.find((e) =>
+      e.tag.endsWith("_project_visibility"),
+    );
+    assert.ok(migration);
+    journal.entries = journal.entries.filter((e) => e.idx < migration.idx);
+    await writeFile(
+      join(baseline, "meta/_journal.json"),
+      JSON.stringify(journal),
+    );
+    for (const entry of journal.entries)
+      await copyFile(
+        `drizzle/${entry.tag}.sql`,
+        join(baseline, `${entry.tag}.sql`),
+      );
+    const upgradeDb = drizzle(q, { schema: s });
+    await migrate(upgradeDb, { migrationsFolder: baseline });
+    await q`INSERT INTO "user" (id, name, email) VALUES ('ada', 'Ada', 'ada@example.test')`;
+    await q`INSERT INTO organization (id, name, slug, created_at) VALUES ('org', 'Org', 'org', now())`;
+    await q`INSERT INTO work_item_type (id, organization_id, name, icon, level, position) VALUES ('story', 'org', 'Story', 'task', 2, 0)`;
+    for (const key of ["pay", "ops"]) {
+      await q`INSERT INTO project (id, organization_id, name, slug, key, created_by_id) VALUES (${key}, 'org', ${key}, ${key}, ${key.toUpperCase()}, 'ada')`;
+      await q`INSERT INTO workflow_status (id, organization_id, project_id, name, category) VALUES (${`s-${key}`}, 'org', ${key}, 'Backlog', 'backlog')`;
+      await q`INSERT INTO work_item (id, organization_id, project_id, number, type_id, status_id, rank, title, created_by_id) VALUES (${`w-${key}`}, 'org', ${key}, 1, 'story', ${`s-${key}`}, 'a0', ${key}, 'ada')`;
+    }
+    await q`INSERT INTO activity (id, organization_id, project_id, work_item_id, actor_id, action, detail) VALUES ('a1', 'org', 'pay', 'w-pay', 'ada', 'relation_added', '{"kind":"blocks","toId":"w-ops"}')`;
+    await q`INSERT INTO sync_entity (key, organization_id, project_id, work_item_id, type, data) VALUES
+      ('activity:a1', 'org', 'pay', 'w-pay', 'activity', '{"detail":{"kind":"blocks","toId":"w-ops"}}'),
+      ('relation:r1', 'org', 'pay', 'w-pay', 'relation', '{"fromId":"w-pay","toId":"w-ops"}')`;
+    // The audit log takes no change, whatever it holds.
+    await q`INSERT INTO audit_event (id, organization_id, actor_id, action, target_type, target_id, detail) VALUES ('e1', 'org', 'ada', 'done_check.overridden', 'work_item', 'w-pay', '{}')`;
+    await q`INSERT INTO configuration_audit (id, organization_id, actor_id, action, detail) VALUES ('c1', 'org', 'ada', 'updateProject', '{"command":{"projectId":"pay"}}')`;
+
+    await migrate(upgradeDb, { migrationsFolder: "drizzle" });
+
+    assert.deepEqual(
+      (await q<{ visibility: string }[]>`SELECT visibility FROM project`).map(
+        (p) => p.visibility,
+      ),
+      ["organization", "organization"],
+    );
+    assert.deepEqual(
+      (
+        await q<
+          Record<string, string>[]
+        >`SELECT key, other_project_id, data->>'toProjectId' AS "to", data->'detail'->>'otherProjectId' AS other FROM sync_entity ORDER BY key`
+      ).map((r) => [r.key, r.other_project_id, r.to ?? r.other]),
+      [
+        ["activity:a1", "ops", "ops"],
+        ["relation:r1", "ops", "ops"],
+      ],
+    );
+    const [entry] = await q<
+      Record<string, string>[]
+    >`SELECT detail->>'otherProjectId' AS other FROM activity`;
+    assert.equal(entry!.other, "ops");
+  } finally {
+    await q.end();
     await admin`DROP DATABASE ${admin(name)} WITH (FORCE)`;
     await rm(baseline, { recursive: true, force: true });
   }

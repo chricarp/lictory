@@ -307,10 +307,14 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
       });
       let machineToken: string | undefined;
       if (trial) {
-        await setOrganizationParts(db, result.user.id, result.organization.id, {
-          factory: true,
-          work: false,
-        });
+        await setOrganizationParts(
+          db,
+          result.user.id,
+          result.organization.id,
+          { factory: true, work: false },
+          // A new organization has no sessions.
+          () => Promise.resolve(),
+        );
         await createSampleProject(db, result.user.id, result.organization.id);
         const registration = await createRunnerRegistration(
           db,

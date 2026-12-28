@@ -81,6 +81,9 @@ Read these three first:
   them, reserved module routes, and the desktop app's title bar
 - [Organizations, projects and teams](./internals/organization-model.md):
   what each scope owns, application roles, project roles and disciplines
+- [Project access](./internals/project-access.md): members-only projects, the
+  one rule that decides who reads what, and how rows, ids, agents and
+  messages follow it
 - [Work item lifecycle](./internals/lifecycle.md): proposals, agreed scope,
   reviewed breakdowns, delivery completion and reusable product knowledge
 - [State machines](./internals/state-machines.md): where the rule for each

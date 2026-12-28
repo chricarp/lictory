@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, not, or } from "drizzle-orm";
+import { and, eq, isNull, not, or } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { anyOf } from "@lictory/core/db/any-of";
 import { sendStatement } from "@lictory/core/db/compiled-reads";
@@ -7,7 +7,10 @@ import {
   diffProjections,
   directoryKey,
   organizationProfileKey,
+  projectDirectoryKey,
+  projectDirectoryType,
   projectionRow,
+  splitDirectory,
   type DirectoryProjection,
   type OrganizationProfile,
   type ProjectionOperation,
@@ -15,6 +18,7 @@ import {
   type ProjectionScope,
 } from "@lictory/core/contracts/projection";
 import type { Entity } from "@lictory/core/contracts/protocol";
+import { directoryRow } from "@lictory/core/domain/project-access";
 import { refreshSpaceAccess } from "@lictory/core/spaces/access";
 import { rebuildSpaceProjections } from "@lictory/core/spaces/projections";
 import { rebuildCodeProjections } from "@lictory/core/code/projections";
@@ -36,6 +40,7 @@ const BATCH = 500;
 function sameRow(a: ProjectionRow, b: typeof s.syncEntity.$inferSelect) {
   return (
     a.projectId === b.projectId &&
+    (a.otherProjectId ?? null) === b.otherProjectId &&
     a.workItemId === b.workItemId &&
     a.type === b.type &&
     canonicalJson(a.data) === canonicalJson(b.data)
@@ -67,40 +72,44 @@ export function canonicalJson(value: unknown): string {
 // holds fails the write.
 const upsertStatement = `with input as (
   select * from jsonb_to_recordset($1::jsonb)
-    as x(key text, project_id text, work_item_id text, type text, data jsonb)
+    as x(key text, project_id text, other_project_id text, work_item_id text, type text, data jsonb)
 ), stored as (
   select i.*, e.organization_id as owner,
-    (e.project_id, e.work_item_id, e.type, e.data)
-      is not distinct from (i.project_id, i.work_item_id, i.type, i.data)
+    (e.project_id, e.other_project_id, e.work_item_id, e.type, e.data)
+      is not distinct from (i.project_id, i.other_project_id, i.work_item_id, i.type, i.data)
       as same
   from input i left join sync_entity e using (key)
 ), updated as (
   update sync_entity e set
     project_id = c.project_id,
+    other_project_id = c.other_project_id,
     work_item_id = c.work_item_id,
     type = c.type,
     data = c.data,
     updated_at = now()
   from stored c
-  where e.key = c.key and e.organization_id = $2
+  -- Not "=": an index on the organization would do for that, and is chosen
+  -- over the key while its statistics are old, reading every row it has.
+  where e.key = c.key and e.organization_id is not distinct from $2
     and c.owner = $2 and not c.same
   returning 1
 ), inserted as (
   insert into sync_entity as e
-    (key, organization_id, project_id, work_item_id, type, data, updated_at)
-  select key, $2, project_id, work_item_id, type, data, now() from stored
+    (key, organization_id, project_id, other_project_id, work_item_id, type, data, updated_at)
+  select key, $2, project_id, other_project_id, work_item_id, type, data, now() from stored
   where owner is null
   -- A row another writer added since this statement began.
   on conflict (key) do update set
     project_id = excluded.project_id,
+    other_project_id = excluded.other_project_id,
     work_item_id = excluded.work_item_id,
     type = excluded.type,
     data = excluded.data,
     updated_at = now()
   where e.organization_id = $2
-    and (e.project_id, e.work_item_id, e.type, e.data)
+    and (e.project_id, e.other_project_id, e.work_item_id, e.type, e.data)
       is distinct from
-      (excluded.project_id, excluded.work_item_id, excluded.type, excluded.data)
+      (excluded.project_id, excluded.other_project_id, excluded.work_item_id, excluded.type, excluded.data)
   returning 1
 )
 select (select count(*) from updated)::int
@@ -128,6 +137,7 @@ async function upsertRows(
           batch.map((row) => ({
             key: row.key,
             project_id: row.projectId,
+            other_project_id: row.otherProjectId ?? null,
             work_item_id: row.workItemId,
             type: row.type,
             data: row.data,
@@ -299,17 +309,33 @@ async function directoryRows(
         organizationDirectory(tx, organizationId),
       ]);
   if (!profile) return [];
-  const row = (key: string, type: string, data: object): ProjectionRow => ({
+  const row = (
+    key: string,
+    type: string,
+    data: object,
+    projectId: string | null = null,
+  ): ProjectionRow => ({
     key,
     organizationId,
-    projectId: null,
+    projectId,
     workItemId: null,
     type,
     data: data as Record<string, unknown>,
   });
+  // Every member receives the directory; a members-only project's part of it
+  // is a row of the project's own (docs/internals/project-access.md).
+  const { shared, projects } = splitDirectory(directory);
   return [
-    row(directoryKey(organizationId), "directory", directory),
+    row(directoryKey(organizationId), "directory", shared),
     row(organizationProfileKey(organizationId), "organizationProfile", profile),
+    ...projects.map(({ projectId, data }) =>
+      row(
+        projectDirectoryKey(projectId),
+        projectDirectoryType,
+        data,
+        projectId,
+      ),
+    ),
   ];
 }
 
@@ -343,13 +369,7 @@ export async function writeDirectoryProjection(
         .select({ key: s.syncEntity.key, data: s.syncEntity.data })
         .from(s.syncEntity)
         .where(
-          and(
-            eq(s.syncEntity.organizationId, organizationId),
-            inArray(s.syncEntity.key, [
-              directoryKey(organizationId),
-              organizationProfileKey(organizationId),
-            ]),
-          ),
+          and(eq(s.syncEntity.organizationId, organizationId), directoryRow()),
         ),
   ]);
   // A deleted organization cascades its projections away.
@@ -358,8 +378,11 @@ export async function writeDirectoryProjection(
   const changed = rows.filter(
     (r) => current.get(r.key) !== canonicalJson(r.data),
   );
+  const expected = new Set(rows.map((r) => r.key));
+  const stale = stored.flatMap((r) => (expected.has(r.key) ? [] : [r.key]));
+  await deleteKeys(tx, organizationId, stale);
   await upsertRows(tx, organizationId, changed);
-  return changed.length > 0;
+  return changed.length + stale.length > 0;
 }
 
 // Directory refresh in its own transaction, for writers outside the domain

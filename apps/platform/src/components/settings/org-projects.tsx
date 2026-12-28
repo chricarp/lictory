@@ -15,11 +15,13 @@ import {
 } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
+import { canArchiveProject } from "@lictory/core/contracts/protocol";
 import { byType, type Project } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { Tooltip } from "@lictory/ui/tooltip";
 import { Badge } from "@lictory/ui/primitives";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { MembersOnlyMark } from "@lictory/platform/components/workspace/project-visibility";
 import { CreateProject } from "@lictory/platform/components/workspace/create-project";
 import {
   InlineError,
@@ -115,7 +117,7 @@ export function OrganizationProjects() {
       </SettingsSection>
       {!isAdmin && (
         <ReadOnlyNotice>
-          Only organization administrators create and archive projects.
+          Only organization administrators create projects.
         </ReadOnlyNotice>
       )}
     </>
@@ -129,8 +131,15 @@ function ProjectRow({
   project: Project;
   onError: (error: string | undefined) => void;
 }) {
-  const { organization, directory, isAdmin, canManage, mutate, memberName } =
-    useWorkspace();
+  const {
+    organization,
+    directory,
+    userId,
+    isAdmin,
+    canManage,
+    mutate,
+    memberName,
+  } = useWorkspace();
   const [pending, setPending] = useState(false);
   const members = directory.projectMembers.filter(
     (m) => m.projectId === project.id,
@@ -172,6 +181,12 @@ function ProjectRow({
           {archived && <Badge>Archived</Badge>}
         </div>
         <p className="truncate text-xs text-muted-foreground">
+          {project.visibility === "members" && (
+            <>
+              <MembersOnlyMark />
+              <span className="mx-1.5 text-muted-foreground/50">·</span>
+            </>
+          )}
           {members.length} {members.length === 1 ? "member" : "members"}
           <span className="mx-1.5 text-muted-foreground/50">·</span>
           {admins.length
@@ -192,7 +207,7 @@ function ProjectRow({
           </Link>
         </Tooltip>
       )}
-      {isAdmin && (
+      {canArchiveProject(directory, userId, isAdmin, project.id) && (
         <Tooltip label={archived ? "Restore" : "Archive"}>
           <Button
             size="icon"

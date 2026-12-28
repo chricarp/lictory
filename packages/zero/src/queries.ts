@@ -23,9 +23,110 @@ const channelArgs = z.object({
   channelId: z.string().min(1),
 });
 
+// Project access (docs/internals/project-access.md), evaluated against
+// `ctx.userID` on every query: a project open to the organization is read by
+// its members, another only by its own members. Every query of rows that
+// concern a project goes through one of the functions below, beside the
+// organization membership it requires; leaving a project removes its rows
+// from open subscriptions.
+function readableProject(q: typeof zql.project, userID: string) {
+  return q.where((eb) =>
+    eb.or(
+      eb.cmp("visibility", "organization"),
+      eb.exists("members", (m) => m.where("userId", userID)),
+    ),
+  );
+}
+
+// Rows that name a project they belong to; none: the organization's own.
+// `all`: the organization whose every project is read. zero-cache then starts
+// from the few projects instead of looking one up for each of many rows.
+const syncEntities = (userID: string, all?: string) =>
+  zql.syncEntity
+    .where((eb) =>
+      eb.or(
+        eb.cmp("projectId", "IS", null),
+        all
+          ? eb.exists(
+              "project",
+              (p) => readableProject(p.where("organizationId", all), userID),
+              { flip: true },
+            )
+          : eb.exists("project", (p) => readableProject(p, userID)),
+      ),
+    )
+    // A relation between two projects exists for readers of both.
+    .where((eb) =>
+      eb.or(
+        eb.cmp("otherProjectId", "IS", null),
+        eb.exists("otherProject", (p) => readableProject(p, userID)),
+      ),
+    )
+    .whereExists("members", (m) => m.where("userId", userID));
+
+// Spaces rows of the spaces I read. A row that links a page to a project or
+// one of its items also needs that project.
+const spaceEntities = (userID: string) =>
+  zql.spaceEntity
+    .where((eb) =>
+      eb.or(
+        eb.cmp("projectId", "IS", null),
+        eb.exists("project", (p) => readableProject(p, userID)),
+      ),
+    )
+    .whereExists("readers", (r) => r.where("userId", userID))
+    .whereExists("members", (m) => m.where("userId", userID));
+
+// Factory rows: a session or responsibility by its project, an agent by the
+// projects it works in (`scopeKey`).
+function readableFactory(q: typeof zql.factoryEntity, userID: string) {
+  return q
+    .where((eb) =>
+      eb.or(
+        eb.cmp("projectId", "IS", null),
+        eb.exists("project", (p) => readableProject(p, userID)),
+      ),
+    )
+    .where((eb) =>
+      eb.or(
+        eb.cmp("scopeKey", "IS", null),
+        eb.exists("audience", (a) =>
+          a.whereExists("project", (p) => readableProject(p, userID)),
+        ),
+      ),
+    );
+}
+const factoryEntities = (userID: string) =>
+  readableFactory(zql.factoryEntity, userID).whereExists("members", (m) =>
+    m.where("userId", userID),
+  );
+
+// Code rows, with what my projects are told about each (`scopes`).
+const codeEntities = (userID: string) =>
+  zql.codeEntity
+    .where((eb) =>
+      eb.or(
+        eb.cmp("projectId", "IS", null),
+        eb.exists("project", (p) => readableProject(p, userID)),
+      ),
+    )
+    .where((eb) =>
+      eb.or(
+        eb.cmp("scopeKey", "IS", null),
+        eb.exists("audience", (a) =>
+          a.whereExists("project", (p) => readableProject(p, userID)),
+        ),
+      ),
+    )
+    .whereExists("members", (m) => m.where("userId", userID))
+    .related("scopes", (x) =>
+      x.whereExists("project", (p) => readableProject(p, userID)),
+    );
+
 // Lictory Channels access (docs/internals/channels.md#access), evaluated
 // against `ctx.userID` on every query: a public channel is readable by the
-// organization's members, a private or direct one only by its members.
+// organization's members, a private or direct one only by its members, and a
+// project's channel only by people who read the project.
 // Organization membership is required either way, so removing a member, or
 // a person leaving a private channel, removes its rows from open
 // subscriptions.
@@ -37,11 +138,17 @@ function readableChannel(q: typeof zql.channel, userID: string) {
         eb.exists("members", (m) => m.where("userId", userID)),
       ),
     )
+    .where((eb) =>
+      eb.or(
+        eb.cmp("projectId", "IS", null),
+        eb.exists("project", (p) => readableProject(p, userID)),
+      ),
+    )
     .whereExists("orgMembers", (m) => m.where("userId", userID));
 }
 
 // Server-defined queries. Arguments only narrow; access always comes from the
-// membership relationship evaluated against `ctx.userID`.
+// membership and project relationships evaluated against `ctx.userID`.
 export const queries = defineQueries({
   // The organizations I belong to, with their public profile.
   memberships: defineQuery(({ ctx }) =>
@@ -51,55 +158,46 @@ export const queries = defineQueries({
   ),
   // Lists, boards, inbox and directory: organization-level projections only.
   organization: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.syncEntity
+    syncEntities(ctx.userID, args.organizationId)
       .where("organizationId", args.organizationId)
-      .where("workItemId", "IS", null)
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("workItemId", "IS", null),
   ),
   // One work item's history, loaded when the item is opened.
   workItem: defineQuery(workItemArgs, ({ args, ctx }) =>
-    zql.syncEntity
+    syncEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("workItemId", args.workItemId)
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("workItemId", args.workItemId),
   ),
   // One work item's readiness checks alone, for a reference card naming
   // what is missing without loading the item's history.
   workItemReadiness: defineQuery(workItemArgs, ({ args, ctx }) =>
-    zql.syncEntity
+    syncEntities(ctx.userID)
       .where("organizationId", args.organizationId)
       .where("workItemId", args.workItemId)
-      .where("type", "readiness")
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "readiness"),
   ),
   // Lictory Spaces: every space I can read, with its grants and page tree
   // (space-level rows). Authorized by my effective access and my
   // organization membership; never part of the queries above.
   spaces: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("pageId", "IS", null)
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("pageId", "IS", null),
   ),
   // One page's history (commits and branches), loaded when it is opened.
   page: defineQuery(pageArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("pageId", args.pageId)
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("pageId", args.pageId),
   ),
   // A space's review list needs proposal metadata, never every page's content.
   spacePullRequests: defineQuery(
     z.object({ organizationId: z.string().min(1), spaceId: z.string().min(1) }),
     ({ args, ctx }) =>
-      zql.spaceEntity
+      spaceEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("spaceId", args.spaceId)
-        .where("type", "pagePullRequest")
-        .whereExists("readers", (r) => r.where("userId", ctx.userID))
-        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+        .where("type", "pagePullRequest"),
   ),
   // Knowledge links (docs/internals/knowledge-links.md). What pages say
   // about one work item: pages whose published version references it,
@@ -107,23 +205,19 @@ export const queries = defineQueries({
   // created from and page branches proposed from it. Only rows of spaces I
   // read reach me, so nothing (not even a count) of other pages does.
   workItemKnowledge: defineQuery(workItemArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
       .where("workItemId", args.workItemId)
-      .where("type", "IN", knowledgeTypes)
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "IN", knowledgeTypes),
   ),
   // The work one page knows about (references, citations, attachments,
   // items created from it, branches proposed from items, context links),
   // without loading the page's history.
   pageWork: defineQuery(pageArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
       .where("pageId", args.pageId)
-      .where("type", "IN", knowledgeTypes)
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "IN", knowledgeTypes),
   ),
   // Work items linked to the pages of one space (a space home's "Linked
   // work"): mentioned by their published versions, created from them,
@@ -132,7 +226,7 @@ export const queries = defineQueries({
   spaceWork: defineQuery(
     z.object({ organizationId: z.string().min(1), spaceId: z.string().min(1) }),
     ({ args, ctx }) =>
-      zql.spaceEntity
+      spaceEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("spaceId", args.spaceId)
         .where("type", "IN", [
@@ -140,44 +234,36 @@ export const queries = defineQueries({
           "workItemSource",
           "pageAttachment",
           "specificationCitation",
-        ])
-        .whereExists("readers", (r) => r.where("userId", ctx.userID))
-        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+        ]),
   ),
   // Context pages of a project, its teams and its iterations that I can
   // read (`teamId` / `iterationId` in each row name the list).
   projectContext: defineQuery(projectArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
       .where("projectId", args.projectId)
-      .where("type", "pageContextLink")
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "pageContextLink"),
   ),
   // Which work items readable pages mention, are attached to, are cited by
   // or were created from, for the "N pages" signal of item lists and
   // previews (the pages the item's Knowledge section shows): small rows,
   // and only of spaces I read.
   itemPageLinks: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
       .where("type", "IN", [
         "pageReference",
         "pageAttachment",
         "specificationCitation",
         "workItemSource",
-      ])
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      ]),
   ),
   // Inbox Waiting on you: page pull request metadata of the spaces I read (never page
   // content), from which my page reviews and my mergeable proposals derive.
   myPagePullRequests: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.spaceEntity
+    spaceEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("type", "pagePullRequest")
-      .whereExists("readers", (r) => r.where("userId", ctx.userID))
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "pagePullRequest"),
   ),
   // Review decisions on the named pages (those with an open pull request
   // that asks for my review), so a review I gave clears it from Waiting on you.
@@ -187,19 +273,20 @@ export const queries = defineQueries({
       pageIds: z.array(z.string().min(1)).max(200),
     }),
     ({ args, ctx }) =>
-      zql.spaceEntity
+      spaceEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("pageId", "IN", args.pageIds)
-        .where("type", "pagePullRequestReview")
-        .whereExists("readers", (r) => r.where("userId", ctx.userID))
-        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+        .where("type", "pagePullRequestReview"),
   ),
   // The Factory: agents, runners and agents' responsibilities.
   factory: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.factoryEntity
+    factoryEntities(ctx.userID)
       .where("organizationId", args.organizationId)
       .where("type", "IN", ["agent", "runner", "responsibility"])
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      // What my projects are told about an agent they share.
+      .related("scopes", (x) =>
+        x.whereExists("project", (p) => readableProject(p, ctx.userID)),
+      ),
   ),
   // Agent session summaries, most recently updated first (a window).
   factorySessions: defineQuery(
@@ -208,10 +295,9 @@ export const queries = defineQueries({
       limit: z.number().int().min(1).max(500),
     }),
     ({ args, ctx }) =>
-      zql.factoryEntity
+      factoryEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("type", "session")
-        .whereExists("members", (m) => m.where("userId", ctx.userID))
         .orderBy("updatedAt", "desc")
         .limit(args.limit),
   ),
@@ -223,11 +309,10 @@ export const queries = defineQueries({
       workItemIds: z.array(z.string().min(1)).max(100),
     }),
     ({ args, ctx }) =>
-      zql.factoryEntity
+      factoryEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("workItemId", "IN", args.workItemIds)
         .where("type", "session")
-        .whereExists("members", (m) => m.where("userId", ctx.userID))
         .orderBy("updatedAt", "desc"),
   ),
   // One session's summary.
@@ -237,10 +322,9 @@ export const queries = defineQueries({
       sessionId: z.string().min(1),
     }),
     ({ args, ctx }) =>
-      zql.factoryEntity
+      factoryEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("key", `session:${args.sessionId}`)
-        .whereExists("members", (m) => m.where("userId", ctx.userID))
         .one(),
   ),
   factorySessionMembers: defineQuery(
@@ -249,11 +333,13 @@ export const queries = defineQueries({
       sessionId: z.string().min(1),
     }),
     ({ args, ctx }) =>
-      zql.factoryEntity
+      factoryEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("sessionId", args.sessionId)
         .where("type", "sessionMember")
-        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+        .whereExists("session", (x) =>
+          readableFactory(x.where("type", "session"), ctx.userID),
+        ),
   ),
   // The latest `limit` events of one session's log (newest first); the
   // transcript widens the window to read earlier events.
@@ -271,6 +357,9 @@ export const queries = defineQueries({
       )
         .where("organizationId", args.organizationId)
         .where("sessionId", args.sessionId)
+        .whereExists("session", (x) =>
+          readableFactory(x.where("type", "session"), ctx.userID),
+        )
         .whereExists("members", (m) => m.where("userId", ctx.userID))
         .orderBy("sequence", "desc")
         .limit(args.limit),
@@ -297,7 +386,7 @@ export const queries = defineQueries({
     zql.channelMember
       .where("organizationId", args.organizationId)
       .where("userId", ctx.userID)
-      .whereExists("orgMembers", (m) => m.where("userId", ctx.userID)),
+      .whereExists("channel", (c) => readableChannel(c, ctx.userID)),
   ),
   // Who is in the direct conversations I belong to (to name them).
   directConversationMembers: defineQuery(organizationArgs, ({ args, ctx }) =>
@@ -403,6 +492,12 @@ export const queries = defineQueries({
     zql.channelPromotion
       .where("organizationId", args.organizationId)
       .where("workItemId", args.workItemId)
+      .where((eb) =>
+        eb.or(
+          eb.cmp("projectId", "IS", null),
+          eb.exists("project", (p) => readableProject(p, ctx.userID)),
+        ),
+      )
       .whereExists("channel", (c) => readableChannel(c, ctx.userID)),
   ),
   // Saved item list views (docs/internals/saved-views.md): my own views and
@@ -414,6 +509,7 @@ export const queries = defineQueries({
       .where((eb) =>
         eb.or(eb.cmp("ownerId", ctx.userID), eb.cmp("shared", true)),
       )
+      .whereExists("project", (p) => readableProject(p, ctx.userID))
       .whereExists("members", (m) => m.where("userId", ctx.userID))
       .orderBy("name", "asc"),
   ),
@@ -421,10 +517,13 @@ export const queries = defineQueries({
   // repositories and my host logins, for settings, the Code page and every
   // item's Code panel.
   codeHosts: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.codeEntity
+    codeEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("type", "IN", ["codeConnection", "codeRepository", "codeIdentity"])
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "IN", [
+        "codeConnection",
+        "codeRepository",
+        "codeIdentity",
+      ]),
   ),
   // Pull requests or issues in one state, most recently updated first.
   codeList: defineQuery(
@@ -435,11 +534,10 @@ export const queries = defineQueries({
       limit: z.number().int().min(1).max(1000).default(500),
     }),
     ({ args, ctx }) =>
-      zql.codeEntity
+      codeEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where("type", args.type)
         .where("facet", args.facet)
-        .whereExists("members", (m) => m.where("userId", ctx.userID))
         .orderBy("updatedAt", "desc")
         .limit(args.limit),
   ),
@@ -450,10 +548,9 @@ export const queries = defineQueries({
       pullRequestId: z.string().min(1),
     }),
     ({ args, ctx }) =>
-      zql.codeEntity
+      codeEntities(ctx.userID)
         .where("organizationId", args.organizationId)
-        .where("key", `codePullRequest:${args.pullRequestId}`)
-        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+        .where("key", `codePullRequest:${args.pullRequestId}`),
   ),
   // Pull requests by their ids, whatever their state: those of one work
   // item, or the finished ones behind a list of work.
@@ -463,28 +560,25 @@ export const queries = defineQueries({
       pullRequestIds: z.array(z.string().min(1)).max(100),
     }),
     ({ args, ctx }) =>
-      zql.codeEntity
+      codeEntities(ctx.userID)
         .where("organizationId", args.organizationId)
         .where(
           "key",
           "IN",
           args.pullRequestIds.map((id) => `codePullRequest:${id}`),
-        )
-        .whereExists("members", (m) => m.where("userId", ctx.userID)),
+        ),
   ),
   // Writes Lictory queued for code hosts that have not succeeded yet.
   codeWrites: defineQuery(organizationArgs, ({ args, ctx }) =>
-    zql.codeEntity
+    codeEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("type", "codeWrite")
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("type", "codeWrite"),
   ),
   // One work item's Code panel: its links (with what they point at) and
   // the writes queued for it.
   workItemCode: defineQuery(workItemArgs, ({ args, ctx }) =>
-    zql.codeEntity
+    codeEntities(ctx.userID)
       .where("organizationId", args.organizationId)
-      .where("workItemId", args.workItemId)
-      .whereExists("members", (m) => m.where("userId", ctx.userID)),
+      .where("workItemId", args.workItemId),
   ),
 });

@@ -642,6 +642,7 @@ async function auditAutopilotMerge(
       headSha: s.autopilotMerge.headSha,
       policyVersion: s.autopilotMerge.policyVersion,
       authorizedById: s.autopilotMerge.authorizedById,
+      projectId: s.project.id,
       projectKey: s.project.key,
       number: s.workItem.number,
     })
@@ -673,6 +674,7 @@ async function auditAutopilotMerge(
   if (!merge) return;
   await recordAuditEvent(tx, {
     organizationId: write.organizationId,
+    projectId: merge.projectId,
     actor: merge.authorizedById ? { id: merge.authorizedById } : null,
     action: "autopilot.merged",
     target: {

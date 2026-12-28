@@ -323,6 +323,7 @@ void test("a tool mutation committed before a lost result is replayed with its o
   const f = await fixture();
   const projectId = crypto.randomUUID();
   await invoke(context(f.owner), "createProject", {
+    visibility: "organization",
     organizationId: f.owner.organizationId,
     projectId,
     name: "Recovery",

@@ -217,6 +217,7 @@ void test("configuration changes and security events read as one log, newest fir
   ]);
   const projectId = crypto.randomUUID();
   await invoke(web(owner), "createProject", {
+    visibility: "organization",
     organizationId,
     projectId,
     name: "Payments",

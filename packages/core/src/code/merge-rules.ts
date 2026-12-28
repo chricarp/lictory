@@ -100,7 +100,10 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
 }
 
 export function canReviewCode(
-  roster: Pick<Directory, "members" | "disciplines" | "projects" | "parts">,
+  roster: Pick<
+    Directory,
+    "members" | "disciplines" | "projects" | "projectMembers" | "parts"
+  >,
   userId: string,
   projectIds: string[],
 ) {

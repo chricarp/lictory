@@ -189,6 +189,7 @@ async function seed() {
       const projectId = crypto.randomUUID();
       await command({
         type: "createProject",
+        visibility: "organization",
         projectId,
         name: `Project ${p}`,
         key: `P${String.fromCharCode(65 + p)}${index % 100}`.slice(0, 6),

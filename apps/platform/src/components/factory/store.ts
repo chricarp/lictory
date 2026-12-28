@@ -2,6 +2,7 @@ import { responsibilityEventMeta } from "@lictory/core/contracts/responsibilitie
 import { useMemo } from "react";
 import { useQuery } from "@rocicorp/zero/react";
 import { queries } from "@lictory/zero/queries";
+import { withScopes, type ScopedRow } from "@lictory/core/contracts/scopes";
 import type {
   AgentEntity,
   ResponsibilityEntity,
@@ -32,9 +33,9 @@ export function useFactoryDirectory() {
     const agents: AgentEntity[] = [];
     const runners: RunnerEntity[] = [];
     const responsibilities: ResponsibilityEntity[] = [];
-    for (const row of (factory ? rows : []) as readonly Row[])
+    for (const row of (factory ? rows : []) as readonly (Row & ScopedRow)[])
       if (row.type === "agent") {
-        const agent = row.data as AgentEntity;
+        const agent = withScopes<AgentEntity>(row);
         if (work || (agent.kind !== "hosted" && agent.kind !== "intelligence"))
           agents.push(agent);
       } else if (row.type === "runner") {

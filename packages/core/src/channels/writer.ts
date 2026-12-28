@@ -5,6 +5,7 @@ import type {
   ChannelExternalFile,
 } from "@lictory/core/db/channel-schema";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectReaders } from "@lictory/core/domain/project-access";
 import {
   authorize,
   isAdmin,
@@ -199,7 +200,12 @@ async function resolveMentions(
           inArray(s.member.userId, mentioned.userIds.slice(0, 100)),
         ),
       );
-    userIds = rows.map((r) => r.userId);
+    userIds = await projectReaders(
+      tx,
+      channel.organizationId,
+      channel.projectId,
+      rows.map((r) => r.userId),
+    );
     if (channel.kind !== "public" && userIds.length) {
       const members = await tx
         .select({ userId: s.channelMember.userId })
@@ -219,6 +225,7 @@ async function resolveMentions(
         tx,
         channel.organizationId,
         mentioned.agentIds.slice(0, 50),
+        { channelId: channel.id },
       )
     : [];
   return {
@@ -1310,23 +1317,20 @@ export async function messageByExternalId(
 }
 
 // A mapped author keeps their Lictory identity only while they are an
-// organization member who can read the channel.
+// organization member who can read the channel, and so its project.
 async function verifiedAuthor(
   tx: Tx,
   channel: ChannelRow,
   author: ExternalAuthor,
 ): Promise<ExternalAuthor> {
   if (author.kind !== "user") return author;
-  const [member] = await tx
-    .select({ id: s.member.id })
-    .from(s.member)
-    .where(
-      and(
-        eq(s.member.organizationId, channel.organizationId),
-        eq(s.member.userId, author.userId),
-      ),
-    );
-  let readable = member !== undefined;
+  const [reader] = await projectReaders(
+    tx,
+    channel.organizationId,
+    channel.projectId,
+    [author.userId],
+  );
+  let readable = reader !== undefined;
   if (readable && channel.kind !== "public")
     readable = await isChannelMemberRow(tx, channel.id, author.userId);
   return readable

@@ -636,7 +636,11 @@ function RepositoryRow({
   connection: CodeConnectionEntity | undefined;
   openPullRequests: number;
 }) {
-  const { organization, projects, isAdmin, capabilitiesIn } = useWorkspace();
+  const { organization, projects, directory, isAdmin, capabilitiesIn } =
+    useWorkspace();
+  const serves = r.projectIds.filter((id) =>
+    directory.projects.some((p) => p.id === id),
+  );
   const canRefresh =
     isAdmin || r.projectIds.some((id) => capabilitiesIn(id).changeProperties);
   if (r.provider === "lictory")
@@ -678,7 +682,7 @@ function RepositoryRow({
           <ArrowUpRight aria-hidden className="size-3 shrink-0" />
         </a>
         <span className="flex flex-wrap gap-1">
-          {r.projectIds.map((id) => (
+          {serves.map((id) => (
             <Badge key={id} tone="info">
               {projects.find((p) => p.id === id)?.name ?? "Archived project"}
             </Badge>

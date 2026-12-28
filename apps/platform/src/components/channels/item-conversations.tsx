@@ -34,7 +34,10 @@ export function ItemConversations({ workItemId }: { workItemId: string }) {
       workItemId,
     }),
   );
-  const promotions = rows as readonly Promotion[];
+  const promotions = (rows as readonly Promotion[]).flatMap((p) => {
+    const channel = byId.get(p.channelId);
+    return channel ? [{ ...p, channel }] : [];
+  });
   if (!promotions.length) return null;
   return (
     <section aria-label="Conversations" className="mt-10">
@@ -43,10 +46,8 @@ export function ItemConversations({ workItemId }: { workItemId: string }) {
       </h2>
       <ul className="space-y-1">
         {promotions.map((p) => {
-          const channel = byId.get(p.channelId);
-          const name = channel
-            ? channelLabel(channel, memberName)
-            : "a channel";
+          const { channel } = p;
+          const name = channelLabel(channel, memberName);
           return (
             <li key={p.id} className="text-[13px]">
               <span className="text-muted-foreground">
@@ -56,7 +57,7 @@ export function ItemConversations({ workItemId }: { workItemId: string }) {
                 href={`${paths.channel(organization.slug, p.channelId)}?message=${encodeURIComponent(p.messageId)}`}
                 className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
               >
-                {channel?.kind === "private" ? (
+                {channel.kind === "private" ? (
                   <Lock className="size-3" aria-hidden />
                 ) : channel?.kind === "direct" ? null : (
                   <Hash className="size-3" aria-hidden />

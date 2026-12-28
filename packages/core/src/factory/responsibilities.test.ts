@@ -118,7 +118,13 @@ async function fixture() {
       },
     );
   const projectId = crypto.randomUUID();
-  await run({ type: "createProject", projectId, name: "Payments", key: "PAY" });
+  await run({
+    type: "createProject",
+    visibility: "organization",
+    projectId,
+    name: "Payments",
+    key: "PAY",
+  });
   const roster = await directory(db, ada, organizationId);
   const engineering = roster.disciplines.find(
     (d) => d.projectId === projectId && d.name === "Engineering",

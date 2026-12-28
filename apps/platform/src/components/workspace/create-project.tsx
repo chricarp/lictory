@@ -6,6 +6,8 @@ import { Input } from "@lictory/ui/input";
 import { suggestKey } from "@lictory/core/lib/work-items";
 import { formValue } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
+import type { ProjectVisibility } from "@lictory/core/contracts/protocol";
+import { VisibilityChoice } from "@lictory/platform/components/workspace/project-visibility";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
 // The project form, apart from the onboarding flow and its animations:
@@ -17,18 +19,22 @@ export const cleanKey = (value: string) =>
     .replace(/[^A-Z0-9]/g, "")
     .slice(0, 10);
 
-/** Project name with its derived, editable item key. */
+/** Project name with its derived, editable item key, and who can see it. */
 export function ProjectFields({
   name,
   projectKey,
   onName,
   onKey,
+  visibility,
+  onVisibility,
   autoFocus = true,
 }: {
   name: string;
   projectKey: string;
   onName: (name: string) => void;
   onKey: (key: string) => void;
+  visibility: ProjectVisibility;
+  onVisibility: (visibility: ProjectVisibility) => void;
   autoFocus?: boolean;
 }) {
   const id = useId();
@@ -70,6 +76,9 @@ export function ProjectFields({
         <span className="font-mono text-foreground">{sample}-2</span>. The key
         is permanent.
       </p>
+      <div className="mt-4">
+        <VisibilityChoice value={visibility} onChange={onVisibility} />
+      </div>
     </div>
   );
 }
@@ -90,6 +99,7 @@ export function CreateProject({
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [description, setDescription] = useState("");
+  const [visibility, setVisibility] = useState<ProjectVisibility>("members");
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -111,6 +121,7 @@ export function CreateProject({
             projectId: crypto.randomUUID(),
             name: submittedName,
             key: submittedKey,
+            visibility,
             ...(description.trim() && { description: description.trim() }),
           });
           onDone?.();
@@ -135,6 +146,8 @@ export function CreateProject({
           setTouched(true);
           setKey(k);
         }}
+        visibility={visibility}
+        onVisibility={setVisibility}
       />
       {withDescription && (
         <label className="block text-sm font-medium">

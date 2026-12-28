@@ -25,6 +25,7 @@ import {
   typeLevels,
   typeOf,
 } from "@lictory/core/lib/work-items";
+import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 
@@ -352,20 +353,22 @@ export function QuickCreate({
                   (optional)
                 </span>
               </p>
-              <MarkdownEditor
-                value={description}
-                onValueChange={setDescription}
-                onSubmit={() => void submit(true)}
-                placeholder={
-                  type?.hasSpecification
-                    ? "What problem should this solve? Expected behavior, acceptance criteria, failure cases… (Markdown)"
-                    : "What needs to be done… (Markdown)"
-                }
-                aria-label="Description"
-                compact
-                minHeight="6rem"
-                maxHeight="20rem"
-              />
+              <Place projectId={projectId}>
+                <MarkdownEditor
+                  value={description}
+                  onValueChange={setDescription}
+                  onSubmit={() => void submit(true)}
+                  placeholder={
+                    type?.hasSpecification
+                      ? "What problem should this solve? Expected behavior, acceptance criteria, failure cases… (Markdown)"
+                      : "What needs to be done… (Markdown)"
+                  }
+                  aria-label="Description"
+                  compact
+                  minHeight="6rem"
+                  maxHeight="20rem"
+                />
+              </Place>
             </div>
             {!type && project && (
               <p className="text-xs text-muted-foreground">

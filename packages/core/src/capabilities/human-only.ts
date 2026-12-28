@@ -359,6 +359,7 @@ export const transportRoutes: Readonly<Record<string, string>> = {
 // own access token keeps it, to call when the person asked.
 const specification = "The work item's specification";
 export const personDecisions: Record<string, Omit<HumanOnly, "reason">> = {
+  setProjectVisibility: { where: "Project settings → Members" },
   decideReview: {
     where: `${specification} → Reviews (Approve or Request changes)`,
     alternative:

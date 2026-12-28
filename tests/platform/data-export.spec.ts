@@ -62,6 +62,7 @@ test.beforeAll(async () => {
         organizationId,
         command: {
           type: "createProject",
+          visibility: "organization",
           projectId: crypto.randomUUID(),
           name: "Export project",
           key: "EXP",

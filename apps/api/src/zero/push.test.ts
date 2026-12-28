@@ -161,6 +161,7 @@ async function fixture() {
 
 const createProject = (projectId = crypto.randomUUID()): Command => ({
   type: "createProject",
+  visibility: "organization",
   projectId,
   name: "Payments",
   key: "PAY",

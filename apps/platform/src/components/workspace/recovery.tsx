@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useZero } from "@rocicorp/zero/react";
 import { Copy, Trash2 } from "lucide-react";
 import { Button } from "@lictory/ui/button";
@@ -11,14 +17,26 @@ import {
   recoveryText,
   type RecoveryEntry,
 } from "@lictory/platform/data/recovery";
+import {
+  forgetKeys,
+  keysNaming,
+  namesReadable,
+  unreadableKeys,
+  type Readable,
+} from "@lictory/platform/data/forget";
 import type { SyncRow } from "@lictory/platform/data/rows";
+import { forgetLastProject } from "@lictory/platform/lib/last-project";
+import { lastKey } from "@lictory/platform/components/factory/task-choices";
+import { forgetDecisions } from "@lictory/platform/components/spaces/blocks/decisions";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { useChannels } from "@lictory/platform/components/channels/store";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
 
 // Entries this tab is not waiting for: rejected ones, and those left over from
 // an earlier session whose effect is not visible in synchronized data.
 export function useRecoveryEntries() {
   const { recovery, view } = useWorkspace();
+  const readable = useReadable();
   const entries = useSyncExternalStore(
     recovery.subscribe,
     recovery.snapshot,
@@ -28,10 +46,97 @@ export function useRecoveryEntries() {
     () => new Set(view.pending.map((p) => p.mutation.id)),
     [view.pending],
   );
-  return useMemo(
-    () => entries.filter((e) => !waiting.has(e.id)),
-    [entries, waiting],
+  return useMemo(() => {
+    const created = createdHere(entries);
+    return entries.filter(
+      (e) => !waiting.has(e.id) && namesReadable(e.command, readable, created),
+    );
+  }, [entries, waiting, readable]);
+}
+
+// Text on something whose own creation was not saved either.
+const createdHere = (entries: readonly RecoveryEntry[]) =>
+  new Set(
+    entries.flatMap(({ command }) =>
+      command.type === "createWorkItem"
+        ? [command.workItemId]
+        : command.type === "createProject"
+          ? [command.projectId]
+          : [],
+    ),
   );
+
+function useReadable(): Readable {
+  const { directory, projects, items, organization } = useWorkspace();
+  const { index, complete: loaded } = useSpaces();
+  // Spaces that are off are kept, not gone.
+  const complete = loaded && organization.parts.work;
+  return useMemo(
+    () => ({
+      projects: new Set([...directory.projects, ...projects].map((p) => p.id)),
+      items: new Set(items.map((i) => i.id)),
+      spaces: complete ? new Set(index.spaces.map((s) => s.id)) : null,
+      pages: complete ? new Set(index.pageById.keys()) : null,
+    }),
+    [directory.projects, projects, items, index, complete],
+  );
+}
+
+// Drops what this browser kept of a project the person has left: at once
+// when it goes while Lictory is open, else on their next visit.
+export function ForgetWatcher() {
+  const { recovery, view, organization, userId, connection, directory, items } =
+    useWorkspace();
+  const { list: channels } = useChannels();
+  const readable = useReadable();
+  const ready = connection === "connected" && view.status === "synced";
+  const known = useRef(new Map<string, string>());
+  const swept = useRef(false);
+  useEffect(() => {
+    if (!ready) return;
+    const gone = new Set<string>();
+    for (const [id, projectId] of known.current)
+      if (!readable.projects.has(projectId)) gone.add(id).add(projectId);
+    known.current = new Map(items.map((i) => [i.id, i.projectId]));
+    for (const c of channels)
+      if (c.projectId) known.current.set(c.id, c.projectId);
+    for (const id of readable.projects) known.current.set(id, id);
+    // Later visits need the whole look only once Spaces has loaded.
+    if (!gone.size && swept.current) return;
+    swept.current = readable.pages !== null;
+    forgetDecisions();
+    forgetLastProject(organization.id, (key) =>
+      directory.projects.some((p) => p.key === key),
+    );
+    const created = createdHere(recovery.list());
+    for (const entry of recovery.list())
+      if (!namesReadable(entry.command, readable, created))
+        recovery.remove(entry.id);
+    try {
+      const choose = (keys: string[]) => [
+        ...keysNaming(keys, gone),
+        ...unreadableKeys(keys, userId, organization.id, readable),
+      ];
+      forgetKeys(localStorage, choose);
+      forgetKeys(sessionStorage, choose);
+      const task = lastKey(JSON.stringify([organization.id, userId]));
+      const last = localStorage.getItem(task);
+      if (last && [...gone].some((id) => last.includes(id)))
+        localStorage.removeItem(task);
+    } catch {
+      // Storage unavailable: nothing was kept.
+    }
+  }, [
+    ready,
+    readable,
+    items,
+    channels,
+    directory.projects,
+    recovery,
+    organization.id,
+    userId,
+  ]);
+  return null;
 }
 
 const SETTLE_MS = 3000;

@@ -108,6 +108,7 @@ async function organization(ownerId: string, memberIds: string[] = []) {
 async function project(ownerId: string, organizationId: string, key: string) {
   const projectId = crypto.randomUUID();
   await invoke(web(ownerId), "createProject", {
+    visibility: "organization",
     organizationId,
     projectId,
     name: key,

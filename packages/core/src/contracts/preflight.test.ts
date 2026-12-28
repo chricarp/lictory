@@ -65,6 +65,7 @@ const directory: Directory = {
     {
       type: "project",
       id: "project",
+      visibility: "members",
       organizationId: "org",
       name: "Project",
       slug: "lic",

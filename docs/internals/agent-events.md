@@ -105,7 +105,8 @@ starts from now.
 
 Every read authorizes every event again, like the inbox: the person must
 still be a member (and pass the organization's two-factor and deletion
-locks), and still read the event's space or channel. An agent-bound token
+locks), and still read the event's project
+([project access](project-access.md)), space or channel. An agent-bound token
 reads only its organization, sees the person's events and its own (never
 another agent's), and, limited to projects, only events of those projects
 or addressed to it. An event that fails is **dropped but still advances the
@@ -201,6 +202,9 @@ secret: "whsec_…" }, cursor?, maxAgeMs?, ttlMs? }`: one subscription per
   day (default one hour); unrenewed subscriptions expire and are removed a
   week later; one whose token is revoked or expired, or whose agent is
   archived, expires too. A person's pause stands through renewals.
+  An agent's session can't subscribe: it is held to its own project
+  ([project access](project-access.md#agents)), which the delivery would not
+  be. It waits with `waitForEvents`.
 - `events/unsubscribe { name, arguments, delivery: { url } }`.
 - Deliveries are `{ eventId, name, timestamp, data, cursor }`, signed per
   Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature:

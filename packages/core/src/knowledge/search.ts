@@ -2,6 +2,10 @@ import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
+import {
+  projectReadable,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import { searchWords } from "@lictory/core/knowledge/snippet";
 import { parseIdentifier } from "@lictory/core/lib/work-items";
 
@@ -16,6 +20,8 @@ import { parseIdentifier } from "@lictory/core/lib/work-items";
 
 export type SearchScope = {
   organizationId: string;
+  // Who searches: only the projects they read are searched.
+  userId: string;
   projectId?: string;
   // Trimmed; empty matches everything (most recent first).
   query: string;
@@ -125,7 +131,7 @@ export type PublishedPageRow = {
 // one of its teams).
 export async function searchPublishedPages(
   tx: Tx,
-  scope: SearchScope & { userId: string; withDocument?: boolean },
+  scope: SearchScope & { withDocument?: boolean },
 ): Promise<PublishedPageRow[]> {
   const org = scope.organizationId;
   const titleMatch = scope.query
@@ -190,6 +196,7 @@ export async function searchPublishedPages(
         eq(s.pageBranch.organizationId, org),
         eq(s.pageBranch.isMain, true),
         isNull(s.pageBranch.deletedAt),
+        rowReadable(scope.userId, org, s.space.projectId),
         scope.projectId ? eq(s.space.projectId, scope.projectId) : undefined,
         // Archiving a page hides its subtree.
         sql`${s.page.id} not in (
@@ -335,8 +342,7 @@ async function pageAncestors(tx: Tx, org: string, pageIds: string[]) {
 
 // ------------------------------------------------------------- work items
 
-// Unarchived work items of unarchived projects (every organization member
-// reads every project) whose title or current specification (the latest
+// Unarchived work items of unarchived projects the person reads whose title or current specification (the latest
 // revision on main) matches, and the item whose key was typed. Branches and
 // unmerged proposals are not searched.
 //
@@ -386,6 +392,7 @@ export async function searchWorkItems(tx: Tx, scope: SearchScope) {
       join project p on p.organization_id = ${org} and p.id = w.project_id
       where w.archived_at is null
         and p.archived_at is null
+        and ${projectReadable(scope.userId, org, sql`p.id`)}
         ${scope.projectId ? sql`and w.project_id = ${scope.projectId}` : sql``}
       group by w.id, w.updated_at
     )
@@ -519,6 +526,7 @@ export function searchDecisions(tx: Tx, q: SearchScope) {
         isNull(s.decision.archivedAt),
         isNull(s.workItem.archivedAt),
         isNull(s.project.archivedAt),
+        projectReadable(q.userId, q.organizationId, s.project.id),
         q.projectId ? eq(s.decision.projectId, q.projectId) : undefined,
         q.query
           ? or(
@@ -589,6 +597,7 @@ export async function searchSpecifications(tx: Tx, q: SearchScope) {
       where w.organization_id = ${org}
         and w.archived_at is null
         and p.archived_at is null
+        and ${projectReadable(q.userId, org, sql`p.id`)}
         ${q.projectId ? sql`and w.project_id = ${q.projectId}` : sql``}
         -- Provider status describes an issue, not which specification
         -- revision was implemented: only the recorded delivered revision

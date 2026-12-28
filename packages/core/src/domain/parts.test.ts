@@ -100,6 +100,7 @@ async function fixture({ project = true } = {}) {
   if (project)
     await run(ada, {
       type: "createProject",
+      visibility: "organization",
       projectId,
       name: "Payments",
       key: "PAY",
@@ -129,7 +130,7 @@ void test("every capability declares a part or is explicitly shared", () => {
   const shared = `
     listOrganizations getWorkspace listWorkItems getWorkItem listLabels searchMembers
     syncDirectory getAdministratorHealth createProject updateProject archiveProject
-    setProjectMember setTerminalAccess createWorkItem updateWorkItem rankWorkItem addRelation removeRelation
+    setProjectMember setProjectVisibility setTerminalAccess createWorkItem updateWorkItem rankWorkItem addRelation removeRelation
     reorderWorkItem createLabel updateLabel archiveWorkItem updateSpecification
     setProjectType createStatus updateStatus archiveStatus
     listNotifications countUnreadNotifications getNotificationPreferences getWatching
@@ -615,6 +616,7 @@ void test("a new organization can choose the Factory before its first project, a
   await f.call(f.ada, "setOrganizationParts", { work: false, factory: true });
   await f.run(f.ada, {
     type: "createProject",
+    visibility: "organization",
     projectId: f.projectId,
     name: "Payments",
     key: "PAY",

@@ -52,6 +52,7 @@ import {
   type WorkItem,
 } from "@lictory/core/contracts/protocol";
 import type { Project } from "@lictory/core/lib/work-items";
+import { peopleIn } from "@lictory/platform/components/workspace/readers";
 import {
   useCanWrite,
   useWorkspace,
@@ -336,7 +337,10 @@ function ItemMenuItems({
   const canStartAgent =
     organization.parts.factory &&
     !item.archivedAt &&
-    startableAgents(agents.values(), userId).length > 0;
+    startableAgents(agents.values(), userId, {
+      directory,
+      projectId: item.projectId,
+    }).length > 0;
   const update = (
     patch: Partial<
       Pick<WorkItem, "statusId" | "priority" | "assigneeId" | "iterationId">
@@ -581,12 +585,13 @@ function projectPeople(
   userId: string,
   assigned: ReadonlySet<string | null>,
 ) {
+  const readers = peopleIn(directory, projectId);
   const inProject = new Set(
     directory.projectMembers
       .filter((m) => m.projectId === projectId)
       .map((m) => m.userId),
   );
-  return directory.members
+  return readers
     .filter(
       (m) =>
         !inProject.size ||
