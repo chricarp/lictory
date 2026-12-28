@@ -1,125 +1,71 @@
 ---
-title: Instance administration
-description: Manage your installation's AI providers, accounts, instance administrators and organizations from the admin console, and understand the access policy.
+title: Admin console
+description: Manage accounts, organizations and model providers across one Lictory installation.
 ---
 
-One Lictory installation serves one company. **Instance administrators**
-manage accounts, who else administers the installation, and which
-organizations exist. Organization administrators run one organization
-([organization and access](/organization)).
+Select your name in the sidebar and choose **Admin console**, or open `https://<your host>/admin`.
 
-The two are independent. An instance administrator who is not a member sees
-nothing inside an organization, and adding themselves is recorded. An
-organization owner has no say over the installation.
+![Overview shows account and organization counts and warns about open sign-up and a single instance administrator.](/screenshots/detail-admin-overview.webp)
 
-The first instance administrator is created when the server is installed;
-with shell access to the server, `sudo lictory admin grant <email>` appoints
-one ([terminal guide](/self-hosting/terminal)).
+- The installer sets up the first instance administrator. A server operator can grant access with `sudo lictory admin grant <email>`.
+- Only instance administrators can use the console. Organization ownership grants no access. Agents cannot use it.
+- You need separate [membership](/organization) to see an organization’s work. Adding yourself leaves an audit entry.
 
-## The admin console
+## People
 
-Open it from your name at the bottom of the sidebar → **Admin console** (or
-`https://<your host>/admin`). Agents cannot use it; installation
-administration happens only in the browser or on the server.
+1. Open **People → New account**.
+2. Enter the person’s name and **Work email**.
+3. Set an **Initial password** to share privately, or leave it empty for single sign-on or **Forgot password**.
+4. Optionally select an organization and role.
+5. Select **Instance administrator** only for installation-wide administration.
+6. Choose **Create account**.
 
-![The admin console: Overview with counts of accounts, administrators, organizations and pending invitations, warnings about open sign-up and a single instance administrator, and the access policy](/screenshots/admin-console.webp)
+Find an existing account by name, email or handle.
 
-### Overview
+| Action                                             | Consequence                                                                                                                                                                         |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Make administrator** or **Remove administrator** | Keep at least one active administrator. Appoint a second for recovery.                                                                                                              |
+| **Send password reset link**                       | The recipient follows the link to choose a password (10–64 characters without whitespace).                                                                                          |
+| **Set a new password**                             | Signs the person out everywhere.                                                                                                                                                    |
+| **Deactivate…**                                    | Ends all sessions and blocks every sign-in method and agent token. You cannot deactivate yourself or the last active administrator.                                                 |
+| **Reactivate**                                     | Restores access with memberships, history, reviews and approvals intact. Only users can [delete their own accounts](/basics/navigation#delete-your-account). Deletion is permanent. |
 
-Counts of **Accounts**, **Instance administrators**, **Organizations** and
-**Pending invitations**, the connected AI provider status (**Not connected**
-until configured), warnings when something needs attention (no language model
-connected, anyone can sign up on an open installation, no outbound email is
-configured, only one person administers the installation), and the **Access
-policy** below.
+## Organizations
 
-### AI providers
-
-Choose a default language model for Litto, reviews and agents in Lictory.
-You can also connect a speech-to-text model for dictation. Run **Test
-before saving**, then choose **Save**. See [AI providers](/self-hosting/ai-providers).
-
-Only allow agents on machines to use the model if the installation should
-pay for their calls. When the environment sets the provider, you can still
-change this permission. Organizations can choose a shared key of their
-own in [Models](/factory/models). Without a model, Litto asks for setup.
-Organization settings and Factory remain available.
-
-### People
-
-Search by name, email or handle and filter by **Everyone**, **Active**,
-**Administrators** or **Deactivated**.
-
-- **New account** creates an account for any email address, optionally as
-  an **Instance administrator**, with a password you share privately, or
-  without one (they sign in with single sign-on or choose a password with
-  "Forgot password").
-- For an account: **Make administrator** or **Remove administrator**,
-  **Send password reset link**, **Set a new password** (which signs them out
-  everywhere), and **Deactivate…** or **Reactivate**.
-
-**Deactivating** signs a person out everywhere and refuses every sign-in
-method and agent token. Memberships, history, reviews and approvals stay, so
-**Reactivate** restores the account as it was. You cannot deactivate
-yourself, nor remove or deactivate the last active instance administrator.
-
-The console does not delete accounts; people
-[delete their own](/basics/account#delete-your-account). Deleted accounts
-are listed as **Deleted** and cannot be changed.
-
-### Organizations
-
-Organizations with their owners. **New organization** creates one, set up as
-in guided setup, with the person you name as owner. **Add** puts someone in
-an organization as a member, administrator or owner; its audit log records
-it, naming you.
-
-Organizations scheduled for deletion show their date (or **Being
-deleted**). Only the organization's owners can cancel a deletion; instance
-administrators cannot cancel or bring it forward.
-
-### Activity
-
-Accounts created, deactivated and reactivated, administrators granted and
-removed, organizations created, and organization deletions scheduled,
-cancelled and completed, whether done in the console or on the server.
-Entries cannot be edited or deleted.
+- **New organization** creates one with the owner you name.
+- **Add member** takes an existing account’s email. Choose member, administrator or owner, then **Add**. The organization’s audit log names you.
+- Only owners can [cancel scheduled deletion](/organization/security#delete-an-organization). Instance administrators can see the date but cannot change it.
 
 ## Access policy
 
-The operator sets the policy in the server's configuration, reviewed and
-deployed like the rest of the setup; the console shows it read-only.
+Check **Overview** for current policy, sign-in methods and outbound email. The operator changes [server configuration](/self-hosting/configuration).
 
-| Setting                   | Choices                                                                                                             | Default                 |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| **New accounts**          | By invitation only (a pending invitation is needed), closed (only instance administrators create accounts), or open | By invitation           |
-| **Email domains**         | The domains self-service and single sign-on accounts must use                                                       | Any domain              |
-| **New organizations**     | Instance administrators create them, or anyone with an account                                                      | Instance administrators |
-| **Organization deletion** | The grace period before a scheduled deletion happens                                                                | 30 days                 |
+| Rule                           | Default and exceptions                                                                                                                             |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Administrator-created accounts | Any email, regardless of domain or sign-up mode                                                                                                    |
+| **Email domains**              | Any by default. Restrictions apply to all self-service and single sign-on accounts.                                                                |
+| Company single sign-on         | With `OIDC_AUTO_CREATE_USERS` the provider can create accounts in every mode, subject to domain limits.                                            |
+| **New accounts**               | Password, Google and Microsoft sign-ups need a pending invitation by default. Closed blocks self-service. Open allows anyone within domain limits. |
+| **New organizations**          | Instance administrators by default, optionally anyone with an account                                                                              |
+| **Organization deletion**      | 30 days by default. Changes (1–365 days) apply to future requests.                                                                                 |
 
-The console also shows the **Sign-in** methods the installation offers and
-whether **Outbound email** is configured.
+## AI providers
 
-The rules apply in this order: accounts an administrator creates are always
-allowed; every other new account must use an allowed domain; your company
-identity provider decides who gets an account through single sign-on; and
-everyone else follows the sign-up mode. The server enforces this for every
-sign-in method. See
-[configuration](/self-hosting/configuration#access-policy).
+1. Open [**AI providers**](/self-hosting/ai-providers) and choose a language model for Litto, reviews and agents working in Lictory.
+2. Optionally connect a speech model for dictation.
+3. Run **Test before saving**.
+4. Choose **Save**.
+
+Allow machine agents to use the provider only if the installation should pay for their calls. You can change that permission even with an environment-configured provider. Organizations can supply their own [shared key](/factory/models).
 
 ## History
 
-The installation keeps its own history, owned by no organization: the
-activity above, and who scheduled an organization's deletion and what was
-removed. It names the administrator or the server's command line, never
-passwords.
+**Activity** records account and administrator changes, provider settings and organization actions. It preserves who scheduled deletion and what Lictory removed. These permanent, read-only entries identify the administrator or server command line and never include passwords.
 
-## Tips
+## Troubleshooting
 
-- Keep at least two instance administrators, so access never depends on one
-  account.
-- When someone leaves, **Deactivate**: it is reversible and keeps their
-  history attributed.
-- Leave sign-up on invitation and organization creation with
-  administrators unless the installation is on a private network for
-  evaluation.
+| You see                                     | Do this                                                                                                                                               |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No outbound email                           | Create accounts with passwords or configure email with `sudo lictory install --email smtp`. Invitations, verification and reset emails need a sender. |
+| **Not connected**                           | Configure a model for Litto. Organization settings and the Factory remain available during setup.                                                     |
+| Account already belongs to the organization | **Add member** only admits new members. To add an owner, choose an account outside that organization.                                                 |

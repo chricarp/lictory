@@ -1,114 +1,86 @@
 ---
-title: Projects and their settings
-description: Create a project, what each section of project settings controls, and how to archive and restore a project.
+title: Projects
+description: Choose a permanent key and set the rules your teams share for planning, starting and finishing work.
 ---
 
-A project is a product area with its own work items and keys, people and
-disciplines, workflow, planning and delivery. Organization administrators
-create and archive projects; project administrators configure them.
+![The General settings for Payments show its editable name and description above the permanent key PAY.](/screenshots/detail-project-general.webp)
 
 ## Create a project
 
-The first project of a new organization is created in guided setup (see
-[getting started](/getting-started#sign-in-create-a-project-and-invite-your-team)). Later ones:
+1. As an organization administrator, open **Organization settings → Projects → New project**.
+2. Enter the **Project** name, such as Payments.
+3. Check the permanent **Key**.
+4. Choose **Create project**.
 
-1. Go to **Organization settings → Projects** and choose **New project**.
-2. Enter a **Name** (it can change later) and a **Key**: 2 to 10 capital
-   letters or digits, starting with a letter, such as `PAY`. Items are
-   numbered `PAY-1`, `PAY-2`…; the key **never changes**. Optionally add a
-   description.
-3. **Create project**. It starts with the default workflow, every work item
-   type and the Product, Engineering and QA disciplines, with you as admin.
-   Its settings open next.
+| Field           | Limits                                                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Project**     | Up to 120 characters. You can rename it.                                                                         |
+| **Key**         | 2–10 uppercase letters or digits, starting with a letter. Permanent. `PAY` gives you `PAY-1`, `PAY-2` and so on. |
+| **Description** | Optional, up to 2,000 characters. Describe what work belongs here.                                               |
+
+You become project admin. You start with the default workflow, all organization work item types and the [Product, Engineering and QA disciplines](/organization#disciplines).
 
 ## Project settings
 
-Open them from the gear beside the project's name in the sidebar, or from
-**Organization settings → Projects**. Everyone can read them; project and
-organization administrators change them.
+Open the gear beside the project in the sidebar. Everyone in the organization can read project settings. Project and organization administrators can change them.
 
-![Project settings for Payments: the sections on the left grouped as Project (General), People (Members, Disciplines, Teams), Work (Workflow & types, Definition of Ready, Definition of Done, Planning, Pull requests, Labels & milestones), Agents (Agents’ environment, Autonomy) and Lictory Intelligence (Intelligence context), and General on the right](/screenshots/project-settings.webp)
-
-| Section                  | What it controls                                                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **General**              | Name, description and the key (read-only); archiving the project                                                                                                                                       |
-| **Members**              | Who is in the project, their project role (admin or member), [terminal access](/organization/members#terminal-access) and their disciplines ([members](/organization/members#add-people-to-a-project)) |
-| **Disciplines**          | The kinds of work in the project and what each may do with work items ([disciplines](/organization/disciplines))                                                                                       |
-| **Teams**                | Groups working on one part of the project, and their members ([teams](/delivery/teams))                                                                                                                |
-| **Workflow & types**     | The project's statuses and their categories, and which of the organization's work item types it uses ([board](/delivery/board))                                                                        |
-| **Definition of Ready**  | The checks for each type, and the readiness policy: what happens when work starts before it is ready ([readiness](/review/readiness))                                                                  |
-| **Definition of Done**   | Delivery checks (merged PR, CI checks, reviewer approval, sign-offs) that move items to Done ([Definition of Done](/factory/autonomy#definition-of-done))                                              |
-| **Planning**             | Sprints or cycles, their length and start day, and the estimate scale ([sprints](/delivery/iterations))                                                                                                |
-| **Pull requests**        | What happens when a pull request is ready, and Lictory Intelligence on pull requests ([AI reviews](/ai/reviews))                                                                                       |
-| **Labels & milestones**  | Labels and milestones for grouping and planning; anyone whose discipline changes properties can manage them                                                                                            |
-| **Autonomy**             | Autonomy level (**Assist**, **Build** or **Autopilot**), implementer and reviewer agents, and reporting channel ([autonomy](/factory/autonomy))                                                        |
-| **Intelligence context** | Product facts, vocabulary and standards Lictory Intelligence uses in reviews of this project's work ([context](/ai/context))                                                                           |
+| To change                                                                      | Open                                                                                                                                              |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Roles, [terminal access](/organization#terminal-access) and review permissions | **Members** and **Disciplines**                                                                                                                   |
+| Who works on which items                                                       | **Teams**. Each item belongs to one project and optionally one team. Switching teams keeps the key, status and sprint.                            |
+| Statuses and available types                                                   | **Workflow & types**. Organization admins define types and hierarchy under **Organization settings → Work item types**. Choose which to use here. |
+| Grouping                                                                       | **Labels & milestones**. Anyone with **Change properties** can manage these.                                                                      |
 
 ### Workflow
 
-All the project's items share its statuses, whichever team works on them.
-Each status belongs to a fixed category (backlog, unstarted, started, done,
-canceled). Any transition is allowed. Rename, recolor, reorder and archive
-statuses; archiving one asks where its items go.
+Teams share one workflow. You can move between any statuses, subject to readiness.
 
-![Workflow & types: the project's statuses with their categories, and the work item types it uses](/screenshots/project-workflow.webp)
+- Each status belongs to a fixed category (backlog, unstarted, started, done or canceled).
+
+- Rename, recolor or reorder statuses in **Workflow & types**.
+- When you archive a status, choose where to move its items.
 
 ### Definition of Ready
 
-The **Definition of Ready** lists the checks for each type, starting from
-Lictory's defaults. Publishing a change creates a new version; history keeps
-every version. **Readiness policy** decides what happens when someone starts
-spec-backed work that is not ready:
+Set [checks per work item type](/review/readiness). Publishing preserves each version. The policy controls what happens when someone starts work before its specification passes.
 
-- **Allow**: readiness is informative only.
-- **Warn** (the default): allowed, and recorded in activity.
-- **Block**: only ready specifications can start.
-
-![Definition of Ready: the Definition of Ready per type (Epic and Story) with its built-in checks switched on, options to require a section, a discipline’s approval, a Lictory Intelligence review or a sign-off, and When work starts before it’s ready set to Warn](/screenshots/project-readiness.webp)
+| Policy             | Result                                     |
+| ------------------ | ------------------------------------------ |
+| **Allow**          | Show checks and allow the start.           |
+| **Warn** (default) | Allow the start and record it in activity. |
+| **Block**          | Wait for readiness.                        |
 
 ### Planning
 
-**Sprints or cycles**: **None** (a ranked backlog), **Sprints** (plan, start and
-complete by hand) or **Cycles** (scheduled, with automatic rollover of
-unfinished work). Cycles take a length, a start day and how many upcoming
-cycles to keep ready. **Estimates**: none, points (0, 1, 2, 3, 5, 8, 13, 21),
-points (0–8) or T-shirt sizes (XS–XL).
+| Setting                        | Options                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Sprints or cycles**          | **None** keeps a ranked backlog. Start and finish **Sprints** yourself. **Cycles** roll unfinished work forward automatically. |
+| [Cycles](/delivery/iterations) | Set length, start day and how many future cycles to prepare.                                                                   |
+| **Estimates**                  | None, points (0, 1, 2, 3, 5, 8, 13, 21), points (0–8) or sizes (XS–XL).                                                        |
 
-![Planning: Sprints selected, two-week length, and the estimate scale](/screenshots/project-planning.webp)
+### Reviews and delivery
 
-### Pull requests
-
-**When a pull request is ready** (tell the author and collaborators when a
-specification pull request is ready to merge, or do nothing) and
-**Lictory Intelligence on pull requests** (**On request**, **Advisory** or
-**Required**; see [AI reviews](/ai/reviews)).
-
-![Pull requests: what happens when a pull request is ready, and Lictory Intelligence on pull requests](/screenshots/project-delivery.webp)
+| Setting                  | Decision                                                                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Pull requests**        | Notify the author and collaborators when a specification change can merge, or do nothing. Set [AI reviews](/ai/reviews) to **On request**, **Advisory** or **Required**. |
+| **Intelligence context** | Give reviewers and agents project vocabulary and standards.                                                                                                              |
+| **Agents’ environment**  | Configure setup and allowed hosts per repository.                                                                                                                        |
+| **Autonomy**             | Choose [Assist, Build or Autopilot](/factory/autonomy#autonomy-levels), agents and a reporting channel.                                                                  |
+| **Definition of Done**   | [Completion](/factory/autonomy#definition-of-done) requires a merged pull request and passing CI by default. Add reviewer approval or a sign-off if needed.              |
 
 ## Archive a project
 
-Organization administrators only. In **General**, **Archive…** removes the
-project from everyone's navigation and stops new work; items,
-specifications, reviews and history are kept, read-only. **Restore** under
-**Organization settings → Projects** brings it back for everyone.
+Only organization administrators can archive and restore projects.
 
-## What to watch for
+1. Open **Project settings → General**.
+2. Choose **Archive…** to stop new work and hide the project from navigation. Items, specifications and reviews stay read-only with their history.
 
-- **Keys are permanent.** Choose one people will recognize in links
-  (`PAY-142`).
-- **There are no private projects.** Use a [restricted space](/spaces/access)
-  for knowledge that must stay with named people.
-- **Work item types are shared.** The list of types and their hierarchy
-  belongs to the organization (**Organization settings → Work item types**);
-  a project only chooses which types it uses.
-- **Items do not move between projects.** Create the item in the project
-  that will own it.
+To bring it back, expand archived projects under **Organization settings → Projects** and choose **Restore**.
 
-## Tips
+## Troubleshooting
 
-- Give each project a description: it shows in the project list and tells
-  new members (and Lictory Intelligence) what belongs there.
-- Start with the default Definition of Ready and add a required section
-  (such as _Failure behavior_) once you notice reviewers asking for it.
-- Leave the readiness policy at **Warn** while the team learns the flow,
-  then move to **Block** when starting unready work should be an exception.
+| You see                                   | Do this                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Key unavailable                           | Pick another key. Organization page names also reserve keys.                                           |
+| No way to move an item to another project | Create the item in the destination project. You can only move items between teams in the same project. |
+| Work needs restricted access              | Every member can read every project. Keep private documents in a [restricted space](/spaces).          |

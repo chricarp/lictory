@@ -1,102 +1,93 @@
 ---
-title: Organization and access
-description: How organizations, projects and teams fit together, and who may do what through application roles, project roles and disciplines.
+title: People and roles
+description: Invite a teammate, give them the right reviews and decide who can change settings.
 ---
 
-Lictory has three nested scopes. Each setting has exactly one home.
+At Northwind, Ada works on the Web team in the Payments project and reviews specifications for QA.
 
-```text
-Organization   a company, or a very large department of one
-└─ Project     a product area: identifiers, workflow, delivery and its people
-   └─ Team     a group working on one part of the project
+```mermaid
+flowchart TD
+  org[Organization · Northwind] --> project[Project · Payments]
+  project --> team[Team · Web]
+  project --> discipline[Discipline · QA]
+  team --> member(Ada)
+  discipline --> member
 ```
 
-| Scope        | Owns                                                                                                                                                                                               | Managed by                                             |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| Organization | Name, handle and branding, members and invitations, application roles, two-factor requirement, work item types, code host, Slack and connector connections, organization context, the project list | Organization administrators                            |
-| Project      | Key, members and project roles, disciplines, teams, workflow, enabled types, labels and milestones, sprints, estimates, Definition of Ready, Definition of Done, autonomy policy, project context  | Project administrators and organization administrators |
-| Team         | Name, description, members                                                                                                                                                                         | Project administrators                                 |
+## Invite someone
 
-A work item belongs to exactly one project, which gives it its key
-(`PAY-142`), and optionally to one of its teams. Moving it between teams
-never changes its key, status or sprint; items do not move between
-projects. Teams own no configuration: items follow their project's workflow,
-readiness policy and planning, and boards and backlogs can be narrowed to a
-team.
+1. As an organization administrator, open **Organization settings → Members**.
+2. Under **Invite to the organization**, enter an email or an existing account’s `@handle`.
+3. Choose a **Project** or leave **Organization only** selected.
+4. Select any disciplines the person needs in that project.
+5. Choose **Send invitation**. You can also share the link directly.
 
-[Spaces](/spaces) of knowledge pages belong to the organization, or to one
-project or team.
+The recipient signs in with the invited address and chooses **Accept invitation**. **Withdraw** disables a pending link.
 
-## Three separate questions
+| Access policy           | Who can join                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| By invitation (default) | New users can create an account with a pending invitation, subject to [domain restrictions](/organization/instance#access-policy). |
+| Closed                  | Invite existing accounts. Ask an instance administrator to create the account first if needed.                                     |
 
-Each is a separate setting:
+## Choose a role
 
-| Concept              | Answers                                                                               | Values                                                |
-| -------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| **Application role** | Can this person administer the organization?                                          | Owner, admin (organization administrators), or member |
-| **Project role**     | Can this person configure this project?                                               | Admin or member of the project                        |
-| **Discipline**       | What kind of work does this person do here, and what may they do with its work items? | Product, Engineering, QA, and any the project adds    |
+| Role                | Authority                                                                                                                                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Organization member | Read every project, discuss work, propose specification edits on a branch and edit organization spaces by default.                                                                                                 |
+| Project member      | View the project’s live agent workspaces. Edit project spaces by default. Team membership adds that team’s spaces. [Restricted spaces](/spaces) have their own access lists.                                       |
+| Project admin       | Manage one project’s [settings](/organization/projects), including members, teams and disciplines.                                                                                                                 |
+| Organization admin  | Manage all projects, even without membership. Choose the [parts](/getting-started) in **Organization settings → General**. Use **Make admin** or **Make member** in **Members**. You cannot demote the last admin. |
+| Owner               | All administrator powers, plus organization deletion and resets of other owners’ two-factor authentication. The creator owns the organization. Add new owners in the [admin console](/organization/instance).      |
 
-### What each one grants
+### Add people to a project
 
-- **Organization administrators** (owners and admins) manage
-  **Organization settings** and the settings of every project, whether or
-  not they are listed as project members. Owners alone can delete the
-  organization, and only an owner can reset another owner's two-factor.
-- **Project administrators** manage their project's settings: members,
-  disciplines, teams, workflow, readiness, planning and delivery.
-- **Disciplines** carry the work item capabilities: edit specifications,
-  change properties, request reviews and be asked to review. A person's
-  capabilities in a project are the combined capabilities of the disciplines
-  they hold there. See [disciplines](/organization/disciplines).
+1. In **Project settings → Members**, choose **Add people**.
+2. Select organization members.
+3. Set each person’s project role and disciplines.
 
-Roles grant **no** work item capabilities. An organization owner with no
-discipline in a project cannot edit its specifications or approve its
-reviews until they add themselves to a discipline, which everyone can then
-see in the project's settings.
+Adding someone to a team or discipline also enrolls them in the project. Removing them from the project ends those memberships but keeps them in the organization.
 
-Organization membership alone lets a person read every project (there are
-no private projects), take part in discussions, propose a change to a
-specification on a branch, and work in the organization's spaces. Knowledge
-that must stay private belongs in a [restricted space](/spaces/access).
+### Terminal access
 
-Every check happens on the server. The app hides controls you cannot use and
-says why when you try ("Your disciplines in this project cannot …").
+A terminal can do anything the agent can. In **Project settings → Members**, grant **Terminal access** only to people who need it.
 
-### Project and team membership in Spaces
+- Project and organization administrators always have access.
+- Other members start without access. Revoking it closes their open terminals.
 
-Spaces are the one place where project and team membership give access:
-members can edit the project's or team's spaces, unless a space is restricted
-to named people. This covers pages only, never work item capabilities.
+## Disciplines
 
-## Where to change things
+With **Work & Spaces**, your permissions come from all your active disciplines in this project. Even owners need a discipline to edit specifications. With the **Factory** alone, every member can change and review work.
 
-| To                                                    | Go to                                                                                   |
-| ----------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Turn **Work & Spaces** or the **Factory** on or off   | **Organization settings → General** ([what changes](/getting-started#change-it-later))  |
-| Invite people, make someone an administrator          | **Organization settings → Members** ([members](/organization/members))                  |
-| Create or archive a project                           | **Organization settings → Projects** ([projects](/organization/projects))               |
-| Add people to a project and its disciplines           | **Project settings → Members**, **Disciplines**                                         |
-| Require two-factor authentication                     | **Organization settings → Security** ([security](/organization/security))               |
-| See who changed what                                  | **Organization settings → Audit log** ([audit](/organization/audit))                    |
-| Take a copy of everything, or delete the organization | **Data export**, **Delete organization** ([data](/organization/data))                   |
-| Shared work item types                                | **Organization settings → Work item types**                                             |
-| Connect GitHub, GitLab or Bitbucket                   | **Organization settings → Code hosts** ([code hosts](/integrations/code-hosts))         |
-| Connect Slack                                         | **Organization settings → Slack** ([Slack](/integrations/slack))                        |
-| Connect MCP tools for agents in Lictory               | **Organization settings → Connectors** ([connectors](/factory/agents#connectors))       |
-| View connected AI model and manage Context            | **Organization settings → Lictory Intelligence** ([AI](/ai))                            |
-| Set project autonomy and Definition of Done           | **Project settings → Autonomy**, **Definition of Done** ([autonomy](/factory/autonomy)) |
-| Manage the installation's accounts and AI providers   | **Admin console** ([instance administration](/organization/instance))                   |
+| Capability                 | What it permits                                                                                     | Defaults                 |
+| -------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------ |
+| **Edit specifications**    | Create items with specifications, revise or restore the main text and merge specification changes   | Product                  |
+| **Change properties**      | Create plain items, change fields, rank or archive work and act on [code](/integrations/code-hosts) | Product, Engineering, QA |
+| **Request reviews**        | Request or cancel a review                                                                          | Product, Engineering, QA |
+| **Can be asked to review** | Decide a review for this discipline                                                                 | Product, Engineering, QA |
 
-Settings of a part your organization does not use are left out. Everyone else
-can read **Organization settings** and project settings; the header says "only
-administrators can change these settings".
+Under **Project settings → Disciplines**, use **Add discipline** when you need a separate approval, such as Security.
 
-## Tips
+- Capability changes apply immediately to members and agents acting for them.
+- **Archive** removes all grants from that discipline. **Restore** brings it back. Past reviews keep the original name.
+- **Request review** can name a discipline or one member. Any eligible member can decide a discipline request.
+- Make the review required or optional. Only people approve a specification revision. A material edit makes earlier [approvals](/review/approvals) stale.
 
-- Keep administrators few. Administration is configuration; reviews run on
-  disciplines.
-- Give people the disciplines they actually work in, per project. Someone in
-  no discipline can discuss but is never asked to review.
-- Use teams for "who works on what" and disciplines for "who reviews what". A
-  team changes what boards show; a discipline changes what people may do.
+## Start with one project
+
+1. Put each reviewer in the discipline they represent.
+2. Leave [readiness](/review/readiness) on **Warn** until reviews happen consistently.
+3. [Connect code](/integrations/code-hosts) and check what counts as [Done](/factory/autonomy#definition-of-done).
+4. Give each [agent](/factory/agents) an owner and limit its scope.
+5. Start with **Assist**. Try **Build** when agents can take the next ready item in rank order.
+6. Consider **Autopilot** only when CI covers every repository. It merges agent pull requests after all required checks pass.
+7. [Promote channel agreements](/channels) to proposals, decisions or discussions on the specification.
+
+Lowering [autonomy](/factory/autonomy#autonomy-levels) leaves existing claims in place. People still decide scope, approve specifications, merge breakdowns and resolve discussions.
+
+## Troubleshooting
+
+| You see                                             | Do this                                                                                                                                                                                  |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invitation accepted without a project or discipline | The invitation named something no longer available. Add the person under **Project settings → Members**.                                                                                 |
+| An admin can’t edit a specification                 | Assign a discipline with **Edit specifications** in that project.                                                                                                                        |
+| No option to remove an organization member          | Removing project access leaves all projects readable. To block access across the installation, ask an [instance administrator](/organization/instance#people) to deactivate the account. |
