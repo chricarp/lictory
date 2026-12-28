@@ -77,6 +77,17 @@
     outline-color: var(--site-ink);
   }
 }
+/* The shared logo brings a ring of its own; here it focuses like every link. */
+@layer utilities {
+  .site-logo:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+    box-shadow: none;
+  }
+  [data-overlay] .site-logo:focus-visible {
+    outline-color: var(--site-ink);
+  }
+}
 
 @layer components {
   .site-width {

@@ -5,7 +5,7 @@ Select the intended environment with `--env` on each applicable command. Use the
 ## Diagnose first
 
 ```sh
-lictory version --json
+sudo lictory version --json
 sudo lictory status --json
 sudo lictory doctor --json
 sudo lictory admin status --json

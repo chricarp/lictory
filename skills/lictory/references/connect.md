@@ -11,7 +11,7 @@ claude mcp add --transport http lictory https://lictory.example.com/api/mcp --he
 codex mcp add lictory --url https://lictory.example.com/api/mcp --bearer-token-env-var LICTORY_TOKEN
 ```
 
-Call `listOrganizations`, confirm the organization, then `getWorkspace` with its exact organizationId. Confirm visible projects and tools. Use the [schemas](https://docs.lictory.com/reference/mcp.md) returned by the installation. If a capability is missing, have the person do that step. Never substitute broader credentials.
+Call `listOrganizations` and confirm the organization. An agent limited to some projects cannot read the whole organization: ask the person for one item key, such as PAY-142, call `getWorkItem` with it, then `getWorkspace` with the organizationId and that item's projectId. An agent for every project can call `getWorkspace` with the organizationId alone. Confirm the visible tools. Use the [schemas](https://docs.lictory.com/reference/mcp.md) returned by the installation. If a capability is missing, have the person do that step. Never substitute broader credentials.
 
 ## Prepare Factory
 
@@ -23,8 +23,8 @@ Call `listOrganizations`, confirm the organization, then `getWorkspace` with its
 
 Require authorized read/write scope and an explicit request for each action. Supply organizationId throughout. Discover IDs from results. For tools supporting mutationId, use a fresh UUID per action and reuse it only to retry that same action.
 
-1. Reuse an existing project. Otherwise an organization administrator's authorized agent can call [createProject](https://docs.lictory.com/reference/mcp/projects.md) with name and an unused key such as PAY. Refresh `getWorkspace`.
+1. Reuse an existing project. Otherwise an organization administrator's authorized agent can call [createProject](https://docs.lictory.com/reference/mcp/projects.md) with name and an unused key such as PAY. Then call `getWorkspace` with its projectId.
 2. For Work & Spaces, call [createWorkItem](https://docs.lictory.com/reference/mcp/work-items.md) with projectId, the project's Task typeId, parentId null and a title. Verify with `getWorkItem`. This creates backlog work without starting a session.
-3. For Factory, call `listCodeRepositories` and `listCodeHostRepositories`. With project administration rights, call [linkCodeRepository](https://docs.lictory.com/reference/mcp/code.md) with connectionId, repository full name and projectId. Confirm the link before continuing.
-4. Only when asked to run a new task, check `listAgents`, costs and repository. Call [startTask](https://docs.lictory.com/reference/mcp/factory.md) with agentId, projectId, repositoryId, way solo and a bounded prompt. This creates a new item and starts spending. Avoid duplicating an existing task.
+3. For Factory, a project needs a linked repository. An agent limited to some projects cannot see repositories: have an administrator [link it](https://docs.lictory.com/integrations/code-hosts.md). An agent for every project can check with `listCodeRepositories` and, with project administration rights, call [linkCodeRepository](https://docs.lictory.com/reference/mcp/code.md) with connectionId, repository full name and projectId. Confirm the link before continuing.
+4. Only when asked to run a new task, check `listAgents` and costs. Call [startTask](https://docs.lictory.com/reference/mcp/factory.md) with agentId, projectId, way solo and a bounded prompt. It uses the project's default repository unless you pass a repositoryId. This creates a new item and starts spending. Avoid duplicating an existing task.
 5. Report the returned item key and evidence. Leave approvals and merges to people. The owner can revoke access on **Connection**.

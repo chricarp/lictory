@@ -20,13 +20,13 @@ flowchart LR
 
 Use the arrow keys to choose an answer. Press Enter to keep a default. Run `sudo lictory install` again to change settings.
 
-| Command or option                        | Effect                                                                                                         |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `lictory help [command]`, `--help`, `-h` | Show commands or one command's options                                                                         |
-| `lictory help --json`                    | List commands, long options and exit codes                                                                     |
-| `--env <name>`, `-e`                     | Select an environment. The CLI detects a single environment and defaults to production for a new installation. |
-| `--yes`, `-y`                            | Accept confirmations and defaults. Piped input also skips installer questions.                                 |
-| `lictory completion bash`                | Print Bash completions for commands, options, environments, services and settings                              |
+| Command or option                             | Effect                                                                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `sudo lictory help [command]`, `--help`, `-h` | Show commands or one command's options                                                                         |
+| `sudo lictory help --json`                    | List commands, long options and exit codes                                                                     |
+| `--env <name>`, `-e`                          | Select an environment. The CLI detects a single environment and defaults to production for a new installation. |
+| `--yes`, `-y`                                 | Accept confirmations and defaults. Piped input also skips installer questions.                                 |
+| `lictory completion bash`                     | Print Bash completions for commands, options, environments, services and settings                              |
 
 ## Install
 
@@ -99,15 +99,15 @@ sudo lictory ai setup --yes --provider anthropic --model "$MODEL_ID" --dictation
 sudo lictory ai check --json
 ```
 
-| Setup option                                                                                    | Value                                                                |
-| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `--provider`, `--model`, `--base-url`                                                           | Provider ID, model ID or deployment name, optional API URL           |
-| `--region`, `--project`, `--location`                                                           | AWS region or Google Cloud project and region                        |
-| `--tenant-id`, `--client-id`                                                                    | Microsoft Entra tenant and client                                    |
-| `--structured-output`, `--timeout`                                                              | `auto`, `json-schema` or `tool`, request timeout in seconds (30–480) |
-| `--dictation`, `--dictation-model`, `--dictation-base-url`                                      | Provider ID, `default` or `none`, model ID and API URL               |
-| `--dictation-project`, `--dictation-location`, `--dictation-tenant-id`, `--dictation-client-id` | Dictation provider's Google Cloud or Microsoft Entra settings        |
-| `--no-test`                                                                                     | Skip the live provider check before saving                           |
+| Setup option                                                                                    | Value                                                                                        |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `--provider`, `--model`, `--base-url`                                                           | Provider ID, model ID or deployment name, optional API URL                                   |
+| `--region`, `--project`, `--location`                                                           | AWS region or Google Cloud project and region                                                |
+| `--tenant-id`, `--client-id`                                                                    | Microsoft Entra tenant and client                                                            |
+| `--structured-output`, `--timeout`                                                              | `json-schema` or `json-object` for compatible endpoints, request timeout in seconds (30–480) |
+| `--dictation`, `--dictation-model`, `--dictation-base-url`                                      | Provider ID, `default` or `none`, model ID and API URL                                       |
+| `--dictation-project`, `--dictation-location`, `--dictation-tenant-id`, `--dictation-client-id` | Dictation provider's Google Cloud or Microsoft Entra settings                                |
+| `--no-test`                                                                                     | Skip the live provider check before saving                                                   |
 
 ## Instance administration
 

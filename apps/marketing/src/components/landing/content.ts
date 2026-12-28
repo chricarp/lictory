@@ -183,7 +183,7 @@ export const modules: ReadonlyArray<{
     group: "connects",
     summary: "Pull requests, issues and checks, linked to work items.",
     features: [
-      "GitHub, GitLab and Bitbucket, cloud or self-managed",
+      "GitHub and GitLab, cloud or self-managed, and Bitbucket Cloud",
       "Linked when a branch or pull request names PAY-142",
       "The code host owns every mirrored field",
     ],

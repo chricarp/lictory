@@ -11,6 +11,8 @@ async function copy(source: HTMLElement) {
     await navigator.clipboard.writeText(source.textContent.trim());
     return "Copied";
   } catch {
+    // Another tab of the box may hide it: then there is nothing to select.
+    if (!source.checkVisibility()) return "Your browser blocked the copy.";
     const range = document.createRange();
     range.selectNodeContents(source);
     const selection = window.getSelection();

@@ -678,7 +678,8 @@ invalid_reason() {
     backup-age-recipient) [[ "$value" =~ $age_pattern ]] || word_in "$value" "none generate" || echo "an age public key (age1…), generate or none" ;;
     channel) word_in "$value" "stable nightly" || echo "stable or nightly" ;;
     version) [[ "$value" =~ $version_pattern ]] || echo "a release version such as 1.4.2" ;;
-    deploy-user | username) [[ "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9._@+\$-]{0,127}$ ]] || echo "a user name" ;;
+    deploy-user) [[ "$value" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || echo "a lowercase Linux user name" ;;
+    username) [[ "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9._@+\$-]{0,127}$ ]] || echo "a user name" ;;
     signup-mode) word_in "$value" "invite closed open" || echo "one of invite, closed, open" ;;
     organization-creation) word_in "$value" "administrators everyone" || echo "administrators or everyone" ;;
     allowed-email-domains)
@@ -1759,7 +1760,11 @@ collect_services() {
       port=$(current SMTP_PORT)
       ask smtp-port "SMTP port (587 STARTTLS, 465 TLS or 25)" "${port:-587}"
       ask smtp-user "SMTP user (empty: no authentication)" "$(current SMTP_USER)"
-      [ -z "$(opt smtp-user)" ] || ask smtp-password "SMTP password" "$(current SMTP_PASSWORD)" secret
+      if [ -n "$(opt smtp-user)" ]; then
+        ask smtp-password "SMTP password" "$(current SMTP_PASSWORD)" secret
+        # Without it the mailer sends unauthenticated and the server refuses.
+        require_opt smtp-password "The SMTP password (LICTORY_SMTP_PASSWORD)"
+      fi
       url=$(current SMTP_FROM)
       ask smtp-from "Sender address" "${url:-$from_default}"
       plan SMTP_HOST "$(opt smtp-host)"
@@ -1946,6 +1951,11 @@ apply_changes() {
   done <<<"$changes"
 }
 
+backup_identity_path() {
+  local file
+  file=$(opt backup-identity-file)
+  printf '%s' "${file:-/root/lictory-$environment-backup-identity.txt}"
+}
 # An age key pair made with the release's ops image (age-keygen); only the
 # public key goes into .env, the identity is written for the operator to
 # move offline.
@@ -2134,6 +2144,10 @@ cmd_install() {
   changed=""
   [ "$existed" = false ] || changed=$(pending_changes | awk '!seen[$0]++')
   if [ "$preview" = true ]; then
+    if [ "$(opt database)" != external ] && [ "$(opt backup)" != none ] && [ "$(opt backup-age-recipient)" = generate ] &&
+      [ -e "$(backup_identity_path)" ]; then
+      check_fail "$(backup_identity_path) already exists; move it away, or pass --backup-identity-file or --backup-age-recipient."
+    fi
     if [ -n "$(opt admin-email)" ]; then
       require_opt organization "The organization"
       require_opt admin-name "The administrator name"
@@ -2201,8 +2215,7 @@ cmd_install() {
   fi
 
   if [ "$(opt database)" != external ] && [ "$(opt backup)" != none ] && [ "$(opt backup-age-recipient)" = generate ]; then
-    identity=$(opt backup-identity-file)
-    identity="${identity:-/root/lictory-$environment-backup-identity.txt}"
+    identity=$(backup_identity_path)
     local ops_image key
     ops_image=$(env_value "${release_file:-$home/current/release.env}" OPS_IMAGE)
     key=$(generate_age_key "$ops_image" "$identity")

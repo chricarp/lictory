@@ -324,8 +324,11 @@ export function SetupMock() {
         Start the trial now?
       </p>
       <p className="mock-ask">Yes</p>
-      <p className="mock-quiet">Ran deploy/try.sh</p>
-      <p className="mock-added">Lictory is running on http://localhost</p>
+      <p>
+        Run this in your own terminal. It prints your password, so I should not
+        see it:
+      </p>
+      <p className="mock-added">curl -fsSL …/deploy/try.sh | sh</p>
     </div>
   );
 }

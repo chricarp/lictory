@@ -54,8 +54,11 @@ automatic merges, not the work in progress.
 Lictory gives an item to an agent when all of this is true:
 
 - Nobody has started it, and every item that blocks it is done.
-- A person accepted its scope. Without a specification, a person moved it from
-  the backlog to **Todo** or another status before work starts.
+- It is work to build. Agents take what is under an Epic, never the Epic itself.
+- A person accepted its scope, and it is still **Ready** unless readiness is set
+  to **Allow**. Agents never use the exception a person can make under **Warn**.
+- Without a specification, it is under an item with accepted scope, or a person
+  moved it from the backlog to **Todo** or another status before work starts.
 - No person's pull request is linked to it.
 - It is unassigned, or assigned to the owner of one of the implementer agents.
 

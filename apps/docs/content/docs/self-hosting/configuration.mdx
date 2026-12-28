@@ -94,7 +94,7 @@ Browsers transfer files directly through signed URLs. Make the endpoint reachabl
 
 ## Private networks
 
-Lictory refuses private addresses unless you allow them. Cloud metadata addresses stay refused.
+These settings need a release after 0.30.0. Lictory refuses private addresses unless you allow them. Cloud metadata addresses stay refused.
 
 | Setting                               | Allows                                                                                            |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -124,9 +124,7 @@ Register the matching callback under `https://lictory.example.com/api/auth/callb
 | `microsoft`     | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, optional `MICROSOFT_TENANT_ID` (default `common`)                                         |
 | `oidc`          | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and HTTPS `OIDC_ISSUER` with `/.well-known/openid-configuration`. The installer offers `--oidc yes`. |
 
-```sh
-sudo lictory config set GOOGLE_CLIENT_ID="$client_id" GOOGLE_CLIENT_SECRET="$client_secret"
-```
+Enter them with `sudo lictory config edit`, which keeps secrets out of the command line.
 
 | Setting                  | Default                                                                                                                                       |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -139,9 +137,11 @@ sudo lictory config set GOOGLE_CLIENT_ID="$client_id" GOOGLE_CLIENT_SECRET="$cli
 
 To receive JSON by HTTP POST, set an HTTP or HTTPS URL (empty disables delivery). Set a secret of at least 32 bytes at the same time to sign every delivery. Without it, events arrive unsigned.
 
-```sh
-sudo lictory config set LICTORY_SIGNUP_WEBHOOK_URL=https://hooks.example.com/lictory \
-  LICTORY_SIGNUP_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+Make a secret with `openssl rand -hex 32` and add both lines with `sudo lictory config edit`:
+
+```ini
+LICTORY_SIGNUP_WEBHOOK_URL=https://hooks.example.com/lictory
+LICTORY_SIGNUP_WEBHOOK_SECRET=<secret>
 ```
 
 | Event               | Data                                                                               |

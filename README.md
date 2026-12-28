@@ -176,8 +176,8 @@ optional S3-compatible bucket. Single sign-on supports OpenID Connect. See
 ### Operate from the terminal
 
 ```sh
-lictory status                        # address, release, services, backups, access
-lictory doctor                        # checks with the fix for each problem
+sudo lictory status                   # address, release, services, backups, access
+sudo lictory doctor                   # checks with the fix for each problem
 sudo lictory ai setup                 # configure or test the AI model provider
 sudo lictory upgrade                  # upgrade to the newest release
 sudo lictory support-bundle           # redacted archive for bug reports

@@ -135,6 +135,12 @@
   border-radius: 12px;
   background: rgb(17 18 20 / 0.1);
 }
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing moves, so there is nothing to pause. */
+  .hero-pause {
+    display: none;
+  }
+}
 .hero-pause:hover {
   background: rgb(17 18 20 / 0.18);
 }
@@ -1029,7 +1035,7 @@
 @media (max-width: 700px) {
   .hero-line {
     max-width: 440px;
-    margin-top: 14px;
+    margin-block: 14px 16px;
   }
   .hero-line > .scene {
     display: none;
@@ -1046,7 +1052,7 @@
   .hero-line li:nth-child(2) {
     --x: 70.8%;
     --y: 34.6%;
-    --hold: 60px;
+    --hold: clamp(60px, calc(60px + (390px - 100vw) * 0.4), 90px);
     --stem: 20px;
   }
   .hero-line li:nth-child(3) {

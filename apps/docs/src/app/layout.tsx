@@ -44,6 +44,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} ${specialGothic.variable} antialiased`}
     >
       <body className="flex min-h-screen flex-col">
+        <a className="docs-skip" href="#nd-page">
+          Skip to content
+        </a>
         <SiteConsent site="docs" privacyHref={`${site.website}/privacy`} />
         <RootProvider search={{ SearchDialog: SearchOnDemand, preload: false }}>
           <DocsLayout

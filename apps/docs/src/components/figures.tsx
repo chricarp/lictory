@@ -13,7 +13,7 @@ import { Scene as Drawing, type SceneName } from "@lictory/ui/scenes/scene";
 
 /** Screenshots hold two pixels per point; a phone keeps a phone's size. */
 function displaySize({ width, height }: StaticImageData) {
-  const scale = Math.min(1 / 2, 620 / height);
+  const scale = Math.min(1 / 2, 680 / height);
   return {
     width: Math.round(width * scale),
     height: Math.round(height * scale),

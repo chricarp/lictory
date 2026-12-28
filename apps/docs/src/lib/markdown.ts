@@ -68,6 +68,14 @@ const renderers = {
   Scene: () => "",
 };
 
+/** Without the comments of the source and the gaps they and components leave. */
+function tidy(markdown: string) {
+  return markdown
+    .replace(/^\{\/\*[\s\S]*?\*\/\}$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /** Root-relative links and images become absolute, so the text stands alone. */
 function absoluteLinks(markdown: string) {
   return markdown.replace(/\]\(\//g, `](${site.url}/`);
@@ -85,6 +93,6 @@ export async function pageMarkdown(page: DocsPage) {
 
 Canonical URL: ${absoluteUrl(page.url)}
 
-${absoluteLinks(body.replace(/\n{3,}/g, "\n\n").trim())}
+${absoluteLinks(tidy(body))}
 `;
 }

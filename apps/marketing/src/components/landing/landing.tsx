@@ -1,5 +1,5 @@
 import { Pause, Play } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import "./landing.css";
 import { Scene } from "@lictory/ui/scenes/scene";
@@ -297,7 +297,15 @@ function Setup() {
           </div>
           {starts.map((start) => (
             <div key={start.id} data-start={start.id}>
-              <code id={`${start.id}-prompt`}>{start.text}</code>
+              <code id={`${start.id}-prompt`}>
+                {/* A long address breaks after a slash, not inside a word. */}
+                {start.text.split(/(?<=\w\/)/).map((part, index) => (
+                  <Fragment key={index}>
+                    {index > 0 && <wbr />}
+                    {part}
+                  </Fragment>
+                ))}
+              </code>
               <div>
                 <CopyButton source={`${start.id}-prompt`} size="md">
                   {start.copy}

@@ -2727,6 +2727,8 @@ void test(
         "yes",
         "--email",
         "smtp",
+        "--smtp-user",
+        "lictory",
         "--ignore-requirements",
       ],
       { LICTORY_OIDC_CLIENT_SECRET: "private-test-value" },
@@ -2744,6 +2746,7 @@ void test(
       "host",
       "acme-email",
       "smtp-host",
+      "smtp-password",
       "oidc-issuer",
       "oidc-client-id",
     ]);
@@ -2760,6 +2763,27 @@ void test(
     assert.equal(complete.status, 0, complete.stderr);
     assert.equal(parsePlan(complete.stdout).ready, true);
     assert.equal(existsSync(join(home, ".env")), false);
+    // What the installation would refuse later, the preview refuses now.
+    const identity = join(f.root, "identity.txt");
+    writeFileSync(identity, "taken");
+    const taken = f.lictory([
+      ...acmeInstall,
+      "--plan",
+      "--json",
+      "--backup",
+      "local",
+      "--backup-age-recipient",
+      "generate",
+      "--backup-identity-file",
+      identity,
+    ]);
+    assert.equal(parsePlan(taken.stdout).ready, false, taken.stderr);
+    assert.match(taken.stdout, /identity\.txt already exists/);
+    assert.equal(
+      f.lictory([...acmeInstall, "--plan", "--json", "--deploy-user", "9-x"])
+        .status,
+      64,
+    );
     assert.equal(f.lictory([...acmeInstall, "--json"]).status, 64);
     assert.equal(existsSync(join(home, ".env")), false);
 

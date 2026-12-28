@@ -12,9 +12,10 @@ import {
   type SharedProps,
 } from "fumadocs-ui/components/dialog/search";
 import { useStaticSearch } from "fumadocs-core/search/client";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 import { track } from "@lictory/core/lib/analytics/client";
+import { titlesFirst } from "@lictory/docs/lib/search-order";
 
 // The site is a static export: the browser downloads the prebuilt index once
 // (src/app/search.json) and searches it locally. No search request leaves it,
@@ -22,12 +23,18 @@ import { track } from "@lictory/core/lib/analytics/client";
 // never the query.
 export default function StaticSearchDialog(props: SharedProps) {
   const search = useStaticSearch({ from: "/search.json" });
+  const { data } = search;
+  const ordered = useMemo(
+    () => data && { ...data, items: titlesFirst(data.items, data.query) },
+    [data],
+  );
   useEffect(() => {
     if (props.open) track("docs_search_opened");
   }, [props.open]);
   return (
     <SearchDialog
       {...search}
+      data={ordered}
       {...props}
       onSelect={(item) => {
         if ("url" in item)

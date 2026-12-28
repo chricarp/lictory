@@ -52,11 +52,11 @@ Use the same URL with the `Authorization: Bearer <token>` header. Choose a priva
 
 ## Check access
 
-> List my organizations. Show the projects you can read in Payments and summarize the open discussions on PAY-2. Make no changes.
+> List my organizations. Read PAY-2, then its project, and summarize the open discussions. Make no changes.
 
 | Task                                      | [MCP tools](/reference/mcp)                                                        |
 | ----------------------------------------- | ---------------------------------------------------------------------------------- |
-| Confirm access                            | `listOrganizations`, then `getWorkspace` with the exact ID or slug                 |
+| Confirm access                            | `listOrganizations`, then `getWorkItem` with a key                                 |
 | Read an item                              | `getWorkItem` accepts its key                                                      |
 | Find agreements                           | `searchProductKnowledge` returns decisions, approved revisions and published pages |
 | Propose a specification                   | `createBranch`, `commitBranch`, `createPullRequest`                                |

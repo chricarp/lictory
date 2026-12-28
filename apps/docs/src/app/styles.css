@@ -197,6 +197,20 @@ body {
 }
 
 /* ---- A page ---- */
+.docs-skip {
+  position: fixed;
+  z-index: 60;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.625rem;
+  background: var(--foreground);
+  color: var(--background);
+  transform: translateY(-200%);
+}
+.docs-skip:focus {
+  transform: none;
+}
 .docs-page#nd-page {
   max-width: calc(var(--column) + 3rem);
   gap: 0;

@@ -58,11 +58,11 @@ Have the operator point DNS at the server or proxy. Check the [requirements](htt
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/chricarp/lictory/main/deploy/get.sh | sudo sh
-lictory version --json
-lictory install --help
+sudo lictory version --json
+sudo lictory install --help
 ```
 
-Use the [guided installer](https://docs.lictory.com/self-hosting/install.md) with `sudo lictory install`, or adapt this unattended example. Confirm the backup mount is off-server. Inject `LICTORY_SMTP_PASSWORD` into the privileged process. Check which [options](https://docs.lictory.com/self-hosting/commands.md) the installed release supports. If it lists `--plan`, preview first and resolve failures before applying.
+Use the [guided installer](https://docs.lictory.com/self-hosting/install.md) with `sudo lictory install`, or adapt this unattended example. Confirm the backup mount is off-server. Every `lictory` command needs sudo. Inject `LICTORY_SMTP_PASSWORD` into the privileged process. Check which [options](https://docs.lictory.com/self-hosting/commands.md) the installed release supports. If it lists `--plan`, preview first and resolve failures before applying.
 
 ```sh
 sudo lictory install --plan --json --host lictory.example.com \
@@ -88,7 +88,7 @@ Check `healthy`, read warnings, test sign-in and deliver an invitation. Verify [
 
 1. Invite one team. Map reviewers to Product, Engineering and QA in the [organization](https://docs.lictory.com/organization.md). Keep [readiness](https://docs.lictory.com/review/readiness.md) on Warn.
 2. With Factory, have a person sign in to the [code host](https://docs.lictory.com/integrations/code-hosts.md) and privately redeem the one-time [machine token](https://docs.lictory.com/factory/machines.md). Assign an owner and budget to each agent.
-3. For an external client, have its owner create a scoped [MCP agent](https://docs.lictory.com/integrations/agents.md). Verify access with `listOrganizations` and `getWorkspace` before requesting writes.
+3. For an external client, have its owner create a scoped [MCP agent](https://docs.lictory.com/integrations/agents.md). Verify access with `listOrganizations`, then `getWorkItem` on an item key the person gives you, before requesting writes.
 4. Start one small task manually. With Work & Spaces, have people approve the current revision and accept scope. With Factory, review the pull request and CI on the code host.
 
 ## Week two

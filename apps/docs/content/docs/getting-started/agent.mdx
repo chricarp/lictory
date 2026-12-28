@@ -3,11 +3,15 @@ title: Set up with your agent
 description: Ask Claude Code or Codex for a pilot plan, then let it install Lictory on a server you choose.
 ---
 
-Open your project in your coding agent. [Copy the prompt](https://lictory.com/agents) or ask directly.
+Open your project in Claude Code, Codex or another coding agent and ask:
 
-> Read https://lictory.com/agents.md. What should we do to set up Lictory in our company? Plan only. Never ask for secrets.
+```text
+Read https://lictory.com/agents.md. What should we do to set up Lictory in our company?
+```
 
-![The machine setup dialog offers a Linux server or a computer with Docker, with personal or shared access.](/screenshots/factory-connect-machine.webp)
+<Scene name="agent-setup" />
+
+It reads your repository, asks a few questions and answers with a plan. Nothing is installed before you approve it.
 
 ## Review the plan
 
@@ -24,7 +28,7 @@ Open your project in your coding agent. [Copy the prompt](https://lictory.com/ag
 
 The [optional skill](https://lictory.com/agents) includes recovery instructions. To let the agent read project work, [connect it over MCP](/integrations/agents).
 
-| You see                            | Do this                                                                |
-| ---------------------------------- | ---------------------------------------------------------------------- |
-| The agent cannot open the playbook | Install the skill and start a new session.                             |
-| A command fails                    | Stop and check the installed version's `lictory help` before retrying. |
+| You see                            | Do this                                                                     |
+| ---------------------------------- | --------------------------------------------------------------------------- |
+| The agent cannot open the playbook | Install the skill and start a new session.                                  |
+| A command fails                    | Stop and check the installed version's `sudo lictory help` before retrying. |

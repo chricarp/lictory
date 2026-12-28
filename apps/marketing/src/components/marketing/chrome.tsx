@@ -50,7 +50,7 @@ export function MarketingFooter({ field }: { field?: "orange" }) {
             <a href={`${repositoryUrl}/security/policy`}>
               Report a vulnerability
             </a>
-            <a href="/agents.md">For agents</a>
+            <Link href="/agents">Set up with your agent</Link>
           </Column>
           <Column title={<Link href={compareIndexPath}>Compare</Link>}>
             {comparisons.map((comparison) => (

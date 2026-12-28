@@ -35,7 +35,7 @@ export const commands = {
       "Send synthetic requests through structured output, tool calls and dictation; exits 1 when no model is connected or a check fails.",
   },
   "ai-providers": {
-    usage: "lictory ai providers",
+    usage: "sudo lictory ai providers",
     summary: "List every supported language and dictation provider identifier.",
   },
   "admin-setup": {
@@ -59,17 +59,17 @@ export const commands = {
       "Set a new password for an account and sign it out everywhere; deactivate and reactivate block or restore sign-in.",
   },
   version: {
-    usage: "lictory version [--json]",
+    usage: "sudo lictory version [--json]",
     summary:
       "The release of the host tools and of every environment on the server, with its channel.",
   },
   status: {
-    usage: "lictory status [--json]",
+    usage: "sudo lictory status [--json]",
     summary:
       "Active version, release channel, the health of each service and the access policy.",
   },
   doctor: {
-    usage: "lictory doctor [--json]",
+    usage: "sudo lictory doctor [--json]",
     summary:
       "Check the host, configuration, AI model, DNS, certificates, backups and replication, with what to fix. Sends no alerts.",
   },
@@ -114,7 +114,7 @@ export const commands = {
       "Restore the database from a backup (the newest by default), keeping a copy of the current data; --drill restores into a scratch database. An external database uses its provider's point-in-time recovery.",
   },
   logs: {
-    usage: "lictory logs [service] [-f] [--tail N] [--since 2h]",
+    usage: "sudo lictory logs [service] [-f] [--tail N] [--since 2h]",
     summary:
       "Logs of every service, or of one (proxy, api, worker, collaboration, zero-cache, and postgres unless the database is external).",
   },

@@ -151,7 +151,7 @@ Each project chooses an autonomy policy:
 
 ${autonomyLevels.map((level) => `- **${level.name}**${level.isDefault ? " (default)" : ""}: ${level.body}`).join("\n")}
 
-Code hosts (GitHub, GitLab, Bitbucket; cloud or self-managed) own every mirrored field. Lictory links branches, pull requests, issues and commits to work items and writes to the host only through explicit commands.
+Code hosts (GitHub and GitLab, cloud or self-managed, and Bitbucket Cloud) own every mirrored field. Lictory links branches, pull requests, issues and commits to work items and writes to the host only through explicit commands.
 
 ## Agents you can trust
 

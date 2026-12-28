@@ -38,7 +38,7 @@ sudo lictory ai status
 sudo lictory ai check
 ```
 
-`ai setup` writes to the same encrypted store. For unattended setup, supply secrets in the command's environment. Run `lictory help ai setup` for options.
+`ai setup` writes to the same encrypted store. For unattended setup, supply secrets in the command's environment. Run `sudo lictory help ai setup` for options.
 
 **With `--yes`, setup can save settings even after a failed provider test.** Run `sudo lictory ai check` afterward. It exits 1 if the model is missing or a check fails.
 
@@ -113,29 +113,34 @@ One speech provider serves every organization. **Automatic** selects live dictat
 
 Any provider, model, timeout or transcription field in `.env` overrides stored settings and locks provider editing. This includes `OPENAI_API_KEY` and `OPENAI_BASE_URL`. With `LICTORY_AI_CONSOLE=false`, startup requires an environment model.
 
-Use [the configuration reference](https://github.com/chricarp/lictory/blob/main/docs/operations/configuration.md#ai) for defaults. Set the shell variables privately and run one example. Use `sudo lictory config edit` to avoid passing keys as command arguments.
+Use [the configuration reference](https://github.com/chricarp/lictory/blob/main/docs/operations/configuration.md#ai) for defaults. Add the lines of one example with `sudo lictory config edit`, which keeps keys out of the command line.
 
-```sh
+```ini
 # Gemini
-sudo lictory config set LICTORY_AI_PROVIDER=google \
-  LICTORY_AI_API_KEY="$key" LICTORY_AI_MODEL="$model"
+LICTORY_AI_PROVIDER=google
+LICTORY_AI_API_KEY=<key>
+LICTORY_AI_MODEL=<model>
 
 # Bedrock with the server's IAM role
-sudo lictory config set LICTORY_AI_PROVIDER=bedrock \
-  LICTORY_AI_REGION="$region" LICTORY_AI_MODEL="$model"
+LICTORY_AI_PROVIDER=bedrock
+LICTORY_AI_REGION=<region>
+LICTORY_AI_MODEL=<model>
 
-# Vertex AI with service account JSON on one line
-sudo lictory config set LICTORY_AI_PROVIDER=vertex LICTORY_AI_LOCATION="$location" \
-  LICTORY_AI_MODEL="$model" LICTORY_AI_API_KEY="$(jq -c . service-account.json)"
+# Vertex AI: the service account JSON on one line, in single quotes
+LICTORY_AI_PROVIDER=vertex
+LICTORY_AI_LOCATION=<location>
+LICTORY_AI_MODEL=<model>
+LICTORY_AI_API_KEY='<json>'
 
-# Azure managed identity
-sudo lictory config set LICTORY_AI_PROVIDER=azure \
-  LICTORY_AI_BASE_URL="https://$resource.openai.azure.com/openai/v1" LICTORY_AI_MODEL="$deployment"
+# Azure with a managed identity
+LICTORY_AI_PROVIDER=azure
+LICTORY_AI_BASE_URL=https://<resource>.openai.azure.com/openai/v1
+LICTORY_AI_MODEL=<deployment>
 
-# Azure key shared by text and dictation
-sudo lictory config set LICTORY_AI_PROVIDER=azure LICTORY_AI_API_KEY="$key" \
-  LICTORY_AI_BASE_URL="https://$resource.openai.azure.com/openai/v1" LICTORY_AI_MODEL="$deployment" \
-  LICTORY_TRANSCRIPTION_PROVIDER=azure LICTORY_TRANSCRIPTION_MODEL="$whisper"
+# Azure with a key that dictation shares: also add
+LICTORY_AI_API_KEY=<key>
+LICTORY_TRANSCRIPTION_PROVIDER=azure
+LICTORY_TRANSCRIPTION_MODEL=<whisper deployment>
 ```
 
 ## Troubleshooting
