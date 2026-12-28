@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { Callout } from "fumadocs-ui/components/callout";
 import { Pre } from "fumadocs-ui/components/codeblock";
 import { highlight } from "fumadocs-core/highlight";
 
@@ -34,19 +32,6 @@ export async function Cli({ command }: { command: CliCommand | CliCommand[] }) {
       ),
     },
   });
-}
-
-/** States what the commands are, wherever the documentation relies on them. */
-export function CliNotice() {
-  return (
-    <Callout title="The lictory CLI">
-      Commands marked <em>lictory CLI</em> run the <code>lictory</code> command
-      on the server. Each takes <code>--env</code> for another environment on
-      the same server; <code>lictory &lt;command&gt; --help</code> lists its
-      options. See the{" "}
-      <Link href="/self-hosting/commands">command reference</Link>.
-    </Callout>
-  );
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
 import { RootProvider } from "fumadocs-ui/provider/next";
 
@@ -19,6 +20,12 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const specialGothic = localFont({
+  src: "../../../../packages/ui/src/fonts/special-gothic-latin-wght.woff2",
+  weight: "400 700",
+  variable: "--font-special-gothic",
+});
+
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   applicationName: site.name,
@@ -34,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${specialGothic.variable} antialiased`}
     >
       <body className="flex min-h-screen flex-col">
         <SiteConsent site="docs" privacyHref={`${site.website}/privacy`} />

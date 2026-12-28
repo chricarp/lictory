@@ -1,19 +1,20 @@
 "use client";
 
-import { Fragment, useId, useMemo, type ReactNode } from "react";
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ChevronRight } from "lucide-react";
 import Link from "fumadocs-core/link";
 import { getBreadcrumbItemsFromPath } from "fumadocs-core/breadcrumb";
 import { usePathname } from "fumadocs-core/framework";
 import type * as PageTree from "fumadocs-core/page-tree";
-import {
-  SidebarFolder,
-  SidebarFolderContent,
-  SidebarFolderLink,
-  SidebarFolderTrigger,
-  SidebarItem,
-  useFolderDepth,
-} from "fumadocs-ui/components/sidebar/base";
+import { SidebarItem, useSidebar } from "fumadocs-ui/components/sidebar/base";
 import { useTreeContext, useTreePath } from "fumadocs-ui/contexts/tree";
 import type { BreadcrumbProps } from "fumadocs-ui/layouts/docs/page";
 import {
@@ -23,36 +24,136 @@ import {
 } from "@lictory/docs/lib/sidebar-tree";
 
 // The sidebar's page tree as navigation: one <nav>, each group a heading
-// over a list of links (lib/sidebar-tree.ts groups the tree). Rows keep
-// Fumadocs' own look.
-
-const row =
-  "relative flex flex-row items-center gap-2 rounded-lg p-2 text-start text-fd-muted-foreground wrap-anywhere [&_svg]:size-4 [&_svg]:shrink-0 transition-colors hover:bg-fd-accent/50 hover:text-fd-accent-foreground/80 hover:transition-none data-[active=true]:bg-fd-primary/10 data-[active=true]:text-fd-primary data-[active=true]:hover:transition-colors";
-const nested =
-  "data-[active=true]:before:content-[''] data-[active=true]:before:bg-fd-primary data-[active=true]:before:absolute data-[active=true]:before:w-px data-[active=true]:before:inset-y-2.5 data-[active=true]:before:inset-s-2.5";
-const offset = (depth: number) => ({
-  paddingInlineStart: `calc(${2 + 3 * depth} * var(--spacing))`,
-});
+// over a list of links (lib/sidebar-tree.ts groups the tree). Only the group
+// of the current page is open, so a reader sees a few choices, not every
+// page; the closed lists stay in the document for crawlers.
 
 const normalize = (url: string) =>
   url.length > 1 && url.endsWith("/") ? url.slice(0, -1) : url;
+export const isPage = (url: string, pathname: string) =>
+  normalize(url) === normalize(pathname);
 
 function Item({ item }: { item: PageTree.Item }) {
   const pathname = usePathname();
-  const depth = useFolderDepth();
+  const active = isPage(item.url, pathname);
   return (
     <li>
       <SidebarItem
         href={item.url}
         external={item.external}
-        active={normalize(item.url) === normalize(pathname)}
-        icon={item.icon}
-        className={depth >= 1 ? `${row} ${nested}` : row}
-        style={offset(depth)}
+        active={active}
+        aria-current={active ? "page" : undefined}
+        className="docs-nav-link"
       >
-        {item.name}
+        {item.url === "/" ? "Home" : item.name}
       </SidebarItem>
     </li>
+  );
+}
+
+/** A heading or link whose button opens and closes the list below it. */
+function Section({
+  label,
+  link,
+  current,
+  children,
+}: {
+  label: ReactNode;
+  /** The section's own page (MCP tools): the label opens it. */
+  link?: PageTree.Item;
+  current: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const pathname = usePathname();
+  // Following a link into a section opens it; what a reader opened stays.
+  const [open, setOpen] = useState(current);
+  const [wasCurrent, setWasCurrent] = useState(current);
+  if (current !== wasCurrent) {
+    setWasCurrent(current);
+    if (current) setOpen(true);
+  }
+  const toggle = {
+    type: "button",
+    "aria-expanded": open,
+    "aria-controls": id,
+    onClick: () => setOpen(!open),
+  } as const;
+  const chevron = <ChevronRight aria-hidden="true" />;
+  const active = !!link && isPage(link.url, pathname);
+  return (
+    <li className="docs-nav-section" data-open={open} data-current={current}>
+      {link ? (
+        <div className="docs-nav-folder">
+          <SidebarItem
+            href={link.url}
+            active={active}
+            aria-current={active ? "page" : undefined}
+            className="docs-nav-link"
+          >
+            {label}
+          </SidebarItem>
+          <button
+            {...toggle}
+            aria-label={`Pages in ${typeof label === "string" ? label : "this section"}`}
+          >
+            {chevron}
+          </button>
+        </div>
+      ) : (
+        <h2>
+          <button {...toggle}>
+            {label}
+            {chevron}
+          </button>
+        </h2>
+      )}
+      <ul id={id} hidden={!open}>
+        {children}
+      </ul>
+    </li>
+  );
+}
+
+/**
+ * On a phone the navigation is a drawer over the page: Escape closes it, the
+ * keyboard starts inside it, and the page behind does not scroll.
+ */
+function useDrawer() {
+  const { open, setOpen, mode } = useSidebar();
+  const ref = useRef<HTMLElement>(null);
+  const shown = open && mode === "drawer";
+  useEffect(() => {
+    if (!shown || !ref.current?.closest("#nd-sidebar-mobile")) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const { overflow } = document.documentElement.style;
+    document.documentElement.style.overflow = "hidden";
+    const current = ref.current.querySelector<HTMLElement>("[aria-current]");
+    // The drawer is hidden, and takes no focus, until its first frame.
+    const frame = requestAnimationFrame(() =>
+      (current ?? ref.current?.querySelector("a"))?.focus({
+        preventScroll: true,
+      }),
+    );
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.documentElement.style.overflow = overflow;
+      document.removeEventListener("keydown", escape);
+      cancelAnimationFrame(frame);
+      opener?.focus({ preventScroll: true });
+    };
+  }, [shown, setOpen]);
+  return ref;
+}
+
+function Navigation({ children }: { children: ReactNode }) {
+  return (
+    <nav ref={useDrawer()} aria-label="Documentation" className="docs-nav">
+      <ul>{children}</ul>
+    </nav>
   );
 }
 
@@ -63,70 +164,26 @@ function Folder({
   item: PageTree.Folder;
   children: ReactNode;
 }) {
-  const headingId = useId();
-  const pathname = usePathname();
   const path = useTreePath();
-  const depth = useFolderDepth();
-  if (item.$id === NAV_FOLDER)
-    return (
-      <nav aria-label="Documentation">
-        <ul className="flex flex-col gap-0.5">{children}</ul>
-      </nav>
-    );
-  if (item.$id?.startsWith(GROUP_FOLDER))
-    return (
-      <li className="mt-6 first:mt-0">
-        <h2
-          id={headingId}
-          className="docs-sidebar-group mb-1 flex items-center gap-2 px-2"
-        >
-          {item.name}
-        </h2>
-        <ul className="flex flex-col gap-0.5">{children}</ul>
-      </li>
-    );
-  // A folder of pages (MCP tools): a link to its overview that also opens
-  // and closes its list.
+  if (item.$id === NAV_FOLDER) return <Navigation>{children}</Navigation>;
+  // A folder that is only its own page is that page.
+  if (item.children.length === 0)
+    return item.index ? <Item item={item.index} /> : null;
   return (
-    <li>
-      <SidebarFolder
-        collapsible={item.collapsible}
-        active={path.includes(item)}
-        defaultOpen={item.defaultOpen}
-      >
-        {item.index ? (
-          <SidebarFolderLink
-            href={item.index.url}
-            active={normalize(item.index.url) === normalize(pathname)}
-            external={item.index.external}
-            className={`${row} w-full`}
-            style={offset(depth)}
-          >
-            {item.icon}
-            {item.name}
-          </SidebarFolderLink>
-        ) : (
-          <SidebarFolderTrigger
-            className={`${row} w-full`}
-            style={offset(depth)}
-          >
-            {item.icon}
-            {item.name}
-          </SidebarFolderTrigger>
-        )}
-        <SidebarFolderContent className="before:bg-fd-border relative before:absolute before:inset-y-1 before:inset-s-2.5 before:w-px before:content-['']">
-          <ul className="flex flex-col gap-0.5 pt-0.5">{children}</ul>
-        </SidebarFolderContent>
-      </SidebarFolder>
-    </li>
+    <Section
+      label={item.name}
+      link={item.$id?.startsWith(GROUP_FOLDER) ? undefined : item.index}
+      current={path.includes(item)}
+    >
+      {children}
+    </Section>
   );
 }
 
 export const sidebarComponents = { Item, Folder };
 
 // Fumadocs' breadcrumb, without the folders that only shape the sidebar: a
-// page under "Concepts" shows no trail, as before; one in "MCP tools" shows
-// that folder.
+// page under "Plan" shows no trail; one in "MCP tools" shows that folder.
 export function Breadcrumb({
   includeRoot,
   includeSeparator,
@@ -147,29 +204,17 @@ export function Breadcrumb({
   );
   if (items.length === 0) return null;
   return (
-    <div
-      {...props}
-      className={`text-fd-muted-foreground flex items-center gap-1.5 text-sm ${className ?? ""}`}
-    >
-      {items.map((item, i) => {
-        const last = i === items.length - 1;
-        const style = `truncate${last ? " text-fd-primary font-medium" : ""}`;
-        return (
-          <Fragment key={i}>
-            {i !== 0 && <ChevronRight className="size-3.5 shrink-0" />}
-            {item.url ? (
-              <Link
-                href={item.url}
-                className={`${style} transition-opacity hover:opacity-80`}
-              >
-                {item.name}
-              </Link>
-            ) : (
-              <span className={style}>{item.name}</span>
-            )}
-          </Fragment>
-        );
-      })}
+    <div {...props} className={`docs-breadcrumb ${className ?? ""}`}>
+      {items.map((item, i) => (
+        <Fragment key={i}>
+          {i !== 0 && <ChevronRight aria-hidden="true" />}
+          {item.url ? (
+            <Link href={item.url}>{item.name}</Link>
+          ) : (
+            <span>{item.name}</span>
+          )}
+        </Fragment>
+      ))}
     </div>
   );
 }

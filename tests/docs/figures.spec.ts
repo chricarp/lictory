@@ -1,0 +1,95 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test, expect } from "@playwright/test";
+
+// Pictures, diagrams and what a reader takes to an assistant. The pages are
+// found by what they contain, so rewriting one does not break these tests.
+const content = "apps/docs/content/docs";
+const pages = readdirSync(content, { recursive: true, encoding: "utf8" })
+  .filter((file) => file.endsWith(".mdx"))
+  .sort()
+  .map((file) => ({
+    path: `/${file.replace(/(^|\/)index\.mdx$|\.mdx$/, "")}`,
+    source: readFileSync(join(content, file), "utf8"),
+  }));
+
+test("a Mermaid fence is a drawn, named picture that needs no script", async ({
+  browser,
+  request,
+}) => {
+  const page = pages.find(({ source }) => source.includes("```mermaid"));
+  test.skip(!page, "No page has a diagram.");
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const tab = await context.newPage();
+  const elsewhere: string[] = [];
+  tab.on("request", (made) => {
+    if (new URL(made.url()).hostname !== "localhost")
+      elsewhere.push(made.url());
+  });
+  await tab.goto(page!.path);
+  const diagram = tab.locator(".docs-diagram").getByRole("img").first();
+  await expect(diagram).toBeVisible();
+  await expect(diagram).toHaveAccessibleName(/\S/);
+  await expect(diagram).toHaveAccessibleDescription(/\S to \S/);
+  expect(await diagram.locator("script, style").count()).toBe(0);
+  expect(elsewhere).toEqual([]);
+  await context.close();
+
+  // Assistants read the source.
+  const twin = await request.get(`${page!.path}.md`);
+  expect(await twin.text()).toContain("```mermaid");
+});
+
+test("a picture reserves its space and opens larger from the keyboard", async ({
+  page,
+}) => {
+  const { path } = pages.find(({ source }) =>
+    /^!\[[^\]]+\]\(\/screenshots\/(?!phone)/m.test(source),
+  )!;
+  await page.goto(path);
+  const picture = page.locator(".docs-picture img:visible").first();
+  await expect(picture).toHaveAttribute("width", /^\d+$/);
+  await expect(picture).toHaveAttribute("height", /^\d+$/);
+  await picture.scrollIntoViewIfNeeded();
+  const enlarge = page.locator(".docs-picture").first().getByRole("button");
+  await enlarge.press("Enter");
+  const enlarged = page.getByRole("dialog");
+  await expect(enlarged).toBeVisible();
+  await expect(enlarged.getByRole("button")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(enlarged).toBeHidden();
+  await expect(enlarge).toBeFocused();
+});
+
+test("a page can be copied as Markdown or opened in an assistant", async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/factory/machines");
+  await page.getByRole("button", { name: "Copy page" }).click();
+  await expect(page.getByRole("status")).toHaveText("Page copied as Markdown");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    await (await request.get("/factory/machines.md")).text(),
+  );
+
+  const menu = page.getByRole("button", { name: "Open this page in" });
+  await menu.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  for (const [name, host] of [
+    ["Open in Claude", "claude.ai"],
+    ["Open in ChatGPT", "chatgpt.com"],
+  ] as const) {
+    const href = await page.getByRole("link", { name }).getAttribute("href");
+    const url = new URL(href!);
+    expect(url.hostname).toBe(host);
+    expect(url.searchParams.toString()).toContain("machines.md");
+  }
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(menu).toBeFocused();
+  await menu.press("Enter");
+  await page.getByRole("link", { name: "View as Markdown" }).click();
+  await expect(page).toHaveURL(/\/factory\/machines\.md$/);
+});

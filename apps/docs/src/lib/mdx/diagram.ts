@@ -1,0 +1,299 @@
+import { parseMermaid, renderMermaidSVG } from "beautiful-mermaid";
+
+// Mermaid fences as themed SVG, drawn while the site builds: no browser
+// JavaScript, no web font request, and colors from the page's own tokens
+// (`.docs-diagram` in styles.css), so one drawing serves light and dark.
+
+export type Diagram = {
+  svg: string;
+  /** Natural width in pixels: how far the drawing may shrink and stay legible. */
+  width: number;
+};
+
+/** Pixels a page's column and a phone have for a drawing. */
+const COLUMN = 700;
+const PHONE = 380;
+
+/** Structure rather than content: removing one of these breaks the others. */
+const structural =
+  /^(subgraph\b|end\b|direction\b|%%|[{}]|$|(participant|actor) \w+( as \S.*)?$)/;
+
+const render = (source: string) =>
+  renderMermaidSVG(source, {
+    bg: "",
+    fg: "",
+    transparent: true,
+    padding: 2,
+    nodeSpacing: 28,
+    layerSpacing: 44,
+  });
+
+/** Identifiers joined by arrows or `&`, once labels are out of the way. */
+const flowchartLink =
+  /^\w+(?:-\w+)*(?:\s*(?:&|<?(?:-{2,}|={2,}|-\.+-|~{3})[>ox]?)\s*\w+(?:-\w+)*)*;?$/;
+const styling = /^(classDef|class|style|linkStyle|click)\b/;
+
+function assertFlowchartLine(line: string) {
+  if (styling.test(line)) return;
+  const bare = line
+    .replace(/"[^"]*"/g, "")
+    .replace(/\|[^|]*\|/g, "")
+    .replace(/(--|==|-\.)\s+[^\s|>-][^|>]*?\s*(-->|---|==>|\.->)/g, "-->")
+    .replace(/\{\{[^{}]*\}\}|\(\([^()]*\)\)|\[\([^()]*\)\]/g, "")
+    .replace(/\[[^[\]]*\]|\([^()]*\)|\{[^{}]*\}/g, "");
+  if (/[[\](){}]/.test(bare)) throw new Error("a bracket is not closed");
+  if (!flowchartLink.test(bare.trim())) throw new Error("not a step or a link");
+}
+
+/**
+ * The renderer skips what it cannot read, and the diagram would lose a step
+ * without anyone noticing. Every line has to be well formed and to change the
+ * drawing.
+ */
+function assertEveryLineIsDrawn(source: string) {
+  const lines = source.split("\n");
+  const flowchart = /^\s*(graph|flowchart)\b/.test(source);
+  // Laying out a flowchart takes most of the time; reading it is enough here.
+  const read =
+    flowchart || /^\s*stateDiagram/.test(source)
+      ? (text: string) => {
+          const { nodes, ...graph } = parseMermaid(text);
+          return JSON.stringify([[...nodes], graph]);
+        }
+      : render;
+  const whole = read(source);
+  for (const [index, line] of lines.entries()) {
+    const statement = line.trim();
+    if (index === 0 || structural.test(statement)) continue;
+    try {
+      if (flowchart) assertFlowchartLine(statement);
+      let without: string | undefined;
+      try {
+        without = read(lines.filter((_, other) => other !== index).join("\n"));
+      } catch {
+        // Without this line nothing is left to draw: the line counts.
+      }
+      if (without === whole)
+        throw new Error("it cannot be read, or repeats another line");
+    } catch (error) {
+      throw new Error(
+        `line ${index + 1} "${statement}": ${(error as Error).message}`,
+      );
+    }
+  }
+}
+
+const decode = (value: string) =>
+  value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/<\/?\w+>/g, "")
+    .replace(/\s+/g, " ");
+
+const escape = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+/** What the arrows say, in words: "Draft to Review (ask); Review to Done". */
+function describe(svg: string) {
+  const labels = new Map(
+    [
+      ...svg.matchAll(
+        /<g class="(?:node|actor|entity|class-node)" data-id="([^"]*)" data-label="([^"]+)"/g,
+      ),
+    ].map(([, id, label]) => [id!, decode(label!)]),
+  );
+  const name = (id: string) =>
+    id === "_start"
+      ? "Start"
+      : id === "_end"
+        ? "End"
+        : (labels.get(id) ?? decode(id)).trim();
+  return [
+    ...svg.matchAll(
+      /<(?:polyline(?: class="[^"]*")?|g class="message") data-(?:from|entity1)="([^"]*)" data-(?:to|entity2)="([^"]*)"([^>]*)>/g,
+    ),
+  ]
+    .map(([, from, to, rest]) => {
+      const label = /data-label="([^"]*)"/.exec(rest!)?.[1];
+      return `${name(from!)} to ${name(to!)}${label ? ` (${decode(label)})` : ""}`;
+    })
+    .join("; ");
+}
+
+const round = (value: number) => String(Math.round(value * 10) / 10);
+
+/** A polyline with its corners rounded, like a belt that turns. */
+function roundedPath(points: string) {
+  const corners = points
+    .trim()
+    .split(/\s+/)
+    .map((point) => point.split(",").map(Number) as [number, number]);
+  let path = `M${corners[0]!.map(round).join(" ")}`;
+  for (let index = 1; index < corners.length - 1; index += 1) {
+    const [before, corner, after] = corners.slice(index - 1, index + 2) as [
+      [number, number],
+      [number, number],
+      [number, number],
+    ];
+    const toward = (other: [number, number]) => {
+      const length = Math.hypot(other[0] - corner[0], other[1] - corner[1]);
+      const share = length ? Math.min(8, length / 2) / length : 0;
+      return [
+        corner[0] + (other[0] - corner[0]) * share,
+        corner[1] + (other[1] - corner[1]) * share,
+      ]
+        .map(round)
+        .join(" ");
+    };
+    path += `L${toward(before)}Q${corner.map(round).join(" ")} ${toward(after)}`;
+  }
+  return `${path}L${corners.at(-1)!.map(round).join(" ")}`;
+}
+
+/**
+ * The part of the canvas that is drawn on: the layout leaves room for edges
+ * it then does not need, mostly below a row of steps. Letters are about 0.6
+ * of their size wide.
+ */
+function bounds(drawing: string, width: number, height: number) {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  const shapes = drawing.replace(/<(style|defs)>[\s\S]*?<\/\1>/g, "");
+  for (const [, tag, list, content] of shapes.matchAll(
+    /<(\w+)((?: [\w-]+="[^"]*")*)[^>]*>([^<]*)/g,
+  )) {
+    if (tag === "svg") continue;
+    const values = new Map(
+      [...list!.matchAll(/ ([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [
+        name!,
+        value!,
+      ]),
+    );
+    const at = (name: string) => Number(values.get(name) ?? 0);
+    if (tag === "text") {
+      const size = at("font-size");
+      const length = decode(content!).length * size * 0.6;
+      const start =
+        values.get("text-anchor") === "middle" ? at("x") - length / 2 : at("x");
+      xs.push(start, start + length);
+      ys.push(at("y") - size, at("y") + size);
+    } else if (values.has("points")) {
+      for (const point of values.get("points")!.trim().split(/\s+/)) {
+        const [x, y] = point.split(",").map(Number);
+        xs.push(x!);
+        ys.push(y!);
+      }
+    } else if (values.has("cx")) {
+      const [rx, ry] = [at("rx") || at("r"), at("ry") || at("r")];
+      xs.push(at("cx") - rx, at("cx") + rx);
+      ys.push(at("cy") - ry, at("cy") + ry);
+    } else if (values.has("x1")) {
+      xs.push(at("x1"), at("x2"));
+      ys.push(at("y1"), at("y2"));
+    } else if (values.has("width")) {
+      xs.push(at("x"), at("x") + at("width"));
+      ys.push(at("y"), at("y") + at("height"));
+    }
+  }
+  const left = Math.max(0, Math.min(...xs) - 2);
+  const top = Math.max(0, Math.min(...ys) - 2);
+  return {
+    left,
+    top,
+    width: Math.min(width, Math.max(...xs) + 2) - left,
+    height: Math.min(height, Math.max(...ys) + 2) - top,
+  };
+}
+
+/** People are round, agents and machines square, a person's decision black. */
+function shapeNodes(svg: string) {
+  return svg.replace(
+    /<g class="node"([^>]*?) data-shape="([^"]*)">([\s\S]*?)<\/g>/g,
+    (_, attributes: string, shape: string, content: string) => {
+      const drawn =
+        shape === "rounded"
+          ? content.replace(
+              /(height="([\d.]+)") rx="6" ry="6"/,
+              (__, height: string, value: string) =>
+                `${height} rx="${Number(value) / 2}"`,
+            )
+          : shape === "rectangle"
+            ? content.replace('rx="0" ry="0"', 'rx="5"')
+            : content;
+      return `<g class="node node-${shape}"${attributes}>${drawn}</g>`;
+    },
+  );
+}
+
+/**
+ * Draws one Mermaid fence. Throws when the source cannot be drawn in full.
+ * A flowchart that runs sideways is drawn downwards where it does not fit:
+ * on a phone (`narrow`), or everywhere if it is wider than the column.
+ */
+export function drawDiagram(
+  source: string,
+  { id, label }: { id: string; label: string },
+): Diagram & { narrow?: Diagram } {
+  const text = source.trim();
+  assertEveryLineIsDrawn(text);
+  const drawing = draw(text, { id, label });
+  const sideways = /^((?:graph|flowchart)\s+)(?:LR|RL)\b/;
+  if (drawing.width <= PHONE || !sideways.test(text)) return drawing;
+  const down = draw(text.replace(sideways, "$1TD"), {
+    id: `${id}-narrow`,
+    label,
+  });
+  if (down.width >= drawing.width) return drawing;
+  return drawing.width > COLUMN ? down : { ...drawing, narrow: down };
+}
+
+/** `id` keeps the arrowheads of several drawings on one page apart. */
+function draw(
+  source: string,
+  { id, label }: { id: string; label: string },
+): Diagram {
+  const drawing = render(source);
+  const size = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(drawing);
+  if (!size || !/<(?:g|line|rect|polyline)\b/.test(drawing))
+    throw new Error("nothing to draw");
+  const { left, top, width, height } = bounds(
+    drawing,
+    Number(size[1]),
+    Number(size[2]),
+  );
+  const description = describe(drawing);
+  const body = shapeNodes(
+    drawing
+      .slice(drawing.indexOf(">") + 1, drawing.lastIndexOf("</svg>"))
+      // The renderer's style block loads its font from Google and repeats the
+      // colors on every diagram; styles.css has both.
+      .replace(/<style>[\s\S]*?<\/style>/g, ""),
+  )
+    .replace(
+      /<polyline (class="edge"[^>]*?) points="([^"]*)"/g,
+      (_, attributes: string, points: string) =>
+        `<path ${attributes} d="${roundedPath(points)}"`,
+    )
+    .replace(/ data-[\w-]+="[^"]*"/g, "")
+    .replace(/\bid="([\w-]+)"/g, `id="${id}-$1"`)
+    .replace(/url\(#([\w-]+)\)/g, `url(#${id}-$1)`)
+    .replace(/\d+\.\d{2,}/g, (value) => round(Number(value)))
+    .replace(/>\s+</g, "><")
+    .trim();
+  return {
+    width: Math.ceil(width),
+    svg:
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${[left, top, width, height].map(round).join(" ")}" role="img" aria-label="${escape(label)}"` +
+      (description
+        ? ` aria-describedby="${id}-description"><desc id="${id}-description">${escape(description)}</desc>`
+        : ">") +
+      `${body}</svg>`,
+  };
+}

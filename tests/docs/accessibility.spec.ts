@@ -8,8 +8,8 @@ const pages = [
   "/getting-started",
   "/factory/agents",
   "/factory/machines",
-  "/basics/account",
-  "/basics/accessibility",
+  "/basics/shortcuts",
+  "/integrations/code-hosts",
   "/reference/mcp",
 ];
 
@@ -35,23 +35,27 @@ test("deep pages keep the sidebar's labels whole and commands readable beside th
   await page.goto("/factory/autonomy");
   await page.waitForLoadState("networkidle");
   const sidebar = page.locator("#nd-sidebar");
-  await expect(
-    sidebar.getByRole("link", { name: "Autonomy and Done" }),
-  ).toHaveAttribute("data-active", "true");
-  expect(await sidebar.evaluate((element) => element.scrollLeft)).toBe(0);
-  // The pages are navigation: each group a heading over a list of links.
   const nav = sidebar.getByRole("navigation", { name: "Documentation" });
-  await expect(
-    nav.getByRole("heading", { level: 2, name: "Factory", exact: true }),
-  ).toBeVisible();
-  await expect(
+  await expect(nav.locator('a[aria-current="page"]')).toHaveAttribute(
+    "href",
+    "/factory/autonomy",
+  );
+  expect(await sidebar.evaluate((element) => element.scrollLeft)).toBe(0);
+  // The pages are navigation: each group a heading over a list of links. Only
+  // the group of this page is open.
+  const group = (name: string) =>
     nav
       .getByRole("listitem")
-      .filter({ has: page.getByRole("heading", { name: "Factory" }) })
-      .getByRole("list")
-      .getByRole("link", { name: "Autonomy and Done" }),
+      .filter({ has: page.getByRole("heading", { level: 2, name }) });
+  await expect(
+    group("Build").getByRole("list").locator('a[aria-current="page"]'),
   ).toBeVisible();
-  await expect(sidebar.locator("p", { hasText: "Concepts" })).toHaveCount(0);
+  await expect(group("Host").getByRole("link")).toHaveCount(0);
+  const host = group("Host").getByRole("button", { name: "Host" });
+  await expect(host).toHaveAttribute("aria-expanded", "false");
+  await host.press("Enter");
+  await group("Host").getByRole("link").first().click();
+  await expect(host).toHaveAttribute("aria-expanded", "true");
 
   await page.goto("/factory/machines");
   const block = page.locator("figure.shiki").first();
@@ -100,4 +104,29 @@ test("the MCP reference lists its areas as plain contents entries, never links i
   await expect(
     sidebar.getByRole("link", { name: "MCP tools", exact: true }),
   ).toHaveCount(1);
+});
+
+test("on a phone the navigation is a drawer the keyboard can enter and leave", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/factory/autonomy");
+  const open = page.getByRole("button", { name: "Open Sidebar" });
+  await open.press("Enter");
+  const drawer = page.locator("#nd-sidebar-mobile");
+  await expect(drawer.locator('a[aria-current="page"]')).toBeFocused();
+  await expectNoAccessibilityViolations(page, "navigation drawer");
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // Nothing makes the page wider than the narrowest phone.
+  await page.setViewportSize({ width: 320, height: 720 });
+  for (const path of pages) {
+    await page.goto(path);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      path,
+    ).toBeLessThanOrEqual(320);
+  }
 });

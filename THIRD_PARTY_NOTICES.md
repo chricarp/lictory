@@ -31,6 +31,12 @@ The UI uses Geist and Geist Mono through `@fontsource-variable/geist` and
 the [Geist](LICENSES/geist.txt) and [Geist Mono](LICENSES/geist-mono.txt) notices
 when distributing the font files; keep the reserved font-name terms intact.
 
+The websites set their headings in
+[Special Gothic](https://github.com/AlistairMcCready/Special-Gothic), under the
+SIL Open Font License 1.1. The Latin subset (from `@fontsource-variable/special-gothic`
+6.0.0) is `packages/ui/src/fonts/special-gothic-latin-wght.woff2`; preserve its
+[notice](LICENSES/special-gothic.txt).
+
 Lucide React supplies icons and contains ISC and Feather-derived MIT notices.
 The complete installed notice is retained in [LICENSES/lucide.txt](LICENSES/lucide.txt).
 Other bundled dependencies also have notice obligations: generate a report for
@@ -61,6 +67,8 @@ where the build removes the original `node_modules` files.
 The initial installed macOS ARM64 tree includes these cases for artifact review:
 
 - Geist fonts: OFL-1.1; caniuse-lite data: CC-BY-4.0.
+- elkjs: EPL-2.0. beautiful-mermaid (MIT) uses it to lay out the documentation's
+  diagrams while the site builds; the site ships only the drawings.
 - lightningcss, axe-core and @postgresql-typed/oids: MPL-2.0 declarations.
 - sharp's libvips binary package: LGPL-3.0-or-later declaration, including its
   own dependencies. [sharp documents these dependencies](https://sharp.pixelplumbing.com/).

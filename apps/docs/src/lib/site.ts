@@ -26,6 +26,23 @@ export function markdownPath(url: string) {
   return url === "/" ? "/index.md" : `${url}.md`;
 }
 
+/** Ways to hand a page to an assistant, beside its title. */
+export function assistantLinks(url: string) {
+  const markdown = markdownPath(url);
+  const prompt = `Read ${absoluteUrl(markdown)}. I have questions about it.`;
+  return [
+    {
+      label: "Open in Claude",
+      href: `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`,
+    },
+    {
+      label: "Open in ChatGPT",
+      href: `https://chatgpt.com/?${new URLSearchParams({ prompt, hints: "search" })}`,
+    },
+    { label: "View as Markdown", href: markdown },
+  ];
+}
+
 /** The website's social card, shared by every documentation page. */
 export const socialImage = {
   url: `${site.website}/og/marketing`,

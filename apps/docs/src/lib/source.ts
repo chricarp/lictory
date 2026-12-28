@@ -1,5 +1,8 @@
 import { loader } from "fumadocs-core/source";
+import { applyMdxPreset } from "fumadocs-mdx/config";
 import { defineDocs } from "fumadocs-mdx/macro";
+
+import { rehypeFigures } from "@lictory/docs/lib/mdx/rehype-figures";
 
 // Compiled at build time from content/docs (MDX pages and meta.json order).
 // Each page also keeps a Markdown copy (getText("processed")) for /<page>.md
@@ -8,6 +11,10 @@ import { defineDocs } from "fumadocs-mdx/macro";
 const docs = defineDocs({
   dir: "content/docs",
   docs: {
+    mdxOptions: applyMdxPreset({
+      // Before code highlighting, which would take the Mermaid fences.
+      rehypePlugins: (plugins) => [rehypeFigures, ...plugins],
+    }),
     postprocess: {
       includeProcessedMarkdown: {
         headingIds: false,
@@ -20,15 +27,9 @@ const docs = defineDocs({
           "Card",
           "Callout",
           "Cli",
-          "CliNotice",
           "CliReference",
-          "AgentWorkplaces",
-          "FactoryLoop",
-          "ReadyToDone",
-          "Lifecycle",
-          "DirectPublishing",
-          "ReviewedChange",
-          "SpaceAccess",
+          "Scene",
+          "Home",
         ],
       },
     },
