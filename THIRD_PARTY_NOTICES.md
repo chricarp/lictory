@@ -31,6 +31,12 @@ The UI uses Geist and Geist Mono through `@fontsource-variable/geist` and
 the [Geist](LICENSES/geist.txt) and [Geist Mono](LICENSES/geist-mono.txt) notices
 when distributing the font files; keep the reserved font-name terms intact.
 
+The websites set their headings in
+[Special Gothic](https://github.com/AlistairMcCready/Special-Gothic), under the
+SIL Open Font License 1.1. The Latin subset (from `@fontsource-variable/special-gothic`
+6.0.0) is `packages/ui/src/fonts/special-gothic-latin-wght.woff2`; preserve its
+[notice](LICENSES/special-gothic.txt).
+
 Lucide React supplies icons and contains ISC and Feather-derived MIT notices.
 The complete installed notice is retained in [LICENSES/lucide.txt](LICENSES/lucide.txt).
 Other bundled dependencies also have notice obligations: generate a report for
