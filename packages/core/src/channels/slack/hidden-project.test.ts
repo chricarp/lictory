@@ -50,8 +50,8 @@ let f: HiddenProject;
 const app = {
   appId: "A0HIDDEN",
   clientId: "1000001.2000001",
-  clientSecret: "01aabbccddeeff00112233445566778",
-  signingSecret: "01ffeeddccbbaa99887766554433221",
+  clientSecret: "01".repeat(16),
+  signingSecret: "02".repeat(16),
   teamId: "T0HIDDEN",
   teamName: "Fjord",
   botUserId: "U0BOT",
