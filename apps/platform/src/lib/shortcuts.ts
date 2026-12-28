@@ -1,6 +1,7 @@
 import type { OrganizationParts, Part } from "@lictory/core/contracts/parts";
 import { paths } from "@lictory/core/lib/paths";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { tr, trc, msg, type Message } from "@lictory/core/i18n/text";
 
 // Shortcuts named beside their controls, as this platform writes them.
 const onMac =
@@ -27,7 +28,7 @@ export type Shortcut = {
   keys: readonly string[];
   // Always-on alternative unaffected by the single-key preference (WCAG 2.1.4).
   fallbackKeys?: readonly string[];
-  label: string;
+  label: Message;
   scope: ShortcutScope;
   singleKey: boolean;
   // Exists only where the organization uses this part of Lictory.
@@ -35,11 +36,12 @@ export type Shortcut = {
   action?: ShellShortcutAction;
 };
 
-export const shortcutScopes: readonly { id: ShortcutScope; label: string }[] = [
-  { id: "global", label: "Workspace" },
-  { id: "navigation", label: "Navigation" },
-  { id: "list", label: "Work item list" },
-];
+export const shortcutScopes: readonly { id: ShortcutScope; label: Message }[] =
+  [
+    { id: "global", label: msg("Workspace") },
+    { id: "navigation", label: msg("Navigation") },
+    { id: "list", label: msg("Work item list") },
+  ];
 
 // Single source of truth for workspace shortcuts; read by the shell keydown
 // handler and the shortcuts reference dialog.
@@ -47,7 +49,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "command-palette",
     keys: ["Mod", "k"],
-    label: "Command palette",
+    label: msg("Command palette"),
     scope: "global",
     singleKey: false,
     action: { type: "toggle-palette" },
@@ -55,7 +57,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "search",
     keys: ["/"],
-    label: "Search",
+    label: msg("Search"),
     scope: "global",
     singleKey: true,
     action: { type: "open-palette" },
@@ -63,7 +65,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "toggle-litto",
     keys: ["Mod", "j"],
-    label: "Toggle Litto",
+    label: msg("Toggle Litto"),
     scope: "global",
     singleKey: false,
     part: "work",
@@ -71,7 +73,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "new-task",
     keys: ["n"],
-    label: "New task",
+    label: msg("New task"),
     scope: "global",
     singleKey: true,
     part: "factory",
@@ -80,7 +82,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "create-item",
     keys: ["c"],
-    label: "Create work item",
+    label: msg("Create work item"),
     scope: "global",
     singleKey: true,
     part: "work",
@@ -89,7 +91,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "toggle-sidebar",
     keys: ["["],
-    label: "Toggle sidebar",
+    label: msg("Toggle sidebar"),
     scope: "global",
     singleKey: true,
     action: { type: "toggle-sidebar" },
@@ -97,7 +99,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "shortcuts",
     keys: ["?"],
-    label: "Keyboard shortcuts",
+    label: msg("Keyboard shortcuts"),
     scope: "global",
     singleKey: true,
     action: { type: "toggle-shortcuts" },
@@ -105,7 +107,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-home",
     keys: ["g", "h"],
-    label: "Go to Home",
+    label: msg("Go to Home"),
     scope: "navigation",
     singleKey: true,
     action: { type: "navigate", href: paths.org },
@@ -113,7 +115,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-inbox",
     keys: ["g", "i"],
-    label: "Go to Inbox",
+    label: msg("Go to Inbox"),
     scope: "navigation",
     singleKey: true,
     action: { type: "navigate", href: paths.inbox },
@@ -121,7 +123,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-channels",
     keys: ["g", "c"],
-    label: "Go to Channels",
+    label: msg("Go to Channels"),
     scope: "navigation",
     singleKey: true,
     part: "work",
@@ -130,7 +132,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-agents",
     keys: ["g", "f"],
-    label: "Go to Agents",
+    label: msg("Go to Agents"),
     scope: "navigation",
     singleKey: true,
     part: "factory",
@@ -139,7 +141,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-code",
     keys: ["g", "d"],
-    label: "Go to Changes",
+    label: msg("Go to Changes"),
     scope: "navigation",
     singleKey: true,
     part: "factory",
@@ -148,7 +150,7 @@ export const shortcuts: readonly Shortcut[] = [
   {
     id: "go-spaces",
     keys: ["g", "s"],
-    label: "Go to Spaces",
+    label: msg("Go to Spaces"),
     scope: "navigation",
     singleKey: true,
     part: "work",
@@ -158,7 +160,7 @@ export const shortcuts: readonly Shortcut[] = [
     id: "list-next",
     keys: ["j"],
     fallbackKeys: ["ArrowDown"],
-    label: "Next item",
+    label: msg("Next item"),
     scope: "list",
     singleKey: true,
   },
@@ -166,7 +168,7 @@ export const shortcuts: readonly Shortcut[] = [
     id: "list-previous",
     keys: ["k"],
     fallbackKeys: ["ArrowUp"],
-    label: "Previous item",
+    label: msg("Previous item"),
     scope: "list",
     singleKey: true,
   },
@@ -174,21 +176,21 @@ export const shortcuts: readonly Shortcut[] = [
     id: "list-open",
     keys: ["o"],
     fallbackKeys: ["Enter"],
-    label: "Open item",
+    label: msg("Open item"),
     scope: "list",
     singleKey: true,
   },
   {
     id: "list-select",
     keys: ["x"],
-    label: "Select item",
+    label: msg("Select item"),
     scope: "list",
     singleKey: true,
   },
   {
     id: "list-clear-selection",
     keys: ["Escape"],
-    label: "Clear selection",
+    label: msg("Clear selection"),
     scope: "list",
     singleKey: false,
   },
@@ -196,7 +198,7 @@ export const shortcuts: readonly Shortcut[] = [
     id: "list-item-menu",
     keys: ["Shift+F10"],
     fallbackKeys: ["ContextMenu"],
-    label: "Item actions",
+    label: msg("Item actions"),
     scope: "list",
     singleKey: false,
   },
@@ -216,7 +218,7 @@ export type ShortcutPrefix = {
 
 export type DisplayedShortcut = {
   id: string;
-  label: string;
+  label: Message;
   scope: ShortcutScope;
   bindings: readonly (readonly string[])[];
 };
@@ -476,28 +478,28 @@ export function formatKeyLabel(
   switch (key) {
     case "Mod":
       return mac
-        ? { text: "⌘", spoken: "Command" }
-        : { text: "Ctrl", spoken: "Control" };
+        ? { text: "⌘", spoken: trc("key", "Command") }
+        : { text: "Ctrl", spoken: tr("Control") };
     case "ArrowDown":
-      return { text: "↓", spoken: "Down arrow" };
+      return { text: "↓", spoken: tr("Down arrow") };
     case "ArrowUp":
-      return { text: "↑", spoken: "Up arrow" };
+      return { text: "↑", spoken: tr("Up arrow") };
     case "Enter":
-      return { text: "↵", spoken: "Enter" };
+      return { text: "↵", spoken: trc("key", "Enter") };
     case "Escape":
-      return { text: "Esc", spoken: "Escape" };
+      return { text: "Esc", spoken: tr("Escape") };
     case "?":
-      return { text: "?", spoken: "Question mark" };
+      return { text: "?", spoken: tr("Question mark") };
     case "/":
-      return { text: "/", spoken: "Slash" };
+      return { text: "/", spoken: trc("key", "Slash") };
     case "[":
-      return { text: "[", spoken: "Left bracket" };
+      return { text: "[", spoken: tr("Left bracket") };
     case "Shift+F10":
       return mac
         ? { text: "⇧F10", spoken: "Shift F10" }
         : { text: "Shift F10" };
     case "ContextMenu":
-      return { text: "Menu", spoken: "Menu key" };
+      return { text: "Menu", spoken: tr("Menu key") };
     default:
       return { text: key.length === 1 ? key.toUpperCase() : key };
   }

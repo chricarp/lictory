@@ -23,6 +23,7 @@ import { Button } from "@lictory/ui/button";
 import { Input } from "@lictory/ui/input";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { ColorDot } from "@lictory/platform/components/items/labels";
+import { colorNames } from "@lictory/platform/components/settings/project-shared";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
@@ -30,6 +31,7 @@ import {
   SettingsSection,
   SettingsSubheading,
 } from "@lictory/platform/components/workspace/settings-section";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 // Project-scoped labels and milestones. Archiving is reversible and keeps every
 // historical assignment; nothing here deletes.
@@ -63,17 +65,20 @@ export function LabelsAndMilestones({
     try {
       await mutate(command);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The change was not saved.");
+      setError(errorText(e, tr("The change was not saved.")));
     }
   };
   return (
     <SettingsSection
       id="labels"
       icon={<Tags />}
-      title={work ? "Labels & milestones" : "Labels"}
+      title={work ? tr("Labels & milestones") : tr("Labels")}
     >
-      {work && <SettingsSubheading>Labels</SettingsSubheading>}
-      <SettingsList isEmpty={projectLabels.length === 0} empty="No labels yet.">
+      {work && <SettingsSubheading>{tr("Labels")}</SettingsSubheading>}
+      <SettingsList
+        isEmpty={projectLabels.length === 0}
+        empty={tr("No labels yet.")}
+      >
         {projectLabels.map((l) => (
           <LabelRow
             key={l.id}
@@ -99,10 +104,10 @@ export function LabelsAndMilestones({
 
       {work && (
         <div className="border-t border-border">
-          <SettingsSubheading>Milestones</SettingsSubheading>
+          <SettingsSubheading>{tr("Milestones")}</SettingsSubheading>
           <SettingsList
             isEmpty={projectMilestones.length === 0}
-            empty="No milestones yet."
+            empty={tr("No milestones yet.")}
           >
             {projectMilestones.map((m) => (
               <MilestoneRow
@@ -167,7 +172,9 @@ function LabelRow({
           <button
             {...props}
             disabled={!canEdit}
-            aria-label={`Color: ${label.color}`}
+            aria-label={tr("Color: {color}", {
+              color: tr(colorNames[label.color]),
+            })}
             className="grid size-6 place-items-center rounded-md hover:bg-muted"
           >
             <ColorDot color={label.color} />
@@ -175,10 +182,10 @@ function LabelRow({
         )}
       >
         <Picker
-          title="Color"
+          title={tr("Color")}
           options={labelColors.map((c) => ({
             value: c,
-            label: c,
+            label: tr(colorNames[c]),
             icon: <ColorDot color={c} />,
           }))}
           value={label.color}
@@ -194,18 +201,20 @@ function LabelRow({
           void update({ name: name.trim() })
         }
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        aria-label={`Label name ${label.name}`}
+        aria-label={tr("Label name {label}", { label: label.name })}
         disabled={!canEdit}
         className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 outline-none focus:bg-muted enabled:hover:bg-muted touch:text-base"
       />
       <span className="text-xs text-muted-foreground tabular-nums">
-        {count} item{count === 1 ? "" : "s"}
+        {tr({ one: "{count} item", other: "{count} items" }, { count })}
       </span>
       {canEdit && (
         <Button
           size="icon"
           variant="ghost"
-          aria-label={label.archivedAt ? "Restore label" : "Archive label"}
+          aria-label={
+            label.archivedAt ? tr("Restore label") : tr("Archive label")
+          }
           onClick={() => void update({ archived: !label.archivedAt })}
         >
           {label.archivedAt ? (
@@ -241,9 +250,7 @@ function NewLabel({ projectId }: { projectId: string }) {
           });
           setName("");
         } catch (err) {
-          setError(
-            err instanceof Error ? err.message : "Could not create label.",
-          );
+          setError(errorText(err, tr("Could not create label.")));
         }
       }}
     >
@@ -253,7 +260,7 @@ function NewLabel({ projectId }: { projectId: string }) {
           <button
             {...props}
             type="button"
-            aria-label={`Color: ${color}`}
+            aria-label={tr("Color: {color}", { color: tr(colorNames[color]) })}
             className="grid size-8 shrink-0 place-items-center rounded-md border border-border bg-card hover:bg-muted"
           >
             <ColorDot color={color} />
@@ -261,10 +268,10 @@ function NewLabel({ projectId }: { projectId: string }) {
         )}
       >
         <Picker
-          title="Color"
+          title={tr("Color")}
           options={labelColors.map((c) => ({
             value: c,
-            label: c,
+            label: tr(colorNames[c]),
             icon: <ColorDot color={c} />,
           }))}
           value={color}
@@ -275,11 +282,11 @@ function NewLabel({ projectId }: { projectId: string }) {
         className="h-8 max-w-xs rounded-md text-sm"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="New label"
-        aria-label="New label name"
+        placeholder={tr("New label")}
+        aria-label={tr("New label name")}
       />
       <Button type="submit" variant="secondary" disabled={!name.trim()}>
-        Add label
+        {tr("Add label")}
       </Button>
       {error && (
         <span role="alert" className="text-xs text-destructive">
@@ -325,7 +332,9 @@ function MilestoneRow({
           void update({ name: name.trim() })
         }
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-        aria-label={`Milestone name ${milestone.name}`}
+        aria-label={tr("Milestone name {milestone}", {
+          milestone: milestone.name,
+        })}
         disabled={!canEdit}
         className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 outline-none focus:bg-muted enabled:hover:bg-muted touch:text-base"
       />
@@ -333,13 +342,15 @@ function MilestoneRow({
         type="date"
         value={date}
         onChange={(e) => void update({ targetDate: e.target.value || null })}
-        aria-label={`Target date for ${milestone.name}`}
+        aria-label={tr("Target date for {milestone}", {
+          milestone: milestone.name,
+        })}
         disabled={!canEdit}
         className="h-7 rounded-md border bg-card px-1 text-xs touch:text-base"
         title={
           milestone.targetDate
             ? formatDate(milestone.targetDate)
-            : "No target date"
+            : tr("No target date")
         }
       />
       <DropdownSelect
@@ -347,25 +358,27 @@ function MilestoneRow({
         onValueChange={(value) =>
           void update({ status: value as MilestoneStatus })
         }
-        aria-label={`Status for ${milestone.name}`}
+        aria-label={tr("Status for {milestone}", { milestone: milestone.name })}
         disabled={!canEdit}
         size="sm"
       >
         {milestoneStatuses.map((s) => (
           <DropdownSelectOption key={s} value={s}>
-            {milestoneStatusMeta[s]}
+            {tr(milestoneStatusMeta[s])}
           </DropdownSelectOption>
         ))}
       </DropdownSelect>
       <span className="text-xs text-muted-foreground tabular-nums">
-        {count} item{count === 1 ? "" : "s"}
+        {tr({ one: "{count} item", other: "{count} items" }, { count })}
       </span>
       {canEdit && (
         <Button
           size="icon"
           variant="ghost"
           aria-label={
-            milestone.archivedAt ? "Restore milestone" : "Archive milestone"
+            milestone.archivedAt
+              ? tr("Restore milestone")
+              : tr("Archive milestone")
           }
           onClick={() => void update({ archived: !milestone.archivedAt })}
         >
@@ -403,9 +416,7 @@ function NewMilestone({ projectId }: { projectId: string }) {
           setName("");
           setDate("");
         } catch (err) {
-          setError(
-            err instanceof Error ? err.message : "Could not create milestone.",
-          );
+          setError(errorText(err, tr("Could not create milestone.")));
         }
       }}
     >
@@ -413,18 +424,18 @@ function NewMilestone({ projectId }: { projectId: string }) {
         className="h-8 flex-1 rounded-md text-sm"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placeholder="New milestone (e.g. Q3 release)"
-        aria-label="New milestone name"
+        placeholder={tr("New milestone (e.g. Q3 release)")}
+        aria-label={tr("New milestone name")}
       />
       <input
         type="date"
         value={date}
         onChange={(e) => setDate(e.target.value)}
-        aria-label="New milestone target date"
+        aria-label={tr("New milestone target date")}
         className="h-8 rounded-md border bg-card px-2 text-sm touch:text-base"
       />
       <Button type="submit" variant="secondary" disabled={!name.trim()}>
-        Add milestone
+        {tr("Add milestone")}
       </Button>
       {error && (
         <span role="alert" className="text-xs text-destructive">

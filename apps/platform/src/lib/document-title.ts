@@ -4,6 +4,7 @@ import {
   views,
   type Project,
 } from "@lictory/core/lib/work-items";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 export const productName = "Lictory";
 
@@ -29,48 +30,48 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
   const context = ctx.project?.name ?? ctx.organization.name;
   switch (first) {
     case undefined:
-      parts.push("Home", ctx.organization.name);
+      parts.push(tr("Home"), ctx.organization.name);
       break;
     case "channels":
-      parts.push("Channels", ctx.organization.name);
+      parts.push(tr("Channels"), ctx.organization.name);
       break;
     case "factory":
       parts.push(
         second === "machines"
-          ? "Machines"
+          ? tr("Machines")
           : second === "sessions"
-            ? "Agent activity"
-            : "Agents",
+            ? tr("Agent activity")
+            : tr("Agents"),
         ctx.organization.name,
       );
       break;
     case "code":
-      parts.push("Changes", ctx.organization.name);
+      parts.push(tr("Changes"), ctx.organization.name);
       break;
     case "search":
-      parts.push("Search", ctx.organization.name);
+      parts.push(tr("Search"), ctx.organization.name);
       break;
     case "intelligence":
       parts.push("Litto", ctx.organization.name);
       break;
     case "inbox":
-      parts.push("Inbox", ctx.organization.name);
+      parts.push(tr("Inbox"), ctx.organization.name);
       break;
     case "settings":
-      parts.push("Settings", ctx.organization.name);
+      parts.push(tr("Settings"), ctx.organization.name);
       break;
     case "spaces": {
-      const space = ctx.space?.name ?? "Space";
-      if (second === undefined) parts.push("Spaces", ctx.organization.name);
+      const space = ctx.space?.name ?? tr("Space");
+      if (second === undefined) parts.push(tr("Spaces"), ctx.organization.name);
       else if (third === "pages") {
         if (ctx.page) parts.push(ctx.page.title);
         parts.push(space);
-      } else if (third === "settings") parts.push("Settings", space);
+      } else if (third === "settings") parts.push(tr("Settings"), space);
       else parts.push(space, ctx.organization.name);
       break;
     }
     case "account":
-      parts.push("Account");
+      parts.push(tr("Account"));
       break;
     case "items":
       if (second) parts.push(decodeURIComponent(second).toUpperCase());
@@ -85,7 +86,9 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
       ) {
         if (third === undefined)
           parts.push(
-            ctx.organization.parts?.work === false ? "Tasks" : "All items",
+            ctx.organization.parts?.work === false
+              ? tr("Tasks")
+              : tr("All items"),
             context,
           );
         else {
@@ -93,15 +96,15 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
           if (title) parts.push(title);
           parts.push(context);
         }
-      } else if (second === "proposals") parts.push("Proposals", context);
-      else if (second === "refinement") parts.push("Refinement", context);
-      else if (second === "board") parts.push("Board", context);
-      else if (second === "backlog") parts.push("Backlog", context);
-      else if (second === "queue") parts.push("Agent queue", context);
-      else if (second === "reviews") parts.push("Needs my review", context);
+      } else if (second === "proposals") parts.push(tr("Proposals"), context);
+      else if (second === "refinement") parts.push(tr("Refinement"), context);
+      else if (second === "board") parts.push(tr("Board"), context);
+      else if (second === "backlog") parts.push(tr("Backlog"), context);
+      else if (second === "queue") parts.push(tr("Agent queue"), context);
+      else if (second === "reviews") parts.push(tr("Needs my review"), context);
       else if (second === "views" && third) {
         const view = views.find((v) => v.id === third);
-        parts.push(view?.label ?? "View", context);
+        parts.push(view ? tr(view.label) : trc("noun", "View"), context);
       } else parts.push(context);
     }
   }

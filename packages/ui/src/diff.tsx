@@ -1,5 +1,6 @@
 import { cn } from "@lictory/core/lib/utils";
 import { diffLines, type DiffLine } from "@lictory/core/contracts/diff";
+import { tr } from "@lictory/core/i18n/text";
 
 export {
   diffLines,
@@ -24,7 +25,7 @@ export function RevisionDiff({
   if (!changed.some(Boolean))
     return (
       <p className={cn("text-sm text-muted-foreground", className)}>
-        No text changes between these revisions.
+        {tr("No text changes between these revisions.")}
       </p>
     );
   const visible = lines.map((_, i) => {
@@ -54,7 +55,13 @@ export function RevisionDiff({
             key={i}
             className="bg-muted/40 px-3 text-center text-[11px] text-muted-foreground select-none"
           >
-            ··· {row.count} unchanged line{row.count === 1 ? "" : "s"} ···
+            {tr(
+              {
+                one: "··· {count} unchanged line ···",
+                other: "··· {count} unchanged lines ···",
+              },
+              { count: row.count },
+            )}
           </div>
         ) : (
           <div

@@ -12,6 +12,7 @@ import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { SlackMark } from "@lictory/platform/components/identity/slack-mark";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // What the organization's administrators must fix for work to go on, on
 // their Home: machines of the organization that are offline or were never
@@ -92,19 +93,23 @@ function Health() {
           leading={<CircleOff aria-hidden className="text-destructive" />}
           title={
             started
-              ? `${runner.name} is offline`
-              : `${runner.name} was never started`
+              ? tr("{runner} is offline", { runner: runner.name })
+              : tr("{runner} was never started", { runner: runner.name })
           }
           meta={
             started && runner.lastSeenAt
-              ? `Last seen ${relativeTime(runner.lastSeenAt)}. ${
+              ? `${tr("Last seen {time}.", { time: relativeTime(runner.lastSeenAt) })} ${
                   held === 0
-                    ? "No session needs it. Restart or revoke it."
-                    : held === 1
-                      ? "1 session waits until it is back."
-                      : `${held} sessions wait until it is back.`
+                    ? tr("No session needs it. Restart or revoke it.")
+                    : tr(
+                        {
+                          one: "{count} session waits until it is back.",
+                          other: "{count} sessions wait until it is back.",
+                        },
+                        { count: held },
+                      )
                 }`
-              : "Run its start command on that machine."
+              : tr("Run its start command on that machine.")
           }
         />
       );
@@ -114,12 +119,16 @@ function Health() {
         key="stranded"
         href={factoryPaths.machines(org)}
         leading={<Server aria-hidden className="text-warning" />}
-        title={
-          stranded.length === 1
-            ? "1 queued session waits for a machine"
-            : `${stranded.length} queued sessions wait for a machine`
-        }
-        meta="No machine that can run its agent is online. Start or connect one."
+        title={tr(
+          {
+            one: "{count} queued session waits for a machine",
+            other: "{count} queued sessions wait for a machine",
+          },
+          { count: stranded.length },
+        )}
+        meta={tr(
+          "No machine that can run its agent is online. Start or connect one.",
+        )}
       />
     ),
     ...brokenHosts.map((connection) => (
@@ -127,10 +136,15 @@ function Health() {
         key={`code:${connection.id}`}
         href={paths.settings(org, "code")}
         leading={<GitBranch aria-hidden className="text-destructive" />}
-        title={`${connection.name} needs attention`}
+        title={tr("{connection} needs attention", {
+          connection: connection.name,
+        })}
         meta={
-          connection.lastError ??
-          "Its credential stopped working. Replace it to resume pull requests and checks."
+          connection.lastError
+            ? trServer(connection.lastError)
+            : tr(
+                "Its credential stopped working. Replace it to resume pull requests and checks.",
+              )
         }
       />
     )),
@@ -139,10 +153,13 @@ function Health() {
         key="slack"
         href={paths.settings(org, "integrations")}
         leading={<SlackMark />}
-        title="Slack needs attention"
+        title={tr("Slack needs attention")}
         meta={
-          slack.lastError ??
-          "Slack refused the app's token. Reinstall it to resume mirroring."
+          slack.lastError
+            ? trServer(slack.lastError)
+            : tr(
+                "Slack refused the app's token. Reinstall it to resume mirroring.",
+              )
         }
       />
     ),
@@ -160,14 +177,22 @@ function Health() {
               : undefined
           }
           leading={<Cog aria-hidden className="text-destructive" />}
-          title={project ? `${project.key}: ${problem.title}` : problem.title}
-          meta={problem.detail}
+          title={
+            project
+              ? `${project.key}: ${trServer(problem.title)}`
+              : trServer(problem.title)
+          }
+          meta={trServer(problem.detail)}
         />
       );
     }),
   ].filter(Boolean);
   return (
-    <Panel title="Needs an administrator" icon={<Wrench />} count={rows.length}>
+    <Panel
+      title={tr("Needs an administrator")}
+      icon={<Wrench />}
+      count={rows.length}
+    >
       {rows}
     </Panel>
   );

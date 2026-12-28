@@ -15,35 +15,39 @@ import { StatusPage } from "@lictory/ui/status-page";
 import { StateIllustration } from "@lictory/ui/state-illustration";
 import { trackRenderFailure } from "@lictory/core/lib/analytics/client";
 import { Link } from "@lictory/platform/lib/navigation";
-import { ServerUnreachableError } from "@lictory/platform/lib/session";
+import {
+  ServerUnreachableError,
+  SessionCheckError,
+} from "@lictory/platform/lib/session";
 import { PageTitle } from "@lictory/platform/routes/title";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 function describeWorkspaceError(error: unknown) {
-  const message = error instanceof Error ? error.message : "";
+  const message = errorText(error, "");
 
   if (error instanceof ServerUnreachableError)
     return {
       icon: CloudOff,
       tone: "warning" as const,
-      title: "Couldn’t reach the server",
-      body: "Check your connection and retry.",
-      retry: "Retry",
+      title: tr("Couldn’t reach the server"),
+      body: tr("Check your connection and retry."),
+      retry: tr("Retry"),
     };
 
   if (/access is unavailable|organization access/i.test(message))
     return {
       icon: ShieldOff,
       tone: "danger" as const,
-      title: "Access is unavailable",
-      body: "Sign in again or open a workspace you still belong to.",
+      title: tr("Access is unavailable"),
+      body: tr("Sign in again or open a workspace you still belong to."),
     };
 
   if (/indexeddb|browser storage|local persistence/i.test(message))
     return {
       icon: HardDrive,
       tone: "warning" as const,
-      title: "This browser cannot save work",
-      body: "Enable IndexedDB, or try a different browser.",
+      title: tr("This browser cannot save work"),
+      body: tr("Enable IndexedDB, or try a different browser."),
     };
 
   if (
@@ -54,23 +58,23 @@ function describeWorkspaceError(error: unknown) {
     return {
       icon: CloudOff,
       tone: "warning" as const,
-      title: "The workspace could not be opened",
-      body: "Check your connection and try again.",
+      title: tr("The workspace could not be opened"),
+      body: tr("Check your connection and try again."),
     };
 
-  if (/session could not be checked/i.test(message))
+  if (error instanceof SessionCheckError)
     return {
       icon: RotateCcw,
       tone: "warning" as const,
-      title: "The workspace could not be opened",
+      title: tr("The workspace could not be opened"),
       body: message,
     };
 
   return {
     icon: CircleAlert,
     tone: "danger" as const,
-    title: "The workspace could not be opened",
-    body: "An unexpected error interrupted this page. Try again.",
+    title: tr("The workspace could not be opened"),
+    body: tr("An unexpected error interrupted this page. Try again."),
     detail: import.meta.env.DEV && message ? message : undefined,
   };
 }
@@ -99,10 +103,10 @@ export function WorkspaceError({ error, reset }: ErrorComponentProps) {
               void router.invalidate().finally(reset);
             }}
           >
-            {"retry" in described ? described.retry : "Try again"}
+            {"retry" in described ? described.retry : tr("Try again")}
           </Button>
           <Button size="lg" variant="secondary" render={<Link href="/" />}>
-            Go to your workspace
+            {tr("Go to your workspace")}
           </Button>
         </>
       }
@@ -115,19 +119,19 @@ export function WorkspaceError({ error, reset }: ErrorComponentProps) {
 export function WorkspaceNotFound() {
   return (
     <>
-      <PageTitle title="Not found" />
+      <PageTitle title={tr("Not found")} />
       <StatusPage
         illustration="search"
         brand={<Logo href="/" />}
         icon={Search}
-        title="This workspace was not found"
+        title={tr("This workspace was not found")}
         actions={
           <Button size="lg" render={<Link href="/" />}>
-            Go to your workspace
+            {tr("Go to your workspace")}
           </Button>
         }
       >
-        You may not have access, or the address is misspelled.
+        {tr("You may not have access, or the address is misspelled.")}
       </StatusPage>
     </>
   );
@@ -151,13 +155,15 @@ export function RootError({ error, reset }: ErrorComponentProps) {
       <main className="recovery-page">
         <div className="recovery-content">
           <StateIllustration kind="recovery" />
-          <h1 style={{ fontSize: 24 }}>Lictory could not open this page</h1>
+          <h1 style={{ fontSize: 24 }}>
+            {tr("Lictory could not open this page")}
+          </h1>
           <p style={{ fontSize: 14, lineHeight: 1.7 }}>
-            An unexpected error interrupted the page.
+            {tr("An unexpected error interrupted the page.")}
           </p>
           <div className="recovery-actions">
-            <button onClick={reset}>Try again</button>
-            <a href="/">Open workspace</a>
+            <button onClick={reset}>{tr("Try again")}</button>
+            <a href="/">{tr("Open workspace")}</a>
           </div>
         </div>
       </main>

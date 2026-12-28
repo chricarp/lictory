@@ -5,6 +5,7 @@ import { buttonClass } from "@lictory/ui/button";
 import { DropdownItem } from "@lictory/ui/dropdown";
 import { cn } from "@lictory/core/lib/utils";
 import { notificationRequest } from "@lictory/platform/components/notifications/client";
+import { tr } from "@lictory/core/i18n/text";
 
 // Last known explicit choice per item, so revisiting an item shows its button
 // immediately while the request below revalidates it.
@@ -83,7 +84,7 @@ export function WatchButton({
         ) : (
           <BellOff className="size-3.5 text-muted-foreground" aria-hidden />
         )}
-        {watching ? "Watching" : "Watch"}
+        {watching ? tr("Watching") : tr("Watch")}
       </Toggle>
     );
   return (
@@ -91,7 +92,7 @@ export function WatchButton({
       pressed={watching}
       onPressedChange={() => void toggle()}
       className={cn(buttonClass({ variant: "ghost", size: "sm" }), className)}
-      title={watching ? "Stop watching" : "Get notified about changes"}
+      title={watching ? tr("Stop watching") : tr("Get notified about changes")}
     >
       {watching ? (
         <Bell className="size-3.5" />
@@ -99,7 +100,7 @@ export function WatchButton({
         <BellOff className="size-3.5" />
       )}
       <span className="max-sm:sr-only @max-[62rem]/frame:sr-only">
-        {watching ? "Watching" : "Watch"}
+        {watching ? tr("Watching") : tr("Watch")}
       </span>
     </Toggle>
   );

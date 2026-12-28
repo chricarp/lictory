@@ -6,6 +6,7 @@ import {
   type SpaceEntity,
 } from "@lictory/core/contracts/protocol";
 import { sameProposedChildren } from "@lictory/core/contracts/decomposition";
+import { tr } from "@lictory/core/i18n/text";
 
 // Text people wrote is kept in this browser until the server has accepted the
 // command that carries it. A rejected command (or a tab closed before the
@@ -25,85 +26,88 @@ export function authoredText(command: Command): AuthoredField[] {
     switch (command.type) {
       case "createProject":
         return [
-          { label: "Name", text: command.name },
+          { label: tr("Name"), text: command.name },
           !!command.description && {
-            label: "Description",
+            label: tr("Description"),
             text: command.description,
           },
         ];
       case "createWorkItem":
         return [
-          { label: "Title", text: command.title },
+          { label: tr("Title"), text: command.title },
           !!command.description && {
-            label: "Description",
+            label: tr("Description"),
             text: command.description,
           },
         ];
       case "recordDecision":
         return [
-          { label: "Conclusion", text: command.title },
-          { label: "Details", text: command.body },
+          { label: tr("Conclusion"), text: command.title },
+          { label: tr("Details"), text: command.body },
         ];
       case "updateSpecification":
         return [
-          { label: "Title", text: command.title },
-          { label: "Specification", text: command.content },
-          !!command.summary && { label: "Summary", text: command.summary },
+          { label: tr("Title"), text: command.title },
+          { label: tr("Specification"), text: command.content },
+          !!command.summary && { label: tr("Summary"), text: command.summary },
         ];
       case "createThread":
       case "replyToThread":
-        return [{ label: "Comment", text: command.body }];
+        return [{ label: tr("Comment"), text: command.body }];
       case "createSpace":
         return [
-          { label: "Name", text: command.name },
+          { label: tr("Name"), text: command.name },
           !!command.description && {
-            label: "Description",
+            label: tr("Description"),
             text: command.description,
           },
         ];
       case "updateSpace":
         return [
-          command.name !== undefined && { label: "Name", text: command.name },
+          command.name !== undefined && {
+            label: tr("Name"),
+            text: command.name,
+          },
           !!command.description && {
-            label: "Description",
+            label: tr("Description"),
             text: command.description,
           },
         ];
       case "createPage":
-        return [{ label: "Title", text: command.title }];
+        return [{ label: tr("Title"), text: command.title }];
       case "commitBranch":
         return [
-          { label: "Title", text: command.title },
-          { label: "Specification", text: command.content },
-          { label: "Commit message", text: command.message },
+          { label: tr("Title"), text: command.title },
+          { label: tr("Specification"), text: command.content },
+          { label: tr("Commit message"), text: command.message },
           command.proposedChildren !== undefined && {
-            label: "Proposed breakdown",
+            label: tr("Proposed breakdown"),
             text: JSON.stringify(command.proposedChildren, null, 2),
           },
         ];
       case "syncBranch":
         return [
-          !!command.title && { label: "Title", text: command.title },
+          !!command.title && { label: tr("Title"), text: command.title },
           command.content !== undefined && {
-            label: "Specification",
+            label: tr("Specification"),
             text: command.content,
           },
           command.proposedChildren !== undefined && {
-            label: "Proposed breakdown",
+            label: tr("Proposed breakdown"),
             text: JSON.stringify(command.proposedChildren, null, 2),
           },
         ];
       case "createPullRequest":
         return [
-          { label: "Title", text: command.title },
-          { label: "Description", text: command.description },
+          { label: tr("Title"), text: command.title },
+          { label: tr("Description"), text: command.description },
         ];
       case "createSuggestion":
       case "updateSuggestion":
         return [
-          { label: "Title", text: command.title },
-          { label: "Proposed text", text: command.replacement },
-          { label: "Rationale", text: command.rationale },
+          { label: tr("Title"), text: command.title },
+          { label: tr("Proposed text"), text: command.replacement },
+          { label: tr("Rationale"), text: command.rationale },
         ];
       default:
         return [];

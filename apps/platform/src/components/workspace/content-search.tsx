@@ -7,6 +7,7 @@ import {
   useSearchFreshness,
   useVisibleRefresh,
 } from "@lictory/platform/components/workspace/search-freshness";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 // Server content search for the command palette (searchKnowledge): what
 // published pages, specifications and decisions say, beyond the titles the
@@ -90,10 +91,10 @@ export function useContentSearch(
                   search: {
                     status: "error",
                     results: [],
-                    error:
-                      error instanceof Error
-                        ? error.message
-                        : "The search failed. Try again.",
+                    error: errorText(
+                      error,
+                      tr("The search failed. Try again."),
+                    ),
                   },
                 },
           );
@@ -160,8 +161,9 @@ export function StaleNotice({
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1.5 text-muted-foreground">
       <span>
-        Couldn’t refresh · last checked{" "}
-        {relativeTime(new Date(checkedAt).toISOString())}
+        {tr("Couldn’t refresh · last checked {time}", {
+          time: relativeTime(new Date(checkedAt).toISOString()),
+        })}
       </span>
       <span aria-hidden>·</span>
       <button
@@ -169,7 +171,7 @@ export function StaleNotice({
         onClick={onRetry}
         className="rounded-sm text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
       >
-        Retry
+        {tr("Retry")}
       </button>
     </span>
   );

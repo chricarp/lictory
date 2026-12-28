@@ -48,6 +48,7 @@ import {
   CompactSidebarContext,
   SidebarLink,
 } from "@lictory/platform/components/shell/sidebar-parts";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 export type SidebarUser = {
   name: string;
@@ -111,8 +112,10 @@ export function Sidebar({
             )}
             data-sidebar-toggle
             aria-keyshortcuts={singleKey ? "[" : undefined}
-            aria-label={compact ? "Expand app sidebar" : "Collapse app sidebar"}
-            title={`${compact ? "Expand app sidebar" : "Collapse app sidebar"}${singleKey ? "  [" : ""}`}
+            aria-label={
+              compact ? tr("Expand app sidebar") : tr("Collapse app sidebar")
+            }
+            title={`${compact ? tr("Expand app sidebar") : tr("Collapse app sidebar")}${singleKey ? "  [" : ""}`}
             aria-expanded={!compact}
             aria-controls={sidebarId}
             onClick={onCollapse}
@@ -135,11 +138,11 @@ export function Sidebar({
         <SidebarNew actions={newActions} compact={compact} />
         <button
           type="button"
-          aria-label="Search Lictory"
+          aria-label={tr("Search Lictory")}
           aria-keyshortcuts={
             singleKey ? "Meta+K Control+K /" : "Meta+K Control+K"
           }
-          title={`Search  ${shortcut}`}
+          title={`${tr("Search")}  ${shortcut}`}
           onClick={onSearch}
           className={cn(
             "flex h-8 items-center gap-2 rounded-lg text-[13px] text-muted-foreground focus-ring outline-none hover:bg-sidebar-accent hover:text-foreground",
@@ -149,14 +152,14 @@ export function Sidebar({
           )}
         >
           <Search className="size-4 shrink-0" aria-hidden />
-          {!compact && !newActions.length && "Search…"}
+          {!compact && !newActions.length && tr("Search…")}
         </button>
       </div>
       {/* The list keeps its scroll position across navigation and never
           scrolls by itself: the groups above (Channels, Direct messages)
           stay where I left them, whichever row becomes current. */}
       <nav
-        aria-label="Workspace"
+        aria-label={tr("Workspace")}
         className={cn(
           "flex min-h-0 flex-1 [scrollbar-width:thin] flex-col overflow-y-auto overscroll-contain px-2 pb-2",
           compact ? "items-center gap-1.5" : "gap-3.5",
@@ -192,7 +195,7 @@ export function Sidebar({
             }
             icon={<Settings />}
           >
-            Organization settings
+            {trc("sidebar", "Organization settings")}
           </SidebarLink>
         </div>
       </nav>
@@ -225,7 +228,11 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
           <button
             type="button"
             aria-label={
-              compact ? `Switch organization: ${organization.name}` : undefined
+              compact
+                ? tr("Switch organization: {organization}", {
+                    organization: organization.name,
+                  })
+                : undefined
             }
             title={compact ? organization.name : undefined}
             className={cn(
@@ -268,7 +275,7 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
       <MenuContent width={240} side={compact ? "right" : "bottom"}>
         <MenuGroup>
           <MenuLabel className="text-[11px] font-medium uppercase">
-            Organizations
+            {tr("Organizations")}
           </MenuLabel>
           {directory.organizations.map((o) => (
             <MenuItem
@@ -287,12 +294,12 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
         <MenuSeparator className="mx-0" />
         <MenuItem render={<Link href={paths.settings(organization.slug)} />}>
           <Settings className="size-3.5" aria-hidden />
-          Organization settings
+          {tr("Organization settings")}
         </MenuItem>
         {sessionUser?.canCreateOrganization && (
           <MenuItem render={<Link href={paths.newOrganization} />}>
             <Plus className="size-3.5" aria-hidden />
-            Create organization
+            {tr("Create organization")}
           </MenuItem>
         )}
         {app?.showServers && (
@@ -300,7 +307,7 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
             <MenuSeparator className="mx-0" />
             <MenuItem onSelect={() => app.showServers?.()}>
               <Server className="size-3.5" aria-hidden />
-              Servers…
+              {tr("Servers…")}
             </MenuItem>
           </>
         )}
@@ -330,8 +337,14 @@ function AccountMenu({
         render={
           <button
             type="button"
-            aria-label={`Account menu: ${user.name || user.email}`}
-            title={compact ? `Account: ${user.name || user.email}` : undefined}
+            aria-label={tr("Account menu: {user}", {
+              user: user.name || user.email,
+            })}
+            title={
+              compact
+                ? tr("Account: {user}", { user: user.name || user.email })
+                : undefined
+            }
             className={cn(
               "flex min-w-0 items-center gap-2 rounded-lg p-1 text-left focus-ring outline-none hover:bg-sidebar-accent",
               compact ? "size-8 justify-center" : "flex-1",
@@ -376,22 +389,22 @@ function AccountMenu({
             closeOnSelect={false}
             render={<Link href={paths.account(pathname)} />}
           >
-            <UserRound className="size-3.5 text-muted-foreground" /> Account
-            settings
+            <UserRound className="size-3.5 text-muted-foreground" />{" "}
+            {tr("Account settings")}
           </MenuItem>
           {sessionUser?.instanceAdmin && (
             <MenuItem
               closeOnSelect={false}
               render={<Link href={paths.admin()} />}
             >
-              <ShieldUser className="size-3.5 text-muted-foreground" /> Admin
-              console
+              <ShieldUser className="size-3.5 text-muted-foreground" />{" "}
+              {tr("Admin console")}
             </MenuItem>
           )}
           {app?.showSettings && (
             <MenuItem onSelect={() => app.showSettings?.()}>
-              <AppWindow className="size-3.5 text-muted-foreground" /> Desktop
-              app settings
+              <AppWindow className="size-3.5 text-muted-foreground" />{" "}
+              {tr("Desktop app settings")}
             </MenuItem>
           )}
           {analyticsConfigured() && (
@@ -406,17 +419,18 @@ function AccountMenu({
                 privacyItem.current?.click();
               }}
             >
-              <ShieldCheck className="size-3.5 text-muted-foreground" /> Privacy
-              preferences
+              <ShieldCheck className="size-3.5 text-muted-foreground" />{" "}
+              {tr("Privacy preferences")}
             </MenuItem>
           )}
           <MenuItem onSelect={onSignOut}>
-            <LogOut className="size-3.5 text-muted-foreground" /> Sign out
+            <LogOut className="size-3.5 text-muted-foreground" />{" "}
+            {tr("Sign out")}
           </MenuItem>
         </MenuGroup>
         <div
           className="mt-1 border-t px-2 pt-2 pb-1 text-xs text-muted-foreground"
-          title="Major version · feature release · fixes"
+          title={tr("Major version · feature release · fixes")}
         >
           Lictory <span className="tabular-nums">v{APP_VERSION}</span>
         </div>

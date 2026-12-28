@@ -15,6 +15,7 @@ import {
   setupSteps,
   type SetupStep,
 } from "@lictory/platform/components/shell/home/setup";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where the organization stands on its first run, from its own data. `ready` is false until every source has loaded, so a set-up
 // organization never sees the checklist flash.
@@ -176,15 +177,18 @@ export function SetupChecklist({
       <div className="flex items-center gap-3 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 id={id} className="text-[13px] font-semibold">
-            Set up {organization.name}
+            {tr("Set up {organization}", { organization: organization.name })}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {setup.done} of {setup.steps.length} done
+            {tr("{done} of {count} done", {
+              done: setup.done,
+              count: setup.steps.length,
+            })}
           </p>
         </div>
         <div
           role="progressbar"
-          aria-label="Setup progress"
+          aria-label={tr("Setup progress")}
           aria-valuemin={0}
           aria-valuemax={setup.steps.length}
           aria-valuenow={setup.done}
@@ -215,7 +219,9 @@ export function SetupChecklist({
               {step.done && (
                 <Check aria-hidden className="size-3" strokeWidth={3} />
               )}
-              <span className="sr-only">{step.done ? "Done:" : "To do:"}</span>
+              <span className="sr-only">
+                {step.done ? tr("Done:") : tr("To do:")}
+              </span>
             </span>
             <span className="min-w-0 flex-1">
               <span

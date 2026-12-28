@@ -59,6 +59,7 @@ import {
   useNavActive,
 } from "@lictory/platform/components/shell/sidebar-parts";
 import type { NavSection } from "@lictory/platform/components/shell/nav-registry";
+import { tr, msg } from "@lictory/core/i18n/text";
 
 // Work: the project in context (named by the route, or the last one
 // visited) with its queues, delivery, teams and saved views; its spaces are
@@ -85,7 +86,7 @@ function ProjectsSection() {
   const open = compact || inProject || unfolded || short;
   const navId = useId();
   return (
-    <SidebarGroup id="projects" label="Projects">
+    <SidebarGroup id="projects" label={tr("Projects")}>
       <ProjectSwitcher
         project={project}
         projects={projects}
@@ -107,7 +108,7 @@ function ProjectsSection() {
         )
       ) : (
         <SidebarNote>
-          {projects.length ? "Choose a project." : "No projects yet."}
+          {projects.length ? tr("Choose a project.") : tr("No projects yet.")}
         </SidebarNote>
       )}
     </SidebarGroup>
@@ -140,8 +141,12 @@ function ProjectSwitcher({
         trigger={(props) => (
           <button
             {...props}
-            aria-label={`Switch project: ${project?.name ?? "none"}`}
-            title={compact ? (project?.name ?? "Choose project") : undefined}
+            aria-label={tr("Switch project: {project}", {
+              project: project?.name ?? tr("none"),
+            })}
+            title={
+              compact ? (project?.name ?? tr("Choose project")) : undefined
+            }
             className={cn(
               "flex min-w-0 items-center gap-2 rounded-lg text-left text-[13px] focus-ring outline-none hover:bg-sidebar-accent/70",
               compact
@@ -168,7 +173,7 @@ function ProjectSwitcher({
               <>
                 {/* The whole row switches projects; the name gets the room. */}
                 <span className="min-w-0 flex-1 truncate font-medium">
-                  {project?.name ?? "Choose project"}
+                  {project?.name ?? tr("Choose project")}
                 </span>
                 {projects.length > 1 && (
                   <ChevronsUpDown
@@ -182,7 +187,7 @@ function ProjectSwitcher({
         )}
       >
         <Picker
-          title="Projects"
+          title={tr("Projects")}
           options={projects.map((p) => ({
             value: p.key,
             label: p.name,
@@ -197,8 +202,10 @@ function ProjectSwitcher({
           type="button"
           aria-expanded={fold.open}
           aria-controls={fold.open ? fold.controls : undefined}
-          aria-label={`${project.name} pages`}
-          title={fold.open ? "Hide project pages" : "Show project pages"}
+          aria-label={tr("{project} pages", { project: project.name })}
+          title={
+            fold.open ? tr("Hide project pages") : tr("Show project pages")
+          }
           onClick={fold.onToggle}
           className="grid h-[30px] w-6 shrink-0 place-items-center rounded-lg text-muted-foreground focus-ring outline-none hover:bg-sidebar-accent hover:text-foreground"
         >
@@ -214,8 +221,8 @@ function ProjectSwitcher({
       {settings && !compact && (
         <Link
           href={settings}
-          aria-label="Project settings"
-          title="Project settings"
+          aria-label={tr("Project settings")}
+          title={tr("Project settings")}
           aria-current={pathname.startsWith(settings) ? "page" : undefined}
           className={cn(
             "grid size-[30px] shrink-0 place-items-center rounded-lg text-muted-foreground focus-ring outline-none hover:bg-sidebar-accent hover:text-foreground",
@@ -282,7 +289,7 @@ function ProjectNav({ project }: { project: Project }) {
       }
       icon={<GitPullRequest />}
     >
-      Changes
+      {tr("Changes")}
     </SidebarLink>
   );
   const boardLink = (
@@ -291,14 +298,14 @@ function ProjectNav({ project }: { project: Project }) {
       active={pathname === board && !teamParam}
       icon={<KanbanSquare />}
     >
-      Board
+      {tr("Board")}
     </SidebarLink>
   );
   if (!parts.work)
     return (
       <div className="space-y-0.5 pt-0.5">
         <SidebarLink href={catalog} active={active(catalog)} icon={<Layers />}>
-          Tasks
+          {tr("Tasks")}
         </SidebarLink>
         {boardLink}
         {codeChanges}
@@ -313,7 +320,7 @@ function ProjectNav({ project }: { project: Project }) {
         active={active(paths.proposals(org, key)) || origin === "proposals"}
         icon={<Lightbulb />}
       >
-        Proposals
+        {tr("Proposals")}
       </SidebarLink>
       <SidebarLink
         href={paths.refinement(org, key)}
@@ -324,7 +331,7 @@ function ProjectNav({ project }: { project: Project }) {
         }
         icon={<FilePenLine />}
       >
-        Refinement
+        {tr("Refinement")}
       </SidebarLink>
       <SidebarLink
         href={paths.reviews(org, key)}
@@ -333,7 +340,7 @@ function ProjectNav({ project }: { project: Project }) {
       >
         {/* Reviews asked of you, not every review in the project (those
             are under Refinement → In review). */}
-        My reviews
+        {tr("My reviews")}
       </SidebarLink>
       <div aria-hidden className="h-1.5" />
       {boardLink}
@@ -346,10 +353,10 @@ function ProjectNav({ project }: { project: Project }) {
         icon={<ListOrdered />}
       >
         {project.iterationMode === "manual"
-          ? "Backlog & sprints"
+          ? tr("Backlog & sprints")
           : project.iterationMode === "automatic"
-            ? "Backlog & cycles"
-            : "Backlog"}
+            ? tr("Backlog & cycles")
+            : tr("Backlog")}
       </SidebarLink>
       {codeChanges}
       <SidebarLink
@@ -357,10 +364,10 @@ function ProjectNav({ project }: { project: Project }) {
         active={active(catalog) && !origin && !savedActive}
         icon={<Layers />}
       >
-        All items
+        {tr("All items")}
       </SidebarLink>
       {teams.length > 0 && (
-        <SidebarGroup id="project-teams" label="Teams" className="pt-2">
+        <SidebarGroup id="project-teams" label={tr("Teams")} className="pt-2">
           {teams.map((t) => {
             const href = paths.team(org, key, t.id);
             return (
@@ -425,7 +432,7 @@ function ViewsGroup({
         active={active(paths.view(org, project.key, v.id))}
         icon={<ViewIcon view={v.id} />}
       >
-        {v.label}
+        {tr(v.label)}
       </SidebarLink>
     ));
   // Saved views (mine and the project's shared ones), by name.
@@ -447,11 +454,11 @@ function ViewsGroup({
         : [];
     }),
   ];
-  if (compact) return <SidebarGroup label="Views">{links}</SidebarGroup>;
+  if (compact) return <SidebarGroup label={tr("Views")}>{links}</SidebarGroup>;
   return (
     <Collapsible open={open} onOpenChange={onToggle} className="pt-2">
       <CollapsibleTrigger className="group mb-0.5 flex h-6 w-full items-center gap-1 rounded-md px-2 text-xs font-semibold text-muted-foreground focus-ring outline-none hover:text-foreground">
-        Views
+        {tr("Views")}
         <ChevronRight
           aria-hidden
           className="size-3 transition-transform duration-150 group-data-open:rotate-90 motion-reduce:transition-none"
@@ -482,7 +489,7 @@ function ViewIcon({ view }: { view: ViewId }) {
 
 export const projectsSection: NavSection = {
   id: "projects",
-  label: "Projects",
+  label: msg("Projects"),
   icon: FolderKanban,
   // The organization's projects are listed in its settings; the sidebar
   // section itself follows the project in context.

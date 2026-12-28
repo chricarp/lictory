@@ -8,6 +8,7 @@ import { resetAnalytics, track } from "@lictory/core/lib/analytics/client";
 import { deleteLocalWorkspaceData } from "@lictory/platform/data/zero";
 import { forgetLastProjects } from "@lictory/platform/lib/last-project";
 import { clearRecoveryFor } from "@lictory/platform/data/recovery";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 const accountEvent = "lictory:account";
 
@@ -54,7 +55,9 @@ export async function signOut(): Promise<{ error?: string }> {
   const userId = (await loadSession().catch(() => undefined))?.user?.id;
   const result = await authClient.signOut();
   if (result.error)
-    return { error: result.error.message ?? "Could not sign out. Try again." };
+    return {
+      error: errorText(result.error, tr("Could not sign out. Try again.")),
+    };
   track("signed_out");
   await forgetAccountLocally(userId);
   window.location.assign("/sign-in");

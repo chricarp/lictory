@@ -19,6 +19,7 @@ import {
   SyncIssue,
   isSyncBlocked,
 } from "@lictory/platform/components/workspace/sync-issue";
+import { tr } from "@lictory/core/i18n/text";
 
 // Only an organization without projects shows it (with its animations).
 const Onboarding = lazy(() =>
@@ -38,12 +39,12 @@ export function ProjectGate({ children }: { children: ReactNode }) {
   const project = projects.find((p) => p.key === key);
   if (!project) {
     if (view.status === "hydrating")
-      return <LoadingState label="Opening workspace" />;
+      return <LoadingState label={tr("Opening workspace")} />;
     if (isSyncBlocked(view.status))
       return <SyncIssue status={view.status} error={view.error} />;
     if (!projects.length)
       return (
-        <Suspense fallback={<LoadingState label="Opening workspace" />}>
+        <Suspense fallback={<LoadingState label={tr("Opening workspace")} />}>
           <Onboarding canCreate={isAdmin} />
         </Suspense>
       );
@@ -51,17 +52,21 @@ export function ProjectGate({ children }: { children: ReactNode }) {
       <MissingState
         illustration="search"
         icon={FolderSearch}
-        title={key ? `Project ${key} was not found` : "Project was not found"}
+        title={
+          key
+            ? tr("Project {key} was not found", { key })
+            : tr("Project was not found")
+        }
         action={
           <Button
             variant="secondary"
             render={<Link href={paths.org(organization.slug)} />}
           >
-            Go to Home
+            {tr("Go to Home")}
           </Button>
         }
       >
-        It may be archived, or the key is misspelled.
+        {tr("It may be archived, or the key is misspelled.")}
       </MissingState>
     );
   }

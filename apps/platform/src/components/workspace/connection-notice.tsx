@@ -11,6 +11,7 @@ import { Button } from "@lictory/ui/button";
 import { refreshSession } from "@lictory/platform/lib/session";
 import { reconnectWorkspace } from "@lictory/platform/data/zero";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // Zero reports `needs-auth` when the query or mutate endpoint answered 401 or
 // 403: the session expired or access changed. A still-valid session (another
@@ -41,8 +42,9 @@ export function ConnectionNotice() {
     >
       <KeyRound className="size-4 shrink-0 text-destructive" aria-hidden />
       <p className="min-w-0 flex-1 leading-relaxed">
-        Your session expired or your access changed. Sign in again to keep
-        saving.
+        {tr(
+          "Your session expired or your access changed. Sign in again to keep saving.",
+        )}
       </p>
       <Button
         size="sm"
@@ -52,7 +54,7 @@ export function ConnectionNotice() {
           void reauthenticate().finally(() => setBusy(false));
         }}
       >
-        {busy ? "Checking…" : "Sign in again"}
+        {busy ? tr("Checking…") : tr("Sign in again")}
       </Button>
     </div>
   );
@@ -81,16 +83,20 @@ export function ConnectionUnavailable({
         icon={offline ? CloudOff : CloudAlert}
         tone={offline ? "warning" : "danger"}
         title={
-          offline ? "You are offline" : "The workspace could not be opened"
+          offline
+            ? tr("You are offline")
+            : tr("The workspace could not be opened")
         }
         action={
           needsAuth ? (
-            <Button onClick={() => void reauthenticate()}>Sign in again</Button>
+            <Button onClick={() => void reauthenticate()}>
+              {tr("Sign in again")}
+            </Button>
           ) : (
             <>
-              <Button onClick={reconnectWorkspace}>Try again</Button>
+              <Button onClick={reconnectWorkspace}>{tr("Try again")}</Button>
               <Button variant="ghost" onClick={() => window.location.reload()}>
-                Reload page
+                {tr("Reload page")}
               </Button>
             </>
           )

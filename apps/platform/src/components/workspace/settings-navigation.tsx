@@ -6,6 +6,7 @@ import {
   DropdownSelectOption,
 } from "@lictory/ui/dropdown-select";
 import type { SettingsNavItem } from "@lictory/platform/components/workspace/settings-section";
+import { tr } from "@lictory/core/i18n/text";
 
 // The section the address names. The most specific link wins: /admin/people
 // is People, not Overview's /admin.
@@ -42,11 +43,11 @@ export function SettingsNavigation({
   }
   return (
     <nav
-      aria-label="Settings sections"
+      aria-label={tr("Settings sections")}
       className="mb-6 max-lg:-mx-4 max-lg:border-b max-lg:px-4 max-lg:pb-2 sm:max-lg:-mx-6 sm:max-lg:px-6 lg:sticky lg:top-0 lg:mb-0 lg:self-start"
     >
       <DropdownSelect
-        aria-label="Settings section"
+        aria-label={tr("Settings section")}
         variant="field"
         size="lg"
         className="w-full sm:hidden"

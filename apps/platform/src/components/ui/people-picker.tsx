@@ -27,15 +27,16 @@ import { Avatar } from "@lictory/ui/primitives";
 import { dropdownContentClass, dropdownItemClass } from "@lictory/ui/dropdown";
 import { Popover, Picker, type PickerOption } from "@lictory/ui/popover";
 import { popupContainer } from "@lictory/ui/popup";
+import { tr } from "@lictory/core/i18n/text";
 
 const PAGE_SIZE = 20;
 
 export function PeoplePicker({
   value,
   onSelect,
-  title = "People",
-  placeholder = "Search people…",
-  emptyText = "No people match.",
+  title = tr("People"),
+  placeholder = tr("Search people…"),
+  emptyText = tr("No people match."),
   none,
   extras,
   excludeIds,
@@ -160,7 +161,7 @@ export function PersonTrigger({
   name,
   userId,
   compact = false,
-  unassigned = "Unassigned",
+  unassigned = tr("Unassigned"),
 }: {
   name: string | null;
   userId?: string | null;
@@ -203,14 +204,14 @@ export function AssigneePicker({
       userId={assigneeId}
       name={name}
       compact={compact}
-      unassigned="Unassigned"
+      unassigned={tr("Unassigned")}
     />
   );
   if (!onChange)
     return (
       <span
         className="inline-flex items-center gap-1.5 text-[13px]"
-        title={name ?? "Unassigned"}
+        title={name ?? tr("Unassigned")}
       >
         {content}
       </span>
@@ -222,7 +223,9 @@ export function AssigneePicker({
         trigger={(props) => (
           <button
             {...props}
-            aria-label={`Assignee: ${name ?? "Unassigned"}`}
+            aria-label={tr("Assignee: {name}", {
+              name: name ?? tr("Unassigned"),
+            })}
             className="inline-flex size-7 items-center justify-center rounded-md text-[13px] focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted"
           >
             {content}
@@ -230,10 +233,10 @@ export function AssigneePicker({
         )}
       >
         <PeoplePicker
-          title="Assign to"
+          title={tr("Assign to")}
           projectId={projectId}
           value={assigneeId ?? "none"}
-          none={unassignedOption}
+          none={unassignedOption()}
           onSelect={(v) => onChange(v === "none" ? null : v)}
         />
       </Popover>
@@ -248,11 +251,14 @@ export function AssigneePicker({
   );
 }
 
-const unassignedOption: PickerOption<string> = {
-  value: "none",
-  label: "Unassigned",
-  icon: <UserRound className="size-3.5" />,
-};
+// One object for the page's life: a new one would compute the options again.
+let nobody: PickerOption<string> | undefined;
+const unassignedOption = () =>
+  (nobody ??= {
+    value: "none",
+    label: tr("Unassigned"),
+    icon: <UserRound className="size-3.5" />,
+  });
 
 // The assignee as a field: typing searches people, the list opens under it.
 function PersonCombobox({
@@ -277,7 +283,7 @@ function PersonCombobox({
     members,
     query,
     value,
-    none: unassignedOption,
+    none: unassignedOption(),
   });
   const empty = options.length === 0;
   const show = () => {
@@ -336,12 +342,14 @@ function PersonCombobox({
           userId={value === "none" ? null : value}
           name={name}
           compact
-          unassigned="Unassigned"
+          unassigned={tr("Unassigned")}
         />
         <ComboboxInput
           ref={inputRef}
-          aria-label={`Assignee: ${name ?? "Unassigned"}`}
-          placeholder={name ?? "Unassigned"}
+          aria-label={tr("Assignee: {name}", {
+            name: name ?? tr("Unassigned"),
+          })}
+          placeholder={name ?? tr("Unassigned")}
           autoComplete="off"
           spellCheck={false}
           className="h-7 min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground touch:text-base touch:placeholder:text-[13px]"
@@ -365,10 +373,10 @@ function PersonCombobox({
         className={cn(dropdownContentClass, "flex min-w-0 flex-col")}
       >
         <ComboboxEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
-          {loading ? "Searching…" : "No people match."}
+          {loading ? tr("Searching…") : tr("No people match.")}
         </ComboboxEmpty>
         <ComboboxList
-          aria-label="People"
+          aria-label={tr("People")}
           className={cn(
             "max-h-72 min-h-0 flex-1 overflow-y-auto p-1 outline-none",
             empty && "hidden",
@@ -427,7 +435,10 @@ function memberOption(
 ): PickerOption<string> {
   return {
     value: memberValue(member),
-    label: member.id === userId ? `${member.name} (me)` : member.name,
+    label:
+      member.id === userId
+        ? tr("{member} (me)", { member: member.name })
+        : member.name,
     hint: member.handle ? `@${member.handle}` : member.email,
     keywords: `${member.name} ${member.handle ? `@${member.handle}` : ""} ${member.email}`,
     icon: (

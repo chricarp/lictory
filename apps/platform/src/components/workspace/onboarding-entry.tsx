@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { useSessionState } from "@lictory/platform/lib/session";
+import { firstName } from "@lictory/platform/lib/session-state";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { StateIllustration } from "@lictory/ui/state-illustration";
@@ -22,6 +23,8 @@ import {
   Steps,
   setupLabels,
 } from "@lictory/platform/components/workspace/onboarding-frame";
+import { tr, errorText } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Invite = {
   id: string;
@@ -62,7 +65,9 @@ export function OnboardingEntry({
     try {
       const result = await authClient.organization.listUserInvitations();
       if (result.error)
-        throw new Error(result.error.message ?? "Could not check invitations.");
+        throw new Error(
+          errorText(result.error, tr("Could not check invitations.")),
+        );
       setInvites(
         (result.data ?? []).filter(
           (i) =>
@@ -72,11 +77,7 @@ export function OnboardingEntry({
       );
       setError(undefined);
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Could not check invitations. Try again.",
-      );
+      setError(errorText(e, tr("Could not check invitations. Try again.")));
     } finally {
       setBusy(false);
     }
@@ -105,52 +106,59 @@ export function OnboardingEntry({
         <OnboardingHeading
           title={
             intent === "unavailable"
-              ? "Organizations are created by your administrator"
+              ? tr("Organizations are created by your administrator")
               : intent === "join"
                 ? canCreate
-                  ? "Join your organization"
+                  ? tr("Join your organization")
                   : userName
-                    ? `Welcome, ${userName.split(" ")[0]}.`
-                    : "Join your organization"
+                    ? tr("Welcome, {name}.", { name: firstName(userName) })
+                    : tr("Join your organization")
                 : intent === "create"
-                  ? "Create your organization"
+                  ? tr("Create your organization")
                   : userName
-                    ? `Welcome, ${userName.split(" ")[0]}.`
-                    : "Welcome to Lictory"
+                    ? tr("Welcome, {name}.", { name: firstName(userName) })
+                    : tr("Welcome to Lictory")
           }
         >
           {intent === "unavailable"
-            ? "Ask them to create one, or to add you to an existing one."
+            ? tr("Ask them to create one, or to add you to an existing one.")
             : intent === "join"
               ? canCreate
                 ? undefined
-                : "Your organization’s administrators add you with an invitation."
+                : tr(
+                    "Your organization’s administrators add you with an invitation.",
+                  )
               : intent === "create"
-                ? "Name your company and its first project."
+                ? tr("Name your company and its first project.")
                 : undefined}
         </OnboardingHeading>
         {!intent && (
           <div className="space-y-3">
             <Choice
-              title="Join my organization"
+              title={tr("Join my organization")}
               icon={<Mail />}
               onClick={() => choose("join")}
             >
               {pending.length > 0 ? (
                 <span className="font-medium text-primary">
-                  {pending.length} invitation{pending.length === 1 ? "" : "s"}{" "}
-                  waiting
+                  {tr(
+                    {
+                      one: "{count} invitation waiting",
+                      other: "{count} invitations waiting",
+                    },
+                    { count: pending.length },
+                  )}
                 </span>
               ) : (
-                "Your company already uses Lictory."
+                tr("Your company already uses Lictory.")
               )}
             </Choice>
             <Choice
-              title="Create an organization"
+              title={tr("Create an organization")}
               icon={<Building2 />}
               onClick={() => choose("create")}
             >
-              Set up Lictory for your company.
+              {tr("Set up Lictory for your company.")}
             </Choice>
           </div>
         )}
@@ -165,11 +173,11 @@ export function OnboardingEntry({
         {instanceAdmin && !intent && (
           <div className="mt-3">
             <Choice
-              title="Open the admin console"
+              title={tr("Open the admin console")}
               icon={<ShieldCheck />}
               onClick={() => router.push(paths.admin())}
             >
-              Accounts and organizations on this installation.
+              {tr("Accounts and organizations on this installation.")}
             </Choice>
           </div>
         )}
@@ -193,7 +201,13 @@ export function OnboardingEntry({
                           await authClient.organization.acceptInvitation({
                             invitationId: invite.id,
                           });
-                        if (result.error) throw new Error(result.error.message);
+                        if (result.error)
+                          throw new Error(
+                            errorText(
+                              result.error,
+                              tr("Could not accept invitation."),
+                            ),
+                          );
                         const joined =
                           await authClient.organization.getFullOrganization({
                             query: { organizationId: invite.organizationId },
@@ -203,16 +217,14 @@ export function OnboardingEntry({
                         );
                       } catch (e) {
                         setError(
-                          e instanceof Error
-                            ? e.message
-                            : "Could not accept invitation.",
+                          errorText(e, tr("Could not accept invitation.")),
                         );
                       } finally {
                         setAccepting(undefined);
                       }
                     }}
                   >
-                    {accepting === invite.id ? "Joining…" : "Join"}
+                    {accepting === invite.id ? tr("Joining…") : tr("Join")}
                     <ArrowRight className="size-4" />
                   </Button>
                 </div>
@@ -220,13 +232,17 @@ export function OnboardingEntry({
             ) : (
               <div className="rounded-xl border border-dashed p-6">
                 <StateIllustration kind="inbox" />
-                <h2 className="text-sm font-medium">No invitation yet</h2>
+                <h2 className="text-sm font-medium">
+                  {tr("No invitation yet")}
+                </h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  Ask an admin to invite{" "}
-                  <span className="font-medium break-all text-foreground">
-                    {email}
-                  </span>
-                  .
+                  {rich("Ask an admin to invite {email}.", {
+                    email: (
+                      <span className="font-medium break-all text-foreground">
+                        {email}
+                      </span>
+                    ),
+                  })}
                 </p>
               </div>
             )}
@@ -237,7 +253,7 @@ export function OnboardingEntry({
               onClick={() => void refresh()}
             >
               <RefreshCw className="size-4" />
-              {busy ? "Checking…" : "Check invitations"}
+              {busy ? tr("Checking…") : tr("Check invitations")}
             </Button>
           </div>
         )}
@@ -253,12 +269,12 @@ export function OnboardingEntry({
             onClick={() => router.replace("/")}
           >
             <ArrowLeft className="size-4" />
-            Back
+            {tr("Back")}
           </Button>
         )}
         {createOnly && (
           <Link href="/" className="mt-7 block text-sm text-muted-foreground">
-            Back
+            {tr("Back")}
           </Link>
         )}
       </Steps>

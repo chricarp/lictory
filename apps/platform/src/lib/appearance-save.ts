@@ -1,4 +1,5 @@
 import type { Appearance, Theme } from "@lictory/core/lib/appearance";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 // Saves the signed-in person's appearance (mode or colour theme) to their
 // account. Callers apply the change first and revert it when this returns an
@@ -15,8 +16,8 @@ export async function saveAppearance(
   const result = (await response?.json().catch(() => null)) as {
     error?: { message?: string };
   } | null;
-  return (
-    result?.error?.message ??
-    "Appearance was not saved. Check your connection and try again."
+  return errorText(
+    result?.error,
+    tr("Appearance was not saved. Check your connection and try again."),
   );
 }

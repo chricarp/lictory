@@ -61,8 +61,14 @@ import {
   useNotificationSignal,
   type NotificationPage,
 } from "@lictory/platform/components/notifications/client";
+import { tr, trc, msg, errorText, type Message } from "@lictory/core/i18n/text";
 
 const statuses = ["unread", "all", "archived"] as const;
+const statusLabels: Record<Status, Message> = {
+  unread: msg("unread", "notifications"),
+  all: msg("all", "notifications"),
+  archived: msg("archived", "notifications"),
+};
 type Status = (typeof statuses)[number];
 type Filters = {
   status: Status;
@@ -180,8 +186,7 @@ export function NotificationFeed() {
         setError(undefined);
       },
       (e: unknown) => {
-        if (id === request.current)
-          setError(e instanceof Error ? e.message : String(e));
+        if (id === request.current) setError(errorText(e, tr("Try again.")));
       },
     );
   }, [query]);
@@ -196,7 +201,7 @@ export function NotificationFeed() {
     try {
       await notificationRequest(body);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e, tr("Try again.")));
     }
     announceNotificationChange();
     load();
@@ -238,7 +243,7 @@ export function NotificationFeed() {
         p ? { ...more, items: [...p.items, ...more.items] } : more,
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e, tr("Try again.")));
     } finally {
       setLoadingMore(false);
     }
@@ -266,14 +271,16 @@ export function NotificationFeed() {
       <div className="border-b">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-2 px-4 py-2">
           <Segmented
-            aria-label="Show notifications"
+            aria-label={tr("Show notifications")}
             className="gap-0"
             value={filters.status}
             onValueChange={(status) => setFilters((f) => ({ ...f, status }))}
           >
-            {(["unread", "all", "archived"] as const).map((s) => (
-              <SegmentedItem key={s} value={s} className="flex-none capitalize">
-                {s}
+            {statuses.map((s) => (
+              <SegmentedItem key={s} value={s} className="flex-none">
+                <span className="inline-block first-letter:uppercase">
+                  {trc("notifications", statusLabels[s])}
+                </span>{" "}
               </SegmentedItem>
             ))}
           </Segmented>
@@ -290,7 +297,7 @@ export function NotificationFeed() {
             )}
           >
             <ListFilter className="size-3.5" aria-hidden />
-            Filters
+            {tr("Filters")}
             {filtersSet > 0 && (
               <span className="tabular-nums">· {filtersSet}</span>
             )}
@@ -304,17 +311,17 @@ export function NotificationFeed() {
           >
             <FilterMenu
               label={
-                filters.everywhere ? "All organizations" : organization.name
+                filters.everywhere ? tr("All organizations") : organization.name
               }
               active={filters.everywhere}
-              title="Organization"
+              title={tr("Organization")}
               options={[
                 {
                   value: "here",
                   label: organization.name,
-                  hint: "This organization",
+                  hint: tr("This organization"),
                 },
-                { value: "all", label: "All organizations" },
+                { value: "all", label: tr("All organizations") },
               ]}
               value={filters.everywhere ? "all" : "here"}
               onSelect={(v) =>
@@ -329,11 +336,11 @@ export function NotificationFeed() {
             {!filters.everywhere && (
               <>
                 <FilterMenu
-                  label={projectName(filters.projectId) ?? "Any project"}
+                  label={projectName(filters.projectId) ?? tr("Any project")}
                   active={!!filters.projectId}
-                  title="Project"
+                  title={tr("Project")}
                   options={[
-                    { value: "", label: "Any project" },
+                    { value: "", label: tr("Any project") },
                     ...projects.map((p) => ({
                       value: p.id,
                       label: p.name,
@@ -347,11 +354,11 @@ export function NotificationFeed() {
                 />
                 {teams.length > 0 && (
                   <FilterMenu
-                    label={teamName(filters.teamId) ?? "Any team"}
+                    label={teamName(filters.teamId) ?? tr("Any team")}
                     active={!!filters.teamId}
-                    title="Team"
+                    title={tr("Team")}
                     options={[
-                      { value: "", label: "Any team" },
+                      { value: "", label: tr("Any team") },
                       ...teams.map((t) => ({
                         value: t.id,
                         label: teamName(t.id) ?? t.name,
@@ -367,15 +374,17 @@ export function NotificationFeed() {
             )}
             <FilterMenu
               label={
-                filters.category ? categoryLabels[filters.category] : "Any type"
+                filters.category
+                  ? tr(categoryLabels[filters.category])
+                  : tr("Any type")
               }
               active={!!filters.category}
-              title="Type"
+              title={tr("Type")}
               options={[
-                { value: "", label: "Any type" },
+                { value: "", label: tr("Any type") },
                 ...categoriesInUse(organization.parts).map((c) => ({
                   value: c,
-                  label: categoryLabels[c],
+                  label: tr(categoryLabels[c]),
                 })),
               ]}
               value={filters.category ?? ""}
@@ -390,7 +399,7 @@ export function NotificationFeed() {
           <div className="ml-auto flex items-center gap-3">
             {unreadElsewhere.length > 0 && !filters.everywhere && (
               <p className="text-xs text-muted-foreground">
-                Also unread in{" "}
+                {tr("Also unread in")}{" "}
                 {unreadElsewhere.map((o, i) => (
                   <span key={o.id}>
                     {i > 0 && ", "}
@@ -411,12 +420,12 @@ export function NotificationFeed() {
               disabled={!page?.items.some((n) => !n.readAt)}
             >
               <CheckCheck className="size-3.5" aria-hidden />
-              <span className="max-sm:sr-only">Mark all read</span>
+              <span className="max-sm:sr-only">{tr("Mark all read")}</span>
             </Button>
-            <Tooltip label="Notification settings">
+            <Tooltip label={tr("Notification settings")}>
               <Link
                 href={paths.notificationSettings(organization.slug)}
-                aria-label="Notification settings"
+                aria-label={tr("Notification settings")}
                 className="grid size-8 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground sm:hidden"
               >
                 <Settings2 className="size-4" aria-hidden />
@@ -435,23 +444,23 @@ export function NotificationFeed() {
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!page ? (
-          <LoadingState label="Loading notifications" />
+          <LoadingState label={tr("Loading notifications")} />
         ) : page.items.length === 0 ? (
           <EmptyState
             illustration="inbox"
             title={
               filters.status === "unread"
-                ? "You're all caught up"
+                ? tr("You're all caught up")
                 : filters.status === "archived"
-                  ? "No archived notifications"
-                  : "No notifications"
+                  ? tr("No archived notifications")
+                  : tr("No notifications")
             }
             action={
               <Link
                 href={paths.notificationSettings(organization.slug)}
                 className="rounded-sm text-[13px] font-medium text-muted-foreground underline underline-offset-2 focus-ring outline-none hover:text-foreground"
               >
-                Choose what you&apos;re notified about
+                {tr("Choose what you're notified about")}
               </Link>
             }
           />
@@ -485,9 +494,9 @@ export function NotificationFeed() {
               onClick={() => void loadMore()}
             >
               {loadingMore && (
-                <Spinner label="Loading older notifications" size={14} />
+                <Spinner label={tr("Loading older notifications")} size={14} />
               )}
-              Show older
+              {tr("Show older")}
             </Button>
           </div>
         )}
@@ -536,7 +545,7 @@ function Row({
         : category
           ? categoryIcons[category]
           : Bell;
-  const actor = n.actorName ?? (n.actorId ? "Former member" : "Lictory");
+  const actor = n.actorName ?? (n.actorId ? tr("Former member") : "Lictory");
   const described = describeNotification(n, actor);
   const headline = digest ? describeDigest(row) : described.headline;
   // A conversation's digest shows its newest message, with who wrote it;
@@ -616,7 +625,7 @@ function Row({
               unread && "font-semibold text-foreground",
             )}
           >
-            {unread && <span className="sr-only">Unread: </span>}
+            {unread && <span className="sr-only">{tr("Unread:")} </span>}
             {headline}
           </p>
           {(title ?? body) && (
@@ -658,8 +667,8 @@ function Row({
           <Button
             size="icon"
             variant="ghost"
-            aria-label={unread ? "Mark as read" : "Mark as unread"}
-            title={unread ? "Mark as read" : "Mark as unread"}
+            aria-label={unread ? tr("Mark as read") : tr("Mark as unread")}
+            title={unread ? tr("Mark as read") : tr("Mark as unread")}
             onClick={() => onRead(unread)}
           >
             {unread ? (
@@ -672,8 +681,8 @@ function Row({
         <Button
           size="icon"
           variant="ghost"
-          aria-label={archived ? "Restore" : "Archive"}
-          title={archived ? "Restore" : "Archive"}
+          aria-label={archived ? tr("Restore") : tr("Archive")}
+          title={archived ? tr("Restore") : tr("Archive")}
           onClick={() => onArchive(!archived)}
         >
           {archived ? (

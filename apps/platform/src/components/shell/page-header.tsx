@@ -12,6 +12,7 @@ import { Tooltip } from "@lictory/ui/tooltip";
 import { Link, usePathname } from "@lictory/platform/lib/navigation";
 import { ScrollStrip } from "@lictory/platform/components/shell/scroll-strip";
 import { LittoLauncher } from "@lictory/platform/components/intelligence/dock/launcher";
+import { tr } from "@lictory/core/i18n/text";
 
 type Crumb = { label: string; href: string };
 
@@ -103,7 +104,10 @@ export function PageHeader({
           </Tooltip>
         )}
         {breadcrumbs && breadcrumbs.length > 0 && (
-          <nav aria-label="Breadcrumb" className="min-w-0 shrink max-sm:hidden">
+          <nav
+            aria-label={tr("Breadcrumb")}
+            className="min-w-0 shrink max-sm:hidden"
+          >
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted-foreground">
               {breadcrumbs.map((crumb) => (
                 <Fragment key={crumb.href}>
@@ -140,7 +144,11 @@ export function PageHeader({
           <Tooltip label={description}>
             <button
               type="button"
-              aria-label={`About ${typeof title === "string" ? title : "this page"}`}
+              aria-label={
+                typeof title === "string"
+                  ? tr("About {title}", { title })
+                  : tr("About this page")
+              }
               className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
             >
               <Info className="size-3.5" aria-hidden />

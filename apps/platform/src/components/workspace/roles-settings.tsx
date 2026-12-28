@@ -22,29 +22,35 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { tr, msg, errorText, type Message } from "@lictory/core/i18n/text";
 
 export const capabilityMeta: Record<
   keyof Capabilities,
-  { label: string; description: string }
+  { label: Message; description: Message }
 > = {
   editSpecifications: {
-    label: "Edit specifications",
-    description:
+    label: msg("Edit specifications"),
+    description: msg(
       "Create spec-backed items, revise the specification and merge suggestions without going through review of each change.",
+    ),
   },
   changeProperties: {
-    label: "Change properties",
-    description:
+    label: msg("Change properties"),
+    description: msg(
       "Status, priority, owner, parent, labels, milestones, sprints and ordering.",
+    ),
   },
   requestReviews: {
-    label: "Request reviews",
-    description: "Ask a discipline to review a revision, or cancel a request.",
+    label: msg("Request reviews"),
+    description: msg(
+      "Ask a discipline to review a revision, or cancel a request.",
+    ),
   },
   review: {
-    label: "Can be asked to review",
-    description:
+    label: msg("Can be asked to review"),
+    description: msg(
       "This discipline, or one of its members, can be assigned a review and approve it.",
+    ),
   },
 };
 
@@ -68,7 +74,8 @@ export function People() {
       memberId,
       role,
     });
-    if (result.error) return setError(result.error.message);
+    if (result.error)
+      return setError(errorText(result.error, tr("The change was not saved.")));
     // Membership is a Better Auth write: refresh the directory explicitly.
   };
   return (
@@ -76,17 +83,19 @@ export function People() {
       <SettingsSection
         id="members"
         icon={<Users />}
-        title="Members"
+        title={tr("Members")}
         action={
           <span className="text-xs text-muted-foreground tabular-nums">
-            {directory.members.length}{" "}
-            {directory.members.length === 1 ? "member" : "members"}
+            {tr(
+              { one: "{count} member", other: "{count} members" },
+              { count: directory.members.length },
+            )}
           </span>
         }
       >
         <SettingsList
           isEmpty={directory.members.length === 0}
-          empty="No members."
+          empty={tr("No members.")}
         >
           {directory.members.map((m) => {
             const lastAdmin = m.role === "admin" && admins === 1;
@@ -107,13 +116,13 @@ export function People() {
                       {m.id === userId && (
                         <span className="font-normal text-muted-foreground">
                           {" "}
-                          (you)
+                          {tr("(you)")}
                         </span>
                       )}
                     </span>
                     {m.role === "admin" && (
                       <Badge tone="info">
-                        {m.owner ? "Admin · owner" : "Admin"}
+                        {m.owner ? tr("Admin · owner") : tr("Admin")}
                       </Badge>
                     )}
                   </div>
@@ -137,20 +146,28 @@ export function People() {
                           pm.project.key,
                           "members",
                         )}
-                        title={`${pm.project.name}: project ${pm.role}`}
+                        title={
+                          pm.role === "admin"
+                            ? tr("{name}: project admin", {
+                                name: pm.project.name,
+                              })
+                            : tr("{name}: project member", {
+                                name: pm.project.name,
+                              })
+                        }
                         className="inline-flex h-5 items-center gap-1 rounded bg-muted px-1.5 text-[11px] text-muted-foreground transition-colors duration-100 hover:text-foreground"
                       >
                         <span className="font-mono font-medium">
                           {pm.project.key}
                         </span>
-                        {pm.role === "admin" && <span>· Admin</span>}
+                        {pm.role === "admin" && <span>· {tr("Admin")}</span>}
                       </Link>
                     ))}
                     {memberships.length === 0 && (
                       <span className="text-[11px] text-muted-foreground">
                         {m.role === "admin"
-                          ? "Manages every project"
-                          : "Not in a project yet"}
+                          ? tr("Manages every project")
+                          : tr("Not in a project yet")}
                       </span>
                     )}
                   </div>
@@ -162,10 +179,14 @@ export function People() {
                     disabled={lastAdmin}
                     title={
                       lastAdmin
-                        ? "An organization needs at least one administrator."
+                        ? tr(
+                            "An organization needs at least one administrator.",
+                          )
                         : m.role === "admin"
-                          ? "Remove organization administration rights"
-                          : "Allow managing the organization and every project"
+                          ? tr("Remove organization administration rights")
+                          : tr(
+                              "Allow managing the organization and every project",
+                            )
                     }
                     onClick={() =>
                       void setApplicationRole(
@@ -175,7 +196,7 @@ export function People() {
                     }
                   >
                     <ShieldCheck className="size-3.5" />
-                    {m.role === "admin" ? "Make member" : "Make admin"}
+                    {m.role === "admin" ? tr("Make member") : tr("Make admin")}
                   </Button>
                 )}
               </div>
@@ -231,7 +252,7 @@ function PendingInvitations({
       `/api/invitations?organizationId=${encodeURIComponent(organizationId)}`,
     )
       .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load invitations.");
+        if (!response.ok) throw new Error(tr("Could not load invitations."));
         const result = (await response.json()) as PendingInvitation[];
         if (current) {
           setInvitations(result);
@@ -240,11 +261,7 @@ function PendingInvitations({
       })
       .catch((error) => {
         if (current)
-          setError(
-            error instanceof Error
-              ? error.message
-              : "Could not load invitations.",
-          );
+          setError(errorText(error, tr("Could not load invitations.")));
       });
     return () => {
       current = false;
@@ -257,10 +274,13 @@ function PendingInvitations({
     <SettingsSection
       id="invitations"
       icon={<Mail />}
-      title="Pending invitations"
-      description="Withdrawing an invitation disables its link."
+      title={tr("Pending invitations")}
+      description={tr("Withdrawing an invitation disables its link.")}
     >
-      <SettingsList isEmpty={!invitations?.length} empty="No invitations.">
+      <SettingsList
+        isEmpty={!invitations?.length}
+        empty={tr("No invitations.")}
+      >
         {invitations?.map((i) => (
           <div
             key={i.id}
@@ -270,7 +290,9 @@ function PendingInvitations({
               <span>{i.email}</span>
               {i.placement && joins(i.placement.projectId) && (
                 <p className="text-xs text-muted-foreground">
-                  Joins {joins(i.placement.projectId)}
+                  {tr("Joins {name}", {
+                    name: joins(i.placement.projectId) ?? "",
+                  })}
                   {organization.parts.work &&
                     i.placement.disciplineIds
                       .map(
@@ -286,22 +308,27 @@ function PendingInvitations({
               )}
             </div>
             <span className="text-xs text-muted-foreground">
-              Expires {formatDate(i.expiresAt)}
+              {tr("Expires {time}", { time: formatDate(i.expiresAt) })}
             </span>
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Withdraw invitation for ${i.email}`}
+              aria-label={tr("Withdraw invitation for {email}", {
+                email: i.email,
+              })}
               onClick={async () => {
                 setError(undefined);
                 const result = await authClient.organization.cancelInvitation({
                   invitationId: i.id,
                 });
-                if (result.error) return setError(result.error.message);
+                if (result.error)
+                  return setError(
+                    errorText(result.error, tr("The change was not saved.")),
+                  );
                 setInvitations((list) => list?.filter((x) => x.id !== i.id));
               }}
             >
-              <X className="size-3.5" /> Withdraw
+              <X className="size-3.5" /> {tr("Withdraw")}
             </Button>
           </div>
         ))}
@@ -377,16 +404,14 @@ function Invite({
           };
           if (!response.ok || !result.id)
             throw new Error(
-              result.error?.message ?? "Could not send the invitation.",
+              errorText(result.error, tr("Could not send the invitation.")),
             );
           setEmailed(result.emailed !== false);
           setUrl(`${window.location.origin}/app/invitation?id=${result.id}`);
           onSent();
         } catch (error) {
           setError(
-            error instanceof Error
-              ? error.message
-              : "Could not send the invitation. Try again.",
+            errorText(error, tr("Could not send the invitation. Try again.")),
           );
         } finally {
           setPending(false);
@@ -396,7 +421,7 @@ function Invite({
       <label className="block text-[13px] font-medium">
         <span className="inline-flex items-center gap-1.5">
           <UserPlus className="size-3.5 text-muted-foreground" />
-          Invite to the organization
+          {tr("Invite to the organization")}
         </span>
         <div className="mt-1.5 flex gap-2">
           <Input
@@ -407,9 +432,9 @@ function Invite({
               setRecipient(e.target.value);
               setUrl(undefined);
             }}
-            placeholder="Email or @handle"
+            placeholder={tr("Email or @handle")}
             required
-            aria-label="Teammate email or handle"
+            aria-label={tr("Teammate email or handle")}
           />
           <Button
             type="submit"
@@ -417,16 +442,16 @@ function Invite({
             variant="secondary"
             disabled={pending}
           >
-            {pending ? "Sending…" : "Send invitation"}
+            {pending ? tr("Sending…") : tr("Send invitation")}
           </Button>
         </div>
       </label>
       <div className="flex flex-wrap items-center gap-3 text-xs">
         <label className="flex items-center gap-2">
-          Project
+          {tr("Project")}
           <DropdownSelect
             className="w-full"
-            aria-label="Invitation project"
+            aria-label={tr("Invitation project")}
             value={projectId}
             onValueChange={(value) => {
               setProjectId(value);
@@ -435,7 +460,7 @@ function Invite({
             }}
           >
             <DropdownSelectOption value="">
-              Organization only
+              {tr("Organization only")}
             </DropdownSelectOption>
             {eligible.map((p) => (
               <DropdownSelectOption key={p.id} value={p.id}>
@@ -467,7 +492,7 @@ function Invite({
       </div>
       {work && (
         <p className="text-xs text-muted-foreground">
-          Project and disciplines are optional.
+          {tr("Project and disciplines are optional.")}
         </p>
       )}
       <InlineError>{error}</InlineError>
@@ -477,14 +502,14 @@ function Invite({
           className="block text-xs text-muted-foreground"
         >
           {emailed
-            ? "Invitation email sent. You can also share this link."
-            : "This server sends no email. Send them this link."}
+            ? tr("Invitation email sent. You can also share this link.")
+            : tr("This server sends no email. Send them this link.")}
           <PlainInput
             id={linkField}
             className="mt-1.5 w-full rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs touch:text-base"
             readOnly
             value={url}
-            aria-label="Invitation link"
+            aria-label={tr("Invitation link")}
             onFocus={(e) => e.target.select()}
           />
         </label>

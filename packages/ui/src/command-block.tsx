@@ -4,6 +4,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
+import { tr } from "@lictory/core/i18n/text";
+
+const lowerFirst = (text: string) =>
+  text.charAt(0).toLowerCase() + text.slice(1);
 
 // Copies `text` and says so on the button itself for a moment ("Copied"),
 // where the person is looking; the button keeps its accessible name.
@@ -39,7 +43,7 @@ export function CopyButton({
     >
       <Icon className="size-3.5" aria-hidden />
       {!iconOnly && (
-        <span aria-live="polite">{copied ? "Copied" : "Copy"}</span>
+        <span aria-live="polite">{copied ? tr("Copied") : tr("Copy")}</span>
       )}
     </Button>
   );
@@ -83,10 +87,7 @@ export function CommandBlock({
         </span>
         <CopyButton
           text={children}
-          label={
-            copyLabel ??
-            `Copy ${label.charAt(0).toLowerCase()}${label.slice(1)}`
-          }
+          label={copyLabel ?? tr("Copy {label}", { label: lowerFirst(label) })}
         />
       </div>
       <pre
@@ -134,7 +135,7 @@ export function CopyValue({
       </code>
       <CopyButton
         text={value}
-        label={`Copy ${label.charAt(0).toLowerCase()}${label.slice(1)}`}
+        label={tr("Copy {label}", { label: lowerFirst(label) })}
         iconOnly
       />
     </div>

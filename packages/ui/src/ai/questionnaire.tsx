@@ -22,6 +22,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // Questionnaire: one question at a time, answered with ui-sdk radios,
 // checkboxes and fields. Letters pick an answer, Enter continues, optional
@@ -323,14 +324,17 @@ export function Questionnaire({
 export function QuestionnaireProgress({ className }: { className?: string }) {
   const { index, items } = useRoot();
   if (items.length < 2) return null;
-  const label = `Question ${index + 1} of ${items.length}`;
+  const label = tr("Question {index} of {count}", {
+    index: index + 1,
+    count: items.length,
+  });
   return (
     <Progress
       value={index + 1}
       min={1}
       max={items.length}
       getValueLabel={() => label}
-      aria-label="Questionnaire progress"
+      aria-label={tr("Questionnaire progress")}
       aria-live="polite"
       className={cn(
         "block w-auto min-w-0 text-[11.5px] font-medium text-muted-foreground tabular-nums",
@@ -661,7 +665,7 @@ export function QuestionnairePrevious({
       className={cn(quiet, className)}
       {...props}
     >
-      {children ?? "Previous"}
+      {children ?? tr("Previous")}
     </Button>
   );
 }
@@ -679,7 +683,7 @@ export function QuestionnaireSkip({
       className={cn(quiet, className)}
       {...props}
     >
-      {children ?? "Skip"}
+      {children ?? tr("Skip")}
     </Button>
   );
 }
@@ -697,7 +701,7 @@ export function QuestionnaireNext({
       className={cn(primary, className)}
       {...props}
     >
-      {children ?? "Next"}
+      {children ?? tr("Next")}
     </Button>
   );
 }
@@ -715,7 +719,7 @@ export function QuestionnaireSubmit({
       className={cn(primary, className)}
       {...props}
     >
-      {children ?? "Submit"}
+      {children ?? tr("Submit")}
     </Button>
   );
 }

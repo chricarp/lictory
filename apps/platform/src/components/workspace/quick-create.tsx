@@ -28,6 +28,8 @@ import {
 import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
+import { tr, errorText } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export type QuickCreateOptions = {
   // A proposal starts refinement; work defaults to a lightweight delivery type.
@@ -116,7 +118,7 @@ export function QuickCreate({
       item.projectId === projectId &&
       !item.archivedAt,
   );
-  const name = type?.name ?? "item";
+  const name = type?.name ?? tr("item");
   const hasParentTypes = Boolean(
     type && enabledTypes(delivery, projectId).some((t) => t.level > type.level),
   );
@@ -151,7 +153,7 @@ export function QuickCreate({
     } catch (e) {
       setTitle(trimmed);
       setDescription(submittedDescription);
-      setError(e instanceof Error ? e.message : "Could not create the item.");
+      setError(errorText(e, tr("Could not create the item.")));
       return;
     } finally {
       setPending(false);
@@ -171,8 +173,8 @@ export function QuickCreate({
       onClose();
       return;
     }
-    toast(`${name} “${trimmed}” created`, {
-      label: "Open",
+    toast(tr("{name} “{title}” created", { name, title: trimmed }), {
+      label: tr("Open"),
       href,
     });
     setCreated((c) => c + 1);
@@ -190,7 +192,7 @@ export function QuickCreate({
     >
       <DialogBackdrop className={dialogBackdropClass} />
       <DialogContent
-        aria-label={`Create ${name.toLowerCase()}`}
+        aria-label={tr("Create {name}", { name: name.toLowerCase() })}
         initialFocus={() => inputRef.current}
         className={cn(
           dialogPanelClass,
@@ -208,12 +210,12 @@ export function QuickCreate({
             <div className="min-w-0 flex-1">
               <h2 className="text-sm font-semibold">
                 {options.intent === "proposal"
-                  ? "New proposal"
-                  : "New work item"}
+                  ? tr("New proposal")
+                  : tr("New work item")}
               </h2>
             </div>
             <DialogClose
-              aria-label="Close"
+              aria-label={tr("Close")}
               className="rounded-md p-1 text-muted-foreground hover:bg-muted"
             >
               <X className="size-4" />
@@ -227,7 +229,7 @@ export function QuickCreate({
                   <button
                     {...props}
                     type="button"
-                    aria-label={`Type: ${type.name}`}
+                    aria-label={tr("Type: {type}", { type: type.name })}
                     className="inline-flex h-7 items-center gap-1.5 rounded-md bg-muted px-2 text-xs font-medium hover:bg-muted/70"
                   >
                     <TypeIcon type={type} />
@@ -236,12 +238,12 @@ export function QuickCreate({
                 )}
               >
                 <Picker
-                  title="Type"
+                  title={tr("Type")}
                   options={types.map((t) => ({
                     value: t.id,
                     label: t.name,
                     icon: <TypeIcon type={t} />,
-                    hint: t.hasSpecification ? "Specification" : undefined,
+                    hint: t.hasSpecification ? tr("Specification") : undefined,
                   }))}
                   value={type.id}
                   onSelect={(id) => {
@@ -258,15 +260,17 @@ export function QuickCreate({
                   <button
                     {...props}
                     type="button"
-                    aria-label={`Project: ${project?.name ?? "Choose project"}`}
+                    aria-label={tr("Project: {project}", {
+                      project: project?.name ?? tr("Choose project"),
+                    })}
                     className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted"
                   >
-                    {project?.name ?? "Project"}
+                    {project?.name ?? tr("Project")}
                   </button>
                 )}
               >
                 <Picker
-                  title="Project"
+                  title={tr("Project")}
                   options={projects.map((p) => ({
                     value: p.id,
                     label: p.name,
@@ -289,17 +293,19 @@ export function QuickCreate({
                   <button
                     {...props}
                     type="button"
-                    aria-label={`Team: ${team?.name ?? "No team"}`}
+                    aria-label={tr("Team: {team}", {
+                      team: team?.name ?? tr("No team"),
+                    })}
                     className="h-7 rounded-md px-2 text-xs text-muted-foreground hover:bg-muted"
                   >
-                    {team?.name ?? "No team"}
+                    {team?.name ?? tr("No team")}
                   </button>
                 )}
               >
                 <Picker
-                  title="Team"
+                  title={tr("Team")}
                   options={[
-                    { value: "none", label: "No team" },
+                    { value: "none", label: tr("No team") },
                     ...activeTeams.map((t) => ({ value: t.id, label: t.name })),
                   ]}
                   value={team?.id ?? "none"}
@@ -313,17 +319,20 @@ export function QuickCreate({
               ref={inputRef}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder={`${name} title`}
-              aria-label="Title"
+              placeholder={tr("{name} title", { name })}
+              aria-label={tr("Title")}
               className="w-full bg-transparent text-base font-medium outline-none placeholder:text-placeholder"
             />
             {type && hasParentTypes && projectId && (
               <div className="space-y-1.5 pt-1">
                 <p className="text-xs font-medium">
-                  Parent{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
+                  {rich("Parent <span>(optional)</span>", {
+                    span: (text) => (
+                      <span className="font-normal text-muted-foreground">
+                        {text}
+                      </span>
+                    ),
+                  })}
                 </p>
                 <EpicPicker
                   key={`${projectId}:${type.id}`}
@@ -348,10 +357,13 @@ export function QuickCreate({
             )}
             <div className="space-y-1.5 pt-1">
               <p className="text-xs font-medium">
-                Description{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
+                {rich("Description <span>(optional)</span>", {
+                  span: (text) => (
+                    <span className="font-normal text-muted-foreground">
+                      {text}
+                    </span>
+                  ),
+                })}
               </p>
               <Place projectId={projectId}>
                 <MarkdownEditor
@@ -360,10 +372,12 @@ export function QuickCreate({
                   onSubmit={() => void submit(true)}
                   placeholder={
                     type?.hasSpecification
-                      ? "What problem should this solve? Expected behavior, acceptance criteria, failure cases… (Markdown)"
-                      : "What needs to be done… (Markdown)"
+                      ? tr(
+                          "What problem should this solve? Expected behavior, acceptance criteria, failure cases… (Markdown)",
+                        )
+                      : tr("What needs to be done… (Markdown)")
                   }
-                  aria-label="Description"
+                  aria-label={tr("Description")}
                   compact
                   minHeight="6rem"
                   maxHeight="20rem"
@@ -373,10 +387,17 @@ export function QuickCreate({
             {!type && project && (
               <p className="text-xs text-muted-foreground">
                 {options.intent === "proposal" && availableTypes.length
-                  ? "No specification types are enabled for your disciplines here. Choose another project."
+                  ? tr(
+                      "No specification types are enabled for your disciplines here. Choose another project.",
+                    )
                   : !organization.parts.work
-                    ? "Enable a task type in project settings to create work here."
-                    : `Your disciplines in ${project.name} can’t create work items. Ask a project administrator for one that can.`}
+                    ? tr(
+                        "Enable a task type in project settings to create work here.",
+                      )
+                    : tr(
+                        "Your disciplines in {project} can’t create work items. Ask a project administrator for one that can.",
+                        { project: project.name },
+                      )}
               </p>
             )}
             {error && (
@@ -386,7 +407,9 @@ export function QuickCreate({
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2 text-xs text-muted-foreground">
-            {created > 0 && <span>{created} created</span>}
+            {created > 0 && (
+              <span>{tr("{count} created", { count: created })}</span>
+            )}
             <Button
               type="button"
               variant="ghost"
@@ -395,14 +418,14 @@ export function QuickCreate({
               disabled={!title.trim() || !type || pending}
               onClick={() => void submit(false)}
             >
-              Create another
+              {tr("Create another")}
             </Button>
             <Button
               type="submit"
               size="sm"
               disabled={!title.trim() || !type || pending}
             >
-              {pending ? "Creating…" : "Create & open"}{" "}
+              {pending ? tr("Creating…") : tr("Create & open")}{" "}
               <span aria-hidden="true">
                 <Kbd>↵</Kbd>
               </span>

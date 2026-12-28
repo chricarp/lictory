@@ -5,6 +5,7 @@ import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { Kbd } from "@lictory/ui/primitives";
 import { useSingleKeyShortcuts } from "@lictory/platform/lib/session";
+import { tr } from "@lictory/core/i18n/text";
 
 // The one New button: what the organization can make, a menu only when
 // there is more than one.
@@ -75,7 +76,7 @@ export function SidebarNew({
   const singleKey = useSingleKeyShortcuts();
   const only = actions.length === 1 ? actions[0]! : undefined;
   if (!actions.length) return null;
-  const label = only?.label ?? "New";
+  const label = only?.label ?? tr("New");
   const className = cn(
     "flex h-8 items-center gap-2 rounded-lg bg-card text-[13px] font-medium text-foreground shadow-(--shadow-border) focus-ring transition-shadow outline-none hover:shadow-(--shadow-border-hover)",
     compact ? "w-8 justify-center" : "min-w-0 flex-1 px-2",
@@ -129,7 +130,7 @@ export function PhoneNew({ actions }: { actions: readonly NewAction[] }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label={only?.label ?? "New"}
+      aria-label={only?.label ?? tr("New")}
       className="size-8"
       onClick={only?.run}
     >

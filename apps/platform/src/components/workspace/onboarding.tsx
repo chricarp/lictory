@@ -29,6 +29,7 @@ import {
   keyPattern,
   ProjectFields,
 } from "@lictory/platform/components/workspace/create-project";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 /** Shown to a person who has no active project here. */
 export function Onboarding({ canCreate = true }: { canCreate?: boolean }) {
@@ -36,11 +37,15 @@ export function Onboarding({ canCreate = true }: { canCreate?: boolean }) {
     <OnboardingFrame>
       <StateIllustration kind="proposal" />
       <OnboardingHeading
-        title={canCreate ? "Add a project" : "You’re not in a project yet"}
+        title={
+          canCreate ? tr("Add a project") : tr("You’re not in a project yet")
+        }
       >
         {canCreate
-          ? "Starts with the default workflow and the Product, Engineering and QA disciplines."
-          : "An administrator adds you to one."}
+          ? tr(
+              "Starts with the default workflow and the Product, Engineering and QA disciplines.",
+            )
+          : tr("An administrator adds you to one.")}
       </OnboardingHeading>
       {canCreate && <CreateProject />}
     </OnboardingFrame>
@@ -100,16 +105,14 @@ export function CreateOrganization({
           router.push(paths.org(result.data.slug));
         } catch (err) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "Could not create organization. Try again.",
+            errorText(err, tr("Could not create organization. Try again.")),
           );
           setPending(false);
         }
       }}
     >
       <label className="block text-sm font-medium">
-        Organization
+        {tr("Organization")}
         <Input
           name="organization"
           className="mt-2"
@@ -117,7 +120,7 @@ export function CreateOrganization({
           onChange={(e) => setName(e.target.value)}
           required
           maxLength={120}
-          placeholder="e.g. Acme Inc."
+          placeholder={tr("e.g. Acme Inc.")}
           autoComplete="organization"
           autoFocus
         />
@@ -156,7 +159,7 @@ export function CreateOrganization({
             onClick={onBack}
           >
             <ArrowLeft className="size-4" />
-            Back
+            {tr("Back")}
           </Button>
         )}
         <Button
@@ -171,7 +174,7 @@ export function CreateOrganization({
             !keyPattern.test(effectiveKey)
           }
         >
-          {pending ? "Creating…" : "Continue"}
+          {pending ? tr("Creating…") : tr("Continue")}
           {!pending && <ArrowRight className="size-4" />}
         </Button>
       </div>

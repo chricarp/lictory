@@ -86,6 +86,7 @@ import {
   usePendingTracker,
 } from "@lictory/platform/data/zero";
 import { StableLists } from "@lictory/platform/lib/stable-lists";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 export type Organization = Directory["organizations"][number];
 
@@ -317,16 +318,18 @@ export function WorkspaceProvider({
       notified.add(rejection.mutationId);
       const text = rejection.recoverable ? recoveryText(rejection.command) : "";
       toast({
-        title: "Change not applied",
+        title: tr("Change not applied"),
         type: "error",
         id: rejection.mutationId,
         description: rejection.recoverable
-          ? `${rejection.message} Your text is kept on this device.`
-          : rejection.message,
+          ? tr("{message} Your text is kept on this device.", {
+              message: trServer(rejection.message),
+            })
+          : trServer(rejection.message),
         duration: 8000,
         action: text
           ? {
-              label: "Copy text",
+              label: tr("Copy text"),
               onAction: () => void navigator.clipboard?.writeText(text),
             }
           : undefined,
@@ -379,9 +382,9 @@ export function WorkspaceProvider({
           : undefined;
       if (blocker) {
         toast({
-          title: "Change not applied",
+          title: tr("Change not applied"),
           type: "error",
-          description: blocker,
+          description: trServer(blocker),
           duration: 8000,
         });
         return;
@@ -476,10 +479,10 @@ export function WorkspaceProvider({
           : id === AI_ACTOR_ID
             ? AI_ACTOR_NAME
             : id
-              ? (memberNames.get(id) ?? "Former member")
-              : "Unassigned",
+              ? (memberNames.get(id) ?? tr("Former member"))
+              : tr("Unassigned"),
       disciplineName: (id: string | null | undefined) =>
-        (id ? disciplineNames.get(id) : undefined) ?? "Discipline",
+        (id ? disciplineNames.get(id) : undefined) ?? tr("Discipline"),
     };
   }, [directory, userId, membership.role]);
   // Lists that hold the same entities as before keep their identity, so a

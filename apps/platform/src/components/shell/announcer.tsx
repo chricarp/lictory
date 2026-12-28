@@ -1,3 +1,4 @@
+import { tr } from "@lictory/core/i18n/text";
 import {
   createContext,
   useCallback,
@@ -128,7 +129,7 @@ function clip(text: string) {
 // links' targets and code fences dropped, mentions and references kept.
 export function speakable(markdown: string) {
   return markdown
-    .replace(/```[\s\S]*?```/g, " (code) ")
+    .replace(/```[\s\S]*?```/g, ` ${tr("(code)")} `)
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[*_~`>#]+/g, "")

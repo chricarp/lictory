@@ -9,6 +9,7 @@ import { useSessionState } from "@lictory/platform/lib/session";
 import { OrganizationMark } from "@lictory/platform/components/workspace/organization-logo";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useUnread } from "@lictory/platform/components/shell/unread";
+import { tr } from "@lictory/core/i18n/text";
 
 const tile =
   "relative grid size-8 place-items-center rounded-[9px] outline-none transition-[background-color,box-shadow,transform] duration-150 focus-ring active:scale-[0.96] motion-reduce:transition-none";
@@ -24,7 +25,7 @@ export function OrganizationRail() {
   if (organizations.length < 2) return null;
   return (
     <nav
-      aria-label="Organizations"
+      aria-label={tr("Organizations")}
       className="flex w-12 shrink-0 flex-col items-center gap-2 py-2"
     >
       <ul className="flex flex-col items-center gap-2">
@@ -39,7 +40,7 @@ export function OrganizationRail() {
         ))}
       </ul>
       {sessionUser?.canCreateOrganization && (
-        <RailTooltip label="Create organization">
+        <RailTooltip label={tr("Create organization")}>
           <Link
             href={paths.newOrganization}
             className={cn(
@@ -74,7 +75,10 @@ function OrganizationTile({
     <RailTooltip
       label={
         unread > 0
-          ? `${organization.name} · ${unread} unread`
+          ? tr("{organization} · {count} unread", {
+              organization: organization.name,
+              count: unread,
+            })
           : organization.name
       }
       described

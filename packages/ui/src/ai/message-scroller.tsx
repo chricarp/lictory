@@ -20,6 +20,7 @@ import {
 } from "react";
 
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // The transcript's scroll behaviour, on ui-sdk's Scroll Area. A new turn
 // settles near the top with a peek of the previous one, the reply grows into
@@ -110,7 +111,7 @@ export function MessageScrollerViewport({
   return (
     <ScrollAreaViewport
       role="region"
-      aria-label="Conversation"
+      aria-label={tr("Conversation")}
       className={cn(
         "size-full min-h-0 min-w-0 scroll-fade-b [scrollbar-width:thin] [scrollbar-gutter:stable] overflow-y-auto overscroll-contain rounded-none focus-ring-inset contain-content outline-none",
         className,
@@ -303,7 +304,7 @@ export function MessageScrollerButton({
       {children ?? (
         <>
           <ArrowDown className="size-3.5" aria-hidden />
-          <span>Jump to latest</span>
+          <span>{tr("Jump to latest")}</span>
         </>
       )}
     </ScrollAreaScrollToEnd>

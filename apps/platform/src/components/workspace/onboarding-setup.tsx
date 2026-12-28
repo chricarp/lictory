@@ -40,6 +40,9 @@ import {
   type Draft,
   type InviteDiscipline,
 } from "@lictory/platform/components/workspace/onboarding-draft";
+import { tr, msg, errorText } from "@lictory/core/i18n/text";
+
+const stepLabels = [msg("Uses"), msg("Project"), msg("People")];
 
 const isEmail = (v: string) => z.email().safeParse(v).success;
 function parseRecipient(raw: string): string | undefined {
@@ -153,9 +156,10 @@ export function OnboardingSetup() {
       go(1);
     } catch (e) {
       setError(
-        e instanceof Error
-          ? e.message
-          : "Could not save your choice. Check your connection and retry.",
+        errorText(
+          e,
+          tr("Could not save your choice. Check your connection and retry."),
+        ),
       );
     } finally {
       setBusy(false);
@@ -213,17 +217,18 @@ export function OnboardingSetup() {
             ? { recipient }
             : {
                 recipient,
-                error:
+                error: errorText(
                   z
                     .object({ error: z.object({ message: z.string() }) })
-                    .safeParse(body).data?.error.message ??
-                  "The invitation could not be sent.",
+                    .safeParse(body).data?.error,
+                  tr("The invitation could not be sent."),
+                ),
               },
         );
       } catch {
         results.push({
           recipient,
-          error: "Check your connection and retry.",
+          error: tr("Check your connection and retry."),
         });
       }
     }
@@ -332,9 +337,10 @@ export function OnboardingSetup() {
       finish();
     } catch (e) {
       setError(
-        e instanceof Error
-          ? e.message
-          : "Could not save setup. Check your connection and retry.",
+        errorText(
+          e,
+          tr("Could not save setup. Check your connection and retry."),
+        ),
       );
     } finally {
       setBusy(false);
@@ -345,14 +351,30 @@ export function OnboardingSetup() {
     const failed = invited.results.filter((r) => r.error);
     const sent = invited.results.length - failed.length;
     return (
-      <OnboardingFrame title={`Set up ${organization.name} · Lictory`}>
+      <OnboardingFrame
+        title={tr("Set up {organization} · Lictory", {
+          organization: organization.name,
+        })}
+      >
         <OnboardingHeading
-          title={`${failed.length} invitation${failed.length === 1 ? "" : "s"} not sent`}
+          title={tr(
+            {
+              one: "{count} invitation not sent",
+              other: "{count} invitations not sent",
+            },
+            { count: failed.length },
+          )}
         >
-          {organization.name} is ready.{" "}
-          {sent > 0 &&
-            `${sent} of ${invited.results.length} invitations were sent. `}
-          Retry the rest or invite them later from settings.
+          {tr("{organization} is ready.", { organization: organization.name })}{" "}
+          {sent > 0 && (
+            <>
+              {tr("{sent} of {count} invitations were sent.", {
+                sent,
+                count: invited.results.length,
+              })}{" "}
+            </>
+          )}
+          {tr("Retry the rest or invite them later from settings.")}
         </OnboardingHeading>
         <ul className="mb-8 divide-y rounded-xl border">
           {failed.map((r) => (
@@ -364,10 +386,10 @@ export function OnboardingSetup() {
         </ul>
         <div className="flex items-center justify-between gap-3">
           <Button variant="ghost" size="lg" disabled={busy} onClick={finish}>
-            Continue without them
+            {tr("Continue without them")}
           </Button>
           <Button size="lg" disabled={busy} onClick={() => void retryInvites()}>
-            {busy ? "Sending…" : "Retry"}
+            {busy ? tr("Sending…") : tr("Retry")}
           </Button>
         </div>
       </OnboardingFrame>
@@ -376,9 +398,11 @@ export function OnboardingSetup() {
   const last = position === flow.length - 1;
   const page = (
     <OnboardingFrame
-      title={`Set up ${organization.name} · Lictory`}
+      title={tr("Set up {organization} · Lictory", {
+        organization: organization.name,
+      })}
       stage={position}
-      labels={draft.named ? setupLabels : ["Uses", "Project", "People"]}
+      labels={draft.named ? setupLabels : stepLabels}
     >
       <form
         ref={container}
@@ -396,9 +420,9 @@ export function OnboardingSetup() {
               <>
                 <OnboardingHeading
                   id={PARTS_HEADING}
-                  title="What will you use Lictory for?"
+                  title={tr("What will you use Lictory for?")}
                 >
-                  You can change this later in settings.
+                  {tr("You can change this later in settings.")}
                 </OnboardingHeading>
                 <PartChoice
                   labelledBy={PARTS_HEADING}
@@ -409,7 +433,7 @@ export function OnboardingSetup() {
             )}
             {draft.step === steps.project && (
               <>
-                <OnboardingHeading title="Your first project" />
+                <OnboardingHeading title={tr("Your first project")} />
                 <ProjectFields
                   name={draft.name}
                   projectKey={effectiveKey}
@@ -423,14 +447,16 @@ export function OnboardingSetup() {
             {draft.step === steps.people && (
               <>
                 <OnboardingHeading
-                  title={`Invite people to ${organization.name}`}
+                  title={tr("Invite people to {organization}", {
+                    organization: organization.name,
+                  })}
                 />
                 <Invites
                   value={draft.invites}
                   // A discipline is Work & Spaces' word: people who only
                   // give agents tasks get the one that lets them.
                   disciplines={parts.work ? draft.inviteDisciplines : undefined}
-                  project={draft.name.trim() || "the project"}
+                  project={draft.name.trim() || tr("the project")}
                   onChange={(invites) => update({ invites })}
                   onDiscipline={(recipient, discipline) =>
                     update({
@@ -459,7 +485,9 @@ export function OnboardingSetup() {
               }
             >
               {error ??
-                "Your setup may already be saved. Confirm to finish safely."}
+                tr(
+                  "Your setup may already be saved. Confirm to finish safely.",
+                )}
             </motion.p>
           )}
         </AnimatePresence>
@@ -473,7 +501,7 @@ export function OnboardingSetup() {
               onClick={() => go(-1)}
             >
               <ArrowLeft className="size-4" />
-              Back
+              {tr("Back")}
             </Button>
           ) : (
             <span />
@@ -489,15 +517,17 @@ export function OnboardingSetup() {
           >
             {busy
               ? draft.step === steps.parts
-                ? "Saving…"
-                : "Setting up…"
+                ? tr("Saving…")
+                : tr("Setting up…")
               : uncertain
-                ? "Confirm setup"
+                ? tr("Confirm setup")
                 : last
                   ? draft.invites.length
-                    ? `Invite ${draft.invites.length} and finish`
-                    : "Skip and finish"
-                  : "Continue"}
+                    ? tr("Invite {count} and finish", {
+                        count: draft.invites.length,
+                      })
+                    : tr("Skip and finish")
+                  : tr("Continue")}
             {!busy && <ArrowRight className="size-4" />}
           </Button>
         </div>
@@ -536,7 +566,9 @@ function Invites({
     onChange([...new Set(next)].slice(0, 50));
     setText(bad.join(" "));
     setProblem(
-      bad.length ? `Not an email or handle: ${bad.join(", ")}` : undefined,
+      bad.length
+        ? tr("Not an email or handle: {value}", { value: bad.join(", ") })
+        : undefined,
     );
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -550,14 +582,14 @@ function Invites({
   return (
     <div>
       <label htmlFor="invite" className="mb-2 block text-sm font-medium">
-        Emails or handles
+        {tr("Emails or handles")}
       </label>
       <div className="flex gap-2">
         <Input
           id="invite"
           value={text}
           autoComplete="off"
-          placeholder="e.g. ana@company.com, @lee"
+          placeholder={tr("e.g. ana@company.com, @lee")}
           aria-invalid={problem ? true : undefined}
           aria-describedby="invite-problem"
           onChange={(e) => {
@@ -574,7 +606,7 @@ function Invites({
           disabled={!text.trim()}
           onClick={add}
         >
-          Add
+          {tr("Add")}
         </Button>
       </div>
       <p
@@ -584,7 +616,7 @@ function Invites({
       >
         {problem}
       </p>
-      <ul aria-label="People to invite" className="mt-2 divide-y">
+      <ul aria-label={tr("People to invite")} className="mt-2 divide-y">
         <AnimatePresence initial={false}>
           {value.map((r) => (
             <motion.li
@@ -604,7 +636,7 @@ function Invites({
                 <DropdownSelect
                   size="sm"
                   className="w-36 shrink-0"
-                  aria-label={`Discipline for ${r}`}
+                  aria-label={tr("Discipline for {person}", { person: r })}
                   value={disciplines[r] ?? defaultInviteDiscipline}
                   onValueChange={(next) =>
                     onDiscipline(
@@ -619,13 +651,13 @@ function Invites({
                     </DropdownSelectOption>
                   ))}
                   <DropdownSelectOption value="">
-                    No discipline
+                    {tr("No discipline")}
                   </DropdownSelectOption>
                 </DropdownSelect>
               )}
               <button
                 type="button"
-                aria-label={`Remove ${r}`}
+                aria-label={tr("Remove {name}", { name: r })}
                 onClick={() => onChange(value.filter((v) => v !== r))}
                 className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
@@ -638,8 +670,10 @@ function Invites({
       {value.length > 0 && (
         <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
           {disciplines
-            ? `They join ${project} in the discipline you choose.`
-            : `They join ${project}.`}
+            ? tr("They join {project} in the discipline you choose.", {
+                project,
+              })
+            : tr("They join {project}.", { project })}
         </p>
       )}
     </div>

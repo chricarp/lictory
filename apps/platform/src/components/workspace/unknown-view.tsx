@@ -6,6 +6,7 @@ import { MissingState } from "@lictory/ui/status-page";
 import { paths } from "@lictory/core/lib/paths";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 export function UnknownView() {
   const project = useProject();
@@ -14,13 +15,13 @@ export function UnknownView() {
     <MissingState
       illustration="search"
       icon={Search}
-      title="This view was not found"
+      title={tr("This view was not found")}
       action={
         <Button
           variant="secondary"
           render={<Link href={paths.project(organization.slug, project.key)} />}
         >
-          Back to {project.name}
+          {tr("Back to {project}", { project: project.name })}
         </Button>
       }
     />

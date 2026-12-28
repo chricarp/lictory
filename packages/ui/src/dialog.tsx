@@ -12,6 +12,7 @@ import {
 import { X } from "lucide-react";
 import { popupContainer } from "@lictory/ui/popup";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // The one scrim behind every dialog, drawer and sheet. At 20% the page
 // behind a light-mode palette competed with it; 40% separates it in light
@@ -83,7 +84,7 @@ export function Dialog({
           )}
         </div>
         <DialogClose
-          aria-label="Close"
+          aria-label={tr("Close")}
           className="rounded-md bg-transparent p-1 text-muted-foreground focus-ring outline-none hover:bg-muted"
         >
           <X className="size-4" aria-hidden />

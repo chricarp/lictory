@@ -28,6 +28,7 @@ import {
 import { reauthenticate } from "@lictory/platform/components/workspace/connection-notice";
 import { useCompactSidebar } from "@lictory/platform/components/shell/sidebar-parts";
 import { useAnnounceChange } from "@lictory/platform/components/shell/announcer";
+import { tr, msg, type Message } from "@lictory/core/i18n/text";
 
 // Routine sync cycles stay quiet; connection problems are shown immediately.
 const SHOW_AFTER_MS = 400;
@@ -50,20 +51,20 @@ function useDebouncedBusy(busy: boolean) {
 
 // A problem is said in words beside the icon, so it is not missed while
 // someone keeps editing; routine states stay an icon.
-const shortLabels: Partial<Record<Presentation, string>> = {
-  offline: "Offline",
-  recovering: "Reconnecting…",
-  attention: "Not saved",
-  access: "Signed out",
+const shortLabels: Partial<Record<Presentation, Message>> = {
+  offline: msg("Offline"),
+  recovering: msg("Reconnecting…"),
+  attention: msg("Not saved"),
+  access: msg("Signed out"),
 };
 
-const titles: Record<Presentation, string> = {
-  idle: "Everything is saved",
-  busy: "Saving changes…",
-  offline: "You’re offline",
-  recovering: "Reconnecting…",
-  attention: "Sync needs your help",
-  access: "Workspace access interrupted",
+const titles: Record<Presentation, Message> = {
+  idle: msg("Everything is saved"),
+  busy: msg("Saving changes…"),
+  offline: msg("You’re offline"),
+  recovering: msg("Reconnecting…"),
+  attention: msg("Sync needs your help"),
+  access: msg("Workspace access interrupted"),
 };
 
 // Whether the browser reports a network at all. Its "online" can be wrong
@@ -126,20 +127,19 @@ function iconOf(presentation: Presentation) {
 export function SyncStatus() {
   const { presentation, pending, errors, reconnect, recoverable } =
     useSyncState();
-  const label = titles[presentation];
+  const label = tr(titles[presentation]);
   const compact = useCompactSidebar();
   // Reconnecting is usually brief: the spinning icon says it (and it is
   // announced), so the account name beside it keeps its room.
+  const short = shortLabels[presentation];
   const word =
-    compact || presentation === "recovering"
-      ? undefined
-      : shortLabels[presentation];
+    compact || presentation === "recovering" || !short ? undefined : tr(short);
   const recovering = presentation === "recovering" || presentation === "busy";
   const Icon = iconOf(presentation);
 
   // A problem is said once when it starts, through the workspace's one
   // announcer, not on every save (routine states stay quiet).
-  const problemShown = shortLabels[presentation] !== undefined;
+  const problemShown = short !== undefined;
   useAnnounceChange("sync", problemShown ? label : "", (_previous, next) =>
     next ? next : null,
   );
@@ -227,7 +227,7 @@ export function PhoneSyncNotice() {
   const Icon = iconOf(presentation);
   const waiting =
     pending.length > 0 && presentation !== "access"
-      ? ` · ${pending.length === 1 ? "1 change waiting" : `${pending.length} changes waiting`}`
+      ? ` · ${tr({ one: "{count} change waiting", other: "{count} changes waiting" }, { count: pending.length })}`
       : "";
   return (
     <Popover
@@ -254,8 +254,7 @@ export function PhoneSyncNotice() {
             )}
           />
           <span className="min-w-0 flex-1">
-            {titles[presentation]}
-            {waiting}
+            {tr(titles[presentation])} {waiting}
           </span>
           <ChevronRight aria-hidden className="size-4 shrink-0" />
         </button>
@@ -286,25 +285,28 @@ function SyncPanel({
   recoverable: RecoveryEntry[];
 }) {
   const popover = usePopover();
-  const waiting =
-    count === 1
-      ? "1 change is waiting to be saved."
-      : `${count} changes are waiting to be saved.`;
+  const waiting = tr(
+    {
+      one: "{count} change is waiting to be saved.",
+      other: "{count} changes are waiting to be saved.",
+    },
+    { count },
+  );
   const descriptions: Record<Presentation, string> = {
-    idle: "Your workspace is up to date.",
-    busy: count ? "Sending your changes." : "Checking for updates.",
-    offline: "Changes can’t be saved until the connection is back.",
-    recovering: "Changes you make now are sent when it’s back.",
+    idle: tr("Your workspace is up to date."),
+    busy: count ? tr("Sending your changes.") : tr("Checking for updates."),
+    offline: tr("Changes can’t be saved until the connection is back."),
+    recovering: tr("Changes you make now are sent when it’s back."),
     attention: recoverable.length
-      ? "Some changes were not applied. Their text is kept on this device."
-      : "We couldn’t update this workspace.",
-    access: "Your session expired or your access changed.",
+      ? tr("Some changes were not applied. Their text is kept on this device.")
+      : tr("We couldn’t update this workspace."),
+    access: tr("Your session expired or your access changed."),
   };
   return (
     <div className="flex flex-col gap-4 overflow-y-auto p-4 text-[13px]">
       <div className="flex flex-col gap-1.5">
         <h2 id={popover?.labelId} className="font-semibold">
-          Workspace sync
+          {tr("Workspace sync")}
         </h2>
         <p
           role="status"
@@ -313,7 +315,7 @@ function SyncPanel({
             presentation === "attention" && "text-destructive",
           )}
         >
-          {titles[presentation]}
+          {tr(titles[presentation])}{" "}
         </p>
         <p className="leading-relaxed text-muted-foreground">
           {descriptions[presentation]}
@@ -324,7 +326,7 @@ function SyncPanel({
       </div>
       {presentation === "access" ? (
         <Button size="sm" onClick={() => void reauthenticate()}>
-          Sign in again
+          {tr("Sign in again")}
         </Button>
       ) : (
         (presentation === "offline" ||
@@ -332,7 +334,7 @@ function SyncPanel({
           (presentation === "attention" && !recoverable.length)) && (
           <div className="flex flex-col gap-3 border-t pt-3">
             <Button size="sm" onClick={reconnect}>
-              Try again
+              {tr("Try again")}
             </Button>
           </div>
         )
@@ -345,7 +347,7 @@ function SyncPanel({
               aria-hidden
               className="size-3 transition-transform duration-150 group-data-open:rotate-90"
             />
-            Technical details
+            {tr("Technical details")}
           </CollapsibleTrigger>
           <CollapsiblePanel className="mt-2 flex flex-col gap-2 break-words">
             {errors.map((error) => (

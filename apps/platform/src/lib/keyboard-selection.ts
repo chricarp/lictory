@@ -14,6 +14,7 @@
 // selection (the selection actions, Mod+Alt+M) reads this one too.
 // See docs/internals/accessibility.md.
 
+import { msg } from "@lictory/core/i18n/text";
 type Direction = "forward" | "backward";
 type Unit = "word" | "line" | "lineboundary";
 
@@ -32,8 +33,9 @@ export const commentShortcut =
     ? "⌘⌥M"
     : "Ctrl+Alt+M";
 
-export const keyboardSelectionHint =
-  "Arrow keys select a word to start from, Shift with arrow keys extends the selection, Escape clears it.";
+export const keyboardSelectionHint = msg(
+  "Arrow keys select a word to start from, Shift with arrow keys extends the selection, Escape clears it.",
+);
 
 // Controls inside the reader (its selection actions) are not text to
 // select.

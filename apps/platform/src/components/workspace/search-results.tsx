@@ -50,6 +50,7 @@ import {
   type SearchAnswer as Answer,
   type SearchRequest as Request,
 } from "@lictory/platform/components/workspace/search-batches";
+import { tr, trc, msg, errorText, type Message } from "@lictory/core/i18n/text";
 
 // "See all results" (docs/internals/spaces.md#search-and-product-knowledge):
 // everything searchKnowledge finds for a query, beyond the palette's first
@@ -65,17 +66,17 @@ import {
 // checked since they were last read, with Retry.
 
 const filters = [
-  { id: "all", label: "All", kinds: undefined },
-  { id: "pages", label: "Pages", kinds: ["page"] },
+  { id: "all", label: msg("All"), kinds: undefined },
+  { id: "pages", label: msg("Pages"), kinds: ["page"] },
   {
     id: "specifications",
-    label: "Specifications",
+    label: msg("Specifications"),
     kinds: ["item", "approved", "delivered"],
   },
-  { id: "decisions", label: "Decisions", kinds: ["decision"] },
+  { id: "decisions", label: msg("Decisions"), kinds: ["decision"] },
 ] as const satisfies readonly {
   id: string;
-  label: string;
+  label: Message;
   kinds: readonly KnowledgeKind[] | undefined;
 }[];
 type FilterId = (typeof filters)[number]["id"];
@@ -138,12 +139,12 @@ function merge(answers: readonly Answer[]) {
   });
 }
 
-const kindLabel: Record<KnowledgeKind, string> = {
-  page: "Page",
-  item: "Specification",
-  approved: "Approved",
-  delivered: "Delivered",
-  decision: "Decision",
+const kindLabel: Record<KnowledgeKind, () => string> = {
+  page: () => tr("Page"),
+  item: () => tr("Specification"),
+  approved: () => trc("feminine", "Approved"),
+  delivered: () => trc("feminine", "Delivered"),
+  decision: () => tr("Decision"),
 };
 
 function useSearchResults(
@@ -210,10 +211,7 @@ function useSearchResults(
             ? prev
             : {
                 ...prev,
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "The search failed. Try again.",
+                error: errorText(error, tr("The search failed. Try again.")),
               },
         );
       },
@@ -357,7 +355,7 @@ export function SearchResults() {
   const projectField = useId();
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Search" icon={<Search />} ownSearch />
+      <PageHeader title={tr("Search")} icon={<Search />} ownSearch />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-5">
           <form
@@ -376,14 +374,14 @@ export function SearchResults() {
               type="search"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              aria-label="Search pages, specifications and decisions"
-              placeholder="Search pages, specifications and decisions"
+              aria-label={tr("Search pages, specifications and decisions")}
+              placeholder={tr("Search pages, specifications and decisions")}
               className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-placeholder touch:text-base"
             />
           </form>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <RadioGroup
-              aria-label="Kind"
+              aria-label={tr("Kind")}
               value={filter}
               onValueChange={(kind) => {
                 if (kind !== null && kind !== filter) navigate({ kind });
@@ -396,7 +394,7 @@ export function SearchResults() {
                   value={f.id}
                   className="inline-flex h-7 items-center rounded-full px-3 text-[13px] text-muted-foreground ring-1 ring-foreground/10 focus-ring outline-none hover:text-foreground data-checked:bg-foreground data-checked:text-background data-checked:ring-0 data-checked:hover:text-background"
                 >
-                  {f.label}
+                  {tr(f.label)}
                 </Radio>
               ))}
             </RadioGroup>
@@ -405,7 +403,7 @@ export function SearchResults() {
                 htmlFor={projectField}
                 className="ml-auto flex items-center gap-2 text-xs text-muted-foreground"
               >
-                Project
+                {tr("Project")}
                 <DropdownSelect
                   id={projectField}
                   value={projectId ?? ""}
@@ -413,7 +411,7 @@ export function SearchResults() {
                   className="w-full"
                 >
                   <DropdownSelectOption value="">
-                    All projects
+                    {tr("All projects")}
                   </DropdownSelectOption>
                   {visibleProjects.map((p) => (
                     <DropdownSelectOption key={p.id} value={p.id}>
@@ -425,27 +423,31 @@ export function SearchResults() {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Finds every word you type, in any order. Title matches first.
+            {tr(
+              "Finds every word you type, in any order. Title matches first.",
+            )}
           </p>
           {search.status === "idle" ? (
             <EmptyState
               illustration="search"
-              title="Search everything you can read"
+              title={tr("Search everything you can read")}
             >
-              Type at least {MIN_CONTENT_QUERY} characters.
+              {tr("Type at least {count} characters.", {
+                count: MIN_CONTENT_QUERY,
+              })}
             </EmptyState>
           ) : search.results.length === 0 && search.status === "done" ? (
             <EmptyState
               illustration="search"
-              title={`No matches for “${query}”`}
+              title={tr("No matches for “{query}”", { query })}
             >
               {filter !== "all" || projectId
-                ? "Try all kinds and projects, or fewer words."
-                : "Try fewer or different words."}
+                ? tr("Try all kinds and projects, or fewer words.")
+                : tr("Try fewer or different words.")}
             </EmptyState>
           ) : (
             <ul
-              aria-label={`Results for “${query}”`}
+              aria-label={tr("Results for “{query}”", { query })}
               className="overflow-hidden rounded-lg border"
             >
               {search.results.map((r) => (
@@ -464,22 +466,33 @@ export function SearchResults() {
                   className="size-3.5 motion-safe:animate-spin"
                   aria-hidden
                 />
-                Searching…
+                {tr("Searching…")}
               </span>
             ) : search.status === "error" ? (
               <>
                 <span className="text-destructive">
-                  Could not search: {search.error}
+                  {tr("Could not search: {error}", {
+                    error: search.error ?? "",
+                  })}
                 </span>
                 <Button size="sm" variant="secondary" onClick={search.retry}>
-                  Try again
+                  {tr("Try again")}
                 </Button>
               </>
             ) : search.status === "done" && search.results.length > 0 ? (
               <span>
-                {search.results.length}{" "}
-                {search.results.length === 1 ? "result" : "results"}
-                {search.more ? " so far" : ""}
+                {search.more
+                  ? tr(
+                      {
+                        one: "{count} result so far",
+                        other: "{count} results so far",
+                      },
+                      { count: search.results.length },
+                    )
+                  : tr(
+                      { one: "{count} result", other: "{count} results" },
+                      { count: search.results.length },
+                    )}
               </span>
             ) : null}
             {search.stale && (
@@ -490,7 +503,7 @@ export function SearchResults() {
             )}
             {search.more && (
               <Button size="sm" variant="secondary" onClick={search.loadMore}>
-                Show more results
+                {tr("Show more results")}
               </Button>
             )}
           </div>
@@ -508,9 +521,9 @@ function ResultRow({ result: r }: { result: KnowledgeResult }) {
       ? `v${r.version}`
       : r.kind === "item"
         ? r.revisionNumber
-          ? `revision ${r.revisionNumber}`
+          ? tr("revision {number}", { number: r.revisionNumber })
           : null
-        : `revision ${r.revisionNumber}`;
+        : tr("revision {number}", { number: r.revisionNumber });
   // The seal is for agreements only (approved or delivered revisions); a
   // specification as it is now carries no approval.
   const icon =
@@ -542,7 +555,7 @@ function ResultRow({ result: r }: { result: KnowledgeResult }) {
             <Highlighted text={r.title} highlights={r.titleHighlights} />
           </Link>
           <span className="shrink-0 text-xs text-muted-foreground">
-            {kindLabel[r.kind]}
+            {kindLabel[r.kind]()}
             {version ? ` · ${version}` : ""}
           </span>
         </div>
@@ -553,10 +566,10 @@ function ResultRow({ result: r }: { result: KnowledgeResult }) {
             // the item as it is now.
             <Link
               href={r.currentHref}
-              aria-label={`Open current ${r.key}`}
+              aria-label={tr("Open current {key}", { key: r.key })}
               className="relative z-10 -my-1 inline-flex min-h-6 shrink-0 items-center rounded-sm underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:text-foreground hover:decoration-foreground"
             >
-              Open current
+              {tr("Open current")}
             </Link>
           )}
         </p>

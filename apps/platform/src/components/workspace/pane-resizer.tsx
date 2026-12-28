@@ -17,11 +17,12 @@ import {
   type DragBounds,
   type PaneId,
 } from "@lictory/platform/lib/pane-width";
+import { tr, type Message } from "@lictory/core/i18n/text";
 
 export type PaneSpec = {
   pane: PaneId;
   // Names the pane in the separator's label: "Resize <label>".
-  label: string;
+  label: Message;
   // The pane edge the handle sits on: "end" for a pane on the left.
   edge: "start" | "end";
   min: number;
@@ -258,13 +259,13 @@ export function PaneResizer({
       ref={separator}
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Resize ${resize.label}`}
+      aria-label={tr("Resize {pane}", { pane: tr(resize.label) })}
       aria-controls={resize.id}
       aria-valuemin={resize.min}
       aria-valuemax={resize.max}
       // Corrected to the rendered width as soon as the pane is measured.
       aria-valuenow={resize.min}
-      title="Drag to resize · Double-click to reset"
+      title={tr("Drag to resize · Double-click to reset")}
       tabIndex={0}
       data-pane-resizer
       data-dragging={resize.dragging || undefined}

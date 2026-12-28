@@ -8,6 +8,7 @@ import {
   OnboardingFrame,
   OnboardingHeading,
 } from "@lictory/platform/components/workspace/onboarding-frame";
+import { tr } from "@lictory/core/i18n/text";
 
 // Choosing a handle starts setting up: its own chunk, drawn like the
 // onboarding steps that follow it (with their animations), so the sign-in
@@ -44,9 +45,9 @@ export function WelcomePage() {
   // The first step of setting up: drawn like the steps that follow it.
   return (
     <OnboardingFrame accountLink={false}>
-      <PageTitle title="Choose your handle" />
-      <OnboardingHeading title="Choose your handle">
-        How others @mention you.
+      <PageTitle title={tr("Choose your handle")} />
+      <OnboardingHeading title={tr("Choose your handle")}>
+        {tr("How others @mention you.")}
       </OnboardingHeading>
       {data ? (
         <HandleForm
@@ -55,7 +56,7 @@ export function WelcomePage() {
           next={destination}
         />
       ) : (
-        <LoadingState label="Preparing suggestions" />
+        <LoadingState label={tr("Preparing suggestions")} />
       )}
     </OnboardingFrame>
   );
