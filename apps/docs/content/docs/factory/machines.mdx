@@ -39,7 +39,8 @@ and the npm registry. In production, keep it apart from the Lictory server.
 <Callout type="warn" title="Trust in both directions">
   The machine uses Docker, which can give it full control of the computer.
   Connect only to a Lictory server you trust. Whoever controls the machine can
-  read the code and the secrets it receives.
+  read the code and the secrets it receives. Do not clone it: the copy would
+  hold its credential.
 </Callout>
 
 ## Prepare a repository
@@ -130,8 +131,9 @@ You manage your personal machines; administrators manage all of them.
 ## Update
 
 A Linux server updates itself. To update or repair it now, run the installer
-again with your own address; no token is needed. Add `-s -- --no-updates` to stay
-on that version.
+again with your own address; no token is needed. To stay on a version, append
+`-s -- --no-updates`. To take updates again, set `LICTORY_MACHINE_UPDATES="true"`
+in the machine's settings and restart it.
 
 <Tabs items={["A Linux server", "This computer (Docker)"]}>
 <Tab value="A Linux server">
