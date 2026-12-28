@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 // The application's own screens, redrawn in HTML so they stay sharp and
 // readable at every width: one work item, PAY-2, in its Overview, Workspace
 // and Changes tabs. Labels and layout follow the real screens (compare
-// apps/docs/public/screenshots/{specification-review,factory-workspace,
+// apps/docs/public/screenshots/{detail-specification-review,factory-workspace,
 // factory-review}.webp). People and agents are fictional.
 
 const people = {

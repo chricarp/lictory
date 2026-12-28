@@ -82,7 +82,7 @@ every readiness check passes.
 
 ### Refine the specification together
 
-![PAY-2 at revision 2 with one open blocking discussion, two of four readiness checks passing, Engineering's approval of revision 1 outdated, and Engineering and QA reviews requested again](apps/docs/public/screenshots/specification-review.webp)
+![PAY-2 at revision 2: one open blocking discussion, two of four readiness checks passing, and Engineering's approval of revision 1 outdated](apps/docs/public/screenshots/detail-specification-review.webp)
 
 The specification stays in the center. The right panel shows who reviewed which
 revision and the evidence behind readiness. Editing the text makes earlier
@@ -91,7 +91,7 @@ check passes.
 
 ### Review a specification's changes and breakdown
 
-![A pull request on PAY-4 proposing three new tasks, waiting on the required QA and Engineering approvals, with the Lictory Intelligence review passed](apps/docs/public/screenshots/reviewed-breakdown.webp)
+![A proposed breakdown into three new tasks, waiting on QA and Engineering approval, with the Lictory Intelligence review passed](apps/docs/public/screenshots/detail-proposed-breakdown.webp)
 
 Branches let teammates and agents propose text changes and child delivery items
 without overwriting the agreed specification. Approvals and unresolved blockers
@@ -99,7 +99,7 @@ gate merging.
 
 ### Keep the agreement visible during delivery
 
-![PAY-7 accepted for delivery: revision 1 with Engineering and QA approvals, four of four readiness checks and Accepted revision 1 under Delivery](apps/docs/public/screenshots/accepted-scope.webp)
+![Refund reason codes, accepted for delivery: four of four readiness checks, two of two approvals and Accepted revision 1](apps/docs/public/screenshots/detail-accepted-scope.webp)
 
 Accepting a revision records what the team agreed to build, separate from
 readiness. Later edits stay reviewable, and delivery runs natively in Lictory:
@@ -108,7 +108,7 @@ or automatic cycles, estimates, burndown, velocity and relations.
 
 ### Turn a conversation into a proposal
 
-![A message in #payments promoted to a proposal: the thread shows the card linking the new work item PAY-10](apps/docs/public/screenshots/channel-promotion.webp)
+![A message in #payments promoted to a proposal: the thread shows the card linking the new work item PAY-10](apps/docs/public/screenshots/detail-channel-promotion.webp)
 
 Channels are team chat with agents as members. When a conversation reaches a
 conclusion, promote the message to a proposal, a decision or a discussion on a
@@ -123,6 +123,16 @@ page changes for people to review.
 
 Screenshots show the application with fictional data. See [getting
 started](https://docs.lictory.com/getting-started) for the complete workflow.
+
+## Ask your coding agent
+
+Open your project in Claude Code, Codex or another coding agent and ask:
+
+> Read https://lictory.com/agents.md. What should we do to set up Lictory in our
+> company?
+
+It reads your repository, asks a few questions and answers with a plan. Nothing
+is installed before you approve it.
 
 ## Try it on your computer
 
