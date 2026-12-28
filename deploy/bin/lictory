@@ -3741,8 +3741,8 @@ config_rotate() {
     # Lictory holds no administrator connection to an external database.
     [ "$rotate_role" != postgres ] ||
       die "$environment uses an external database: POSTGRES_SUPERUSER_PASSWORD is not used (the provider manages its administrator)." 65
-    die "$environment uses an external database, where lictory cannot change a role's password by itself. Set a new value without applying it, let database setup change the role through an administrator connection, then apply:
-  sudo lictory config set --force --no-apply $key=\$(openssl rand -hex 32)
+    die "$environment uses an external database, where lictory cannot change a role's password by itself. Set $key to a new value in the editor (openssl rand -hex 32 prints one), let database setup change the role through an administrator connection, then apply:
+  sudo lictory config edit --force --no-apply
   sudo lictory database setup
   sudo lictory config apply" 65
   fi

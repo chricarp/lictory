@@ -35,10 +35,10 @@ sudo lictory config rotate LICTORY_APP_PASSWORD
 | `BETTER_AUTH_SECRET`              | Signs everyone out. Set `DELIVERY_CREDENTIALS_KEY` first.                                                                                                                     |
 | `DELIVERY_CREDENTIALS_KEY`        | No automatic rotation. Forced replacement makes stored credentials unreadable. Reenter code host credentials, connector and Slack secrets, agent webhook secrets and AI keys. |
 
-For an [external database](/self-hosting/database), apply the password through a fresh administrator connection. Lictory keeps no administrator URL.
+For an [external database](/self-hosting/database), apply the password through a fresh administrator connection. Lictory keeps no administrator URL. Print a new password with `openssl rand -hex 32`, then set `LICTORY_APP_PASSWORD` to it in the editor.
 
 ```sh
-sudo lictory config set --force --no-apply LICTORY_APP_PASSWORD="$(openssl rand -hex 32)"
+sudo lictory config edit --force --no-apply
 sudo lictory database setup
 sudo lictory config apply
 ```

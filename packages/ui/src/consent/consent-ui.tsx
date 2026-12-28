@@ -41,7 +41,7 @@ const surface =
   "lictory-enter bg-[#18191c] text-white shadow-[0_0_0_1px_rgb(255_255_255/0.12),0_24px_48px_-16px_rgb(0_0_0/0.5)]";
 const quiet = "text-[#b9bcc3]";
 const focus =
-  "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
 // Accepting and rejecting look the same: neither is the easier choice. A press
 // whose handler returns a promise stays busy until it settles.
