@@ -451,8 +451,8 @@ behavior.
 
 `.github/scripts/ci-changes.sh` maps changed paths to tiers and runs everything
 for paths it does not recognise. Each tier is split across parallel jobs so that
-the slowest job sets the duration: lint as three jobs over disjoint paths
-(`packages/core`, `apps/platform`, everything else) beside one for types,
+the slowest job sets the duration: lint as four jobs over disjoint paths
+(`packages/core`, `apps/platform`, the other apps, everything else) beside one for types,
 formatting, unused code and migrations (`bun run typecheck` and
 `bun run check:rest`, which together with lint make up `bun run check`; add a
 new static check to `check:rest` so CI runs it too), domain test files in three

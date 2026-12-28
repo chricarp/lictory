@@ -9,7 +9,7 @@ name: CI
 #   Client packages machine and desktop app, every OS    (when they change)
 #
 # Every tier is split across parallel jobs so the slowest job, not the sum,
-# sets the duration: lint runs as three jobs over disjoint paths, domain test
+# sets the duration: lint runs as four jobs over disjoint paths, domain test
 # files run in parallel, and the full browser suite runs as four shards
 # balanced by recorded duration (scripts/e2e-selection.ts), each with two
 # Playwright workers. Splitting never narrows what is checked.
@@ -134,7 +134,7 @@ jobs:
       fail-fast: false
       matrix:
         # The lint paths together cover the whole repository: the last group
-        # is everything except the first two.
+        # is everything except the others.
         check:
           - name: types, formatting, unused code, migrations
             group: other
@@ -144,10 +144,13 @@ jobs:
           - name: lint apps/platform
             group: lint
             paths: apps/platform
+          - name: lint other apps
+            group: lint
+            paths: apps --ignore-pattern apps/platform/**
           - name: lint everything else
             group: lint
-            paths: . --ignore-pattern packages/core/** --ignore-pattern apps/platform/**
-    # Type-aware ESLint peaks near 4 GB on its largest group, above Node's
+            paths: . --ignore-pattern packages/core/** --ignore-pattern apps/**
+    # Type-aware ESLint peaks near 5 GB on its largest group, above Node's
     # default heap on these runners; one thread per job keeps it within memory.
     env:
       NODE_OPTIONS: --max-old-space-size=6144
