@@ -101,6 +101,7 @@ void test("saved views reach their author, and shared ones every member", async 
   const projectId = crypto.randomUUID();
   await run(owner!, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
@@ -128,6 +129,7 @@ void test("saved views reach their author, and shared ones every member", async 
     outsider!,
     {
       type: "createProject",
+      visibility: "organization",
       projectId: theirProject,
       name: "Theirs",
       key: "THR",

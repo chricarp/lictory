@@ -108,10 +108,12 @@ export function ClaimOwner({
 // to assign a person: the field never says "Unassigned" under a claim.
 export function OwnerField({
   itemId,
+  projectId,
   assigneeId,
   onChange,
 }: {
   itemId: string;
+  projectId: string;
   assigneeId: string | null;
   onChange?: (assigneeId: string | null) => void;
 }) {
@@ -119,7 +121,13 @@ export function OwnerField({
   const claim = useLiveClaims().get(itemId);
   const agents = useAgents();
   if (!claim || assigneeId)
-    return <AssigneePicker assigneeId={assigneeId} onChange={onChange} />;
+    return (
+      <AssigneePicker
+        assigneeId={assigneeId}
+        projectId={projectId}
+        onChange={onChange}
+      />
+    );
   return (
     <span
       data-claim-worker
@@ -133,7 +141,12 @@ export function OwnerField({
         className="min-w-0 px-1.5 text-[13px]"
       />
       {onChange && (
-        <AssigneePicker compact assigneeId={null} onChange={onChange} />
+        <AssigneePicker
+          compact
+          assigneeId={null}
+          projectId={projectId}
+          onChange={onChange}
+        />
       )}
     </span>
   );

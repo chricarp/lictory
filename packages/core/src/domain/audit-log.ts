@@ -6,7 +6,14 @@ import {
   type AuditCategory,
   type AuditEntry,
 } from "@lictory/core/contracts/audit";
+import * as s from "@lictory/core/db/schema";
 import { requireAuditReader } from "@lictory/core/domain/audit";
+import {
+  codeRowReadable,
+  connectorReadable,
+  projectReadable,
+  sharedRowReadable,
+} from "@lictory/core/domain/project-access";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { DomainError } from "@lictory/core/domain/errors";
 import { csvLine } from "@lictory/core/lib/csv";
@@ -15,7 +22,10 @@ import type { Database } from "@lictory/core/domain/service";
 // Reading the organization audit log. Every source is filtered by the
 // organization inside its own query branch (never after fetching), ordered
 // newest first and paged with a keyset cursor, so the log reads the same way
-// at any size. Only organization administrators may read it.
+// at any size. Only organization administrators may read it, and an entry
+// about a project that does not exist for them is not there either: neither
+// one recorded for the project (`project_id`), nor one that names it anywhere
+// (docs/internals/project-access.md).
 
 export type AuditLogFilters = {
   category?: AuditCategory | null;
@@ -23,6 +33,8 @@ export type AuditLogFilters = {
   // Inclusive UTC calendar days, `YYYY-MM-DD`.
   from?: string | null;
   to?: string | null;
+  // Only what concerns this project, which its administrators may read too.
+  projectId?: string | null;
 };
 
 export const MAX_AUDIT_PAGE = 200;
@@ -93,12 +105,114 @@ function conditions(
     parts.push(sql`${column("created_at")} >= ${filters.from}::date`);
   if (filters.to)
     parts.push(sql`${column("created_at")} < ${filters.to}::date + 1`);
+  if (filters.projectId)
+    parts.push(
+      alias === "k"
+        ? sql`exists (select 1 from agent_session ps
+            where ps.organization_id = k.organization_id
+              and ps.id = k.session_id and ps.project_id = ${filters.projectId})`
+        : sql`${column("project_id")} = ${filters.projectId}`,
+    );
+  // `k` has no words of its own: it follows its session and agent below.
+  if (alias !== "k")
+    parts.push(
+      sql`not exists (select 1 from hidden h where h.id = ${column("project_id")})`,
+    );
+  if (alias === "e" || alias === "c")
+    parts.push(
+      sql`not exists (select 1 from hidden h where position(h.id in ${column("detail")}::text) > 0)`,
+    );
   if (cursor)
     parts.push(
       sql`(${column("created_at")}, ${column("id")}) < (${cursor.at}::timestamp, ${cursor.id})`,
     );
   return parts;
 }
+
+// The projects that do not exist for the reader, for the conditions above.
+const hiddenProjects = (userId: string, organizationId: string) =>
+  sql`hidden as materialized (
+    select p.id from project p
+    where p.organization_id = ${organizationId}
+      and not ${projectReadable(userId, organizationId, sql`p.id`)}
+  )`;
+
+// An agent that works only in projects hidden from the reader.
+const hiddenAgent = (
+  userId: string,
+  organizationId: string,
+  agentId: SQL,
+) => sql`exists (
+  select 1 from factory_entity fe
+  where fe.organization_id = ${organizationId}
+    and fe.key = 'agent:' || ${agentId}
+    and not ${sharedRowReadable(userId, organizationId, sql`fe.scope_key`)}
+)`;
+
+// Whether an event is told to this person. One recorded before entries named
+// their project, or by a release that did not, is found by what it is about:
+// the log is append-only. `e`: the table's name in the statement.
+export function eventReadable(
+  userId: string,
+  organizationId: string,
+  alias: "e" | "audit_event",
+) {
+  const e = (column: string) => sql.raw(`${alias}.${column}`);
+  const target = (...types: string[]) =>
+    sql`${e("target_type")} in (${sql.join(
+      types.map((type) => sql`${type}`),
+      sql`, `,
+    )})`;
+  const projectOf = (type: string, table: string) =>
+    sql`when ${type} then (select t.project_id from ${sql.identifier(table)} t
+      where t.organization_id = ${organizationId} and t.id = ${e("target_id")})`;
+  return sql`(
+    not exists (
+      select 1 from project h
+      where h.organization_id = ${organizationId}
+        and not ${projectReadable(userId, organizationId, sql`h.id`)}
+        and (h.id = coalesce(${e("project_id")}, case ${e("target_type")}
+          when 'project' then ${e("target_id")}
+          ${sql.join(
+            Object.entries(targetTables).map(([type, table]) =>
+              projectOf(type, table),
+            ),
+            sql` `,
+          )} end)
+          or (${e("action")} = 'autopilot.merged'
+            and h.key = split_part(${e("detail")}->>'workItem', '-', 1)))
+    )
+    and not (${target("agent")}
+      and ${hiddenAgent(userId, organizationId, e("target_id"))})
+    and not (${target("agentSession", "agent_session")} and exists (
+      select 1 from agent_session es
+      where es.organization_id = ${organizationId}
+        and es.id = ${e("target_id")} and es.project_id is null
+        and ${hiddenAgent(userId, organizationId, sql`es.agent_id`)}))
+    and not (${target("access_token")} and exists (
+      select 1 from access_token et
+      where et.id = ${e("target_id")} and et.agent_id is not null
+        and ${hiddenAgent(userId, organizationId, sql`et.agent_id`)}))
+    and not (${target("code_pull_request")} and exists (
+      select 1 from ${s.codeEntity}
+      where ${s.codeEntity.organizationId} = ${organizationId}
+        and ${s.codeEntity.key} = 'codePullRequest:' || ${e("target_id")}
+        and not ${codeRowReadable(userId)}))
+    and not (${target("connector")} and exists (
+      select 1 from ${s.connector}
+      where ${s.connector.organizationId} = ${organizationId}
+        and ${s.connector.id} = ${e("target_id")}
+        and not ${connectorReadable(userId)}))
+  )`;
+}
+const targetTables = {
+  work_item: "work_item",
+  channel: "channel",
+  agentSession: "agent_session",
+  agent_session: "agent_session",
+  responsibility: "agent_responsibility",
+  budget: "budget",
+};
 
 const iso = (alias: string) =>
   sql.raw(
@@ -111,16 +225,17 @@ export async function readAuditLog(
   organizationId: string,
   options: AuditLogFilters & { cursor?: string | null; limit?: number } = {},
 ): Promise<{ entries: AuditEntry[]; nextCursor: string | null }> {
-  await requireAuditReader(db, userId, organizationId);
+  await requireAuditReader(db, userId, organizationId, options.projectId);
   // The CSV download route reaches this without the registry's check.
   await assertOrganizationAccess(db, userId, organizationId);
-  return auditLogPage(db, organizationId, options);
+  return auditLogPage(db, userId, organizationId, options);
 }
 
 // The page query without authorization, for callers that already checked
 // `requireAuditReader` (the CSV export pages through it).
 async function auditLogPage(
   db: Database,
+  userId: string,
   organizationId: string,
   options: AuditLogFilters & { cursor?: string | null; limit?: number },
 ) {
@@ -144,6 +259,7 @@ async function auditLogPage(
         .map(([action]) => sql`${action}`);
       where.push(sql`e.action in (${sql.join(actions, sql`, `)})`);
     }
+    where.push(eventReadable(userId, organizationId, "e"));
     branches.push(sql`(select 'event' as source, e.id, ${iso("e")},
         e.created_at, e.actor_id,
         coalesce(e.actor_name, u.name) as actor_name,
@@ -157,6 +273,9 @@ async function auditLogPage(
   }
   if (!category || category === "configuration") {
     const where = conditions("c", "actor_id", organizationId, options, cursor);
+    // An entry about a space has it by its id alone.
+    where.push(sql`not exists (
+      select 1 from hidden h where h.id = sp.project_id)`);
     branches.push(sql`(select 'configuration' as source, c.id, ${iso("c")},
         c.created_at, c.actor_id, u.name as actor_name,
         u.email as actor_email, c.action, null::text as target_type,
@@ -182,6 +301,11 @@ async function auditLogPage(
   }
   if (!category || category === "agent") {
     const where = conditions("i", "user_id", organizationId, options, cursor);
+    // A call names the token of the agent that made it.
+    where.push(sql`(i.token_id is null or not exists (
+      select 1 from access_token at
+      where at.id = i.token_id and at.agent_id is not null
+        and ${hiddenAgent(userId, organizationId, sql`at.agent_id`)}))`);
     branches.push(sql`(select 'agent' as source, i.id, ${iso("i")},
         i.created_at, i.user_id as actor_id, u.name as actor_name,
         u.email as actor_email, i.capability as action,
@@ -200,6 +324,13 @@ async function auditLogPage(
     // Connector calls hosted agents made, as their owner: which tool of
     // which outside system, how long, how it ended (never the payload).
     const calls = conditions("k", "user_id", organizationId, options, cursor);
+    calls.push(
+      sql`not ${hiddenAgent(userId, organizationId, sql`k.agent_id`)}`,
+      sql`not exists (
+        select 1 from agent_session ks join hidden h on h.id = ks.project_id
+        where ks.organization_id = k.organization_id and ks.id = k.session_id
+      )`,
+    );
     branches.push(sql`(select 'connector' as source, k.id, ${iso("k")},
         k.created_at, k.user_id as actor_id, u.name as actor_name,
         u.email as actor_email, k.tool as action,
@@ -219,6 +350,7 @@ async function auditLogPage(
   }
 
   const rows = (await db.execute(sql`
+    with ${hiddenProjects(userId, organizationId)}
     select source, id, at, cursor_at, actor_id, actor_name, actor_email,
       action, target_type, target_id, target_label, detail
     from (${sql.join(branches, sql` union all `)}) entries
@@ -292,6 +424,12 @@ function describeConfiguration(
           ? `Removed ${person} from ${project}`
           : `Set ${person}'s role in ${project} to ${command.role === "admin" ? "admin" : "member"}`;
       break;
+    case "setProjectVisibility":
+      if (project)
+        return command.visibility === "members"
+          ? `Made ${project} visible to its members only`
+          : `Made ${project} visible to everyone in the organization`;
+      break;
     case "setTerminalAccess":
       if (project)
         return command.allowed === true
@@ -333,6 +471,8 @@ function describeConfiguration(
 function describeEvent(row: Row, detail: Record<string, unknown>) {
   const target = row.target_label ?? "someone";
   switch (row.action) {
+    case "project.administrators_replaced":
+      return `Made the organization's owners administrators of ${target}: its last administrator left`;
     case "member.role_changed":
       return `Changed ${target}'s application role from ${roleName(detail.from)} to ${roleName(detail.to)}`;
     case "member.added":
@@ -552,14 +692,14 @@ export async function auditLogCsv(
   organizationId: string,
   filters: AuditLogFilters,
 ): Promise<AsyncGenerator<string>> {
-  await requireAuditReader(db, userId, organizationId);
+  await requireAuditReader(db, userId, organizationId, filters.projectId);
   // The CSV download route reaches this without the registry's check.
   await assertOrganizationAccess(db, userId, organizationId);
   async function* lines() {
     yield csvLine(csvHeader);
     let cursor: string | null = null;
     do {
-      const page = await auditLogPage(db, organizationId, {
+      const page = await auditLogPage(db, userId, organizationId, {
         ...filters,
         cursor,
         limit: MAX_AUDIT_PAGE,

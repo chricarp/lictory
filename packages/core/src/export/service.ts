@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { applicationRoleOf } from "@lictory/core/contracts/protocol";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { DomainError } from "@lictory/core/domain/errors";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
@@ -15,12 +16,15 @@ import {
   type ExportSummary,
 } from "@lictory/core/export/archive";
 import type { ExportSummaryView } from "@lictory/core/export/types";
+import { exportReader } from "@lictory/core/export/hidden";
 import { signalWork } from "@lictory/core/jobs/signal";
 import { StorageConfigurationError } from "@lictory/core/storage/errors";
 import type { ObjectStorage } from "@lictory/core/storage/s3";
 
 // Organization data exports: requested by an administrator, built by the
-// worker, downloaded from the API. See docs/internals/data-export.md.
+// worker, downloaded from the API. An export holds what its requester reads,
+// so it is theirs alone, and only while they read all of it. See
+// docs/internals/data-export.md.
 
 const LEASE_MS = 5 * 60_000;
 const HEARTBEAT_MS = 30_000;
@@ -58,7 +62,25 @@ async function requireOrganizationAdmin(
 
 const iso = (value: Date | null) => value?.toISOString() ?? null;
 
+// Whether the person still reads every project the archive holds. One written
+// before exports recorded them held every project.
+const stillReads = (userId: string) => sql<boolean>`not exists (
+  select 1 from ${s.project}
+  where ${s.project.organizationId} = ${s.organizationExport.organizationId}
+    and (${s.organizationExport.summary}->'projects' is null
+      or ${s.organizationExport.summary}->'projects' ? ${s.project.id})
+    and not ${projectReadable(userId, s.project.organizationId, s.project.id)}
+)`;
+const own = (userId: string, organizationId: string) =>
+  and(
+    eq(s.organizationExport.organizationId, organizationId),
+    eq(s.organizationExport.requestedById, userId),
+  );
+
 function view(row: ExportRow, requester: string | null): ExportSummaryView {
+  // Which projects it holds stays on the server.
+  const summary = row.summary && { ...row.summary };
+  delete summary?.projects;
   return {
     id: row.id,
     status: row.status as ExportSummaryView["status"],
@@ -70,12 +92,12 @@ function view(row: ExportRow, requester: string | null): ExportSummaryView {
     sha256: row.sha256,
     formatVersion: row.formatVersion,
     error: row.error,
-    summary: row.summary ?? null,
+    summary,
   };
 }
 
-// Queues an export, or returns the one already queued or running: one export
-// per organization at a time. The row, its audit entry and the worker signal
+// Queues an export, or returns the one the person already has queued or
+// running. The row, its audit entry and the worker signal
 // commit together.
 export async function requestOrganizationExport(
   db: Database,
@@ -90,7 +112,7 @@ export async function requestOrganizationExport(
       .from(s.organizationExport)
       .where(
         and(
-          eq(s.organizationExport.organizationId, organizationId),
+          own(userId, organizationId),
           inArray(s.organizationExport.status, ["queued", "running"]),
         ),
       )
@@ -123,14 +145,26 @@ export async function listOrganizationExports(
 ) {
   await requireOrganizationAdmin(db, userId, organizationId);
   const rows = await db
-    .select({ row: s.organizationExport, requester: s.user.name })
+    .select({
+      row: s.organizationExport,
+      requester: s.user.name,
+      readable: sql<boolean>`${stillReads(userId)}`,
+    })
     .from(s.organizationExport)
     .leftJoin(s.user, eq(s.user.id, s.organizationExport.requestedById))
-    .where(eq(s.organizationExport.organizationId, organizationId))
+    .where(own(userId, organizationId))
     .orderBy(desc(s.organizationExport.createdAt))
     .limit(10);
   return {
-    exports: rows.map((r) => view(r.row, r.requester)),
+    // What it holds is not said again of one they can no longer open.
+    exports: rows.map((r) =>
+      view(
+        r.row.status === "ready" && !r.readable
+          ? { ...r.row, status: "expired", size: null, summary: null }
+          : r.row,
+        r.requester,
+      ),
+    ),
     retentionDays: EXPORT_RETENTION_DAYS,
   };
 }
@@ -145,15 +179,16 @@ export async function openOrganizationExport(
   now = new Date(),
 ) {
   await requireOrganizationAdmin(db, userId, organizationId);
-  const [row] = await db
-    .select()
+  const [found] = await db
+    .select({
+      row: s.organizationExport,
+      readable: sql<boolean>`${stillReads(userId)}`,
+    })
     .from(s.organizationExport)
     .where(
-      and(
-        eq(s.organizationExport.organizationId, organizationId),
-        eq(s.organizationExport.id, exportId),
-      ),
+      and(own(userId, organizationId), eq(s.organizationExport.id, exportId)),
     );
+  const row = found?.row;
   if (!row) throw new DomainError("not_found", "This export does not exist.");
   if (
     row.status === "expired" ||
@@ -165,6 +200,11 @@ export async function openOrganizationExport(
     );
   if (row.status !== "ready" || row.readyAttempt === null)
     throw new DomainError("conflict", "This export is not finished yet.");
+  if (!found.readable)
+    throw new DomainError(
+      "not_found",
+      "You can read less than when this export was made. Start a new export.",
+    );
   await recordAuditEvent(db, {
     organizationId,
     actor: { id: userId },
@@ -356,16 +396,36 @@ async function build(
         `${JSON.stringify({ format: EXPORT_FORMAT, version: EXPORT_FORMAT_VERSION }, null, 2)}\n`,
       ),
     );
-    const snapshot = await db.transaction(
-      (tx) => writeSnapshot(tx, writer, job.organizationId, heartbeat),
+    const { reader, ...snapshot } = await db.transaction(
+      async (tx) => {
+        const reader = await exportReader(
+          tx,
+          job.organizationId,
+          job.requestedById,
+        );
+        return {
+          reader,
+          ...(await writeSnapshot(tx, writer, reader, heartbeat)),
+        };
+      },
       { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
+    // Read after the snapshot: only of what it holds, as far as that is still
+    // theirs to read.
+    const attached = await exportReader(
+      db,
+      job.organizationId,
+      job.requestedById,
+    );
+    attached.hidden.push(
+      ...attached.projects.filter((id) => !reader.projects.includes(id)),
     );
     const summary: ExportSummary = {
       ...snapshot,
       attachments: await writeAttachments(
         db,
         writer,
-        job.organizationId,
+        attached,
         configuredStorage(options.storage),
         heartbeat,
         options.signal,
@@ -395,7 +455,7 @@ async function build(
       leaseUntil: null,
       size,
       sha256,
-      summary,
+      summary: { ...summary, projects: reader.projects },
       error: null,
       completedAt: done,
       expiresAt: new Date(done.getTime() + EXPORT_RETENTION_DAYS * 86_400_000),

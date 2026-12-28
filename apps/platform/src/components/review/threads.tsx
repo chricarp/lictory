@@ -29,6 +29,7 @@ import {
 import { Avatar, Badge, SectionLabel } from "@lictory/ui/primitives";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { useItem } from "@lictory/platform/components/items/item-context";
+import { usePlacePeople } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useRecordDecisionFrom } from "@lictory/platform/components/review/decisions";
 import {
@@ -43,8 +44,7 @@ import type {
 import { sendKeys } from "@lictory/platform/lib/shortcuts";
 
 function useMentionable() {
-  const { directory } = useWorkspace();
-  return directory.members;
+  return usePlacePeople();
 }
 
 // Long conversations show their opening message and the latest replies;

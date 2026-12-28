@@ -5,6 +5,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -18,6 +19,12 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+import { isMembersOnly } from "@lictory/core/domain/project-access";
+import {
+  audienceKey,
+  membersOnlyProjects,
+  writeScopes,
+} from "@lictory/core/domain/shared-scopes";
 import {
   agentEntity,
   responsibilityEntity,
@@ -131,31 +138,294 @@ export async function upsertEntity(
   type: string,
   id: string,
   data: Record<string, unknown>,
-  workItemId: string | null = null,
-  sessionId: string | null = null,
+  scope: {
+    workItemId?: string | null;
+    sessionId?: string | null;
+    projectId?: string | null;
+    scopeKey?: string | null;
+  } = {},
 ) {
   const now = new Date();
+  const columns = {
+    data,
+    workItemId: scope.workItemId ?? null,
+    sessionId: scope.sessionId ?? null,
+    projectId: scope.projectId ?? null,
+    scopeKey: scope.scopeKey ?? null,
+    updatedAt: now,
+  };
   await tx
     .insert(s.factoryEntity)
     .values({
       key: `${type}:${id}`,
       organizationId,
       type,
-      workItemId,
-      sessionId,
-      data,
-      updatedAt: now,
+      ...columns,
     })
     .onConflictDoUpdate({
       target: s.factoryEntity.key,
-      set: { data, workItemId, sessionId, updatedAt: now },
+      set: columns,
       // A projection never moves to another organization.
       setWhere: eq(s.factoryEntity.organizationId, organizationId),
     });
 }
 
-export async function projectAgent(tx: Tx, row: typeof s.agent.$inferSelect) {
-  await upsertEntity(tx, row.organizationId, "agent", row.id, agentEntity(row));
+type AgentRow = typeof s.agent.$inferSelect;
+const agentKey = (id: string) => `agent:${id}`;
+
+// Who an agent is for (docs/internals/project-access.md#agents): one that
+// works everywhere, or in a project open to the organization, is everyone's;
+// one that works only in members-only projects is their readers'.
+const agentProjects = (row: Pick<AgentRow, "projectIds" | "homeProjectId">) =>
+  row.projectIds
+    ? [
+        ...new Set([
+          ...row.projectIds,
+          ...(row.homeProjectId ? [row.homeProjectId] : []),
+        ]),
+      ]
+    : [];
+
+// The agents of a crew that not everyone who knows its lead knows: ones for
+// members-only projects alone, unless the lead is for those too.
+async function crewApart(
+  tx: Tx,
+  lead: AgentRow,
+  membersOnly: ReadonlySet<string>,
+) {
+  if (!lead.crew.length) return [];
+  const crew = await tx
+    .select()
+    .from(s.agent)
+    .where(
+      and(
+        eq(s.agent.organizationId, lead.organizationId),
+        inArray(s.agent.id, lead.crew),
+      ),
+    );
+  const forThem = agentAudience(lead, membersOnly).scopeKey
+    ? agentProjects(lead)
+    : [];
+  return crew.filter((member) => {
+    if (!agentAudience(member, membersOnly).scopeKey) return false;
+    const projects = agentProjects(member);
+    return !forThem.length || forThem.some((id) => !projects.includes(id));
+  });
+}
+
+// For a crew somebody chooses now. One whose agents' projects change later
+// loses those that no longer fit (`projectAgent`).
+export async function requireKnownCrew(tx: Tx, lead: AgentRow) {
+  const [apart] = await crewApart(
+    tx,
+    lead,
+    await membersOnlyProjects(tx, lead.organizationId),
+  );
+  if (apart)
+    throw new DomainError(
+      "validation",
+      `${apart.name} works only in members-only projects, and ${lead.name} is not for those alone. Choose another agent.`,
+    );
+}
+
+function agentAudience(row: AgentRow, membersOnly: ReadonlySet<string>) {
+  const projectIds = agentProjects(row);
+  return {
+    scopeKey: audienceKey(agentKey(row.id), projectIds, membersOnly),
+    scopes: projectIds
+      .filter((id) => membersOnly.has(id))
+      .map((projectId) => ({
+        projectId,
+        data: {
+          projectIds: row.projectIds!.filter((id) => id === projectId),
+          ...(row.homeProjectId === projectId && {
+            homeProjectId: row.homeProjectId,
+            homeTeamId: row.homeTeamId,
+          }),
+        },
+      })),
+  };
+}
+
+export async function projectAgent(tx: Tx, agent: AgentRow) {
+  let row = agent;
+  const membersOnly = await membersOnlyProjects(tx, row.organizationId);
+  const apart = await crewApart(tx, row, membersOnly);
+  if (apart.length) {
+    const crew = row.crew.filter((id) => !apart.some((a) => a.id === id));
+    [row] = (await tx
+      .update(s.agent)
+      .set({ crew, ...(!crew.length && { way: "solo" as const }) })
+      .where(
+        and(
+          eq(s.agent.organizationId, row.organizationId),
+          eq(s.agent.id, row.id),
+        ),
+      )
+      .returning()) as [AgentRow];
+  }
+  const { scopeKey, scopes } = agentAudience(row, membersOnly);
+  const entity = agentEntity(row);
+  const homeApart = !!row.homeProjectId && membersOnly.has(row.homeProjectId);
+  await upsertEntity(
+    tx,
+    row.organizationId,
+    "agent",
+    row.id,
+    {
+      ...entity,
+      projectIds:
+        entity.projectIds?.filter((id) => !membersOnly.has(id)) ?? null,
+      ...(homeApart && { homeProjectId: null, homeTeamId: null }),
+    },
+    { scopeKey },
+  );
+  await writeScopes(
+    tx,
+    row.organizationId,
+    new Map([[agentKey(row.id), scopes]]),
+  );
+  if (scopeKey) {
+    const leads = await tx
+      .select()
+      .from(s.agent)
+      .where(
+        and(
+          eq(s.agent.organizationId, row.organizationId),
+          sql`${s.agent.crew} @> ${JSON.stringify([row.id])}::jsonb`,
+        ),
+      );
+    for (const lead of leads)
+      if ((await crewApart(tx, lead, membersOnly)).length)
+        await projectAgent(tx, lead);
+  }
+  // Its sessions and responsibilities in no project are for whom it is for.
+  await tx
+    .update(s.factoryEntity)
+    .set({ scopeKey })
+    .where(
+      and(
+        eq(s.factoryEntity.organizationId, row.organizationId),
+        inArray(s.factoryEntity.type, ["session", "responsibility"]),
+        isNull(s.factoryEntity.projectId),
+        sql`${s.factoryEntity.data}->>'agentId' = ${row.id}`,
+        sql`${s.factoryEntity.scopeKey} is distinct from ${scopeKey}`,
+      ),
+    );
+}
+
+// An agent at home in a members-only project works in the projects it names:
+// without any, only at home.
+export async function homeScope(
+  tx: Tx | Database,
+  organizationId: string,
+  homeProjectId: string | null,
+  projectIds: string[] | null,
+) {
+  if (projectIds || !homeProjectId) return projectIds;
+  const membersOnly = await membersOnlyProjects(tx, organizationId);
+  return membersOnly.has(homeProjectId) ? [homeProjectId] : null;
+}
+
+// A project became members-only: sessions and responsibilities that belonged
+// to no project, but whose conversation or repository is its own, are its own
+// too, and no other responsibility reports in its channels.
+async function keepInProject(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+) {
+  const channels = sql`(select id from channel
+    where organization_id = ${organizationId} and project_id = ${projectId})`;
+  const repositories = sql`(select rp.repository_id
+    from code_repository_project rp
+    where rp.organization_id = ${organizationId}
+      and rp.project_id = ${projectId}
+      and not exists (
+        select 1 from code_repository_project o
+        join project p on p.organization_id = o.organization_id
+          and p.id = o.project_id
+        where o.organization_id = rp.organization_id
+          and o.repository_id = rp.repository_id
+          and p.visibility = 'organization'
+      ))`;
+  await tx.execute(sql`
+    with own as (
+      update agent_session set project_id = ${projectId}
+      where organization_id = ${organizationId} and project_id is null
+        and (channel_id in ${channels} or repository_id in ${repositories})
+      returning id
+    )
+    update factory_entity f set project_id = ${projectId}, scope_key = null,
+      data = f.data || jsonb_build_object('projectId', ${projectId}::text)
+    from own where f.organization_id = ${organizationId}
+      and f.key = 'session:' || own.id`);
+  await tx.execute(sql`
+    update agent_responsibility set project_id = ${projectId}
+    where organization_id = ${organizationId} and project_id is null
+      and (report_channel_id in ${channels}
+        or trigger->>'channelId' in ${channels}
+        or trigger->>'repositoryId' in ${repositories})`);
+  await tx.execute(sql`
+    update agent_responsibility set report_channel_id = null
+    where organization_id = ${organizationId}
+      and project_id is distinct from ${projectId}
+      and report_channel_id in ${channels}`);
+  const changed = await tx
+    .select()
+    .from(s.agentResponsibility)
+    .where(
+      and(
+        eq(s.agentResponsibility.organizationId, organizationId),
+        sql`exists (select 1 from ${s.factoryEntity}
+          where ${s.factoryEntity.key} = 'responsibility:' || ${s.agentResponsibility.id}
+            and (${s.factoryEntity.data}->>'projectId' is distinct from ${s.agentResponsibility.projectId}
+              or ${s.factoryEntity.data}->>'reportChannelId' is distinct from ${s.agentResponsibility.reportChannelId}))`,
+      ),
+    );
+  for (const row of changed) await projectResponsibility(tx, row);
+}
+
+// A project's visibility changed: the agents that concern it, and their work,
+// are told again to whom they are now for.
+export async function projectAgentsOf(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+) {
+  const agents = await tx
+    .select()
+    .from(s.agent)
+    .where(
+      and(
+        eq(s.agent.organizationId, organizationId),
+        or(
+          eq(s.agent.homeProjectId, projectId),
+          sql`${projectId} = any(${s.agent.projectIds})`,
+        ),
+      ),
+    );
+  for (const agent of agents) {
+    const projectIds = await homeScope(
+      tx,
+      organizationId,
+      agent.homeProjectId,
+      agent.projectIds,
+    );
+    if (projectIds && !agent.projectIds)
+      await tx
+        .update(s.agent)
+        .set({ projectIds })
+        .where(
+          and(
+            eq(s.agent.organizationId, organizationId),
+            eq(s.agent.id, agent.id),
+          ),
+        );
+    await projectAgent(tx, { ...agent, projectIds });
+  }
+  if (await isMembersOnly(tx, organizationId, projectId))
+    await keepInProject(tx, organizationId, projectId);
 }
 
 export async function projectRunner(tx: Tx, row: typeof s.runner.$inferSelect) {
@@ -166,6 +436,23 @@ export async function projectRunner(tx: Tx, row: typeof s.runner.$inferSelect) {
     row.id,
     runnerEntity(row),
   );
+}
+
+// Whom a session or responsibility that belongs to no project is for: whom its agent is for.
+async function agentScopeKey(
+  tx: Tx,
+  session: Pick<SessionRow, "organizationId" | "agentId">,
+) {
+  const [agent] = await tx
+    .select({ scopeKey: s.factoryEntity.scopeKey })
+    .from(s.factoryEntity)
+    .where(
+      and(
+        eq(s.factoryEntity.organizationId, session.organizationId),
+        eq(s.factoryEntity.key, agentKey(session.agentId)),
+      ),
+    );
+  return agent?.scopeKey ?? null;
 }
 
 export async function projectSession(tx: Tx, row: SessionRow) {
@@ -192,7 +479,11 @@ export async function projectSession(tx: Tx, row: SessionRow) {
         agentSession.allows(row.status, "publish") &&
         (await mayPublish(tx, row)),
     ),
-    row.workItemId,
+    {
+      workItemId: row.workItemId,
+      projectId: row.projectId,
+      scopeKey: row.projectId ? null : await agentScopeKey(tx, row),
+    },
   );
   if (
     row.startedBySessionId &&
@@ -314,6 +605,10 @@ export async function projectResponsibility(
     "responsibility",
     row.id,
     responsibilityEntity(row, last ?? null),
+    {
+      projectId: row.projectId,
+      scopeKey: row.projectId ? null : await agentScopeKey(tx, row),
+    },
   );
 }
 

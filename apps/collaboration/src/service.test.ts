@@ -412,6 +412,7 @@ async function specification(bobEdits = true) {
   const projectId = crypto.randomUUID();
   await mutate(organizationId, alice.id, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
@@ -539,6 +540,138 @@ void test("specification drafts: a revoked discipline closes that editor; a revi
   } finally {
     a.provider.destroy();
     b.provider.destroy();
+    await instance.stop();
+  }
+});
+
+void test("live drafts of a members-only project close for whoever leaves it, and refuse them", async () => {
+  const f = await specification();
+  // Bob's own branch, whose draft needs no discipline.
+  const [revision] = await db
+    .select({ id: s.specificationRevision.id })
+    .from(s.specificationRevision)
+    .where(eq(s.specificationRevision.workItemId, f.workItemId));
+  const branchId = crypto.randomUUID();
+  await mutate(f.organizationId, f.bob.id, {
+    type: "createBranch",
+    workItemId: f.workItemId,
+    baseRevisionId: revision!.id,
+    branchId,
+    name: "bob/retries",
+  });
+  const branch = (
+    await mutate(f.organizationId, f.bob.id, {
+      type: "openSpecificationDraft",
+      workItemId: f.workItemId,
+      branchId,
+    })
+  ).summary?.documentName as string;
+  // A space of the project, whose pages every member of it edits.
+  const spaceId = crypto.randomUUID();
+  await mutate(f.organizationId, f.alice.id, {
+    type: "createSpace",
+    spaceId,
+    name: "Retries",
+    slug: "retries",
+    home: { projectId: f.projectId },
+  });
+  const page = m.draftDocumentName({
+    draftId: (
+      await mutate(f.organizationId, f.alice.id, {
+        type: "createPage",
+        spaceId,
+        pageId: crypto.randomUUID(),
+        title: "Retries",
+      })
+    ).summary?.draftId as string,
+    epoch: 1,
+  });
+  await mutate(f.organizationId, f.alice.id, {
+    type: "setProjectVisibility",
+    projectId: f.projectId,
+    visibility: "members",
+  });
+  const instance = await service();
+  const names = [f.documentName, branch, page];
+  const bobs = names.map((name) => connect(instance, name, f.bob));
+  const alices = connect(instance, page, f.alice);
+  const again: ReturnType<typeof connect>[] = [];
+  try {
+    await until(() =>
+      [...bobs, alices].every(({ provider }) => provider.synced),
+    );
+    await mutate(f.organizationId, f.alice.id, {
+      type: "setProjectMember",
+      projectId: f.projectId,
+      userId: f.bob.id,
+      role: null,
+    });
+    await until(() => bobs.every(({ closed }) => closed.length > 0));
+    assert.deepEqual(alices.closed, []);
+    again.push(...names.map((name) => connect(instance, name, f.bob)));
+    await until(() => again.every(({ refused }) => refused.length > 0));
+    // As drafts that never existed.
+    assert.deepEqual(
+      again.map(({ refused }) => refused),
+      [
+        [SPECIFICATION_CLOSE_REASONS.replaced],
+        [SPECIFICATION_CLOSE_REASONS.replaced],
+        [m.CLOSE_REASONS.replaced],
+      ],
+    );
+    assert.ok(again.every(({ provider }) => !provider.synced));
+  } finally {
+    for (const { provider } of [...bobs, alices, ...again]) provider.destroy();
+    await instance.stop();
+  }
+});
+
+void test("a project closed to its members closes the live drafts of everyone else", async () => {
+  const f = await specification();
+  // Carol is in the organization, not in the project.
+  const carol = await person("Carol");
+  await db.insert(s.member).values({
+    id: crypto.randomUUID(),
+    organizationId: f.organizationId,
+    userId: carol.id,
+    role: "admin",
+    createdAt: new Date(),
+  });
+  // She proposes a change on a branch of her own.
+  const [revision] = await db
+    .select({ id: s.specificationRevision.id })
+    .from(s.specificationRevision)
+    .where(eq(s.specificationRevision.workItemId, f.workItemId));
+  const branchId = crypto.randomUUID();
+  await mutate(f.organizationId, carol.id, {
+    type: "createBranch",
+    workItemId: f.workItemId,
+    baseRevisionId: revision!.id,
+    branchId,
+    name: "carol/retries",
+  });
+  const branch = (
+    await mutate(f.organizationId, carol.id, {
+      type: "openSpecificationDraft",
+      workItemId: f.workItemId,
+      branchId,
+    })
+  ).summary?.documentName as string;
+  const instance = await service();
+  const b = connect(instance, f.documentName, f.bob);
+  const c = connect(instance, branch, carol);
+  try {
+    await until(() => [b, c].every(({ provider }) => provider.synced));
+    await mutate(f.organizationId, f.alice.id, {
+      type: "setProjectVisibility",
+      projectId: f.projectId,
+      visibility: "members",
+    });
+    await until(() => c.closed.length > 0);
+    assert.deepEqual(c.closed, [SPECIFICATION_CLOSE_REASONS.revoked]);
+    assert.deepEqual(b.closed, []);
+  } finally {
+    for (const { provider } of [b, c]) provider.destroy();
     await instance.stop();
   }
 });

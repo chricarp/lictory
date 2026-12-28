@@ -26,6 +26,88 @@ export const organizationLevelTypes: ReadonlySet<Entity["type"]> = new Set([
 // The organization's shared directory, without the per-user organization list
 // (which clients derive from their own memberships).
 export type DirectoryProjection = Omit<Directory, "organizations">;
+
+// Which parts of a directory belong to its projects.
+export type ProjectDirectory = Pick<
+  Directory,
+  | "projects"
+  | "projectMembers"
+  | "disciplines"
+  | "teams"
+  | "projectTypes"
+  | "statuses"
+  | "iterations"
+  | "readiness"
+>;
+// The directory with only some of its projects.
+export function narrowDirectory<T extends ProjectDirectory>(
+  directory: T,
+  keeps: (projectId: string) => boolean,
+): T {
+  const own = <X extends { projectId: string }>(rows: X[]) =>
+    rows.filter((row) => keeps(row.projectId));
+  return {
+    ...directory,
+    projects: directory.projects.filter((p) => keeps(p.id)),
+    projectMembers: own(directory.projectMembers),
+    disciplines: own(directory.disciplines),
+    teams: own(directory.teams),
+    projectTypes: own(directory.projectTypes),
+    statuses: own(directory.statuses),
+    iterations: own(directory.iterations),
+    readiness: own(directory.readiness),
+  };
+}
+// The directory every member receives, and what the readers of each
+// members-only project receive beside it (`projectDirectory:{id}`).
+export function splitDirectory(directory: DirectoryProjection) {
+  const apart = directory.projects.filter((p) => p.visibility === "members");
+  const ids = new Set(apart.map((p) => p.id));
+  if (!ids.size) return { shared: directory, projects: [] };
+  return {
+    shared: narrowDirectory(directory, (id) => !ids.has(id)),
+    projects: apart.map(({ id }) => {
+      const own = narrowDirectory(directory, (projectId) => projectId === id);
+      const data: ProjectDirectory = {
+        projects: own.projects,
+        projectMembers: own.projectMembers,
+        disciplines: own.disciplines,
+        teams: own.teams,
+        projectTypes: own.projectTypes,
+        statuses: own.statuses,
+        iterations: own.iterations,
+        readiness: own.readiness,
+      };
+      return { projectId: id, data };
+    }),
+  };
+}
+// The directory a reader has: the shared one with their projects' parts.
+export function joinDirectory<T extends ProjectDirectory>(
+  shared: T,
+  parts: ProjectDirectory[],
+): T {
+  if (!parts.length) return shared;
+  const ids = new Set(parts.flatMap((x) => x.projects.map((p) => p.id)));
+  const rest = narrowDirectory(shared, (id) => !ids.has(id));
+  return {
+    ...rest,
+    projects: [...rest.projects, ...parts.flatMap((x) => x.projects)],
+    projectMembers: [
+      ...rest.projectMembers,
+      ...parts.flatMap((x) => x.projectMembers),
+    ],
+    disciplines: [...rest.disciplines, ...parts.flatMap((x) => x.disciplines)],
+    teams: [...rest.teams, ...parts.flatMap((x) => x.teams)],
+    projectTypes: [
+      ...rest.projectTypes,
+      ...parts.flatMap((x) => x.projectTypes),
+    ],
+    statuses: [...rest.statuses, ...parts.flatMap((x) => x.statuses)],
+    iterations: [...rest.iterations, ...parts.flatMap((x) => x.iterations)],
+    readiness: [...rest.readiness, ...parts.flatMap((x) => x.readiness)],
+  };
+}
 export type OrganizationProfile = {
   id: string;
   name: string;
@@ -46,6 +128,8 @@ export type ProjectionRow = {
   key: string;
   organizationId: string;
   projectId: string | null;
+  // A second project the row names: it reaches only readers of both.
+  otherProjectId?: string | null;
   workItemId: string | null;
   type: string;
   data: Record<string, unknown>;
@@ -55,6 +139,15 @@ export type ProjectionScope = { projectId: string; workItemId?: string };
 
 export const directoryKey = (organizationId: string) =>
   `directory:${organizationId}`;
+export const projectDirectoryType = "projectDirectory";
+// Rows of `sync_entity` that hold a directory or the profile, not an entity.
+export const directoryTypes: ReadonlySet<string> = new Set([
+  "directory",
+  "organizationProfile",
+  projectDirectoryType,
+]);
+export const projectDirectoryKey = (projectId: string) =>
+  `${projectDirectoryType}:${projectId}`;
 export const organizationProfileKey = (organizationId: string) =>
   `organizationProfile:${organizationId}`;
 
@@ -63,6 +156,18 @@ function projectOf(entity: Entity) {
   if ("projectId" in entity && typeof entity.projectId === "string")
     return entity.projectId;
   return undefined;
+}
+
+// A relation to another project's item, and the history entry that tells of
+// it, concern both projects.
+function otherProjectOf(entity: Entity, projectId: string) {
+  const other =
+    entity.type === "relation"
+      ? entity.toProjectId
+      : entity.type === "activity"
+        ? entity.detail?.otherProjectId
+        : undefined;
+  return typeof other === "string" && other !== projectId ? other : null;
 }
 
 // Item-history entities are routed by their own work item; those that do not
@@ -85,6 +190,7 @@ export function projectionRow(
     key: entityKey(entity),
     organizationId: entity.organizationId,
     projectId,
+    otherProjectId: otherProjectOf(entity, projectId),
     workItemId,
     type: entity.type,
     data: entity,

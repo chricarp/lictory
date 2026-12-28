@@ -37,6 +37,10 @@ import {
 } from "@lictory/platform/components/spaces/dialog";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  isMembersOnly,
+  peopleIn,
+} from "@lictory/platform/components/workspace/readers";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import {
@@ -310,7 +314,7 @@ export function ChannelBrowser() {
 const ORGANIZATION = "organization";
 
 export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
-  const { organization, mutateConfirmed, projects, memberName } =
+  const { organization, mutateConfirmed, projects, directory, memberName } =
     useWorkspace();
   const router = useRouter();
   const ids = { name: useId(), topic: useId() };
@@ -400,7 +404,9 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
             {
               value: "public",
               label: "Public",
-              description: "Anyone in the organization can join.",
+              description: isMembersOnly(directory, projectId)
+                ? "Anyone in the project can join."
+                : "Anyone in the organization can join.",
             },
             {
               value: "private",
@@ -413,9 +419,15 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
           <Field label="Project" optional>
             <Select
               value={projectId || ORGANIZATION}
-              onValueChange={(value) =>
-                setProjectId(value === ORGANIZATION ? "" : value)
-              }
+              onValueChange={(value) => {
+                const next = value === ORGANIZATION ? "" : value;
+                setProjectId(next);
+                if (!isMembersOnly(directory, next)) return;
+                const people = peopleIn(directory, next);
+                setMemberIds((ids) =>
+                  ids.filter((id) => people.some((m) => m.id === id)),
+                );
+              }}
             >
               <SelectTrigger aria-label="Project" className="w-full">
                 <SelectValue />
@@ -456,6 +468,7 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
             >
               <PeoplePicker
                 multiple
+                projectId={projectId || null}
                 value={memberIds}
                 memberValue={(person) => person.id}
                 onSelect={(id) =>
@@ -539,6 +552,7 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
         <div className="overflow-hidden rounded-xl ring-1 ring-foreground/10">
           <PeoplePicker
             multiple
+            projectId={null}
             value={people}
             excludeIds={[userId]}
             memberValue={(person) => person.id}

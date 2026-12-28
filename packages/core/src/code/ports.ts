@@ -747,6 +747,15 @@ export async function resolveSessionWorkspace(
   }
 }
 
+// A repository for members-only projects alone is chosen by its project; a
+// session without one is told what everyone may know.
+const everyones = sql`(select coalesce(bool_or(p.visibility = 'organization'), true)
+  from ${s.codeRepositoryProject} link
+    join ${s.project} p on p.organization_id = link.organization_id
+      and p.id = link.project_id
+  where link.organization_id = ${s.codeRepository.organizationId}
+    and link.repository_id = ${s.codeRepository.id})`;
+
 // Which repository an agent session works in
 // (docs/internals/code-hosts.md#agent-sessions): the one the session names,
 // else the one whose clone address the session states, else its project's
@@ -784,12 +793,12 @@ export async function chooseSessionRepository(
   if (!input.projectId) {
     if (input.repositoryId) {
       const [named] = await joined().where(
-        and(active, eq(s.codeRepository.id, input.repositoryId)),
+        and(active, everyones, eq(s.codeRepository.id, input.repositoryId)),
       );
       return named?.id ?? null;
     }
     if (!input.repositoryUrl) return null;
-    const rows = await joined().where(active);
+    const rows = await joined().where(and(active, everyones));
     return (
       rows.find((r) => sameRepository(r, input.repositoryUrl!))?.id ?? null
     );
@@ -970,6 +979,7 @@ export async function repositoryNamedIn(
       and(
         eq(s.codeRepository.organizationId, input.organizationId),
         isNull(s.codeConnection.archivedAt),
+        input.projectId ? undefined : everyones,
       ),
     );
   const serving = input.projectId

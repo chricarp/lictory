@@ -437,7 +437,7 @@ function RepositoryRow({
   repository: CodeRepositoryEntity;
   shared: string[];
 }) {
-  const { organization, projects, canManage } = useWorkspace();
+  const { organization, projects, directory, canManage } = useWorkspace();
   const [error, setError] = useState<string>();
   const call = async (name: string, input: Record<string, unknown>) => {
     setError(undefined);
@@ -464,6 +464,8 @@ function RepositoryRow({
         </a>
         {repository.projectIds.map((id) => {
           const project = projects.find((p) => p.id === id);
+          if (!project && !directory.projects.some((p) => p.id === id))
+            return null;
           return (
             <Badge key={id} tone="info">
               {project?.name ?? "Archived project"}

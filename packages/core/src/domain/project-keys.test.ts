@@ -62,6 +62,7 @@ void test("project keys that name an organization page are refused", async () =>
         organizationId,
         command: {
           type: "createProject",
+          visibility: "organization",
           projectId: crypto.randomUUID(),
           name: key,
           key,
@@ -69,7 +70,7 @@ void test("project keys that name an organization page are refused", async () =>
       },
     );
   for (const key of ["CHANNELS", "FACTORY", "CODE", "SPACES", "SEARCH"])
-    await assert.rejects(create(key), /is reserved by Lictory/);
+    await assert.rejects(create(key), /can't be used/);
   await create("CODEX");
   const projects = await db.select({ key: s.project.key }).from(s.project);
   assert.deepEqual(

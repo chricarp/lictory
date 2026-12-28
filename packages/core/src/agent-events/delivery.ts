@@ -10,6 +10,7 @@ import { describeAgentEvent } from "@lictory/core/agent-events/catalog";
 import {
   decodeCursor,
   encodeCursor,
+  isReadableNow,
   readAgentEvents,
   type AgentEventView,
 } from "@lictory/core/agent-events/feed";
@@ -234,6 +235,7 @@ async function deliverSubscription(
     });
     return result;
   }
+  const reader = { userId: row.userId, agent };
   const host = new URL(row.url).hostname;
   const policies = new Map<string, boolean>();
   const allows = async (organizationId: string) => {
@@ -251,17 +253,13 @@ async function deliverSubscription(
   while (result.delivered + result.skipped < PER_RUN) {
     let page: Awaited<ReturnType<typeof readAgentEvents>>;
     try {
-      page = await readAgentEvents(
-        db,
-        { userId: row.userId, agent },
-        {
-          after: cursor,
-          organizationId: row.organizationId,
-          types: row.eventTypes.length ? (row.eventTypes as never) : null,
-          projectIds: row.projectIds,
-          limit: PER_RUN,
-        },
-      );
+      page = await readAgentEvents(db, reader, {
+        after: cursor,
+        organizationId: row.organizationId,
+        types: row.eventTypes.length ? (row.eventTypes as never) : null,
+        projectIds: row.projectIds,
+        limit: PER_RUN,
+      });
     } catch (error) {
       // The person left the subscription's organization: nothing it may
       // deliver remains.
@@ -275,13 +273,17 @@ async function deliverSubscription(
       });
       return result;
     }
-    for (const event of page.events) {
+    for (const [index, event] of page.events.entries()) {
       if (
         options.signal?.aborted ||
         now().getTime() > lease.getTime() - SEND_MARGIN_MS
       ) {
         await settle({ leaseUntil: null });
         return result;
+      }
+      if (index > 0 && !(await isReadableNow(db, reader, event.id))) {
+        cursor = event.cursor;
+        continue;
       }
       // The organization's administrators decide whether its events may
       // go to this host; events they do not allow are passed over.

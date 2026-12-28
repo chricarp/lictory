@@ -14,6 +14,7 @@ import type { Database, Tx } from "@lictory/core/domain/service";
 import { partIds } from "@lictory/core/contracts/parts";
 import { DomainError } from "@lictory/core/domain/errors";
 import { partOn } from "@lictory/core/domain/part-filter";
+import { agentReadable } from "@lictory/core/domain/project-access";
 import { isTwoFactorHeld } from "@lictory/core/domain/two-factor-policy";
 import type { AgentScope } from "@lictory/core/factory/authority";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
@@ -25,6 +26,7 @@ import {
 import { signalWork } from "@lictory/core/jobs/signal";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { notificationHref } from "@lictory/core/notifications/format";
+import { toldReadable } from "@lictory/core/notifications/readable";
 import {
   agentEventTypeOf,
   eventSubject,
@@ -250,24 +252,25 @@ async function readableOrganizations(
 }
 
 // Is this event still readable by the person (and inside the agent's
-// scope)? Space and channel access are re-checked on every read, like the
-// inbox; the event's subject itself is then read through ordinary tools.
-function readable(reader: FeedReader) {
+// scope)? What it is about is authorized again on every read, like the inbox;
+// the event's subject itself is then read through ordinary tools.
+export function agentEventReadable(reader: FeedReader) {
   const agent = reader.agent;
   const e = s.agentEvent;
   return and(
-    sql`(${e.spaceId} is null or exists (
-      select 1 from ${s.spaceReader}
-      where ${s.spaceReader.organizationId} = ${e.organizationId}
-        and ${s.spaceReader.spaceId} = ${e.spaceId}
-        and ${s.spaceReader.userId} = ${e.userId}))`,
-    sql`(${e.channelId} is null or exists (
-      select 1 from ${s.channel} c
-      where c.organization_id = ${e.organizationId}
-        and c.id = ${e.channelId}
-        and (c.kind = 'public' or exists (
-          select 1 from ${s.channelMember} cm
-          where cm.channel_id = c.id and cm.user_id = ${e.userId}))))`,
+    toldReadable(reader.userId, {
+      organizationId: e.organizationId,
+      projectId: e.projectId,
+      spaceId: e.spaceId,
+      channelId: e.channelId,
+      detail: e.data,
+    }),
+    // Addressed to an agent that no longer exists for its person.
+    sql`(${e.agentId} is null or not exists (
+      select 1 from ${s.agent}
+      where ${s.agent.organizationId} = ${e.organizationId}
+        and ${s.agent.id} = ${e.agentId}
+        and not ${agentReadable(reader.userId)}))`,
     ...partIds.map(
       (part) =>
         sql`(${notInArray(e.sourceKind, noticeKindsOf(part))} or ${partOn(e.organizationId, part)})`,
@@ -279,6 +282,32 @@ function readable(reader: FeedReader) {
       ? or(eq(e.agentId, agent.id), inArray(e.projectId, [...agent.projectIds]))
       : undefined,
   )!;
+}
+
+// The event may be delivered now: a page of them takes a while to send.
+export async function isReadableNow(
+  db: Database | Tx,
+  reader: FeedReader,
+  eventId: string,
+) {
+  const [row] = await db
+    .select({ id: s.agentEvent.id })
+    .from(s.agentEvent)
+    .innerJoin(
+      s.member,
+      and(
+        eq(s.member.organizationId, s.agentEvent.organizationId),
+        eq(s.member.userId, s.agentEvent.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.agentEvent.id, eventId),
+        eq(s.agentEvent.userId, reader.userId),
+        agentEventReadable(reader),
+      ),
+    );
+  return !!row;
 }
 
 const MAX_LIMIT = 100;
@@ -318,7 +347,7 @@ export async function readAgentEvents(
   const rows = await db
     .select({
       event: s.agentEvent,
-      readable: sql<boolean>`${readable(reader)}`,
+      readable: sql<boolean>`${agentEventReadable(reader)}`,
     })
     .from(s.agentEvent)
     .where(

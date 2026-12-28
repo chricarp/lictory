@@ -16,7 +16,7 @@ import { DocumentSkeleton } from "@lictory/ui/skeleton";
 import { MissingState } from "@lictory/ui/status-page";
 import { toast } from "@lictory/ui/toast";
 import { useMemberships } from "@lictory/platform/data/memberships";
-import { hasProjectRows } from "@lictory/platform/data/rows";
+import { hasProjectRows, isAlone } from "@lictory/platform/data/rows";
 import {
   viewStatus,
   type ConnectionName,
@@ -44,7 +44,10 @@ import {
   ConnectionUnavailable,
   useConnectionBlocked,
 } from "@lictory/platform/components/workspace/connection-notice";
-import { RecoveryWatcher } from "@lictory/platform/components/workspace/recovery";
+import {
+  ForgetWatcher,
+  RecoveryWatcher,
+} from "@lictory/platform/components/workspace/recovery";
 import { PartGate } from "@lictory/platform/components/workspace/part-gate";
 import { SetupContext } from "@lictory/platform/components/workspace/finish-setup";
 import { SpacesProvider } from "@lictory/platform/components/spaces/store";
@@ -195,10 +198,12 @@ function OrganizationWorkspace({
   const hasProjects = hasProjectRows(rows);
   const hasDirectory = rows.some((r) => r.type === "directory");
   const ready = complete || hasDirectory;
-  // Archived projects still prove that the organization was configured.
-  const needsSetup = complete && !hasProjects;
+  // Setup is for the person who starts an organization, alone in it so far.
+  // Someone among others may simply be in no project: Home says so.
+  // (Archived projects still prove that the organization was configured.)
+  const needsSetup = complete && !hasProjects && isAdmin && isAlone(rows);
   const [inSetup, setInSetup] = useState(false);
-  if (needsSetup && isAdmin && !inSetup) setInSetup(true);
+  if (needsSetup && !inSetup) setInSetup(true);
   const status = viewStatus(connection, complete);
   let content: ReactNode;
   if (!ready)
@@ -213,7 +218,7 @@ function OrganizationWorkspace({
     content = (
       <SetupContext.Provider value={() => setInSetup(false)}>
         <Suspense fallback={<DocumentSkeleton headerBar />}>
-          <OnboardingSetup canCreate={isAdmin} />
+          <OnboardingSetup />
         </Suspense>
       </SetupContext.Provider>
     );
@@ -237,6 +242,7 @@ function OrganizationWorkspace({
           {content}
           {ready && <ConnectionNotice />}
           <RecoveryWatcher />
+          <ForgetWatcher />
         </ReferencesProvider>
       </SpacesProvider>
     </WorkspaceProvider>

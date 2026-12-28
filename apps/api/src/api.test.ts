@@ -12,6 +12,7 @@ import { emailConfigured } from "@lictory/core/lib/mailer";
 import { PROTOCOL, type Command } from "@lictory/core/contracts/protocol";
 import type * as Db from "@lictory/core/db";
 import type * as Service from "@lictory/core/domain/service";
+import type * as Organization from "@lictory/core/domain/organization";
 import type * as Auth from "@lictory/core/lib/auth";
 import type * as App from "@lictory/api/app";
 import { settleSignupWebhooks } from "@lictory/core/lib/signup-webhook";
@@ -36,6 +37,7 @@ let created = false;
 type Modules = {
   auth: typeof Auth.auth;
   executeMutation: typeof Service.executeMutation;
+  seedOrganization: typeof Organization.seedOrganization;
   app: ReturnType<typeof App.createApp>;
   MCP_RATE: typeof App.MCP_RATE;
   closeDatabase: typeof Db.closeDatabase;
@@ -61,15 +63,24 @@ before(async () => {
   const [
     { auth },
     { executeMutation },
+    { seedOrganization },
     { createApp, MCP_RATE },
     { closeDatabase },
   ] = await Promise.all([
     import("@lictory/core/lib/auth"),
     import("@lictory/core/domain/service"),
+    import("@lictory/core/domain/organization"),
     import("@lictory/api/app"),
     import("@lictory/core/db"),
   ]);
-  m = { auth, executeMutation, app: createApp(), MCP_RATE, closeDatabase };
+  m = {
+    auth,
+    executeMutation,
+    seedOrganization,
+    app: createApp(),
+    MCP_RATE,
+    closeDatabase,
+  };
 });
 after(async () => {
   await m?.closeDatabase().catch(() => undefined);
@@ -188,6 +199,7 @@ void test(
       );
     await command(owner.id, {
       type: "createProject",
+      visibility: "organization",
       projectId: crypto.randomUUID(),
       name: "Payments",
       key: "PAY",
@@ -224,6 +236,7 @@ void test(
     // The promotion counts at once: an administrator's command succeeds.
     await command(member.id, {
       type: "createProject",
+      visibility: "organization",
       projectId: crypto.randomUUID(),
       name: "Promoted",
       key: "PRM",
@@ -241,6 +254,7 @@ void test(
     await assert.rejects(
       command(member.id, {
         type: "createProject",
+        visibility: "organization",
         projectId: crypto.randomUUID(),
         name: "Removed",
         key: "RMV",
@@ -770,4 +784,150 @@ void test("MCP requests are rate limited per access token, with a time to retry"
   const recovered = await mcp(busy, ten);
   assert.equal(recovered.status, 200);
   assert.equal(((await recovered.json()) as unknown[]).length, 10);
+});
+
+// The signals a person's open workspace receives.
+async function workspaceEvents(
+  who: { headers: Headers },
+  organizationId: string,
+) {
+  const leaving = new AbortController();
+  const response = await m.app.request(
+    `/api/events?organizationId=${organizationId}`,
+    { headers: who.headers, signal: leaving.signal },
+  );
+  assert.equal(response.status, 200);
+  const reader = response.body!.getReader();
+  const received: { type: string; workItemId?: string; userId?: string }[] = [];
+  const decoder = new TextDecoder();
+  let text = "";
+  void (async () => {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      text += decoder.decode(value, { stream: true });
+      const parts = text.split("\n\n");
+      text = parts.pop()!;
+      for (const part of parts)
+        if (part.startsWith("data: "))
+          received.push(JSON.parse(part.slice(6)) as (typeof received)[number]);
+    }
+  })();
+  return {
+    // Resolves with everyone seen on items once this person is on that one.
+    async presenceUntil(userId: string, workItemId: string) {
+      const deadline = Date.now() + 10_000;
+      const seen = () => received.filter((e) => e.type === "presence");
+      while (
+        !seen().some((e) => e.userId === userId && e.workItemId === workItemId)
+      ) {
+        if (Date.now() > deadline) throw new Error("Timed out waiting");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      // Later signals have their own access check: let it answer.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      return seen().map((e) => [e.userId, e.workItemId]);
+    },
+    close: () => leaving.abort(),
+  };
+}
+
+void test("presence on an item of a members-only project reaches its members, and only they can send it", async () => {
+  const [ada, cleo, olga] = [
+    await person("Ada"),
+    await person("Cleo"),
+    await person("Olga"),
+  ];
+  const organizationId = crypto.randomUUID();
+  await db.insert(s.organization).values({
+    id: organizationId,
+    name: "Fjord",
+    slug: organizationId,
+    createdAt: new Date(),
+  });
+  await db.insert(s.member).values(
+    [
+      [ada, "admin"] as const,
+      [cleo, "member"] as const,
+      [olga, "owner"] as const,
+    ].map(([{ id }, role]) => ({
+      id: crypto.randomUUID(),
+      organizationId,
+      userId: id,
+      role,
+      createdAt: new Date(),
+    })),
+  );
+  await m.seedOrganization(db, organizationId);
+  const command = (c: Command) =>
+    m.executeMutation(
+      db,
+      { userId: ada.id },
+      {
+        protocol: PROTOCOL,
+        id: crypto.randomUUID(),
+        organizationId,
+        command: c,
+      },
+    );
+  const item = async (visibility: "organization" | "members", key: string) => {
+    const [projectId, workItemId] = [crypto.randomUUID(), crypto.randomUUID()];
+    await command({
+      type: "createProject",
+      projectId,
+      name: key,
+      key,
+      visibility,
+    });
+    await command({
+      type: "setProjectMember",
+      projectId,
+      userId: cleo.id,
+      role: "member",
+    });
+    const types = await db
+      .select()
+      .from(s.workItemType)
+      .where(eq(s.workItemType.organizationId, organizationId));
+    await command({
+      type: "createWorkItem",
+      projectId,
+      workItemId,
+      typeId: types.find((t) => t.name === "Story")!.id,
+      parentId: null,
+      title: key,
+    });
+    return workItemId;
+  };
+  const open = await item("organization", "PAY");
+  const hidden = await item("members", "HELIO");
+  const look = async (who: { headers: Headers }, workItemId: string) =>
+    (
+      await m.app.request("/api/presence", {
+        method: "POST",
+        headers: {
+          ...Object.fromEntries(who.headers),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ organizationId, workItemId }),
+      })
+    ).status;
+  const cleos = await workspaceEvents(cleo, organizationId);
+  const olgas = await workspaceEvents(olga, organizationId);
+  try {
+    // Olga, the organization's owner, is not in the hidden project: naming
+    // its item does what naming none does.
+    assert.equal(await look(olga, hidden), 204);
+    assert.equal(await look(olga, crypto.randomUUID()), 204);
+    assert.equal(await look(ada, hidden), 204);
+    assert.equal(await look(ada, open), 204);
+    assert.deepEqual(await cleos.presenceUntil(ada.id, open), [
+      [ada.id, hidden],
+      [ada.id, open],
+    ]);
+    assert.deepEqual(await olgas.presenceUntil(ada.id, open), [[ada.id, open]]);
+  } finally {
+    cleos.close();
+    olgas.close();
+  }
 });

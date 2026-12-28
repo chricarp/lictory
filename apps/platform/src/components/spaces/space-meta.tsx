@@ -61,6 +61,8 @@ export type SpaceHome = {
   label: string;
   projectName?: string;
   teamName?: string;
+  // Of a members-only project: the rest of the organization sees nothing.
+  closed?: boolean;
 };
 
 export function homeOf(
@@ -70,18 +72,21 @@ export function homeOf(
 ): SpaceHome {
   const project = roster.projects.find((p) => p.id === space.projectId);
   const team = roster.teams.find((t) => t.id === space.teamId);
+  const closed = project?.visibility === "members";
   if (space.teamId)
     return {
       kind: "team",
       label: `${team?.name ?? "Team"} · ${project?.name ?? "Project"}`,
       projectName: project?.name ?? "the project",
       teamName: team?.name ?? "the team",
+      closed,
     };
   if (space.projectId)
     return {
       kind: "project",
       label: project?.name ?? "Project",
       projectName: project?.name ?? "the project",
+      closed,
     };
   return { kind: "organization", label: organizationName };
 }
@@ -92,9 +97,11 @@ export function inheritedAccess(home: SpaceHome, organizationName: string) {
     case "organization":
       return `Everyone in ${organizationName} can edit.`;
     case "project":
-      return `Members of ${home.projectName} can edit. Everyone else in ${organizationName} can view.`;
+      return home.closed
+        ? `Members of ${home.projectName} can edit. Nobody else sees it.`
+        : `Members of ${home.projectName} can edit. Everyone else in ${organizationName} can view.`;
     case "team":
-      return `Members of the ${home.teamName} team can edit. Everyone else in ${organizationName} can view.`;
+      return `Members of the ${home.teamName} team can edit. Everyone else in ${home.closed ? home.projectName : organizationName} can view.`;
   }
 }
 

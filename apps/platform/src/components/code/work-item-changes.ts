@@ -3,7 +3,10 @@ import { useQuery } from "@rocicorp/zero/react";
 import { queries } from "@lictory/zero/queries";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
-import { useWorkItemCode } from "@lictory/platform/components/code/store";
+import {
+  codeEntities,
+  useWorkItemCode,
+} from "@lictory/platform/components/code/store";
 
 // The pull requests of a work item in full, the ones to act on first: open,
 // then merged, then closed, the newest of each first.
@@ -33,13 +36,11 @@ export function useWorkItemChanges(workItemId: string, enabled = true) {
   );
   const changes = useMemo(
     () =>
-      (wanted ? (rows ?? []) : [])
-        .map((row) => row.data as CodePullRequestEntity)
-        .sort(
-          (a, b) =>
-            order[a.state] - order[b.state] ||
-            b.hostCreatedAt.localeCompare(a.hostCreatedAt),
-        ),
+      codeEntities<CodePullRequestEntity>(wanted ? (rows ?? []) : []).sort(
+        (a, b) =>
+          order[a.state] - order[b.state] ||
+          b.hostCreatedAt.localeCompare(a.hostCreatedAt),
+      ),
     [rows, wanted],
   );
   return {

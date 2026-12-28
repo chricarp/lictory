@@ -9,6 +9,7 @@ import {
 } from "@lictory/core/spaces/draft-access";
 import {
   canEditSpecificationDraft,
+  readsDraftedItem,
   resolveSpecificationDraftDocument,
 } from "@lictory/core/domain/specification-draft-access";
 import { isSpecificationDraftName } from "@lictory/core/spaces/collaboration-protocol";
@@ -160,6 +161,9 @@ export async function startCollaboration(options: CollaborationOptions) {
         : resolveDraftDocument(options.db, name),
     canRead: readAnyDraft,
     canEdit: writeAnyDraft,
+    // A page's draft is refused only to people who do not read the page.
+    isKnown: async (userId, ref) =>
+      ref.kind === "specification" && readsDraftedItem(options.db, userId, ref),
     revalidateEveryMs: options.revalidateEveryMs,
   });
   const hocuspocus = new Hocuspocus({

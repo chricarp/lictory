@@ -59,6 +59,7 @@ import {
 } from "@lictory/platform/components/items/file-upload";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { usePlace } from "@lictory/platform/components/workspace/place";
 import { useReferences } from "@lictory/platform/components/references/data";
 import { withNodeViews } from "@lictory/platform/components/editor/node-views";
 import {
@@ -643,11 +644,12 @@ function DraftEditor({
   const [uploading, setUploading] = useState(0);
   const fileInputId = `${id}-files`;
   const references = useReferences();
+  const place = usePlace();
   const [data] = useState(
-    () => new Latest({ references, fileContext, onSubmit, onClose }),
+    () => new Latest({ references, place, fileContext, onSubmit, onClose }),
   );
   useEffect(() => {
-    data.set({ references, fileContext, onSubmit, onClose });
+    data.set({ references, place, fileContext, onSubmit, onClose });
   });
   const [menus] = useState(() => ({
     slash: new MenuStore(),
@@ -719,7 +721,8 @@ function DraftEditor({
           title: "Work items",
           empty: "No matching work items",
           store: menus.items,
-          items: (query) => workItemItems(query, data.get().references.items()),
+          items: (query) =>
+            workItemItems(query, data.get().references.items(data.get().place)),
         }),
         suggestionExtension("pageMenu", {
           char: "[[",
@@ -727,7 +730,8 @@ function DraftEditor({
           title: "Pages",
           empty: "No matching pages",
           store: menus.pages,
-          items: (query) => pageItems(query, data.get().references.pages()),
+          items: (query) =>
+            pageItems(query, data.get().references.pages(data.get().place)),
         }),
         SpecificationEditing.configure({
           submit: () => {

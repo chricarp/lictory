@@ -5,6 +5,7 @@ import {
   useParts,
   useWorkspace,
 } from "@lictory/platform/components/workspace/provider";
+import { MembersOnlyMark } from "@lictory/platform/components/workspace/project-visibility";
 import { PartOff } from "@lictory/platform/components/workspace/part-gate";
 import { sectionInUse } from "@lictory/platform/components/settings/organization-sections";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
@@ -18,6 +19,8 @@ import { IntelligenceContextSection } from "@lictory/platform/components/intelli
 import { paths } from "@lictory/core/lib/paths";
 import { ProjectGeneral } from "@lictory/platform/components/settings/project-general";
 import { ProjectMembers } from "@lictory/platform/components/settings/project-members";
+import { AuditLog } from "@lictory/platform/components/settings/org-audit";
+import { ProjectVisibilitySection } from "@lictory/platform/components/settings/project-visibility-section";
 import { ProjectDisciplines } from "@lictory/platform/components/settings/project-disciplines";
 import { ProjectTeams } from "@lictory/platform/components/settings/project-teams";
 import { ProjectWorkflow } from "@lictory/platform/components/settings/project-workflow";
@@ -41,7 +44,8 @@ type SectionId =
   | "labels"
   | "environment"
   | "autonomy"
-  | "context";
+  | "context"
+  | "audit";
 
 const sections: readonly {
   id: SectionId;
@@ -50,6 +54,7 @@ const sections: readonly {
   part?: Part;
 }[] = [
   { id: "general", label: "General", group: "Project" },
+  { id: "audit", label: "Audit log", group: "Project" },
   { id: "members", label: "Members", group: "People" },
   { id: "disciplines", label: "Disciplines", group: "People", part: "work" },
   { id: "teams", label: "Teams", group: "People", part: "work" },
@@ -84,6 +89,11 @@ const sections: readonly {
   },
 ];
 
+const forAdministrators: ReadonlySet<SectionId> = new Set([
+  "environment",
+  "audit",
+]);
+
 // The header and section navigation live in the settings layout so they stay
 // mounted while people move between sections; only the section re-renders.
 export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
@@ -96,7 +106,7 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
     .filter(
       (s) =>
         sectionInUse(s, organization.parts) &&
-        (s.id !== "environment" || canManage(project.id)),
+        (!forAdministrators.has(s.id) || canManage(project.id)),
     )
     .map((s) => ({
       id: s.id,
@@ -107,7 +117,17 @@ export function ProjectSettingsLayout({ children }: { children: ReactNode }) {
   return (
     <SettingsLayout
       title={project.name}
-      subtitle={`Project settings · ${plural(members, "member")}`}
+      subtitle={
+        <>
+          Project settings · {plural(members, "member")}
+          {project.visibility === "members" && (
+            <>
+              {" · "}
+              <MembersOnlyMark />
+            </>
+          )}
+        </>
+      }
       nav={nav}
     >
       {children}
@@ -134,14 +154,19 @@ export function ProjectSettingsSection({ section }: { section: string }) {
         <ReadOnlyNotice>
           {active === "labels"
             ? "Only project administrators and people who change properties can edit labels."
-            : "Only project and organization administrators can change these settings."}
+            : project.visibility === "members"
+              ? "Only this project’s administrators can change these settings."
+              : "Only project and organization administrators can change these settings."}
         </ReadOnlyNotice>
       )}
       {active === "general" && (
         <ProjectGeneral project={project} canEdit={canEdit} />
       )}
       {active === "members" && (
-        <ProjectMembers project={project} canEdit={canEdit} />
+        <>
+          <ProjectVisibilitySection project={project} canEdit={canEdit} />
+          <ProjectMembers project={project} canEdit={canEdit} />
+        </>
       )}
       {active === "disciplines" && (
         <ProjectDisciplines project={project} canEdit={canEdit} />
@@ -172,6 +197,9 @@ export function ProjectSettingsSection({ section }: { section: string }) {
       )}
       {active === "labels" && (
         <LabelsAndMilestones project={project} canEdit={canEditLabels} />
+      )}
+      {active === "audit" && canEdit && (
+        <AuditLog key={project.id} projectId={project.id} />
       )}
       {active === "context" && (
         <IntelligenceContextSection

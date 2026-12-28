@@ -147,7 +147,13 @@ async function fixture() {
       command,
     });
   const projectId = crypto.randomUUID();
-  await run({ type: "createProject", projectId, name: "Payments", key: "PAY" });
+  await run({
+    type: "createProject",
+    visibility: "organization",
+    projectId,
+    name: "Payments",
+    key: "PAY",
+  });
   const channelId = crypto.randomUUID();
   await run({
     type: "createChannel",

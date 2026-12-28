@@ -120,7 +120,7 @@ export function Exports({ organizationId }: { organizationId: string }) {
           {active ? "Export in progress" : "Export data"}
         </Button>
       }
-      footer={`A .tar.gz of JSON Lines files, a work item CSV and attachments. Downloadable for ${listing?.retentionDays ?? 7} days.`}
+      footer={`A .tar.gz of JSON Lines files, a work item CSV and attachments. Downloadable for ${listing?.retentionDays ?? 7} days. It contains only the projects the person exporting can see.`}
     >
       {error && (
         <SettingsBody className="py-2">

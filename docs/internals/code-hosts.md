@@ -188,8 +188,12 @@ the work item.
 | People with “Change properties” in a project the repository serves (`canWorkWithCode`) | Link and unlink code to that project's items, create branches, open, comment on, review, close and merge pull requests, import issues |
 | Organization members                                                                   | Read everything the Code module projects                                                                                              |
 
-Repositories, like projects, are organization-wide: there is no per-repository
-read permission. The host's own protections (required reviews, branch
+A repository is read by the readers of the projects it serves: one that serves
+members-only projects alone exists for their members, and so do pull requests and
+issues linked to their items alone. One that others read too says nothing of
+those projects, and who of theirs worked on it is told as “An agent” ([shared
+rows](project-access.md#shared-rows)). There is no other per-repository
+permission. The host's own protections (required reviews, branch
 protection) apply on top of everything Lictory sends, because it acts with the
 connection's identity.
 

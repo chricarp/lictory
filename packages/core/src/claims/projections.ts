@@ -12,7 +12,11 @@ import {
   evaluateDefinitionOfDone,
   type DoneSignOffRecord,
 } from "@lictory/core/claims/definition-of-done";
-import { claimPorts, type CodeEvidence } from "@lictory/core/claims/ports";
+import {
+  agentNameIn,
+  claimPorts,
+  type CodeEvidence,
+} from "@lictory/core/claims/ports";
 import { writeOperations } from "@lictory/core/domain/projections";
 import { projectionRow } from "@lictory/core/contracts/projection";
 import type { Tx } from "@lictory/core/domain/service";
@@ -509,7 +513,7 @@ export async function evaluateDone(
       ? {
           id: policy.reviewerAgentId,
           name:
-            agents.find((a) => a.id === policy.reviewerAgentId)?.name ??
+            agentNameIn(agents, policy.reviewerAgentId, subject.projectId) ??
             "The reviewer agent",
         }
       : null;

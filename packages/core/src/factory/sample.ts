@@ -80,6 +80,8 @@ export function createSampleProject(
           projectId,
           key,
           name: "Daylight · Sample",
+          // For everyone to try.
+          visibility: "organization",
           description:
             "A walk planner with no dependencies. Lictory keeps its code here.",
         },

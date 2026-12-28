@@ -122,6 +122,7 @@ export async function authenticateAccessToken(
             access: agent.access === "read" ? "read" : "write",
             projectIds: projectScope(agent, row.agentSessionId ? found : null),
             sessionId: row.agentSessionId ?? null,
+            sessionProjectId: found.projectId,
           }
         : null,
     ...(agent && row.agentId

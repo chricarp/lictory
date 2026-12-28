@@ -20,6 +20,7 @@ import {
   OrganizationHandleField,
   useOrganizationHandle,
 } from "@lictory/platform/components/workspace/organization-handle-field";
+import type { ProjectVisibility } from "@lictory/core/contracts/protocol";
 import { formValue } from "@lictory/core/lib/utils";
 import { paths } from "@lictory/core/lib/paths";
 import {
@@ -29,15 +30,17 @@ import {
   ProjectFields,
 } from "@lictory/platform/components/workspace/create-project";
 
-/** Shown when an organization has been set up but has no active project. */
+/** Shown to a person who has no active project here. */
 export function Onboarding({ canCreate = true }: { canCreate?: boolean }) {
   return (
     <OnboardingFrame>
       <StateIllustration kind="proposal" />
-      <OnboardingHeading title="Add a project">
+      <OnboardingHeading
+        title={canCreate ? "Add a project" : "You’re not in a project yet"}
+      >
         {canCreate
           ? "Starts with the default workflow and the Product, Engineering and QA disciplines."
-          : "Ask an organization administrator to create a project."}
+          : "An administrator adds you to one."}
       </OnboardingHeading>
       {canCreate && <CreateProject />}
     </OnboardingFrame>
@@ -60,6 +63,7 @@ export function CreateOrganization({
   const handleStatus = useOrganizationHandle(handleValue);
   const [project, setProject] = useState("");
   const [key, setKey] = useState("");
+  const [visibility, setVisibility] = useState<ProjectVisibility>("members");
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
@@ -91,6 +95,7 @@ export function CreateOrganization({
             seedSetupDraft(userId, result.data.id, {
               name: projectName,
               key: projectKey,
+              visibility,
             });
           router.push(paths.org(result.data.slug));
         } catch (err) {
@@ -132,6 +137,8 @@ export function CreateOrganization({
           setTouched(true);
           setKey(k);
         }}
+        visibility={visibility}
+        onVisibility={setVisibility}
       />
       {error && (
         <p role="alert" className="text-sm text-destructive">

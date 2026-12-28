@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
@@ -9,6 +9,10 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
+import {
+  isMembersOnly,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import { readChannelAccess } from "@lictory/core/channels/access";
 import { appendSystemMessage } from "@lictory/core/channels/writer";
 import { signalWork } from "@lictory/core/jobs/signal";
@@ -22,10 +26,14 @@ import {
 // (docs/internals/channels.md#slack). A person who manages the Lictory
 // channel links it to a Slack channel the Lictory app is in; a public
 // channel links only to a public Slack channel and a private one only to a
-// private one, so linking never widens who can read a conversation. Direct
+// private one, so linking never widens who can read a conversation. The
+// channels of a members-only project link to private ones only. Direct
 // conversations are never linked. Unlinking keeps both histories.
 
 export const BACKFILL_MAX = 200;
+
+export const needsPrivateSlack = (slackName: string) =>
+  `This channel belongs to a members-only project, and everyone in the Slack workspace can read #${slackName}. Link it to a private Slack channel.`;
 
 async function manageable(
   tx: Tx,
@@ -76,28 +84,38 @@ export async function listSlackChannels(
     return connected(tx, organizationId);
   });
   const channels = await client.botChannels(botToken(installation));
-  const linked = new Set(
-    (
-      await db
-        .select({ externalId: s.channelExternalLink.externalId })
-        .from(s.channelExternalLink)
-        .where(
-          and(
-            eq(s.channelExternalLink.organizationId, organizationId),
-            eq(s.channelExternalLink.source, "slack"),
-            isNull(s.channelExternalLink.unlinkedAt),
-          ),
-        )
-    ).map((r) => r.externalId),
-  );
+  const links = await db
+    .select({
+      externalId: s.channelExternalLink.externalId,
+      known: sql<boolean>`${rowReadable(userId, organizationId, s.channel.projectId)}`,
+    })
+    .from(s.channelExternalLink)
+    .innerJoin(
+      s.channel,
+      and(
+        eq(s.channel.organizationId, s.channelExternalLink.organizationId),
+        eq(s.channel.id, s.channelExternalLink.channelId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.channelExternalLink.organizationId, organizationId),
+        eq(s.channelExternalLink.source, "slack"),
+        isNull(s.channelExternalLink.unlinkedAt),
+      ),
+    );
+  const linked = new Map(links.map((l) => [l.externalId, l.known]));
   return {
     teamName: installation.teamName,
-    channels: channels.map((c) => ({
-      id: c.id,
-      name: c.name,
-      isPrivate: c.isPrivate,
-      linked: linked.has(c.id),
-    })),
+    // One that a project they are not in talks through is not offered.
+    channels: channels
+      .filter((c) => linked.get(c.id) !== false)
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        isPrivate: c.isPrivate,
+        linked: linked.has(c.id),
+      })),
   };
 }
 
@@ -155,7 +173,14 @@ export async function linkSlackChannel(
         undefined,
         "invalid_state",
       );
-    const isPrivate = access.channel.kind === "private";
+    const membersOnly = await isMembersOnly(
+      tx,
+      organizationId,
+      access.channel.projectId,
+    );
+    const isPrivate = access.channel.kind === "private" || membersOnly;
+    if (membersOnly && !info.isPrivate)
+      throw new DomainError("validation", needsPrivateSlack(info.name));
     if (isPrivate !== info.isPrivate)
       throw new DomainError(
         "validation",
@@ -177,8 +202,17 @@ export async function linkSlackChannel(
       );
     }
     const [taken] = await tx
-      .select({ channelId: s.channelExternalLink.channelId })
+      .select({
+        known: sql<boolean>`${rowReadable(userId, organizationId, s.channel.projectId)}`,
+      })
       .from(s.channelExternalLink)
+      .innerJoin(
+        s.channel,
+        and(
+          eq(s.channel.organizationId, s.channelExternalLink.organizationId),
+          eq(s.channel.id, s.channelExternalLink.channelId),
+        ),
+      )
       .where(
         and(
           eq(s.channelExternalLink.organizationId, organizationId),
@@ -190,7 +224,9 @@ export async function linkSlackChannel(
     if (taken)
       throw new DomainError(
         "conflict",
-        `#${info.name} in Slack is already linked to another Lictory channel.`,
+        taken.known
+          ? `#${info.name} in Slack is already linked to another Lictory channel.`
+          : `#${info.name} in Slack can't be linked. Choose another Slack channel.`,
       );
     const [link] = await tx
       .insert(s.channelExternalLink)

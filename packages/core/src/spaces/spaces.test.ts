@@ -123,6 +123,7 @@ async function fixture() {
   const teamId = crypto.randomUUID();
   await run(owner!, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
@@ -238,7 +239,12 @@ const tree = async (spaceId: string) =>
   ).sort((a, b) => (a.rank < b.rank ? -1 : 1));
 
 void test("effective access for every home, mode and grant", () => {
-  const space = { id: "space", projectId: null, teamId: null };
+  const space = {
+    id: "space",
+    projectId: null,
+    teamId: null,
+    membersOnly: false,
+  };
   const homes = {
     organization: space,
     project: { ...space, projectId: "project" },
@@ -293,6 +299,23 @@ void test("effective access for every home, mode and grant", () => {
           effectiveSpaceAccess(inputs).map((r) => [r.userId, r.level]),
         );
         assert.deepEqual(actual, expected, `${home} ${accessMode} ${grant}`);
+
+        // In a members-only project, only its members: neither the
+        // organization nor a grant lets Carol in.
+        if (home === "organization") continue;
+        const members = Object.fromEntries(
+          Object.entries(expected).filter(([name]) => name !== "carol"),
+        );
+        assert.deepEqual(
+          Object.fromEntries(
+            effectiveSpaceAccess({
+              ...inputs,
+              spaces: [{ ...homeSpace, accessMode, membersOnly: true }],
+            }).map((r) => [r.userId, r.level]),
+          ),
+          members,
+          `members only: ${home} ${accessMode} ${grant}`,
+        );
       }
 });
 

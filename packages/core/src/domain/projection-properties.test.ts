@@ -254,6 +254,7 @@ async function tenant() {
   const second = crypto.randomUUID();
   await f.run({
     type: "createProject",
+    visibility: "organization",
     projectId: second,
     name: "Second",
     key: `S${f.organizationId

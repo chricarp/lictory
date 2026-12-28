@@ -36,19 +36,20 @@ const large = 60;
 
 // Statements per call through the registry on the MCP surface, the
 // membership read and the audit row included. Rows read: a read that grows
-// with the project only by the page it returns.
+// with the project only by the page it returns. One statement is
+// `withoutHidden`, sent when the input names an id.
 const budget: Record<string, number> = {
   getWorkspace: 3,
-  "getWorkspace project": 3,
-  listWorkItems: 3,
+  "getWorkspace project": 4,
+  listWorkItems: 4,
   "listWorkItems lifecycle": 3,
   "listWorkItems query": 4,
-  getWorkItem: 3,
+  getWorkItem: 4,
   "getWorkItem key": 3,
-  "getWorkItem workItemId key": 4,
-  listLabels: 3,
-  listMilestones: 3,
-  listClaimableItems: 3,
+  "getWorkItem workItemId key": 5,
+  listLabels: 4,
+  listMilestones: 4,
+  listClaimableItems: 4,
 };
 
 // Reads whose rows grow with the project, in one statement still: a title
@@ -476,6 +477,7 @@ void test("projection reads stay inside the caller's organization and an agent's
   const otherProjectId = crypto.randomUUID();
   await a.run({
     type: "createProject",
+    visibility: "organization",
     projectId: otherProjectId,
     name: "Other",
     key: `O${a.organizationId

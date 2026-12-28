@@ -196,7 +196,12 @@ export async function getPage(
       );
     if (!commit) throw unavailableCommit();
     const { page, space } = found;
-    const resolver = await workListResolver(tx, organizationId, commit.content);
+    const resolver = await workListResolver(
+      tx,
+      userId,
+      organizationId,
+      commit.content,
+    );
     const exported = resolver
       ? (await pageDocument()).documentToMarkdown(commit.content, resolver)
       : null;

@@ -24,6 +24,7 @@ import {
 } from "@lictory/platform/components/claims/claims";
 import { sendBackRefusal } from "@lictory/platform/components/code/send-back";
 import {
+  codeEntities,
   useCodeWrites,
   useOpenPullRequestsByItem,
 } from "@lictory/platform/components/code/store";
@@ -61,7 +62,7 @@ type Subject = {
 };
 
 export function useWorkStateOf(projectId: string) {
-  const { userId, delivery, organization } = useWorkspace();
+  const { userId, delivery, organization, directory } = useWorkspace();
   const { agents, agentById, runners } = useFactory();
   const claims = useLiveClaims();
   const { policy } = useAutonomy(projectId);
@@ -98,7 +99,10 @@ export function useWorkStateOf(projectId: string) {
         agentById.get(session.agentId);
       const mine = (session: SessionEntity) =>
         canDecide(session, agentOf(session), userId);
-      const startable = startableAgents(agents, userId);
+      const startable = startableAgents(agents, userId, {
+        directory,
+        projectId: item.projectId,
+      });
       const pending = writes.filter((w) => w.status !== "failed");
       const agentWrote = Boolean(change?.agentSessionId ?? change?.agentId);
       const refining =
@@ -182,6 +186,7 @@ export function useWorkStateOf(projectId: string) {
       claims,
       policy.level,
       decider,
+      directory,
     ],
   );
 }
@@ -297,11 +302,9 @@ export function useWorkStates(
       else sessions.set(s.workItemId, [s]);
     }
     const merged = new Map<string, CodePullRequestEntity[]>();
-    for (const { data } of (finished ?? []) as readonly { data: unknown }[]) {
-      const pr = data as CodePullRequestEntity;
+    for (const pr of codeEntities<CodePullRequestEntity>(finished ?? []))
       for (const { workItemId } of pr.links)
         merged.set(workItemId, [...(merged.get(workItemId) ?? []), pr]);
-    }
     const rows = new Map<string, RowWork>();
     const turns = new Map<string, WorkTurn>();
     for (const item of items) {

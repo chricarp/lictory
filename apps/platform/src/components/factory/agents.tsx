@@ -332,7 +332,7 @@ function AgentRow({
             {agent.access === "read" ? "Read only" : "Read and write"}
           </span>
           <span className="truncate">
-            {projects?.length ? projects.join(", ") : "Every project"}
+            {projects ? projects.join(", ") : "Every project"}
             {agent.homeProjectId && ` · Home ${homeLabel(agent, directory)}`}
             {agent.shared && " · Shared"}
           </span>

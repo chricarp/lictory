@@ -7,6 +7,7 @@ import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { PROTOCOL } from "@lictory/core/contracts/protocol";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import {
   applyMutation,
   type Actor,
@@ -94,7 +95,12 @@ export async function startTask(
       : null;
     const projectId =
       tree?.projectId ??
-      (await taskProject(tx, input, actor.agentScope?.projectIds));
+      (await taskProject(
+        tx,
+        actor.userId,
+        input,
+        actor.agentScope?.projectIds,
+      ));
     const requester = tree?.root.requestedById ?? actor.userId;
     if (tree) {
       const [again] = await tx
@@ -201,6 +207,7 @@ export async function startTask(
 
 async function taskProject(
   tx: Tx,
+  userId: string,
   input: StartTaskInput,
   projectIds?: readonly string[] | null,
 ) {
@@ -214,6 +221,7 @@ async function taskProject(
       and(
         eq(s.project.organizationId, input.organizationId),
         isNull(s.project.archivedAt),
+        projectReadable(userId, input.organizationId, s.project.id),
         sql`(${s.agent.projectIds} is null or ${s.project.id} = any(${s.agent.projectIds}))`,
         projectIds ? inArray(s.project.id, [...projectIds]) : undefined,
       ),

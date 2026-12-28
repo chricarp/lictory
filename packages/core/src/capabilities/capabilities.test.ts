@@ -94,6 +94,7 @@ async function fixture() {
   const web = context({ userId: ownerId, surface: "web" });
   const projectId = crypto.randomUUID();
   await invoke(web, "createProject", {
+    visibility: "organization",
     organizationId,
     projectId,
     name: "Payments",
@@ -1153,6 +1154,7 @@ void test("MCP work item keys survive a second project and writes name what they
   assert.ok(created.revisionId);
   const billingId = crypto.randomUUID();
   await invoke(f.mcp, "createProject", {
+    visibility: "organization",
     organizationId: f.organizationId,
     projectId: billingId,
     name: "Billing",
@@ -1268,6 +1270,7 @@ void test("workspace reads report application roles, one project, and catalog li
   );
   const otherId = crypto.randomUUID();
   await invoke(f.web, "createProject", {
+    visibility: "organization",
     organizationId: f.organizationId,
     projectId: otherId,
     name: "Billing",

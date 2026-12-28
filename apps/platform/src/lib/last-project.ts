@@ -27,6 +27,29 @@ export function rememberProject(organizationId: string, key: string) {
   listeners.forEach((l) => l());
 }
 
+// The person left the project they last worked in.
+export function forgetLastProject(
+  organizationId: string,
+  readable: (key: string) => boolean,
+) {
+  const key = read(organizationId);
+  if (key === null || readable(key)) return;
+  try {
+    window.localStorage.removeItem(storageKey(organizationId));
+  } catch {
+    // Nothing was kept.
+  }
+  listeners.forEach((l) => l());
+}
+
+// The person signed out: the next one here may not know of it.
+export function forgetLastProjects() {
+  for (let index = localStorage.length - 1; index >= 0; index--) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(prefix)) localStorage.removeItem(key);
+  }
+}
+
 export function useLastProjectKey(organizationId: string) {
   return useSyncExternalStore(
     (onChange) => {

@@ -27,6 +27,7 @@ import {
 } from "@lictory/ui/select";
 import { Link } from "@lictory/platform/lib/navigation";
 import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-editor";
+import { isMembersOnly } from "@lictory/platform/components/workspace/readers";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import type { Space, SpacePage } from "@lictory/platform/data/spaces";
@@ -98,8 +99,14 @@ export function CreateFromPageDialog({
   onInsert: (items: CreatedItem[], anchor: DraftAnchor) => void;
   onClose: () => void;
 }) {
-  const { organization, projects, delivery, capabilitiesIn, applyConfirmed } =
-    useWorkspace();
+  const {
+    organization,
+    projects,
+    delivery,
+    directory,
+    capabilitiesIn,
+    applyConfirmed,
+  } = useWorkspace();
   const creatable = projects.filter((p) => {
     if (p.archivedAt) return false;
     const c = capabilitiesIn(p.id);
@@ -363,16 +370,24 @@ export function CreateFromPageDialog({
     );
 
   const restricted = space.accessMode === "restricted";
+  // More people read the project than the page the text comes from.
+  const wider =
+    restricted ||
+    (isMembersOnly(directory, space.projectId) &&
+      projectId !== space.projectId);
+  const readers = isMembersOnly(directory, projectId)
+    ? "its members"
+    : `everyone in ${organization.name}`;
   const disclosure = (
     <p
       className={cn(
         "flex gap-2 rounded-lg px-3 py-2 text-xs leading-5",
-        restricted
+        wider
           ? "bg-warning/8 text-foreground ring-1 ring-warning/25 ring-inset"
           : "bg-muted text-muted-foreground",
       )}
     >
-      {restricted ? (
+      {wider ? (
         <CircleAlert
           className="mt-0.5 size-3.5 shrink-0 text-warning"
           aria-hidden
@@ -382,8 +397,8 @@ export function CreateFromPageDialog({
       )}
       <span>
         {restricted
-          ? `${space.name} is restricted, but the quoted text is copied into ${project?.key ?? "the project"}, where everyone in ${organization.name} can read it.`
-          : `The quoted text is copied into ${project?.key ?? "the project"}, where everyone in ${organization.name} can read it.`}
+          ? `${space.name} is restricted, but the quoted text is copied into ${project?.key ?? "the project"}, where ${readers} can read it.`
+          : `The quoted text is copied into ${project?.key ?? "the project"}, where ${readers} can read it.`}
         {drafting &&
           " Drafting sends it to your organization’s AI provider; it is not stored."}
       </span>

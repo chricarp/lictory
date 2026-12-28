@@ -12,7 +12,8 @@ const list = (words: string[], joiner: "and" | "or") =>
 // there: the same capabilities the server checks, in words. A newly invited
 // teammate reads it where an empty list would otherwise say nothing.
 export function placeInProject(
-  directory: Pick<Directory, "parts" | "disciplines">,
+  directory: Parameters<typeof capabilitiesOf>[0] &
+    Pick<Directory, "disciplines">,
   userId: string,
   projectId: string,
 ) {

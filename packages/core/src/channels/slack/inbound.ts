@@ -5,6 +5,7 @@ import { partOn } from "@lictory/core/domain/part-filter";
 import { organizationParts } from "@lictory/core/domain/parts";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import { signalWork } from "@lictory/core/jobs/signal";
+import { readableChannelIds } from "@lictory/core/channels/access";
 import { addressableAgent } from "@lictory/core/channels/agents";
 import {
   appendExternalMessage,
@@ -516,15 +517,21 @@ function authorOf(
 /** Converts a Slack message's text once the author and mentions are known. */
 async function convert(
   tx: Tx,
-  organizationId: string,
+  { organizationId, channelId }: { organizationId: string; channelId: string },
   text: string,
   author: ExternalAuthor,
   people: Map<string, SlackPerson>,
   url?: string,
 ) {
-  // Agent handles resolve only for a mapped person who may address them.
+  // Agent handles resolve only for a mapped person who may address them and
+  // reads the Lictory channel: writing in Slack opens nothing here.
   const agents = new Map<string, { id: string; handle: string }>();
-  if (author.kind === "user")
+  if (
+    author.kind === "user" &&
+    (
+      await readableChannelIds(tx, organizationId, author.userId, [channelId])
+    ).has(channelId)
+  )
     for (const handle of slackHandles(text).slice(0, 10)) {
       const agent = await addressableAgent(
         tx,
@@ -590,13 +597,7 @@ async function message(
       changed.username,
     );
     return db.transaction(async (tx) => {
-      const body = await convert(
-        tx,
-        ref.organizationId,
-        changed.text ?? "",
-        author,
-        people,
-      );
+      const body = await convert(tx, ref, changed.text ?? "", author, people);
       const result = await applyExternalEdit(tx, {
         ...ref,
         externalId: changed.ts,
@@ -663,13 +664,7 @@ async function ingestMessage(
     event.username ?? event.bot_profile?.name,
   );
   return db.transaction(async (tx) => {
-    const body = await convert(
-      tx,
-      ref.organizationId,
-      event.text ?? "",
-      author,
-      people,
-    );
+    const body = await convert(tx, ref, event.text ?? "", author, people);
     const result = await appendExternalMessage(tx, {
       ...ref,
       externalId: event.ts,

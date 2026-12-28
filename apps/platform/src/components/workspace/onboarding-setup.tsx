@@ -82,9 +82,8 @@ function restoreSetup(storageKey: string, organizationId: string) {
   return { draft, attempt };
 }
 
-export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
-  const { organization, userId, directory, reconnect, applyConfirmed } =
-    useWorkspace();
+export function OnboardingSetup() {
+  const { organization, userId, directory, applyConfirmed } = useWorkspace();
   const finishSetup = useFinishSetup();
   const navigator = useTanStackRouter();
   const storageKey = draftKey(userId, organization.id);
@@ -287,6 +286,7 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
             projectId: crypto.randomUUID(),
             name: draft.name.trim(),
             key: effectiveKey,
+            visibility: draft.visibility,
             setup,
           },
         });
@@ -341,17 +341,6 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
     }
   };
 
-  if (!canCreate)
-    return (
-      <OnboardingFrame title={`Set up ${organization.name} · Lictory`}>
-        <OnboardingHeading title="Almost there">
-          An administrator is finishing setup for {organization.name}.
-        </OnboardingHeading>
-        <Button size="lg" variant="secondary" onClick={reconnect}>
-          Check again
-        </Button>
-      </OnboardingFrame>
-    );
   if (invited) {
     const failed = invited.results.filter((r) => r.error);
     const sent = invited.results.length - failed.length;
@@ -426,6 +415,8 @@ export function OnboardingSetup({ canCreate = true }: { canCreate?: boolean }) {
                   projectKey={effectiveKey}
                   onName={(name) => update({ name })}
                   onKey={(key) => update({ key, keyTouched: true })}
+                  visibility={draft.visibility}
+                  onVisibility={(visibility) => update({ visibility })}
                 />
               </>
             )}

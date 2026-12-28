@@ -2,6 +2,10 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as s from "@lictory/core/db/schema";
 import { requirePart } from "@lictory/core/domain/parts";
+import {
+  projectReadable,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { applicationRoleOf } from "@lictory/core/contracts/protocol";
 import type { ConvertedDocument } from "@lictory/core/intelligence/convert";
@@ -29,8 +33,9 @@ export class ContextError extends Error {
 }
 
 // Reading is a membership right: everyone can see what steers Lictory
-// Intelligence. Organization administrators change organization context;
-// project administrators change their project's and its teams' context.
+// Intelligence in the projects they read. Organization administrators change
+// organization context; project administrators change their project's and its
+// teams' context.
 async function membership(
   db: Database | Tx,
   organizationId: string,
@@ -84,6 +89,18 @@ async function managedProjectIds(
     );
   return rows.map((r) => r.projectId);
 }
+// Whether they may write any of the context: the organization's, or that of a
+// project they administer. The writer decides about the entry.
+export async function canWriteIntelligenceContext(
+  db: Database | Tx,
+  organizationId: string,
+  userId: string,
+) {
+  return (
+    (await canManageIntelligenceContext(db, organizationId, userId)) ||
+    (await managedProjectIds(db, organizationId, userId)).length > 0
+  );
+}
 async function requireManage(
   tx: Tx,
   organizationId: string,
@@ -115,6 +132,22 @@ async function requireManage(
       403,
     );
 }
+
+// An entry of a project, or of a project's team, is read with the project.
+const entryReadable = (userId: string) =>
+  and(
+    rowReadable(
+      userId,
+      s.intelligenceContextEntry.organizationId,
+      s.intelligenceContextEntry.projectId,
+    ),
+    sql`(${s.intelligenceContextEntry.teamId} is null or exists (
+      select 1 from ${s.team}
+      where ${s.team.organizationId} = ${s.intelligenceContextEntry.organizationId}
+        and ${s.team.id} = ${s.intelligenceContextEntry.teamId}
+        and ${projectReadable(userId, s.team.organizationId, s.team.projectId)}
+    ))`,
+  );
 
 // Serializes context writes with every other organization write.
 async function lock(tx: Tx, organizationId: string) {
@@ -196,7 +229,12 @@ export async function listIntelligenceContext(
   const entries = await db
     .select()
     .from(s.intelligenceContextEntry)
-    .where(eq(s.intelligenceContextEntry.organizationId, organizationId))
+    .where(
+      and(
+        eq(s.intelligenceContextEntry.organizationId, organizationId),
+        entryReadable(userId),
+      ),
+    )
     .orderBy(asc(s.intelligenceContextEntry.createdAt));
   const versions = await latestVersions(
     db,
@@ -223,7 +261,7 @@ export async function intelligenceContextHistory(
   entryId: string,
 ) {
   await membership(db, organizationId, userId);
-  const entry = await entryOf(db, organizationId, entryId);
+  const entry = await entryOf(db, organizationId, userId, entryId);
   const rows = await db
     .select()
     .from(s.intelligenceContextVersion)
@@ -240,6 +278,7 @@ export async function intelligenceContextHistory(
 async function entryOf(
   db: Database | Tx,
   organizationId: string,
+  userId: string,
   entryId: string,
 ) {
   const [entry] = await db
@@ -249,6 +288,7 @@ async function entryOf(
       and(
         eq(s.intelligenceContextEntry.organizationId, organizationId),
         eq(s.intelligenceContextEntry.id, entryId),
+        entryReadable(userId),
       ),
     );
   if (!entry)
@@ -257,10 +297,11 @@ async function entryOf(
 }
 
 // Project and team identifiers come from the client: they must belong to the
-// authenticated organization and still be active.
+// authenticated organization, be read by the person and still be active.
 async function checkTarget(
   tx: Tx,
   organizationId: string,
+  userId: string,
   target: ContextTarget,
 ) {
   if (target.scope === "project") {
@@ -271,6 +312,7 @@ async function checkTarget(
         and(
           eq(s.project.organizationId, organizationId),
           eq(s.project.id, target.projectId),
+          projectReadable(userId, organizationId, s.project.id),
         ),
       );
     if (!p || p.archivedAt)
@@ -284,6 +326,7 @@ async function checkTarget(
         and(
           eq(s.team.organizationId, organizationId),
           eq(s.team.id, target.teamId),
+          projectReadable(userId, organizationId, s.team.projectId),
         ),
       );
     if (!t || t.archivedAt)
@@ -368,8 +411,10 @@ export async function createIntelligenceContext(
       projectId: target.scope === "project" ? target.projectId : null,
       teamId: target.scope === "team" ? target.teamId : null,
     };
+    // First whether it exists for them, then whether they may change it.
+    await membership(tx, organizationId, userId);
+    await checkTarget(tx, organizationId, userId, target);
     await requireManage(tx, organizationId, userId, placement);
-    await checkTarget(tx, organizationId, target);
     if (idempotencyKey) {
       const [existing] = await tx
         .select()
@@ -431,7 +476,8 @@ export async function reviseIntelligenceContext(
   const parsed = parseInput(input);
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
-    const entry = await entryOf(tx, organizationId, entryId);
+    await membership(tx, organizationId, userId);
+    const entry = await entryOf(tx, organizationId, userId, entryId);
     await requireManage(tx, organizationId, userId, entry);
     if (idempotencyKey) {
       const [existing] = await tx
@@ -519,13 +565,15 @@ export async function setIntelligenceContextArchived(
 ) {
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
-    const entry = await entryOf(tx, organizationId, entryId);
+    await membership(tx, organizationId, userId);
+    const entry = await entryOf(tx, organizationId, userId, entryId);
     await requireManage(tx, organizationId, userId, entry);
     if (Boolean(entry.archivedAt) === archived) return { id: entry.id };
     if (!archived) {
       await checkTarget(
         tx,
         organizationId,
+        userId,
         entry.scope === "organization"
           ? { scope: "organization" }
           : entry.scope === "project"

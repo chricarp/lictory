@@ -12,6 +12,7 @@ import {
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import {
+  canArchiveProject,
   canManageProject,
   type Capabilities,
   type Directory,
@@ -35,6 +36,7 @@ import {
   lastIterationNumber,
 } from "@lictory/core/domain/delivery";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { dropDepartedMembers } from "@lictory/core/domain/project-access";
 import { iteration as iterationMachine } from "@lictory/core/contracts/state-machines";
 import { notifyIteration } from "@lictory/core/notifications/server";
 import type { Tx } from "@lictory/core/domain/service";
@@ -321,9 +323,11 @@ export async function applyProjectCommand(
   );
   const manager = canManageProject(roster, userId, ctx.admin, project.id);
   if (c.type === "archiveProject") {
-    if (!ctx.admin)
+    if (!canArchiveProject(roster, userId, ctx.admin, project.id))
       fail(
-        "An organization administrator must archive or restore projects.",
+        project.visibility === "members"
+          ? "Only this project's administrators can archive or restore it."
+          : "An organization administrator must archive or restore projects.",
         "forbidden",
       );
   } else {
@@ -353,7 +357,64 @@ export async function applyProjectCommand(
       roster.members.find((m) => m.id === id),
       "That person is not a member of this organization.",
     );
+  // A members-only project always has someone who can open it to others: the
+  // organization's administrators cannot reach it.
+  const keepsAdministrator = (leaving: string) => {
+    if (
+      project.visibility === "members" &&
+      !roster.projectMembers.some(
+        (m) =>
+          m.projectId === project.id &&
+          m.role === "admin" &&
+          m.userId !== leaving,
+      ) &&
+      roster.projectMembers.some(
+        (m) =>
+          m.projectId === project.id &&
+          m.role === "admin" &&
+          m.userId === leaving,
+      )
+    )
+      fail(
+        "This is the project's last administrator. Make someone else an administrator first.",
+        "conflict",
+      );
+  };
   switch (c.type) {
+    case "setProjectVisibility": {
+      if (c.visibility === project.visibility) return;
+      if (c.visibility === "members") {
+        await dropDepartedMembers(tx, organizationId, project.id);
+        // Whoever closes a project stays in it, and it keeps an
+        // administrator.
+        const own = roster.projectMembers.filter(
+          (m) =>
+            m.projectId === project.id &&
+            roster.members.some((p) => p.id === m.userId),
+        );
+        if (
+          !own.some((m) => m.userId === userId) ||
+          !own.some((m) => m.role === "admin")
+        )
+          await tx
+            .insert(s.projectMember)
+            .values({
+              organizationId,
+              projectId: project.id,
+              userId,
+              role: "admin",
+            })
+            .onConflictDoUpdate({
+              target: [s.projectMember.projectId, s.projectMember.userId],
+              set: { role: "admin" },
+            });
+      }
+      await tx
+        .update(s.project)
+        .set({ visibility: c.visibility, updatedAt: now })
+        .where(where(s.project, project.id));
+      return;
+    }
     case "updateProject": {
       const {
         type: _type,
@@ -400,6 +461,7 @@ export async function applyProjectCommand(
     }
     case "setProjectMember": {
       member(c.userId);
+      if (c.role !== "admin") keepsAdministrator(c.userId);
       if (c.role) {
         await tx
           .insert(s.projectMember)

@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@rocicorp/zero/react";
 import { queries } from "@lictory/zero/queries";
+import { withScopes, type ScopedRow } from "@lictory/core/contracts/scopes";
 import type {
   CodeConnectionEntity,
   CodeEntity,
@@ -19,9 +20,10 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 
 const TTL = "5m";
 
-type Row = { readonly data: unknown };
-const entities = (rows: readonly Row[]) =>
-  rows.map((r) => r.data as CodeEntity);
+// Every code row enters here, with what my projects are told of it.
+export const codeEntities = <T extends CodeEntity = CodeEntity>(
+  rows: readonly ScopedRow[],
+) => rows.map((row) => withScopes<T>(row));
 
 export function useCodeHosts() {
   const { organization, userId } = useWorkspace();
@@ -30,7 +32,7 @@ export function useCodeHosts() {
     { ttl: TTL },
   );
   return useMemo(() => {
-    const all = entities(rows);
+    const all = codeEntities(rows);
     const connections = all
       .filter((e): e is CodeConnectionEntity => e.type === "codeConnection")
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -72,9 +74,9 @@ export function useCodeList<T extends "codePullRequest" | "codeIssue">(
   );
   return useMemo(
     () => ({
-      rows: entities(rows) as (T extends "codePullRequest"
-        ? CodePullRequestEntity
-        : CodeIssueEntity)[],
+      rows: codeEntities<
+        T extends "codePullRequest" ? CodePullRequestEntity : CodeIssueEntity
+      >(rows),
       complete: result.type === "complete",
     }),
     [rows, result.type],
@@ -86,8 +88,12 @@ export function useCodePullRequest(pullRequestId: string) {
   const [rows, result] = useQuery(
     queries.codePullRequest({ organizationId: organization.id, pullRequestId }),
   );
+  const [pullRequest] = useMemo(
+    () => codeEntities<CodePullRequestEntity>(rows),
+    [rows],
+  );
   return {
-    pullRequest: rows[0]?.data as CodePullRequestEntity | undefined,
+    pullRequest,
     complete: result.type === "complete",
   };
 }
@@ -98,7 +104,7 @@ export function useCodeWrites() {
     queries.codeWrites({ organizationId: organization.id }),
     { ttl: TTL },
   );
-  return useMemo(() => entities(rows) as CodeWriteEntity[], [rows]);
+  return useMemo(() => codeEntities<CodeWriteEntity>(rows), [rows]);
 }
 
 export function useWorkItemCode(workItemId: string) {
@@ -108,7 +114,7 @@ export function useWorkItemCode(workItemId: string) {
     { ttl: TTL },
   );
   return useMemo(() => {
-    const all = entities(rows);
+    const all = codeEntities(rows);
     return {
       links: all.filter((e): e is CodeLinkEntity => e.type === "codeLink"),
       writes: all.filter((e): e is CodeWriteEntity => e.type === "codeWrite"),

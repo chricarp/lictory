@@ -3,12 +3,21 @@ import * as s from "@lictory/core/db/schema";
 import type { ChannelCommand } from "@lictory/core/contracts/protocol";
 import { DomainError } from "@lictory/core/domain/errors";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
+import {
+  isMembersOnly,
+  projectReadable,
+  projectReaders,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import {
   readChannelAccess,
   type ChannelAccess,
 } from "@lictory/core/channels/access";
-import { agentDirectory } from "@lictory/core/channels/agents";
+import {
+  agentDirectory,
+  type AgentAudience,
+} from "@lictory/core/channels/agents";
 import {
   DIRECT_MEMBERS_MAX,
   directKey,
@@ -97,12 +106,16 @@ function requireActive(access: ChannelAccess) {
 
 async function requireNameFree(
   tx: Tx,
-  organizationId: string,
+  { organizationId, userId }: Context,
   name: string,
   except?: string,
 ) {
   const [taken] = await tx
-    .select({ id: s.channel.id, archivedAt: s.channel.archivedAt })
+    .select({
+      id: s.channel.id,
+      archivedAt: s.channel.archivedAt,
+      readable: sql<boolean>`${rowReadable(userId, organizationId, s.channel.projectId)}`,
+    })
     .from(s.channel)
     .where(
       and(
@@ -113,15 +126,17 @@ async function requireNameFree(
   if (taken && taken.id !== except)
     throw new DomainError(
       "conflict",
-      taken.archivedAt
-        ? `An archived channel is named #${name}. Restore it or choose another name.`
-        : `A channel named #${name} already exists.`,
+      !taken.readable
+        ? `The name #${name} can't be used. Choose another name.`
+        : taken.archivedAt
+          ? `An archived channel is named #${name}. Restore it or choose another name.`
+          : `A channel named #${name} already exists.`,
     );
 }
 
 async function requireHome(
   tx: Tx,
-  organizationId: string,
+  { organizationId, userId }: Context,
   home: { projectId: string; teamId?: string } | null | undefined,
 ) {
   if (!home) return { projectId: null, teamId: null };
@@ -133,6 +148,7 @@ async function requireHome(
         eq(s.project.organizationId, organizationId),
         eq(s.project.id, home.projectId),
         isNull(s.project.archivedAt),
+        projectReadable(userId, organizationId, s.project.id),
       ),
     );
   if (!project)
@@ -154,28 +170,24 @@ async function requireHome(
   return { projectId: home.projectId, teamId: home.teamId ?? null };
 }
 
-// Organization members among `userIds`; anyone else is refused by name of
-// the problem, not of the person.
+// Those among `userIds` who may be in a channel of this home: members of the
+// organization, and of a members-only project. Anyone else is refused by
+// name of the problem, not of the person.
 async function requireMembers(
   tx: Tx,
   organizationId: string,
   userIds: readonly string[],
+  projectId: string | null = null,
 ) {
   const unique = [...new Set(userIds)];
   if (!unique.length) return [];
-  const rows = await tx
-    .select({ userId: s.member.userId })
-    .from(s.member)
-    .where(
-      and(
-        eq(s.member.organizationId, organizationId),
-        inArray(s.member.userId, unique),
-      ),
-    );
-  if (rows.length !== unique.length)
+  const readers = await projectReaders(tx, organizationId, projectId, unique);
+  if (readers.length !== unique.length)
     throw new DomainError(
       "validation",
-      "Only members of this organization can join its channels.",
+      projectId
+        ? "Only people who can see this channel's project can join it."
+        : "Only members of this organization can join its channels.",
     );
   return unique;
 }
@@ -184,10 +196,16 @@ async function requireAgents(
   tx: Tx,
   organizationId: string,
   agentIds: readonly string[],
+  audience: AgentAudience,
 ) {
   const unique = [...new Set(agentIds)];
   if (!unique.length) return [];
-  const agents = await agentDirectory().agents(tx, organizationId, unique);
+  const agents = await agentDirectory().agents(
+    tx,
+    organizationId,
+    unique,
+    audience,
+  );
   if (agents.length !== unique.length)
     throw new DomainError("validation", "One of these agents is unavailable.");
   return agents;
@@ -243,12 +261,14 @@ async function createChannel(
   ctx: Context,
   c: Extract<ChannelCommand, { type: "createChannel" }>,
 ) {
-  await requireNameFree(tx, ctx.organizationId, c.name);
-  const home = await requireHome(tx, ctx.organizationId, c.home);
-  const memberIds = await requireMembers(tx, ctx.organizationId, [
-    ctx.userId,
-    ...(c.memberIds ?? []),
-  ]);
+  await requireNameFree(tx, ctx, c.name);
+  const home = await requireHome(tx, ctx, c.home);
+  const memberIds = await requireMembers(
+    tx,
+    ctx.organizationId,
+    [ctx.userId, ...(c.memberIds ?? [])],
+    home.projectId,
+  );
   await tx.insert(s.channel).values({
     id: c.channelId,
     organizationId: ctx.organizationId,
@@ -265,6 +285,7 @@ async function createChannel(
   });
   await recordAuditEvent(tx, {
     organizationId: ctx.organizationId,
+    projectId: c.home?.projectId ?? null,
     actor: { id: ctx.userId },
     action: "channel.created",
     target: { type: "channel", id: c.channelId, label: `#${c.name}` },
@@ -282,7 +303,9 @@ async function openDirectConversation(
     ctx.userId,
     ...c.userIds,
   ]);
-  const agents = await requireAgents(tx, ctx.organizationId, c.agentIds ?? []);
+  const agents = await requireAgents(tx, ctx.organizationId, c.agentIds ?? [], {
+    userIds,
+  });
   if (userIds.length - 1 + agents.length > DIRECT_MEMBERS_MAX)
     throw new DomainError(
       "validation",
@@ -329,7 +352,7 @@ async function updateChannel(
   const set: Partial<typeof s.channel.$inferInsert> = {};
   const notes: string[] = [];
   if (c.name !== undefined && c.name !== access.channel.name) {
-    await requireNameFree(tx, ctx.organizationId, c.name, c.channelId);
+    await requireNameFree(tx, ctx, c.name, c.channelId);
     set.name = c.name;
     notes.push(`renamed the channel to #${c.name}`);
   }
@@ -338,12 +361,22 @@ async function updateChannel(
     notes.push(c.topic ? `set the topic: ${c.topic}` : "cleared the topic");
   }
   if (c.home !== undefined) {
-    const home = await requireHome(tx, ctx.organizationId, c.home);
+    const home = await requireHome(tx, ctx, c.home);
     if (
       home.projectId !== access.channel.projectId ||
       home.teamId !== access.channel.teamId
-    )
+    ) {
+      // What was said in a members-only project stays with it.
+      if (
+        home.projectId !== access.channel.projectId &&
+        (await isMembersOnly(tx, ctx.organizationId, access.channel.projectId))
+      )
+        throw new DomainError(
+          "conflict",
+          "This channel belongs to a members-only project and stays there. Create another channel instead.",
+        );
       Object.assign(set, home);
+    }
   }
   if (!Object.keys(set).length) return undefined;
   await tx.update(s.channel).set(set).where(eq(s.channel.id, c.channelId));
@@ -462,8 +495,15 @@ async function addMembers(
   const access = await accessOf(tx, ctx, c.channelId);
   requireManage(access);
   requireActive(access);
-  const userIds = await requireMembers(tx, ctx.organizationId, c.userIds ?? []);
-  const agents = await requireAgents(tx, ctx.organizationId, c.agentIds ?? []);
+  const userIds = await requireMembers(
+    tx,
+    ctx.organizationId,
+    c.userIds ?? [],
+    access.channel.projectId,
+  );
+  const agents = await requireAgents(tx, ctx.organizationId, c.agentIds ?? [], {
+    channelId: c.channelId,
+  });
   const added = await insertMembers(tx, ctx, c.channelId, {
     userIds,
     agentIds: agents.map((a) => a.id),

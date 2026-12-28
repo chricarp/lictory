@@ -24,7 +24,9 @@ import {
   taskChoices,
   type TaskChoice,
   type TaskMissing,
+  lastKey,
 } from "@lictory/platform/components/factory/task-choices";
+import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 
@@ -33,7 +35,6 @@ import { useShell } from "@lictory/platform/components/workspace/shell";
 // task dialog, so an unfinished sentence is in both.
 
 const MAX_PROMPT = 20_000;
-const lastKey = (personalKey: string) => `lictory:last-task:${personalKey}`;
 
 function lastChoice(personalKey: string): TaskChoice {
   try {
@@ -187,93 +188,95 @@ export function TaskComposer({
         void start();
       }}
     >
-      <ChatField
-        value={text}
-        onValueChange={(value) => {
-          write(value);
-          setError(undefined);
-        }}
-        files={takesFiles ? files : undefined}
-        atMenu={setup.atMenu}
-        onSubmit={() => void start()}
-        label={label}
-        labelledBy={labelledBy}
-        describedBy={error || setup.problem ? errorId : undefined}
-        placeholder={placeholder}
-        maxLength={MAX_PROMPT}
-        autoFocus={autoFocus}
-        disabled={pending}
-        minHeight={large ? "9rem" : "5.5rem"}
-        action={
-          <>
-            <span
-              aria-hidden
-              className={cn(
-                "transition-opacity duration-150 max-sm:hidden",
-                !canStart && "opacity-0",
+      <Place projectId={project?.id}>
+        <ChatField
+          value={text}
+          onValueChange={(value) => {
+            write(value);
+            setError(undefined);
+          }}
+          files={takesFiles ? files : undefined}
+          atMenu={setup.atMenu}
+          onSubmit={() => void start()}
+          label={label}
+          labelledBy={labelledBy}
+          describedBy={error || setup.problem ? errorId : undefined}
+          placeholder={placeholder}
+          maxLength={MAX_PROMPT}
+          autoFocus={autoFocus}
+          disabled={pending}
+          minHeight={large ? "9rem" : "5.5rem"}
+          action={
+            <>
+              <span
+                aria-hidden
+                className={cn(
+                  "transition-opacity duration-150 max-sm:hidden",
+                  !canStart && "opacity-0",
+                )}
+              >
+                <Kbd>↵</Kbd>
+              </span>
+              <Button type="submit" disabled={!canStart}>
+                {pending ? "Starting…" : "Start"}
+              </Button>
+            </>
+          }
+        >
+          {loaded && missing ? (
+            (!quiet || text.trim()) && (
+              <MissingLine
+                missing={missing}
+                isAdmin={isAdmin}
+                org={organization.slug}
+                onLeave={onLeave}
+              />
+            )
+          ) : (
+            <>
+              {agent && (
+                <Chip
+                  label="Agent"
+                  value={agent.id}
+                  onChange={(agentId) => setPicked({ ...picked, agentId })}
+                  options={choices.agents.map((a) => ({
+                    value: a.id,
+                    label: a.name,
+                    icon: <AgentAvatar agent={a} size={16} />,
+                  }))}
+                />
               )}
-            >
-              <Kbd>↵</Kbd>
-            </span>
-            <Button type="submit" disabled={!canStart}>
-              {pending ? "Starting…" : "Start"}
-            </Button>
-          </>
-        }
-      >
-        {loaded && missing ? (
-          (!quiet || text.trim()) && (
-            <MissingLine
-              missing={missing}
-              isAdmin={isAdmin}
-              org={organization.slug}
-              onLeave={onLeave}
-            />
-          )
-        ) : (
-          <>
-            {agent && (
-              <Chip
-                label="Agent"
-                value={agent.id}
-                onChange={(agentId) => setPicked({ ...picked, agentId })}
-                options={choices.agents.map((a) => ({
-                  value: a.id,
-                  label: a.name,
-                  icon: <AgentAvatar agent={a} size={16} />,
-                }))}
-              />
-            )}
-            {setup.row}
-            {repository && (
-              <Chip
-                label="Repository"
-                value={repository.id}
-                onChange={(repositoryId) =>
-                  setPicked({ ...picked, repositoryId, projectId: null })
-                }
-                options={choices.repositories.map((r) => ({
-                  value: r.id,
-                  label: r.fullName,
-                  icon: <FolderGit2 aria-hidden />,
-                }))}
-              />
-            )}
-            {project && choices.projects.length > 1 && (
-              <Chip
-                label="Project"
-                value={project.id}
-                onChange={(projectId) => setPicked({ ...picked, projectId })}
-                options={choices.projects.map((p) => ({
-                  value: p.id,
-                  label: p.name,
-                  icon: <FolderKanban aria-hidden />,
-                }))}
-              />
-            )}
-          </>
-        )}
-      </ChatField>
+              {setup.row}
+              {repository && (
+                <Chip
+                  label="Repository"
+                  value={repository.id}
+                  onChange={(repositoryId) =>
+                    setPicked({ ...picked, repositoryId, projectId: null })
+                  }
+                  options={choices.repositories.map((r) => ({
+                    value: r.id,
+                    label: r.fullName,
+                    icon: <FolderGit2 aria-hidden />,
+                  }))}
+                />
+              )}
+              {project && choices.projects.length > 1 && (
+                <Chip
+                  label="Project"
+                  value={project.id}
+                  onChange={(projectId) => setPicked({ ...picked, projectId })}
+                  options={choices.projects.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    icon: <FolderKanban aria-hidden />,
+                  }))}
+                />
+              )}
+            </>
+          )}
+        </ChatField>
+      </Place>
       {error || setup.problem ? (
         <p
           id={errorId}

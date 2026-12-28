@@ -3,6 +3,10 @@ import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { refreshDirectoryProjection } from "@lictory/core/domain/projections";
+import {
+  adoptProjectsWithoutAdministrator,
+  leaveMembersOnlyProjects,
+} from "@lictory/core/domain/project-access";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import { refreshSpaceAccess } from "@lictory/core/spaces/access";
 import { writeSpaceProjections } from "@lictory/core/spaces/projections";
@@ -239,7 +243,13 @@ export async function deleteAccount(db: Database, userId: string) {
         action: "member.account_deleted",
         target: { type: "member", id: userId, label: user.name || user.email },
       });
+      const adopted = await adoptProjectsWithoutAdministrator(
+        tx,
+        organizationId,
+      );
       await refreshDirectoryProjection(tx, organizationId);
+      for (const projectId of adopted)
+        await refreshSpaceAccess(tx, organizationId, { projectId });
       await refreshSpaceAccess(tx, organizationId, { userIds: [userId] });
       await writeSpaceProjections(tx, organizationId, {
         spaces: grantedSpaces
@@ -289,7 +299,12 @@ export async function recordDeparture(
           target: [s.formerMember.organizationId, s.formerMember.userId],
           set: { leftAt: sql`now()` },
         });
+    const adopted = stillMember
+      ? []
+      : await leaveMembersOnlyProjects(tx, organizationId, userId);
     await refreshDirectoryProjection(tx, organizationId);
+    for (const projectId of adopted)
+      await refreshSpaceAccess(tx, organizationId, { projectId });
     // Spaces access follows organization membership; grants stay (and grant
     // nothing) like project memberships, in case the person rejoins.
     await refreshSpaceAccess(tx, organizationId, { userIds: [userId] });

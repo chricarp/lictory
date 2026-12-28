@@ -251,6 +251,8 @@ function PendingInvitations({
     };
   }, [organizationId, version]);
   if (!invitations?.length && !error) return null;
+  const joins = (projectId: string) =>
+    directory.projects.find((p) => p.id === projectId)?.name;
   return (
     <SettingsSection
       id="invitations"
@@ -266,12 +268,9 @@ function PendingInvitations({
           >
             <div className="min-w-0 flex-1 truncate">
               <span>{i.email}</span>
-              {i.placement && (
+              {i.placement && joins(i.placement.projectId) && (
                 <p className="text-xs text-muted-foreground">
-                  Joins{" "}
-                  {directory.projects.find(
-                    (p) => p.id === i.placement?.projectId,
-                  )?.name ?? "unavailable project"}
+                  Joins {joins(i.placement.projectId)}
                   {organization.parts.work &&
                     i.placement.disciplineIds
                       .map(

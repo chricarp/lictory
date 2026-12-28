@@ -11,6 +11,10 @@ import { startableAgents } from "@lictory/platform/components/factory/start-sess
 // belongs to, chosen for the person as far as they can be. `missing` is the
 // one thing to set up before any task can start, in the order it is set up.
 
+// Where the browser keeps what the person chose last.
+export const lastKey = (personalKey: string) =>
+  `lictory:last-task:${personalKey}`;
+
 export type TaskChoice = {
   agentId?: string | null;
   repositoryId?: string | null;

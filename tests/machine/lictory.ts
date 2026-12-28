@@ -206,6 +206,7 @@ export async function openLictory({
       organizationId,
       command: {
         type: "createProject",
+        visibility: "organization",
         projectId,
         name: "Payments",
         key: "PAY",

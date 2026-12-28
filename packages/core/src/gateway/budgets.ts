@@ -14,6 +14,11 @@ import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
+  agentReadable,
+  projectReadable,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
+import {
   authorize,
   isAdmin,
   type Database,
@@ -356,19 +361,34 @@ export type BudgetView = {
 
 async function viewsOf(
   db: Database | Tx,
+  userId: string,
   organizationId: string,
   where?: SQL,
 ): Promise<BudgetView[]> {
   const all = await spending(
     db,
-    and(eq(s.budget.organizationId, organizationId), where),
+    and(
+      eq(s.budget.organizationId, organizationId),
+      rowReadable(userId, organizationId, s.budget.projectId),
+      sql`(${s.budget.agentId} is null or exists (
+        select 1 from ${s.agent}
+        where ${s.agent.organizationId} = ${organizationId}
+          and ${s.agent.id} = ${s.budget.agentId}
+          and ${agentReadable(userId)}))`,
+      where,
+    ),
   );
   const [projects, agents] = await Promise.all([
     db
       .select({ id: s.project.id, name: s.project.name })
       .from(s.project)
       .where(eq(s.project.organizationId, organizationId)),
-    db.select().from(s.agent).where(eq(s.agent.organizationId, organizationId)),
+    db
+      .select()
+      .from(s.agent)
+      .where(
+        and(eq(s.agent.organizationId, organizationId), agentReadable(userId)),
+      ),
   ]);
   const named = <T extends { id: string; name: string }>(
     list: T[],
@@ -435,6 +455,7 @@ export async function listBudgets(
   const admin = isAdmin(await authorize(db, userId, organizationId));
   return viewsOf(
     db,
+    userId,
     organizationId,
     admin
       ? undefined
@@ -514,10 +535,20 @@ export async function setBudget(
       [s.agent, agentId, "agent"],
     ] as const) {
       if (!id) continue;
+      const readable =
+        what === "project"
+          ? projectReadable(userId, organizationId, s.project.id)
+          : agentReadable(userId);
       const [found] = await tx
         .select({ id: table.id })
         .from(table)
-        .where(and(eq(table.id, id), eq(table.organizationId, organizationId)));
+        .where(
+          and(
+            eq(table.id, id),
+            eq(table.organizationId, organizationId),
+            readable,
+          ),
+        );
       if (!found)
         throw new DomainError("not_found", `This ${what} no longer exists.`);
     }
@@ -543,7 +574,12 @@ export async function setBudget(
         set: { limitMicroUsd, limitTokens, updatedAt: new Date() },
       })
       .returning({ id: s.budget.id });
-    const [view] = await viewsOf(tx, organizationId, eq(s.budget.id, row!.id));
+    const [view] = await viewsOf(
+      tx,
+      userId,
+      organizationId,
+      eq(s.budget.id, row!.id),
+    );
     await recordAuditEvent(tx, {
       organizationId,
       actor: { id: userId },
@@ -564,7 +600,12 @@ export function removeBudget(
   const { organizationId, budgetId } = input;
   return factoryWrite(db, organizationId, async (tx) => {
     await requireAdmin(tx, userId, organizationId);
-    const [view] = await viewsOf(tx, organizationId, eq(s.budget.id, budgetId));
+    const [view] = await viewsOf(
+      tx,
+      userId,
+      organizationId,
+      eq(s.budget.id, budgetId),
+    );
     if (!view)
       throw new DomainError("not_found", "This budget no longer exists.");
     await tx

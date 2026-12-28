@@ -227,6 +227,7 @@ test("promoting from a project's channel starts in that project and anchors a di
   const zulu = crypto.randomUUID();
   await seeded.command({
     type: "createProject",
+    visibility: "organization",
     projectId: zulu,
     name: "Zulu project",
     key: "ZUL",

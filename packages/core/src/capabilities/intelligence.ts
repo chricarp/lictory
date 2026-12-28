@@ -2,7 +2,7 @@ import { z } from "zod";
 import { convertDocument } from "@lictory/core/intelligence/convert";
 import {
   ContextError,
-  canManageIntelligenceContext,
+  canWriteIntelligenceContext,
   createIntelligenceContext,
   intelligenceContextHistory,
   listIntelligenceContext,
@@ -54,14 +54,14 @@ async function contextInput(
 ): Promise<ContextInput> {
   // Reject before converting anything a non-administrator sent.
   if (
-    !(await canManageIntelligenceContext(
+    !(await canWriteIntelligenceContext(
       ctx.db,
       organizationId,
       ctx.principal.userId,
     ))
   )
     throw new ContextError(
-      "Only organization administrators can change Lictory Intelligence Context.",
+      "Only administrators can change Lictory Intelligence Context.",
       403,
     );
   if (!input.file) return { title: input.title, content: input.content };

@@ -20,6 +20,7 @@ import {
 import { Popover, Picker } from "@lictory/ui/popover";
 import { SectionLabel } from "@lictory/ui/primitives";
 import { Button } from "@lictory/ui/button";
+import { mayName } from "@lictory/platform/components/workspace/readers";
 import {
   useDelivery,
   useWorkspace,
@@ -284,7 +285,8 @@ export function Relations({
   item: WorkItem;
   canChange: boolean;
 }) {
-  const { relations, items, projects, organization, mutate } = useWorkspace();
+  const { relations, items, projects, directory, organization, mutate } =
+    useWorkspace();
   const delivery = useDelivery();
   const [adding, setAdding] = useState<RelationKind>();
   const mine = useMemo(
@@ -311,6 +313,7 @@ export function Relations({
       (i) =>
         i.id !== item.id &&
         !i.archivedAt &&
+        mayName(directory, item.projectId, i.projectId) &&
         !mine.some((m) => m.other?.id === i.id),
     )
     .slice(0, 500);

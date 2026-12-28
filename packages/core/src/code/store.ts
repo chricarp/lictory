@@ -4,6 +4,7 @@ import type {
   CodeLinkSource,
   CodeLinkTarget,
 } from "@lictory/core/db/code-schema";
+import { AN_AGENT, agentNamedIn } from "@lictory/core/code/apart-agents";
 import { detectKeys } from "@lictory/core/code/keys";
 import { queuePullRequestTransitions } from "@lictory/core/code/agent-events";
 import { queueTriggerEvent } from "@lictory/core/factory/trigger-events";
@@ -537,11 +538,34 @@ type LinkInput = {
   source: CodeLinkSource;
   createdById: string;
   performedVia?: string | null;
+  agentId?: string | null;
   agentSessionId?: string | null;
   // What the activity entry names (branch, #12, sha) and links to.
   ref: string;
   url: string | null;
 };
+
+// Whom a pull request is for changed, and with it who reads of the writes
+// that wait to reach it.
+export async function touchPullRequest(
+  tx: Tx,
+  organizationId: string,
+  pullRequestId: string,
+  touched: Touched,
+) {
+  touched.pullRequestIds.add(pullRequestId);
+  const waiting = await tx
+    .select({ id: s.codeWrite.id })
+    .from(s.codeWrite)
+    .where(
+      and(
+        eq(s.codeWrite.organizationId, organizationId),
+        eq(s.codeWrite.pullRequestId, pullRequestId),
+        ne(s.codeWrite.status, "succeeded"),
+      ),
+    );
+  for (const write of waiting) touched.writeIds.add(write.id);
+}
 
 // Adds a link unless an active one exists. Detection (`source: "key"`)
 // also skips a link a person removed earlier: unlinking is a decision that
@@ -574,14 +598,16 @@ export async function addLink(tx: Tx, input: LinkInput, touched: Touched) {
       source: input.source,
       createdById: input.createdById,
       performedVia: input.performedVia ?? null,
+      agentId: input.agentId ?? null,
       agentSessionId: input.agentSessionId ?? null,
     })
     .returning();
   touched.workItemIds.add(input.workItemId);
   touched.targetIds.add(input.targetId);
   if (input.target === "pull_request")
-    touched.pullRequestIds.add(input.targetId);
+    await touchPullRequest(tx, input.organizationId, input.targetId, touched);
   if (input.target === "issue") touched.issueIds.add(input.targetId);
+  const named = await agentNamedIn(tx, input.organizationId, input);
   await recordActivity(tx, {
     organizationId: input.organizationId,
     projectId: input.projectId,
@@ -593,7 +619,13 @@ export async function addLink(tx: Tx, input: LinkInput, touched: Touched) {
       ref: input.ref,
       url: input.url,
       source: input.source,
-      ...(input.performedVia ? { performedVia: input.performedVia } : {}),
+      ...(input.performedVia
+        ? {
+            performedVia: named(input.projectId)
+              ? input.performedVia
+              : AN_AGENT,
+          }
+        : {}),
     },
   });
   return { link: link!, created: true };
@@ -665,6 +697,8 @@ async function recordMerged(
     .select({
       requestedById: s.codeWrite.requestedById,
       performedVia: s.codeWrite.performedVia,
+      agentId: s.codeWrite.agentId,
+      agentSessionId: s.codeWrite.agentSessionId,
     })
     .from(s.codeWrite)
     .where(
@@ -693,6 +727,7 @@ async function recordMerged(
     actorId = identity?.userId ?? null;
   }
   const autopilot = Boolean(write?.performedVia?.startsWith("Autopilot"));
+  const named = await agentNamedIn(tx, organizationId, write ?? {});
   for (const link of links) {
     touched.workItemIds.add(link.workItemId);
     await recordActivity(tx, {
@@ -710,7 +745,11 @@ async function recordMerged(
         ...(write ? { fromLictory: true } : {}),
         ...(autopilot ? { automation: "autopilot" } : {}),
         ...(!autopilot && write?.performedVia
-          ? { performedVia: write.performedVia }
+          ? {
+              performedVia: named(link.projectId)
+                ? write.performedVia
+                : AN_AGENT,
+            }
           : {}),
         ...(!write && info.mergedByLogin ? { login: info.mergedByLogin } : {}),
       },

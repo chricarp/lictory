@@ -29,6 +29,7 @@ import {
 } from "@lictory/ui/select";
 import { toast } from "@lictory/ui/toast";
 import { Dialog, Field } from "@lictory/platform/components/spaces/dialog";
+import { mayName } from "@lictory/platform/components/workspace/readers";
 import {
   useItemView,
   useWorkspace,
@@ -70,7 +71,7 @@ export function PromoteDialog({
   channel: Pick<ChannelRow, "id" | "projectId">;
   onClose: () => void;
 }) {
-  const { organization, projects, items, delivery, capabilitiesIn } =
+  const { organization, projects, items, delivery, directory, capabilitiesIn } =
     useWorkspace();
   const router = useRouter();
   const ids = {
@@ -100,14 +101,19 @@ export function PromoteDialog({
   const specItems = useMemo(
     () =>
       items
-        .filter((i) => !i.archivedAt && typeOf(delivery, i).hasSpecification)
+        .filter(
+          (i) =>
+            !i.archivedAt &&
+            typeOf(delivery, i).hasSpecification &&
+            mayName(directory, channel.projectId, i.projectId),
+        )
         .sort(
           (a, b) =>
             Number(b.projectId === channel.projectId) -
               Number(a.projectId === channel.projectId) ||
             b.updatedAt.localeCompare(a.updatedAt),
         ),
-    [items, delivery, channel.projectId],
+    [items, delivery, directory, channel.projectId],
   );
   const [workItemId, setWorkItemId] = useState("");
   const [section, setSection] = useState("");

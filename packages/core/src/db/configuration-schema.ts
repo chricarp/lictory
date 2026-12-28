@@ -25,6 +25,8 @@ export const configurationAudit = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    // The project it is about: only that project's readers see the entry.
+    projectId: text("project_id"),
     actorId: text("actor_id").notNull(),
     action: text("action").notNull(),
     detail: jsonb("detail").$type<Record<string, unknown>>().notNull(),
@@ -94,6 +96,8 @@ export const auditEvent = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    // The project it is about: only that project's readers see the entry.
+    projectId: text("project_id"),
     // The person who acted; null when Lictory itself acted.
     actorId: text("actor_id"),
     actorName: text("actor_name"),

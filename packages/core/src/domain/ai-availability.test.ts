@@ -73,6 +73,7 @@ void test("connecting or changing an AI provider reaches existing directories at
       organizationId,
       command: {
         type: "createProject",
+        visibility: "organization",
         projectId: crypto.randomUUID(),
         name: "Payments",
         key: "PAY",

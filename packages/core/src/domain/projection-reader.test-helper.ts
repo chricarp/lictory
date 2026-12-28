@@ -11,6 +11,13 @@ import {
   type Mutation,
   type Scope,
 } from "@lictory/core/contracts/protocol";
+import {
+  directoryTypes,
+  joinDirectory,
+  projectDirectoryType,
+  type DirectoryProjection,
+  type ProjectDirectory,
+} from "@lictory/core/contracts/projection";
 import { DomainError } from "@lictory/core/domain/errors";
 import { drainNotifications } from "@lictory/core/notifications/drain.test-helper";
 import { spaceProjectionDrift } from "@lictory/core/spaces/projections";
@@ -73,8 +80,7 @@ export async function projectedEntities(db: Database, scope: Scope) {
   const entities = rows
     .filter(
       (r) =>
-        r.type !== "directory" &&
-        r.type !== "organizationProfile" &&
+        !directoryTypes.has(r.type) &&
         (r.workItemId === null
           ? !scope.projectId || r.projectId === scope.projectId
           : Boolean(scope.workItemId) && r.workItemId === scope.workItemId),
@@ -84,8 +90,14 @@ export async function projectedEntities(db: Database, scope: Scope) {
   const directoryRow = rows.find((r) => r.type === "directory");
   return {
     entities,
-    directory: directoryRow?.data as
-      Omit<Directory, "organizations"> | undefined,
+    directory:
+      directoryRow &&
+      joinDirectory(
+        directoryRow.data as DirectoryProjection,
+        rows
+          .filter((r) => r.type === projectDirectoryType)
+          .map((r) => r.data as ProjectDirectory),
+      ),
     profile: rows.find((r) => r.type === "organizationProfile")?.data,
   };
 }

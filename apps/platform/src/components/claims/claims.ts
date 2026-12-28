@@ -170,6 +170,11 @@ export function useClaimability(): (item: WorkItem) => Claimability {
           return type ? isTopLevel(type) : false;
         },
         blockers: (id) => blockers.get(id) ?? [],
+        membersOnly: (id) =>
+          (
+            allProjects.find((p) => p.id === id) ??
+            directory.projects.find((p) => p.id === id)
+          )?.visibility !== "organization",
         liveClaim: (id) => claims.get(id),
         hasStartedStatus: started.has(item.projectId),
         linkedPullRequests: (id) => pullRequests.get(id) ?? [],

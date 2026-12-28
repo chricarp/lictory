@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { Plus, Users } from "lucide-react";
 import type { Project } from "@lictory/core/lib/work-items";
@@ -18,6 +19,10 @@ import {
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
 import { HomedAgents } from "@lictory/platform/components/factory/agent-directory";
+import {
+  lastAdministrator,
+  listedPeople,
+} from "@lictory/platform/components/settings/project-rights";
 import {
   SectionError,
   plural,
@@ -44,13 +49,10 @@ export function ProjectMembers({
   const disciplines = directory.disciplines.filter(
     (d) => d.projectId === project.id && !d.archivedAt,
   );
-  const people = directory.members
-    .filter((m) => roles.has(m.id) || m.role === "admin")
-    .sort(
-      (a, b) =>
-        Number(roles.has(b.id)) - Number(roles.has(a.id)) ||
-        a.name.localeCompare(b.name),
-    );
+  const people = listedPeople(directory, project.id);
+  const last = lastAdministrator(directory, project.id);
+  // Leaving a members-only project takes it away from the person.
+  const [leaving, setLeaving] = useState(false);
   const setRole = (memberId: string, role: ProjectRole | null) =>
     void run({
       type: "setProjectMember",
@@ -77,6 +79,7 @@ export function ProjectMembers({
           >
             <PeoplePicker
               title="Add to project"
+              projectId={null}
               excludeIds={[...roles.keys()]}
               onSelect={(id) => setRole(id, "member")}
             />
@@ -100,6 +103,7 @@ export function ProjectMembers({
               ? "Organization admins always have terminal access."
               : role === "admin" &&
                 "Project admins always have terminal access.";
+          const holdsOn = canEdit && m.id === last;
           const terminalSwitch = (
             <Switch
               size="sm"
@@ -156,6 +160,11 @@ export function ProjectMembers({
                 <div className="truncate text-xs text-muted-foreground">
                   {m.email}
                 </div>
+                {holdsOn && (
+                  <p className="text-xs text-muted-foreground">
+                    The last administrator. Name another before changing this.
+                  </p>
+                )}
                 {terminalAccess}
               </div>
               {role ? (
@@ -205,7 +214,7 @@ export function ProjectMembers({
                     size="sm"
                     className="w-28"
                     aria-label={`Project role of ${m.name}`}
-                    disabled={!canEdit}
+                    disabled={!canEdit || holdsOn}
                     value={role}
                     onValueChange={(value) =>
                       setRole(m.id, value as ProjectRole)
@@ -218,13 +227,36 @@ export function ProjectMembers({
                       Member
                     </DropdownSelectOption>
                   </DropdownSelect>
-                  {canEdit && (
+                  {canEdit && !holdsOn && leaving && m.id === userId && (
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      You won’t see the project any more.
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setLeaving(false)}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        onClick={() => setRole(m.id, null)}
+                      >
+                        Leave
+                      </Button>
+                    </span>
+                  )}
+                  {canEdit && !holdsOn && !(leaving && m.id === userId) && (
                     <Button
                       size="sm"
                       variant="ghost"
                       className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                       aria-label={`Remove ${m.name} from ${project.name}`}
-                      onClick={() => setRole(m.id, null)}
+                      onClick={() =>
+                        m.id === userId && project.visibility === "members"
+                          ? setLeaving(true)
+                          : setRole(m.id, null)
+                      }
                     >
                       Remove
                     </Button>

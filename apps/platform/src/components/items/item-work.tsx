@@ -134,7 +134,7 @@ export function useItemWork(
   >,
   enabled: boolean,
 ) {
-  const { userId } = useWorkspace();
+  const { userId, directory } = useWorkspace();
   const { sessions, complete } = useWorkItemSessions(item.id, enabled);
   const {
     links,
@@ -166,7 +166,10 @@ export function useItemWork(
     links,
     claim,
     questionPlace,
-    startable: startableAgents(agents, userId),
+    startable: startableAgents(agents, userId, {
+      directory,
+      projectId: item.projectId,
+    }),
     complete: complete && known,
   };
 }

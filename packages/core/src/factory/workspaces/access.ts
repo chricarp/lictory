@@ -16,6 +16,7 @@ import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import { agentsMayWork, requirePart } from "@lictory/core/domain/parts";
+import { sessionReadable } from "@lictory/core/domain/project-access";
 import {
   authorize as membership,
   isAdmin,
@@ -102,6 +103,7 @@ export async function live(tx: Tx, target: Target) {
     .where(
       and(
         own(s.agentSession, organizationId, sessionId),
+        sessionReadable(userId),
         agentsMayWork(organizationId),
       ),
     );

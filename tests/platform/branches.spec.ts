@@ -103,6 +103,7 @@ test.beforeAll(async () => {
       );
     await command({
       type: "createProject",
+      visibility: "organization",
       projectId,
       name: "Branch scenarios",
       key: "BRN",

@@ -25,6 +25,7 @@ import {
   readPublicLogo,
 } from "@lictory/core/branding/server";
 import { auditLogFilterInput } from "@lictory/core/capabilities/audit";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { auditLogCsv } from "@lictory/core/domain/audit-log";
 import { openOrganizationExport } from "@lictory/core/export/service";
@@ -62,6 +63,7 @@ import {
 } from "@lictory/core/profile/server";
 import { limit, MB, noStore } from "@lictory/api/middleware";
 import { requestUser } from "@lictory/core/lib/session-lookup";
+import { readsWorkItem } from "@lictory/api/routes/events";
 
 // Browser-facing routes: thin adapters from HTTP to capabilities and the
 // domain services. Paths and response shapes are those of the former Next.js
@@ -594,6 +596,11 @@ export function webRoutes() {
         and(
           eq(s.invitationPlacement.invitationId, s.invitation.id),
           eq(s.invitationPlacement.organizationId, organizationId),
+          projectReadable(
+            session.user.id,
+            organizationId,
+            s.invitationPlacement.projectId,
+          ),
         ),
       )
       .where(
@@ -616,7 +623,7 @@ export function webRoutes() {
       // Absent and empty parameters both mean "no filter".
       const filters = auditLogFilterInput.safeParse(
         Object.fromEntries(
-          ["category", "actorId", "from", "to"]
+          ["category", "actorId", "from", "to", "projectId"]
             .map((name) => [name, c.req.query(name)] as const)
             .filter(([, value]) => Boolean(value)),
         ),
@@ -717,7 +724,8 @@ export function webRoutes() {
     ),
   );
 
-  // What steers Lictory Intelligence: readable by every member.
+  // What steers Lictory Intelligence: readable by every member, a project's by
+  // whoever reads the project.
   app.get("/api/organizations/:id/intelligence-context", async (c) => {
     try {
       return json(
@@ -951,6 +959,17 @@ export function webRoutes() {
         ))
       )
         return new Response(null, { status: 403 });
+      // Nobody is told of someone on an item that does not exist for them.
+      if (
+        parsed.data.workItemId &&
+        !(await readsWorkItem(
+          db,
+          parsed.data.organizationId,
+          user.id,
+          parsed.data.workItemId,
+        ))
+      )
+        return new Response(null, { status: 204 });
     } catch {
       return new Response(null, { status: 403 });
     }

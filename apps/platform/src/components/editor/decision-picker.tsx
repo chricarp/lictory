@@ -15,6 +15,9 @@ import { cn } from "@lictory/core/lib/utils";
 import { dropdownContentClass, dropdownItemClass } from "@lictory/ui/dropdown";
 import { popupContainer } from "@lictory/ui/popup";
 import { ItemContext } from "@lictory/platform/components/items/item-context";
+import { usePlace } from "@lictory/platform/components/workspace/place";
+import { mayName } from "@lictory/platform/components/workspace/readers";
+import { useOptionalWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useReferences } from "@lictory/platform/components/references/data";
 import { insertDecision } from "@lictory/platform/components/editor/commands";
 
@@ -23,7 +26,7 @@ import { insertDecision } from "@lictory/platform/components/editor/commands";
 // first, then what the server finds among the decisions I may read. Enter
 // inserts `[title](decision:ID)`; Escape returns to the text.
 
-type Option = { id: string; title: string; detail: string };
+type Option = { id: string; title: string; detail: string; key: string };
 
 type Result = {
   kind: string;
@@ -42,7 +45,9 @@ export function DecisionPicker({
 }) {
   const input = useRef<HTMLInputElement>(null);
   const item = useContext(ItemContext);
-  const { organizationId, item: itemOf } = useReferences();
+  const { organizationId, item: itemOf, itemByKey } = useReferences();
+  const directory = useOptionalWorkspace()?.directory;
+  const place = usePlace();
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<Option[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,11 +70,20 @@ export function DecisionPicker({
     .map((d) => ({
       id: d.id,
       title: d.title,
+      key: "",
       detail: itemOf(d.workItemId)?.key ?? "This item",
     }));
   const options = [
     ...local,
-    ...remote.filter((r) => !local.some((l) => l.id === r.id)),
+    ...remote.filter((r) => {
+      const projectId = itemByKey(r.key)?.projectId;
+      return (
+        !local.some((l) => l.id === r.id) &&
+        !!projectId &&
+        !!directory &&
+        mayName(directory, place, projectId)
+      );
+    }),
   ].slice(0, 10);
 
   useEffect(() => {
@@ -91,6 +105,7 @@ export function DecisionPicker({
               .map((r) => ({
                 id: r.id,
                 title: r.title,
+                key: r.key,
                 detail:
                   r.revisionNumber != null
                     ? `${r.key} · revision ${r.revisionNumber}`

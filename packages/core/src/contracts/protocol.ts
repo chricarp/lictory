@@ -48,6 +48,9 @@ export const statusCategories = [
   "canceled",
 ] as const;
 export type StatusCategory = (typeof statusCategories)[number];
+// Who a project exists for: its members, or everyone in the organization.
+export const projectVisibilities = ["members", "organization"] as const;
+export type ProjectVisibility = (typeof projectVisibilities)[number];
 export const readinessPolicies = ["off", "warn", "block"] as const;
 export type ReadinessPolicy = (typeof readinessPolicies)[number];
 export const iterationModes = ["off", "manual", "automatic"] as const;
@@ -153,6 +156,9 @@ export const entitySchema = z.discriminatedUnion("type", [
     name: z.string(),
     slug: z.string(),
     key: z.string(),
+    // Who it exists for: its members, or everyone in the organization.
+    // Rows written before the setting were everyone's.
+    visibility: z.enum(projectVisibilities).default("organization"),
     description: z.string().nullable(),
     // Delivery configuration is the project's: every item of the project
     // follows one workflow, readiness policy, estimate scale and cadence.
@@ -240,6 +246,9 @@ export const entitySchema = z.discriminatedUnion("type", [
     projectId: id,
     fromId: id,
     toId: id,
+    // The related item's project, when it is another one: only readers of
+    // both receive the relation.
+    toProjectId: id.optional(),
     kind: z.enum(relationKinds),
     createdById: id,
     createdAt: z.string(),
@@ -651,11 +660,17 @@ export type Discipline = z.infer<typeof disciplineSchema>;
 // An organization that uses only the Factory has no disciplines to hand out:
 // every member shapes and reviews its work (docs/internals/parts.md).
 export function capabilitiesOf(
-  directory: Pick<Directory, "parts" | "disciplines">,
+  directory: Pick<
+    Directory,
+    "parts" | "disciplines" | "projects" | "projectMembers"
+  >,
   userId: string,
   projectId: string,
 ): Capabilities {
-  if (directory.parts?.work === false)
+  if (
+    directory.parts?.work === false &&
+    canReadProject(directory, userId, projectId)
+  )
     return {
       editSpecifications: true,
       changeProperties: true,
@@ -742,30 +757,74 @@ export function canCurateProjectLists(
     capabilitiesOf(directory, userId, projectId).changeProperties
   );
 }
-// Project configuration authority: organization administrators, or the
-// project's administrators while the project is active.
+// Whether a project exists for someone: open to the organization, or they are
+// one of its members. Organization administration does not open a
+// members-only project (docs/internals/project-access.md).
+export function canReadProject(
+  directory: Pick<Directory, "projects" | "projectMembers">,
+  userId: string,
+  projectId: string,
+) {
+  const project = directory.projects.find((p) => p.id === projectId);
+  return (
+    !!project &&
+    (project.visibility === "organization" ||
+      projectRoleOf(directory.projectMembers, userId, projectId) !== null)
+  );
+}
+// The members of the organization a project exists for: whoever its work can
+// be given to, asked of or decided by.
+export function projectPeople<M extends { id: string }>(
+  directory: Pick<Directory, "projects" | "projectMembers"> & { members: M[] },
+  projectId: string,
+): M[] {
+  return directory.members.filter((m) =>
+    canReadProject(directory, m.id, projectId),
+  );
+}
+// Project configuration authority: organization administrators where they can
+// read the project, or its administrators while it is active.
 export function canManageProject(
   directory: Pick<Directory, "projects" | "projectMembers">,
   userId: string,
   organizationAdmin: boolean,
   projectId: string,
 ) {
-  if (organizationAdmin) return true;
   const project = directory.projects.find((p) => p.id === projectId);
+  if (organizationAdmin) return canReadProject(directory, userId, projectId);
   return (
     !!project &&
     !project.archivedAt &&
     projectRoleOf(directory.projectMembers, userId, projectId) === "admin"
   );
 }
-// Whether someone may open a terminal in the workspaces of a project's agents.
-// Its administrators and the organization's always may.
-export function hasTerminalAccess(
-  directory: Pick<Directory, "projectMembers">,
+// Whether someone may archive or restore a project: organization
+// administrators, and the administrators of a members-only one, which may
+// have none of those.
+export function canArchiveProject(
+  directory: Pick<Directory, "projects" | "projectMembers">,
   userId: string,
   organizationAdmin: boolean,
   projectId: string,
 ) {
+  const project = directory.projects.find((p) => p.id === projectId);
+  return (
+    !!project &&
+    canReadProject(directory, userId, projectId) &&
+    (organizationAdmin ||
+      (project.visibility === "members" &&
+        projectRoleOf(directory.projectMembers, userId, projectId) === "admin"))
+  );
+}
+// Whether someone may open a terminal in the workspaces of a project's agents.
+// Its administrators and the organization's who read it always may.
+export function hasTerminalAccess(
+  directory: Pick<Directory, "projects" | "projectMembers">,
+  userId: string,
+  organizationAdmin: boolean,
+  projectId: string,
+) {
+  if (!canReadProject(directory, userId, projectId)) return false;
   const member = directory.projectMembers.find(
     (m) => m.projectId === projectId && m.userId === userId,
   );
@@ -2219,7 +2278,23 @@ export const commandSchema = z.discriminatedUnion("type", [
       .max(2000)
       .optional()
       .describe("What the project is about."),
+    visibility: z
+      .enum(projectVisibilities)
+      .optional()
+      .describe(
+        "members (default): the project exists only for its members; organization: every member of the organization sees it.",
+      ),
     setup: onboardingSetupSchema.optional(),
+  }),
+  // Who the project exists for. Its administrators decide, as people.
+  z.object({
+    type: z.literal("setProjectVisibility"),
+    projectId: id,
+    visibility: z
+      .enum(projectVisibilities)
+      .describe(
+        "members: only its members see it or anything in it; organization: every member of the organization does.",
+      ),
   }),
   // Project administrators.
   z.object({
@@ -3286,6 +3361,7 @@ export type ProjectConfigurationCommand = Extract<
       | "updateProject"
       | "publishReadinessChecks"
       | "archiveProject"
+      | "setProjectVisibility"
       | "setProjectMember"
       | "setTerminalAccess"
       | "createDiscipline"
@@ -3308,6 +3384,7 @@ const projectConfigurationCommandTypes = new Set<string>([
   "updateProject",
   "publishReadinessChecks",
   "archiveProject",
+  "setProjectVisibility",
   "setProjectMember",
   "setTerminalAccess",
   "createDiscipline",

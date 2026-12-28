@@ -418,6 +418,7 @@ export const IssueRow = memo(function IssueRow({
       >
         <AssigneePicker
           assigneeId={item.assigneeId}
+          projectId={item.projectId}
           compact
           onChange={update && ((assigneeId) => update({ assigneeId }))}
         />

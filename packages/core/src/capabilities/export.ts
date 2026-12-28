@@ -16,7 +16,7 @@ const requestExport = defineCapability({
   name: "requestOrganizationExport",
   title: "Export the organization's data",
   description:
-    "Queue an export of every project, work item, revision, approval, discussion, decision and member of the organization as a downloadable archive. Organization administrators only; one export runs at a time.",
+    "Queue an export of the organization's projects, work items, revisions, approvals, discussions, decisions and members as a downloadable archive. Members-only projects are in it only when you are in them. Organization administrators only; one of yours runs at a time, and nobody else sees it.",
   kind: "command",
   surfaces: webOnly,
   humanOnly: { reason: "export", where },

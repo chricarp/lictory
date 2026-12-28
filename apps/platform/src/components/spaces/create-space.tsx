@@ -81,7 +81,11 @@ export function CreateSpaceDialog({
       ? "only people you add"
       : homeInfo.kind === "organization"
         ? "everyone can edit"
-        : "members edit, everyone else views",
+        : homeInfo.closed && homeInfo.kind === "project"
+          ? "members edit"
+          : homeInfo.closed
+            ? "team edits, project members view"
+            : "members edit, everyone else views",
     publishing === "direct" ? "direct publishing" : "reviewed publishing",
   ].join(" · ");
   const homeIncomplete =

@@ -14,6 +14,8 @@ import * as s from "@lictory/core/db/schema";
 import type { Database } from "@lictory/core/domain/service";
 import { authorize, isAdmin } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectReadable } from "@lictory/core/domain/project-access";
+import { toldReadable } from "@lictory/core/notifications/readable";
 import { isInstanceAdmin } from "@lictory/core/lib/instance-policy";
 
 // What the server already knows is wrong with an organization's background
@@ -23,6 +25,10 @@ import { isInstanceAdmin } from "@lictory/core/lib/instance-policy";
 // the organization; the replication slot's health, an instance-wide fact,
 // is added only for instance administrators. Backups are checked by the
 // monitor on the server's disk, which the application cannot see.
+//
+// Work about a project the administrator is not in is not counted, nor its
+// errors shown (docs/internals/project-access.md): the instance monitor
+// sees all of it.
 //
 // Read-only and derived: nothing here is stored or configured, and the
 // answer is empty while all is well.
@@ -54,6 +60,16 @@ export async function readAdministratorHealth(
       "forbidden",
       "Only organization administrators see the organization's health.",
     );
+  const emailTellable = sql`exists (
+    select 1 from ${s.notification}
+    where ${s.notification.organizationId} = ${organizationId}
+      and ${s.notification.id} = ${s.notificationEmail.notificationId}
+      and ${toldReadable(userId, s.notification)})`;
+  const runTellable = sql`exists (
+    select 1 from ${s.workItem}
+    where ${s.workItem.organizationId} = ${organizationId}
+      and ${s.workItem.id} = ${s.aiRun.workItemId}
+      and ${projectReadable(userId, organizationId, s.workItem.projectId)})`;
   const ago = (ms: number) => new Date(now.getTime() - ms);
   const problems: AdministratorProblem[] = [];
 
@@ -67,6 +83,15 @@ export async function readAdministratorHealth(
         eq(s.notificationEvent.organizationId, organizationId),
         isNull(s.notificationEvent.failedAt),
         lt(s.notificationEvent.nextAttemptAt, ago(WAITING)),
+        sql`not exists (
+          select 1 from jsonb_array_elements(${s.notificationEvent.notices}) n
+          where not ${toldReadable(userId, {
+            organizationId: sql`${organizationId}::text`,
+            projectId: sql`(n->>'projectId')`,
+            spaceId: sql`(n->>'spaceId')`,
+            channelId: sql`(n->>'channelId')`,
+            detail: sql`(n->'detail')`,
+          })})`,
       ),
     );
   const [emails] = await db
@@ -81,6 +106,7 @@ export async function readAdministratorHealth(
           isNull(s.notificationEmail.leaseUntil),
           lt(s.notificationEmail.leaseUntil, now),
         ),
+        emailTellable,
       ),
     );
   const [queuedRuns] = membership.parts.work
@@ -92,6 +118,7 @@ export async function readAdministratorHealth(
             eq(s.aiRun.organizationId, organizationId),
             eq(s.aiRun.status, "queued"),
             lt(s.aiRun.createdAt, ago(WAITING)),
+            runTellable,
           ),
         )
     : [];
@@ -115,6 +142,7 @@ export async function readAdministratorHealth(
         eq(s.notificationEmail.organizationId, organizationId),
         eq(s.notificationEmail.status, "failed"),
         gt(s.notificationEmail.createdAt, ago(DAY)),
+        emailTellable,
       ),
     );
   if (failedEmail && failedEmail.failed > 0)
@@ -162,6 +190,7 @@ export async function readAdministratorHealth(
                 lt(s.aiRun.startedAt, ago(2 * WAITING)),
               ),
             ),
+            runTellable,
           ),
         )
     : [];
@@ -174,6 +203,7 @@ export async function readAdministratorHealth(
             and(
               eq(s.aiRun.organizationId, organizationId),
               eq(s.aiRun.status, "failed"),
+              runTellable,
             ),
           )
           .orderBy(desc(s.aiRun.createdAt))

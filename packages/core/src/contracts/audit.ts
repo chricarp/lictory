@@ -18,6 +18,10 @@ export const auditActions = {
     category: "organization",
     label: "Removed the sample project",
   },
+  "project.administrators_replaced": {
+    category: "access",
+    label: "Made the organization's owners administrators of a project",
+  },
   "organization.created": {
     category: "organization",
     label: "Created the organization",

@@ -255,7 +255,12 @@ void test("the environment is that of the session's own project and repository",
   await calls(world).put("NPM_TOKEN", { value: VALUE });
   await calls(world, world.owner, second).update({ setupCommand: "make" });
 
-  // Two projects use the repository, and this session belongs to neither.
+  // Open to everyone, two projects use the repository, and this session
+  // belongs to neither.
+  await db
+    .update(s.project)
+    .set({ visibility: "organization" })
+    .where(eq(s.project.organizationId, world.organizationId));
   await start(db, world);
   const { given } = await run(db, world.first);
   assert.deepEqual(given.environment.secrets, []);

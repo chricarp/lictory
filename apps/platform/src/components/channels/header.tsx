@@ -37,6 +37,7 @@ import {
 } from "@lictory/ui/menu";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { Dialog, Field } from "@lictory/platform/components/spaces/dialog";
+import { mayNameAgent } from "@lictory/platform/components/workspace/readers";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { useRouter } from "@lictory/platform/lib/navigation";
@@ -378,7 +379,7 @@ function MembersPanel({
   canManage: boolean;
   userId: string;
 }) {
-  const { mutateConfirmed, memberName } = useWorkspace();
+  const { mutateConfirmed, memberName, directory } = useWorkspace();
   const factory = useFactory();
   const add = (id: string) =>
     mutateConfirmed({
@@ -395,7 +396,10 @@ function MembersPanel({
   const memberAgents = new Set(agents.map((m) => m.agentId));
   const addable = factory.agents.filter(
     (a) =>
-      !a.archivedAt && a.kind !== "intelligence" && !memberAgents.has(a.id),
+      !a.archivedAt &&
+      a.kind !== "intelligence" &&
+      !memberAgents.has(a.id) &&
+      mayNameAgent(directory, channel.projectId, a),
   );
   const agentLabel = (id: string | null) => {
     const agent = id ? factory.agentById.get(id) : undefined;
@@ -489,6 +493,7 @@ function MembersPanel({
           >
             <PeoplePicker
               title="Add to channel"
+              projectId={channel.projectId}
               excludeIds={people.flatMap((m) => (m.userId ? [m.userId] : []))}
               memberValue={(person) => person.id}
               onSelect={(id) => void add(id)}

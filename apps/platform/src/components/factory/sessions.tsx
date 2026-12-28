@@ -68,7 +68,8 @@ export function FactorySessions() {
   const agentChoices = useMemo(
     () =>
       [...new Set(sessions.map((s) => s.agentId))]
-        .map((id) => ({ id, name: agentById.get(id)?.name ?? "Removed agent" }))
+        .flatMap((id) => agentById.get(id) ?? [])
+        .map(({ id, name }) => ({ id, name }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     [sessions, agentById],
   );

@@ -1,6 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import type { Tx } from "@lictory/core/domain/service";
+import { channelHearsProject } from "@lictory/core/channels/access";
 import {
   appendSystemMessage,
   postAgentMessage,
@@ -100,8 +101,14 @@ async function organizationSlug(tx: Tx, organizationId: string) {
   return org?.slug ?? "";
 }
 
-// A channel cards can be posted in: not archived, and Work & Spaces is on.
-async function activeChannel(tx: Tx, organizationId: string, id: string) {
+// A channel cards can be posted in: not archived, Work & Spaces is on, and
+// it may hear of the project.
+async function activeChannel(
+  tx: Tx,
+  organizationId: string,
+  id: string,
+  projectId: string | null,
+) {
   const [channel] = await tx
     .select({
       id: s.channel.id,
@@ -116,7 +123,10 @@ async function activeChannel(tx: Tx, organizationId: string, id: string) {
     .where(
       and(eq(s.channel.organizationId, organizationId), eq(s.channel.id, id)),
     );
-  return channel && !channel.archivedAt && channel.work !== false
+  return channel &&
+    !channel.archivedAt &&
+    channel.work !== false &&
+    (await channelHearsProject(tx, organizationId, id, projectId))
     ? channel
     : undefined;
 }
@@ -132,7 +142,13 @@ async function itemKeyOf(tx: Tx, workItemId: string | null) {
     .from(s.workItem)
     .innerJoin(s.project, eq(s.project.id, s.workItem.projectId))
     .where(eq(s.workItem.id, workItemId));
-  return row ? { key: `${row.key}-${row.number}`, project: row.key } : null;
+  return row
+    ? {
+        key: `${row.key}-${row.number}`,
+        project: row.key,
+        projectId: row.projectId,
+      }
+    : null;
 }
 
 const url = (path: string) => `${platformUrl().replace(/\/$/, "")}${path}`;
@@ -148,6 +164,9 @@ function threadOf(session: SessionRow) {
     topLevel: session.threadRootMessageId === cardId,
   };
 }
+
+const sessionChannel = (tx: Tx, session: SessionRow, channelId: string) =>
+  activeChannel(tx, session.organizationId, channelId, session.projectId);
 
 // Lictory's own note in a session's thread (not the agent's words), once
 // per `key`: what happened that people must know, such as a pull request
@@ -165,8 +184,7 @@ export async function postSessionNotice(
 ) {
   const thread = threadOf(session);
   if (!thread) return null;
-  if (!(await activeChannel(tx, session.organizationId, thread.channelId)))
-    return null;
+  if (!(await sessionChannel(tx, session, thread.channelId))) return null;
   const message = await appendSystemMessage(tx, {
     organizationId: session.organizationId,
     channelId: thread.channelId,
@@ -188,8 +206,7 @@ export async function syncSessionCard(
 ) {
   const thread = threadOf(session);
   if (!thread) return null;
-  if (!(await activeChannel(tx, session.organizationId, thread.channelId)))
-    return null;
+  if (!(await sessionChannel(tx, session, thread.channelId))) return null;
   const [slug, item] = await Promise.all([
     organizationSlug(tx, session.organizationId),
     itemKeyOf(tx, session.workItemId),
@@ -260,8 +277,7 @@ export async function syncApprovalCard(
 ) {
   const thread = threadOf(session);
   if (!thread) return null;
-  if (!(await activeChannel(tx, session.organizationId, thread.channelId)))
-    return null;
+  if (!(await sessionChannel(tx, session, thread.channelId))) return null;
   // The thread exists once its card does (a dispatched session's card is
   // its thread).
   await syncSessionCard(tx, session, agent);
@@ -358,8 +374,7 @@ export async function postSessionMessage(
 ) {
   const thread = threadOf(session);
   if (!thread || !text.trim()) return null;
-  if (!(await activeChannel(tx, session.organizationId, thread.channelId)))
-    return null;
+  if (!(await sessionChannel(tx, session, thread.channelId))) return null;
   await syncSessionCard(tx, session, agent);
   const posted = await postAgentMessage(tx, {
     organizationId: session.organizationId,
@@ -441,7 +456,12 @@ export async function announceQuestion(
     thread &&
     places.session &&
     places.agent &&
-    (await activeChannel(tx, question.organizationId, thread.channelId))
+    (await activeChannel(
+      tx,
+      question.organizationId,
+      thread.channelId,
+      item?.projectId ?? null,
+    ))
   ) {
     await syncSessionCard(tx, places.session, places.agent);
     await appendSystemMessage(tx, {
@@ -463,6 +483,7 @@ export async function announceQuestion(
       tx,
       question.organizationId,
       places.reportingChannelId,
+      item?.projectId ?? null,
     ))
   ) {
     await appendSystemMessage(tx, {

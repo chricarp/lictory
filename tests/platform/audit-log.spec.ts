@@ -78,6 +78,7 @@ test.beforeAll(async () => {
         organizationId,
         command: {
           type: "createProject",
+          visibility: "organization",
           projectId: crypto.randomUUID(),
           name: "Audit project",
           key: "AUD",

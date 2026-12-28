@@ -504,6 +504,8 @@ export const channelPromotion = pgTable(
     messageId: text("message_id").notNull(),
     kind: channelPromotionKind("kind").notNull(),
     workItemId: text("work_item_id").notNull(),
+    // The item's project: only its readers receive the row.
+    projectId: text("project_id"),
     decisionId: text("decision_id"),
     threadId: text("thread_id"),
     // The card left in the thread.

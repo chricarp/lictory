@@ -85,6 +85,7 @@ import {
   type PageHistory,
   type PageLine,
 } from "@lictory/platform/components/spaces/editor/line";
+import { usePlace } from "@lictory/platform/components/workspace/place";
 import { useReferences } from "@lictory/platform/components/references/data";
 import {
   COMMENT_SELECTION_EVENT,
@@ -360,10 +361,11 @@ function DraftEditor({
   // Menus and uploads read the latest workspace data from a holder updated
   // after each render, so the editor is created once per session.
   const references = useReferences();
-  const [data] = useState(() => new Latest({ references, attachments }));
+  const place = usePlace();
+  const [data] = useState(() => new Latest({ references, place, attachments }));
   useEffect(() => {
-    data.set({ references, attachments });
-  }, [data, references, attachments]);
+    data.set({ references, place, attachments });
+  }, [data, references, place, attachments]);
   const [menus] = useState(() => ({
     slash: new MenuStore(),
     items: new MenuStore(),
@@ -448,7 +450,8 @@ function DraftEditor({
           title: "Work items",
           empty: "No matching work items",
           store: menus.items,
-          items: (query) => workItemItems(query, data.get().references.items()),
+          items: (query) =>
+            workItemItems(query, data.get().references.items(data.get().place)),
         }),
         suggestionExtension("pageMenu", {
           char: "[[",
@@ -457,7 +460,11 @@ function DraftEditor({
           empty: "No matching pages",
           store: menus.pages,
           items: (query) =>
-            pageItems(query, data.get().references.pages(), page.id),
+            pageItems(
+              query,
+              data.get().references.pages(data.get().place),
+              page.id,
+            ),
         }),
         PageEditing.configure({ upload }),
       ],

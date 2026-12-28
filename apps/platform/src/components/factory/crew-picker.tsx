@@ -30,6 +30,10 @@ import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import { Field } from "@lictory/platform/components/settings/factory-fields";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import {
+  mayNameAgent,
+  placeOfAgent,
+} from "@lictory/platform/components/workspace/readers";
 import { machineTools, modelLabels } from "./agent-model";
 import { offerOf, usableConnections, type ModelOffer } from "./model-choices";
 import { useFactoryDirectory } from "./store";
@@ -127,7 +131,8 @@ export function useCrewOptions(
   query?: Connections,
 ) {
   const { agents } = useFactoryDirectory();
-  const { userId } = useWorkspace();
+  const { directory, userId } = useWorkspace();
+  const place = projectId ?? (lead ? placeOfAgent(lead) : null);
   const options: Option[] = agents
     .filter(
       (a) =>
@@ -136,6 +141,7 @@ export function useCrewOptions(
         !a.archivedAt &&
         (a.shared || a.ownerId === userId) &&
         (!projectId || !a.projectIds || a.projectIds.includes(projectId)) &&
+        mayNameAgent(directory, place, a) &&
         a.access === "write" &&
         (lead?.runtimeMode !== "full-access" ||
           a.runtimeMode === "full-access"),
@@ -336,6 +342,14 @@ function AddMember({
   );
 }
 
+// The members this person can see: one of a project they are not in is left
+// out as if it were not there.
+export function useVisibleCrew() {
+  const { agentById } = useFactoryDirectory();
+  return <T extends CrewChoice>(crew: readonly T[]) =>
+    crew.filter((c) => typeof c !== "string" || agentById.has(c));
+}
+
 function MemberLabel({
   choice,
   modelLabel = (id) => id,
@@ -354,7 +368,7 @@ function MemberLabel({
       )}
       <span className="truncate">
         {typeof choice === "string"
-          ? (a?.name ?? "Unavailable agent")
+          ? a?.name
           : `${modelLabel(choice.model)} · ${codingTools[choice.codingTool].label}`}
       </span>
     </span>
@@ -445,7 +459,11 @@ export function AgentCrew({
       setBusy(false);
     }
   }
-  const plan = { way: agent.way ?? "solo", crew: agent.crew ?? [] };
+  const own = {
+    way: agent.way ?? "solo",
+    crew: useVisibleCrew()(agent.crew ?? []),
+  };
+  const plan = missingCrew(own) ? { ...own, way: "solo" as const } : own;
   return (
     <>
       <Panel
@@ -512,7 +530,8 @@ function EditCrew({
   onClose: () => void;
 }) {
   const { organization } = useWorkspace();
-  const [crew, setCrew] = useState(agent.crew ?? []);
+  const visible = useVisibleCrew();
+  const [crew, setCrew] = useState(() => visible(agent.crew ?? []));
   const [way, setWay] = useState(agent.way ?? "solo");
   const plan = { way, crew };
   const options = useCrewOptions(agent, plan);

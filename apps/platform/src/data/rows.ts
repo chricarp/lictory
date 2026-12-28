@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import type { Entities } from "@lictory/core/contracts/optimistic";
 import type { Entity } from "@lictory/core/contracts/protocol";
-import type {
-  DirectoryProjection,
-  OrganizationProfile,
+import {
+  directoryTypes,
+  type DirectoryProjection,
+  type OrganizationProfile,
 } from "@lictory/core/contracts/projection";
 
 // Synchronized `sync_entity` rows as the workspace sees them: entities keyed
@@ -19,8 +20,6 @@ export type SyncRow = {
 type Cached = { data: unknown; updatedAt: number; entity: Entity };
 export type RowCache = Map<string, Cached>;
 
-const special = new Set(["directory", "organizationProfile"]);
-
 // Reuses the previous object for every row whose content did not change, and
 // the previous record when nothing changed at all, so memoized lists and rows
 // only re-render for real changes.
@@ -33,7 +32,7 @@ export function reconcileRows(
   const seen = new Set<string>();
   let changed = !previous;
   for (const row of rows) {
-    if (special.has(row.type)) continue;
+    if (directoryTypes.has(row.type)) continue;
     seen.add(row.key);
     const hit = cache.get(row.key);
     let entity: Entity;
@@ -123,4 +122,10 @@ export function createValueMemo<T>() {
 export function useStableValue<T>(next: T): T {
   const [memo] = useState(createValueMemo<T>);
   return memo(next);
+}
+
+// Whether the organization has nobody but the person reading it.
+export function isAlone(rows: readonly SyncRow[]) {
+  const directory = findRow<DirectoryProjection>(rows, "directory");
+  return !directory || directory.members.length <= 1;
 }

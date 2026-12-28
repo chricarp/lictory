@@ -43,7 +43,7 @@ Slack channels the Lictory app has been invited to, with whether each is already
 
 **Link channel to Slack.** Command · safe to repeat · talks to an outside system · **a person's decision**: refused to agents (the person decides in The channel's header → Link to a Slack channel)
 
-Link a Lictory channel you manage (public or private, not direct) to a Slack channel the Lictory app is in (`slackChannelId` from [listSlackChannels](/reference/mcp/slack#listslackchannels)): from then on both sides see the same conversation. Public channels link to public Slack channels and private ones to private ones. `backfill` imports up to 200 of the Slack channel's latest messages once. Messages stay owned by the side they were written on. Linking shares the conversation with Slack: only call this when the person explicitly asked.
+Link a Lictory channel you manage (public or private, not direct) to a Slack channel the Lictory app is in (`slackChannelId` from [listSlackChannels](/reference/mcp/slack#listslackchannels)): from then on both sides see the same conversation. Public channels link to public Slack channels; private ones, and those of a members-only project, to private ones. `backfill` imports up to 200 of the Slack channel's latest messages once. Messages stay owned by the side they were written on. Linking shares the conversation with Slack: only call this when the person explicitly asked.
 
 | Field            | Type    | Required | Description                                                     |
 | ---------------- | ------- | -------- | --------------------------------------------------------------- |

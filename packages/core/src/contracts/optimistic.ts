@@ -43,6 +43,7 @@ export function optimistic(
           name: c.name,
           slug: c.key.toLowerCase(),
           key: c.key,
+          visibility: c.visibility ?? "members",
           description: c.description?.trim() ? c.description.trim() : null,
           readinessPolicy: c.setup?.readinessPolicy ?? "warn",
           estimateScale: c.setup?.estimateScale ?? "fibonacci",

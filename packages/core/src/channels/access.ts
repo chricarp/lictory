@@ -1,6 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
+import { anyOf } from "@lictory/core/db/any-of";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
+import { rowReadable } from "@lictory/core/domain/project-access";
 import type { Database, Tx } from "@lictory/core/domain/service";
 
 // Who may do what in a channel (docs/internals/channels.md#access). The same
@@ -9,7 +11,9 @@ import type { Database, Tx } from "@lictory/core/domain/service";
 //
 // - read: a public channel, by any organization member; a private or direct
 //   one, by its members only. Non-members of a private channel cannot tell
-//   it exists: every refusal reads "not found".
+//   it exists: every refusal reads "not found". One homed in a members-only
+//   project, of any kind, is read by that project's members at most
+//   (docs/internals/project-access.md).
 // - post, reply: members of an active (unarchived) channel.
 // - react: anyone who reads an active channel.
 // - manage (rename, topic, archive, add or remove members): members of a
@@ -70,6 +74,7 @@ export async function readChannelAccess(
       and(
         eq(s.channel.organizationId, organizationId),
         eq(s.channel.id, channelId),
+        rowReadable(userId, organizationId, s.channel.projectId),
       ),
     );
   const [channel] = options.forUpdate ? await query.for("update") : await query;
@@ -90,6 +95,52 @@ export async function readChannelAccess(
   return access;
 }
 
+/** The channel of this row is one `userId` may read. */
+export const channelReadable = (userId: string, organizationId: string) =>
+  and(
+    or(
+      eq(s.channel.kind, "public"),
+      sql`exists (select 1 from ${s.channelMember} cm
+        where cm.channel_id = ${s.channel.id} and cm.user_id = ${userId})`,
+    ),
+    rowReadable(userId, organizationId, s.channel.projectId),
+  )!;
+
+/**
+ * Whether what happens in a project may be told in this channel: anywhere for
+ * one open to the organization, only in its own channels for a members-only
+ * one, whose people alone read them.
+ */
+export async function channelHearsProject(
+  tx: Tx | Database,
+  organizationId: string,
+  channelId: string,
+  projectId: string | null,
+) {
+  if (!projectId) return true;
+  const [row] = await tx
+    .select({ id: s.channel.id })
+    .from(s.channel)
+    .innerJoin(
+      s.project,
+      and(
+        eq(s.project.organizationId, s.channel.organizationId),
+        eq(s.project.id, projectId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.channel.organizationId, organizationId),
+        eq(s.channel.id, channelId),
+        or(
+          eq(s.project.visibility, "organization"),
+          eq(s.channel.projectId, s.project.id),
+        ),
+      ),
+    );
+  return row !== undefined;
+}
+
 /** Channel ids among `channelIds` that `userId` may read. */
 export async function readableChannelIds(
   tx: Tx | Database,
@@ -98,16 +149,16 @@ export async function readableChannelIds(
   channelIds: readonly string[],
 ): Promise<Set<string>> {
   if (!channelIds.length) return new Set();
-  const rows = await tx.execute<{ id: string }>(sql`
-    select c.id from ${s.channel} c
-    where c.organization_id = ${organizationId}
-      and c.id in (${sql.join(
-        channelIds.map((id) => sql`${id}`),
-        sql`, `,
-      )})
-      and (c.kind = 'public' or exists (
-        select 1 from ${s.channelMember} cm
-        where cm.channel_id = c.id and cm.user_id = ${userId}))`);
+  const rows = await tx
+    .select({ id: s.channel.id })
+    .from(s.channel)
+    .where(
+      and(
+        eq(s.channel.organizationId, organizationId),
+        anyOf(s.channel.id, channelIds),
+        channelReadable(userId, organizationId),
+      ),
+    );
   return new Set(rows.map((r) => r.id));
 }
 
@@ -121,11 +172,13 @@ export async function isChannelMember(
   const [row] = await tx
     .select({ id: s.channelMember.id })
     .from(s.channelMember)
+    .innerJoin(s.channel, eq(s.channel.id, s.channelMember.channelId))
     .where(
       and(
         eq(s.channelMember.organizationId, organizationId),
         eq(s.channelMember.channelId, channelId),
         eq(s.channelMember.userId, userId),
+        channelReadable(userId, organizationId),
       ),
     );
   return row !== undefined;

@@ -270,6 +270,7 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
               <span className="relative z-10">
                 <AssigneePicker
                   assigneeId={story.assigneeId}
+                  projectId={story.projectId}
                   compact
                   onChange={
                     canChangeProperties

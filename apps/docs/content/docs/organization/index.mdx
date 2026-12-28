@@ -40,8 +40,8 @@ Each is a separate setting:
 ### What each one grants
 
 - **Organization administrators** (owners and admins) manage
-  **Organization settings** and the settings of every project, whether or
-  not they are listed as project members. Owners alone can delete the
+  **Organization settings** and the settings of every project they can see,
+  whether or not they are listed as project members. Owners alone can delete the
   organization, and only an owner can reset another owner's two-factor.
 - **Project administrators** manage their project's settings: members,
   disciplines, teams, workflow, readiness, planning and delivery.
@@ -55,10 +55,13 @@ discipline in a project cannot edit its specifications or approve its
 reviews until they add themselves to a discipline, which everyone can then
 see in the project's settings.
 
-Organization membership alone lets a person read every project (there are
-no private projects), take part in discussions, propose a change to a
-specification on a branch, and work in the organization's spaces. Knowledge
-that must stay private belongs in a [restricted space](/spaces/access).
+Organization membership alone lets a person read the projects open to
+**Everyone in the organization**, take part in their discussions, propose a
+change to a specification on a branch, and work in the organization's spaces.
+A **Members only** project, the default, exists only for the people in it,
+whatever their role ([who can see a
+project](/organization/projects#who-can-see-a-project)). A page that must stay
+with named people belongs in a [restricted space](/spaces/access).
 
 Every check happens on the server. The app hides controls you cannot use and
 says why when you try ("Your disciplines in this project cannot …").

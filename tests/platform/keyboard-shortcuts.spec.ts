@@ -117,6 +117,7 @@ test("C opens quick create anywhere the person can create in at least one projec
   const betaId = crypto.randomUUID();
   await seeded.command({
     type: "createProject",
+    visibility: "organization",
     projectId: betaId,
     name: "Beta project",
     key: "BETA",

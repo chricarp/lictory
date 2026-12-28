@@ -752,6 +752,10 @@ export const factoryEntity = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     type: text("type").notNull(),
+    // Who receives the row: readers of this project, or of a project listed
+    // under this key in `entity_scope`; neither, every member.
+    projectId: text("project_id"),
+    scopeKey: text("scope_key"),
     // The work item a session works on, so an item's page reads all of its
     // sessions rather than those among the organization's newest.
     workItemId: text("work_item_id"),

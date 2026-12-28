@@ -44,8 +44,8 @@ bun scripts/drive.ts spaces --out <dir>
 - ID: `projects`
 - Route: `/$org/settings/projects`, served by `/$org/settings/$section`
 - Addresses: `/$org/settings/$section`
-- Browser specs: none
-- Seed helpers: none
+- Browser specs: [private-projects.spec.ts](../../tests/platform/private-projects.spec.ts)
+- Seed helpers: `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts))
 
 ## Agents
 

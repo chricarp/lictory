@@ -13,6 +13,14 @@ import * as s from "@lictory/core/db/schema";
 import { canonicalJson } from "@lictory/core/domain/projections";
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import {
+  audienceKey,
+  membersOnlyProjects,
+  sameScopes,
+  storedScopes,
+  writeScopes,
+  type SharedScope,
+} from "@lictory/core/domain/shared-scopes";
+import {
   codeEntityKey,
   webhookPath,
   type CodeEntity,
@@ -20,6 +28,12 @@ import {
   type CodeLinkSummary,
   type CodeReviewRef,
 } from "@lictory/core/code/entities";
+import {
+  AN_AGENT,
+  apartAgents,
+  projectsOfSessions,
+  touchedByAgents,
+} from "@lictory/core/code/apart-agents";
 import { writeSummary } from "@lictory/core/code/write-summary";
 import { reviewState } from "@lictory/core/code/merge-rules";
 
@@ -43,7 +57,10 @@ export type CodeProjectionRow = {
   workItemId: string | null;
   type: CodeEntity["type"];
   facet: string | null;
+  scopeKey: string | null;
   data: Record<string, unknown>;
+  // What each members-only project it concerns is told besides.
+  scopes: SharedScope[];
 };
 
 export type CodeTouch = {
@@ -71,6 +88,8 @@ function row(
     projectId?: string | null;
     workItemId?: string | null;
     facet?: string | null;
+    scopeKey?: string | null;
+    scopes?: SharedScope[];
   },
 ): CodeProjectionRow {
   return {
@@ -81,7 +100,9 @@ function row(
     workItemId: scope.workItemId ?? null,
     type: entity.type,
     facet: scope.facet ?? null,
+    scopeKey: scope.scopeKey ?? null,
     data: entity,
+    scopes: scope.scopes ?? [],
   };
 }
 
@@ -90,8 +111,17 @@ const ids = (filter: Filter, key: keyof CodeTouch) =>
   "all" in filter ? undefined : (filter[key] ?? []);
 const skip = (list: string[] | undefined) => list !== undefined && !list.length;
 
-// Repositories whose connection is active, with what their rows embed.
-async function repositoryContext(db: Database | Tx, organizationId: string) {
+// Repositories whose connection is active, with what their rows embed and
+// who they are for: the projects they serve, or the last one they served.
+async function repositoryContext(
+  db: Database | Tx,
+  organizationId: string,
+  membersOnly: ReadonlySet<string>,
+) {
+  const served = await db
+    .select()
+    .from(s.codeRepositoryProject)
+    .where(eq(s.codeRepositoryProject.organizationId, organizationId));
   const repositories = await db
     .select({
       repository: s.codeRepository,
@@ -112,9 +142,81 @@ async function repositoryContext(db: Database | Tx, organizationId: string) {
       .filter((r) => !r.archivedAt)
       .map((r) => [
         r.repository.id,
-        { ...r.repository, provider: r.provider ?? ("lictory" as const) },
+        {
+          ...r.repository,
+          provider: r.provider ?? ("lictory" as const),
+          ...repositoryAudience(
+            r.repository,
+            served.filter((x) => x.repositoryId === r.repository.id),
+            membersOnly,
+          ),
+        },
       ]),
   );
+}
+
+function repositoryAudience(
+  repository: { id: string; lastProjectId: string | null },
+  served: { projectId: string; isDefault: boolean }[],
+  membersOnly: ReadonlySet<string>,
+) {
+  const projectIds = served.length
+    ? served.map((x) => x.projectId)
+    : repository.lastProjectId
+      ? [repository.lastProjectId]
+      : [];
+  return {
+    served,
+    scopeKey: audienceKey(
+      `codeRepository:${repository.id}`,
+      projectIds,
+      membersOnly,
+    ),
+    scopes: projectIds
+      .filter((id) => membersOnly.has(id))
+      .map((projectId) => {
+        const own = served.filter((x) => x.projectId === projectId);
+        return {
+          projectId,
+          data: {
+            projectIds: own.map((x) => x.projectId),
+            defaultForProjectIds: own.flatMap((x) =>
+              x.isDefault ? [x.projectId] : [],
+            ),
+          },
+        };
+      }),
+  };
+}
+
+// Who a pull request or issue is for: the projects of the items it is linked
+// to and of the work it came from or became (the session that opened it, the
+// item it was imported to), or else whoever its repository is for. The links into members-only projects are told to each alone.
+function mirrorAudience(
+  key: string,
+  links: CodeLinkRef[],
+  other: string | null | undefined,
+  repository: { scopeKey: string | null },
+  membersOnly: ReadonlySet<string>,
+) {
+  const projectIds = [
+    ...new Set([...links.map((l) => l.projectId), ...(other ? [other] : [])]),
+  ];
+  const scopeKey = projectIds.length
+    ? audienceKey(key, projectIds, membersOnly)
+    : repository.scopeKey;
+  return {
+    links: links.filter((l) => !membersOnly.has(l.projectId)),
+    scopeKey,
+    // The members-only projects whose readers it is for; null for everyone.
+    readers: scopeKey === null ? null : projectIds,
+    scopes: projectIds
+      .filter((id) => membersOnly.has(id))
+      .map((projectId) => ({
+        projectId,
+        data: { links: links.filter((l) => l.projectId === projectId) },
+      })),
+  };
 }
 
 async function linkRefs(
@@ -224,7 +326,8 @@ async function computeCodeRows(
   filter: Filter,
 ): Promise<CodeProjectionRow[]> {
   const rows: CodeProjectionRow[] = [];
-  const repositories = await repositoryContext(db, organizationId);
+  const membersOnly = await membersOnlyProjects(db, organizationId);
+  const repositories = await repositoryContext(db, organizationId, membersOnly);
 
   // Connections.
   const connectionIds = ids(filter, "connectionIds");
@@ -274,10 +377,6 @@ async function computeCodeRows(
   // Repositories.
   const repositoryIds = ids(filter, "repositoryIds");
   if (!skip(repositoryIds)) {
-    const links = await db
-      .select()
-      .from(s.codeRepositoryProject)
-      .where(eq(s.codeRepositoryProject.organizationId, organizationId));
     // Repositories whose host has reported at least one check: Autopilot
     // and the Definition of Done wait for CI, so the Autonomy settings warn
     // about a repository that never reported one.
@@ -299,6 +398,9 @@ async function computeCodeRows(
     );
     for (const repository of repositories.values()) {
       if (repositoryIds && !repositoryIds.includes(repository.id)) continue;
+      const open = repository.served.filter(
+        (l) => !membersOnly.has(l.projectId),
+      );
       rows.push(
         row(
           {
@@ -312,19 +414,20 @@ async function computeCodeRows(
             webUrl: repository.webUrl,
             visibility: repository.visibility,
             hostArchived: repository.hostArchived,
-            projectIds: links
-              .filter((l) => l.repositoryId === repository.id)
-              .map((l) => l.projectId)
-              .sort(),
-            defaultForProjectIds: links
-              .filter((l) => l.repositoryId === repository.id && l.isDefault)
+            projectIds: open.map((l) => l.projectId).sort(),
+            defaultForProjectIds: open
+              .filter((l) => l.isDefault)
               .map((l) => l.projectId)
               .sort(),
             lastSyncedAt: isoOrNull(repository.lastSyncedAt),
             lastSyncError: repository.lastSyncError,
             reportsChecks: reporting.has(repository.id),
           },
-          { repositoryId: repository.id },
+          {
+            repositoryId: repository.id,
+            scopeKey: repository.scopeKey,
+            scopes: repository.scopes,
+          },
         ),
       );
     }
@@ -345,17 +448,45 @@ async function computeCodeRows(
         ),
       );
     const visible = prs.filter((p) => repositories.has(p.repositoryId));
-    const [refs, checks, reviews] = await Promise.all([
-      linkRefs(db, organizationId, "pull_request", pullRequestIds),
-      checksOf(
-        db,
-        organizationId,
-        visible.map((p) => ({ repositoryId: p.repositoryId, sha: p.headSha })),
-      ),
-      reviewsOf(db, organizationId, pullRequestIds),
-    ]);
+    const [refs, sessionProjects, checks, reviews, mergers] = await Promise.all(
+      [
+        linkRefs(db, organizationId, "pull_request", pullRequestIds),
+        projectsOfSessions(
+          db,
+          organizationId,
+          visible.flatMap((p) => p.agentSessionId ?? []),
+        ),
+        checksOf(
+          db,
+          organizationId,
+          visible.map((p) => ({
+            repositoryId: p.repositoryId,
+            sha: p.headSha,
+          })),
+        ),
+        reviewsOf(db, organizationId, pullRequestIds),
+        mergersOf(
+          db,
+          organizationId,
+          visible.flatMap((p) => (p.mergedVia ? p.id : [])),
+        ),
+      ],
+    );
+    const isApart = await apartAgents(
+      db,
+      organizationId,
+      [...visible, ...[...reviews.values()].flat(), ...mergers.values()],
+      membersOnly,
+    );
     for (const p of visible) {
       const repository = repositories.get(p.repositoryId)!;
+      const audience = mirrorAudience(
+        `codePullRequest:${p.id}`,
+        refs.get(p.id) ?? [],
+        p.agentSessionId ? sessionProjects.get(p.agentSessionId) : null,
+        repository,
+        membersOnly,
+      );
       rows.push(
         row(
           {
@@ -387,21 +518,38 @@ async function computeCodeRows(
             hostCreatedAt: iso(p.hostCreatedAt),
             hostUpdatedAt: iso(p.hostUpdatedAt),
             openedById: p.openedById,
-            openedVia: p.openedVia,
-            agentId: p.agentId,
-            agentSessionId: p.agentSessionId,
+            ...(isApart(p, audience.readers)
+              ? { openedVia: null, agentId: null, agentSessionId: null }
+              : {
+                  openedVia: p.openedVia,
+                  agentId: p.agentId,
+                  agentSessionId: p.agentSessionId,
+                }),
             agentAuthored: Boolean(
               p.agentId ?? p.agentSessionId ?? p.openedVia,
             ),
             mergeRequestedById: p.mergeRequestedById,
-            mergedVia: p.mergedVia,
+            mergedVia:
+              mergers.has(p.id) && isApart(mergers.get(p.id)!, audience.readers)
+                ? AN_AGENT
+                : p.mergedVia,
             reviews: (reviews.get(p.id) ?? []).map((r) => ({
               ...r,
+              ...(isApart(r, audience.readers) && {
+                agentId: "unknown",
+                agentName: AN_AGENT,
+                agentSessionId: null,
+              }),
               current: r.headSha === p.headSha,
             })),
-            links: refs.get(p.id) ?? [],
+            links: audience.links,
           },
-          { repositoryId: p.repositoryId, facet: p.state },
+          {
+            repositoryId: p.repositoryId,
+            facet: p.state,
+            scopeKey: audience.scopeKey,
+            scopes: audience.scopes,
+          },
         ),
       );
     }
@@ -419,10 +567,29 @@ async function computeCodeRows(
           issueIds ? inArray(s.codeIssue.id, issueIds) : undefined,
         ),
       );
-    const refs = await linkRefs(db, organizationId, "issue", issueIds);
+    const [refs, importedTo] = await Promise.all([
+      linkRefs(db, organizationId, "issue", issueIds),
+      projectsOfItems(
+        db,
+        organizationId,
+        issues.flatMap((i) => i.importedWorkItemId ?? []),
+      ),
+    ]);
     for (const i of issues) {
       const repository = repositories.get(i.repositoryId);
       if (!repository) continue;
+      const importedProject = i.importedWorkItemId
+        ? importedTo.get(i.importedWorkItemId)
+        : null;
+      const audience = mirrorAudience(
+        `codeIssue:${i.id}`,
+        refs.get(i.id) ?? [],
+        importedProject,
+        repository,
+        membersOnly,
+      );
+      const importedApart =
+        !!importedProject && membersOnly.has(importedProject);
       rows.push(
         row(
           {
@@ -442,17 +609,35 @@ async function computeCodeRows(
             webUrl: i.webUrl,
             hostCreatedAt: iso(i.hostCreatedAt),
             hostUpdatedAt: iso(i.hostUpdatedAt),
-            importedWorkItemId: i.importedWorkItemId,
-            links: refs.get(i.id) ?? [],
+            // The item it became, unless only its project may know of it.
+            importedWorkItemId: importedApart ? null : i.importedWorkItemId,
+            links: audience.links,
           },
-          { repositoryId: i.repositoryId, facet: i.state },
+          {
+            repositoryId: i.repositoryId,
+            facet: i.state,
+            scopeKey: audience.scopeKey,
+            scopes: audience.scopes.map((scope) => ({
+              ...scope,
+              data: {
+                ...scope.data,
+                ...(scope.projectId === importedProject && {
+                  importedWorkItemId: i.importedWorkItemId,
+                }),
+              },
+            })),
+          },
         ),
       );
     }
   }
 
-  rows.push(...(await linkRows(db, organizationId, filter, repositories)));
-  rows.push(...(await writeRows(db, organizationId, filter, repositories)));
+  rows.push(
+    ...(await linkRows(db, organizationId, filter, repositories, membersOnly)),
+  );
+  rows.push(
+    ...(await writeRows(db, organizationId, filter, repositories, membersOnly)),
+  );
 
   // Identities.
   const identityUserIds = ids(filter, "identityUserIds");
@@ -511,7 +696,51 @@ async function computeCodeRows(
   return rows;
 }
 
+async function projectsOfItems(
+  db: Database | Tx,
+  organizationId: string,
+  itemIds: string[],
+) {
+  if (!itemIds.length) return new Map<string, string>();
+  const items = await db
+    .select({ id: s.workItem.id, projectId: s.workItem.projectId })
+    .from(s.workItem)
+    .where(
+      and(
+        eq(s.workItem.organizationId, organizationId),
+        inArray(s.workItem.id, [...new Set(itemIds)]),
+      ),
+    );
+  return new Map(items.map((x) => [x.id, x.projectId]));
+}
+
 type Repositories = Awaited<ReturnType<typeof repositoryContext>>;
+
+// The agents that merged these pull requests from Lictory.
+async function mergersOf(
+  db: Database | Tx,
+  organizationId: string,
+  pullRequestIds: string[],
+) {
+  const rows = pullRequestIds.length
+    ? await db
+        .select({
+          pullRequestId: s.codeWrite.pullRequestId,
+          agentId: s.codeWrite.agentId,
+          agentSessionId: s.codeWrite.agentSessionId,
+        })
+        .from(s.codeWrite)
+        .where(
+          and(
+            eq(s.codeWrite.organizationId, organizationId),
+            eq(s.codeWrite.kind, "merge"),
+            inArray(s.codeWrite.status, ["sending", "succeeded"]),
+            inArray(s.codeWrite.pullRequestId, pullRequestIds),
+          ),
+        )
+    : [];
+  return new Map(rows.map((row) => [row.pullRequestId!, row]));
+}
 
 function linkScope(filter: Filter): SQL | undefined {
   if ("all" in filter) return undefined;
@@ -535,6 +764,7 @@ async function linkRows(
   organizationId: string,
   filter: Filter,
   repositories: Repositories,
+  membersOnly: ReadonlySet<string>,
 ) {
   const links = await db
     .select()
@@ -595,7 +825,8 @@ async function linkRows(
           )
       : [],
   ]);
-  const [checks, reviews] = await Promise.all([
+  const [isApart, checks, reviews] = await Promise.all([
+    apartAgents(db, organizationId, visible, membersOnly),
     checksOf(
       db,
       organizationId,
@@ -694,8 +925,12 @@ async function linkRows(
           targetId: l.targetId,
           source: l.source,
           createdById: l.createdById,
-          performedVia: l.performedVia,
-          agentSessionId: l.agentSessionId,
+          ...(isApart(l, membersOnly.has(l.projectId) ? [l.projectId] : null)
+            ? { performedVia: AN_AGENT, agentSessionId: null }
+            : {
+                performedVia: l.performedVia,
+                agentSessionId: l.agentSessionId,
+              }),
           createdAt: iso(l.createdAt),
           summary,
         },
@@ -723,11 +958,58 @@ function branchUrl(
       : `${repository.webUrl}/tree/${path}`;
 }
 
+// Who each of these pull requests is for.
+async function pullRequestAudiences(
+  db: Database | Tx,
+  organizationId: string,
+  pullRequestIds: string[],
+  repositories: Repositories,
+  membersOnly: ReadonlySet<string>,
+) {
+  if (!pullRequestIds.length)
+    return new Map<string, ReturnType<typeof mirrorAudience>>();
+  const wanted = [...new Set(pullRequestIds)];
+  const [prs, refs] = await Promise.all([
+    db
+      .select({
+        id: s.codePullRequest.id,
+        repositoryId: s.codePullRequest.repositoryId,
+        agentSessionId: s.codePullRequest.agentSessionId,
+      })
+      .from(s.codePullRequest)
+      .where(
+        and(
+          eq(s.codePullRequest.organizationId, organizationId),
+          inArray(s.codePullRequest.id, wanted),
+        ),
+      ),
+    linkRefs(db, organizationId, "pull_request", wanted),
+  ]);
+  const sessions = await projectsOfSessions(
+    db,
+    organizationId,
+    prs.flatMap((p) => p.agentSessionId ?? []),
+  );
+  return new Map(
+    prs.map((p) => [
+      p.id,
+      mirrorAudience(
+        `codePullRequest:${p.id}`,
+        refs.get(p.id) ?? [],
+        p.agentSessionId ? sessions.get(p.agentSessionId) : null,
+        repositories.get(p.repositoryId) ?? { scopeKey: null },
+        membersOnly,
+      ),
+    ]),
+  );
+}
+
 async function writeRows(
   db: Database | Tx,
   organizationId: string,
   filter: Filter,
   repositories: Repositories,
+  membersOnly: ReadonlySet<string>,
 ) {
   const writeIds = ids(filter, "writeIds") ?? [];
   const items = ids(filter, "workItemIds") ?? [];
@@ -750,10 +1032,37 @@ async function writeRows(
             ),
       ),
     );
+  // A write belongs to its item's project, or else to whoever its pull
+  // request (or repository) is for.
+  const [isApart, itemProjects, pullRequests] = await Promise.all([
+    apartAgents(db, organizationId, writes, membersOnly),
+    projectsOfItems(
+      db,
+      organizationId,
+      writes.flatMap((w) => w.workItemId ?? []),
+    ),
+    pullRequestAudiences(
+      db,
+      organizationId,
+      writes.flatMap((w) => w.pullRequestId ?? []),
+      repositories,
+      membersOnly,
+    ),
+  ]);
   const rows: CodeProjectionRow[] = [];
   for (const w of writes) {
     const repository = repositories.get(w.repositoryId);
     if (!repository) continue;
+    const projectId = w.workItemId ? itemProjects.get(w.workItemId) : null;
+    const audience = w.workItemId
+      ? {
+          scopeKey: null,
+          readers: projectId && membersOnly.has(projectId) ? [projectId] : null,
+        }
+      : (pullRequests.get(w.pullRequestId ?? "") ?? {
+          scopeKey: repository.scopeKey,
+          readers: repository.scopeKey === null ? null : [],
+        });
     rows.push(
       row(
         {
@@ -768,7 +1077,9 @@ async function writeRows(
           workItemId: w.workItemId,
           pullRequestId: w.pullRequestId,
           requestedById: w.requestedById,
-          performedVia: w.performedVia,
+          performedVia: isApart(w, audience.readers)
+            ? AN_AGENT
+            : w.performedVia,
           attempts: w.attempts,
           lastError: w.lastError,
           createdAt: iso(w.createdAt),
@@ -776,8 +1087,10 @@ async function writeRows(
         },
         {
           repositoryId: w.repositoryId,
+          projectId,
           workItemId: w.workItemId,
           facet: w.status,
+          scopeKey: audience.scopeKey,
         },
       ),
     );
@@ -887,7 +1200,7 @@ async function upsertRows(
     const batch = rows.slice(index, index + BATCH);
     const written = await tx
       .insert(s.codeEntity)
-      .values(batch)
+      .values(batch.map(({ scopes: _, ...columns }) => (void _, columns)))
       .onConflictDoUpdate({
         target: s.codeEntity.key,
         set: {
@@ -896,6 +1209,7 @@ async function upsertRows(
           workItemId: sql`excluded.work_item_id`,
           type: sql`excluded.type`,
           facet: sql`excluded.facet`,
+          scopeKey: sql`excluded.scope_key`,
           data: sql`excluded.data`,
           updatedAt: sql`now()`,
         },
@@ -927,15 +1241,200 @@ const same = (a: CodeProjectionRow, b: StoredRow) =>
   a.workItemId === b.workItemId &&
   a.type === b.type &&
   a.facet === b.facet &&
+  a.scopeKey === b.scopeKey &&
   canonicalJson(a.data) === canonicalJson(b.data);
+
+// The pull requests, issues and writes that follow their repository's
+// audience, for repositories whose audience a change moved.
+async function followingRepositories(
+  tx: Tx,
+  organizationId: string,
+  touch: CodeTouch,
+): Promise<CodeTouch> {
+  if (!touch.repositoryIds?.length) return touch;
+  const repositories = await repositoryContext(
+    tx,
+    organizationId,
+    await membersOnlyProjects(tx, organizationId),
+  );
+  const stored = await tx
+    .select({
+      id: s.codeEntity.repositoryId,
+      scopeKey: s.codeEntity.scopeKey,
+    })
+    .from(s.codeEntity)
+    .where(
+      and(
+        eq(s.codeEntity.organizationId, organizationId),
+        eq(s.codeEntity.type, "codeRepository"),
+        inArray(s.codeEntity.repositoryId, touch.repositoryIds),
+      ),
+    );
+  const moved = stored.flatMap((r) =>
+    r.id && (repositories.get(r.id)?.scopeKey ?? null) !== r.scopeKey
+      ? [r.id]
+      : [],
+  );
+  if (!moved.length) return touch;
+  const rows = await tx
+    .select({ key: s.codeEntity.key, type: s.codeEntity.type })
+    .from(s.codeEntity)
+    .where(
+      and(
+        eq(s.codeEntity.organizationId, organizationId),
+        inArray(s.codeEntity.type, [
+          "codePullRequest",
+          "codeIssue",
+          "codeWrite",
+        ]),
+        inArray(s.codeEntity.repositoryId, moved),
+      ),
+    );
+  const of = (type: string, own: string[] = []) => [
+    ...new Set([
+      ...own,
+      ...rows.flatMap((r) =>
+        r.type === type ? [r.key.slice(type.length + 1)] : [],
+      ),
+    ]),
+  ];
+  return {
+    ...touch,
+    pullRequestIds: of("codePullRequest", touch.pullRequestIds),
+    issueIds: of("codeIssue", touch.issueIds),
+    writeIds: of("codeWrite", touch.writeIds),
+  };
+}
+
+// A project's visibility changed: what its repositories, pull requests and
+// issues say of it is told again to whom it now concerns.
+export async function writeProjectCode(
+  tx: Tx,
+  organizationId: string,
+  projectId: string,
+) {
+  const [served, links] = await Promise.all([
+    tx
+      .select({ id: s.codeRepository.id })
+      .from(s.codeRepository)
+      .leftJoin(
+        s.codeRepositoryProject,
+        and(
+          eq(
+            s.codeRepositoryProject.organizationId,
+            s.codeRepository.organizationId,
+          ),
+          eq(s.codeRepositoryProject.repositoryId, s.codeRepository.id),
+          eq(s.codeRepositoryProject.projectId, projectId),
+        ),
+      )
+      .where(
+        and(
+          eq(s.codeRepository.organizationId, organizationId),
+          or(
+            eq(s.codeRepositoryProject.projectId, projectId),
+            eq(s.codeRepository.lastProjectId, projectId),
+          ),
+        ),
+      ),
+    tx
+      .select({
+        target: s.codeWorkLink.target,
+        targetId: s.codeWorkLink.targetId,
+      })
+      .from(s.codeWorkLink)
+      .where(
+        and(
+          eq(s.codeWorkLink.organizationId, organizationId),
+          eq(s.codeWorkLink.projectId, projectId),
+        ),
+      ),
+  ]);
+  const [agents, imported] = await Promise.all([
+    tx
+      .select({ id: s.agent.id })
+      .from(s.agent)
+      .where(
+        and(
+          eq(s.agent.organizationId, organizationId),
+          or(
+            eq(s.agent.homeProjectId, projectId),
+            sql`${projectId} = any(${s.agent.projectIds})`,
+          ),
+        ),
+      ),
+    tx
+      .select({ id: s.codeIssue.id })
+      .from(s.codeIssue)
+      .innerJoin(
+        s.workItem,
+        and(
+          eq(s.workItem.organizationId, s.codeIssue.organizationId),
+          eq(s.workItem.id, s.codeIssue.importedWorkItemId),
+        ),
+      )
+      .where(
+        and(
+          eq(s.codeIssue.organizationId, organizationId),
+          eq(s.workItem.projectId, projectId),
+        ),
+      ),
+  ]);
+  const acted = await touchedByAgents(
+    tx,
+    organizationId,
+    agents.map((a) => a.id),
+    projectId,
+  );
+  const writes = await tx
+    .select({ id: s.codeWrite.id })
+    .from(s.codeWrite)
+    .innerJoin(
+      s.workItem,
+      and(
+        eq(s.workItem.organizationId, s.codeWrite.organizationId),
+        eq(s.workItem.id, s.codeWrite.workItemId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.codeWrite.organizationId, organizationId),
+        eq(s.workItem.projectId, projectId),
+      ),
+    );
+  const targets = (target: string) =>
+    links.flatMap((l) => (l.target === target ? [l.targetId] : []));
+  await writeCodeProjections(tx, organizationId, {
+    repositoryIds: [...new Set(served.map((r) => r.id))],
+    pullRequestIds: [
+      ...new Set([...targets("pull_request"), ...acted.pullRequestIds]),
+    ],
+    issueIds: [...new Set([...targets("issue"), ...imported.map((i) => i.id)])],
+    writeIds: [...new Set([...writes.map((w) => w.id), ...acted.writeIds])],
+    workItemIds: acted.workItemIds,
+  });
+}
+
+// An agent works elsewhere now: what it did on code names it to whoever it
+// exists for.
+export async function writeAgentCode(
+  tx: Tx,
+  organizationId: string,
+  agentId: string,
+) {
+  const touched = await touchedByAgents(tx, organizationId, [agentId]);
+  await writeCodeProjections(tx, organizationId, touched);
+  return touched.pullRequestIds;
+}
 
 // Recomputes the rows a writer touched. The caller holds the organization
 // lock inside `tx`.
 export async function writeCodeProjections(
   tx: Tx,
   organizationId: string,
-  touch: CodeTouch,
+  touched: CodeTouch,
 ) {
+  const touch = await followingRepositories(tx, organizationId, touched);
   const expected = await computeCodeRows(tx, organizationId, touch);
   for (const r of expected)
     if (r.organizationId !== organizationId)
@@ -958,11 +1457,17 @@ export async function writeCodeProjections(
       return !current || !same(r, current);
     }),
   );
-  await deleteKeys(
-    tx,
-    organizationId,
-    stored.map((r) => r.key).filter((key) => !wanted.has(key)),
-  );
+  const gone = stored.map((r) => r.key).filter((key) => !wanted.has(key));
+  await deleteKeys(tx, organizationId, gone);
+  await writeScopes(tx, organizationId, scopesOf(expected, gone));
+}
+
+// The scopes each row should have; a row that goes takes its own along.
+function scopesOf(rows: CodeProjectionRow[], gone: string[]) {
+  const scopes = new Map<string, SharedScope[]>();
+  for (const key of gone) scopes.set(key, []);
+  for (const row of rows) scopes.set(row.key, row.scopes);
+  return scopes;
 }
 
 // Rows that differ from a rebuild (the test invariant).
@@ -981,11 +1486,16 @@ export async function codeProjectionDrift(
       .select()
       .from(s.codeEntity)
       .where(eq(s.codeEntity.organizationId, organizationId));
+    const scopes = await storedScopes(tx, organizationId);
     const drift: string[] = [];
     for (const r of stored) {
       const want = expected.get(r.key);
       if (!want) drift.push(`extra ${r.key}`);
-      else if (!same(want, r)) drift.push(`differs ${r.key}`);
+      else if (
+        !same(want, r) ||
+        !sameScopes(want.scopes, scopes.get(r.key) ?? [])
+      )
+        drift.push(`differs ${r.key}`);
       expected.delete(r.key);
     }
     for (const key of expected.keys()) drift.push(`missing ${key}`);
@@ -1010,5 +1520,6 @@ export async function rebuildCodeProjections(tx: Tx, organizationId: string) {
   const deletes = stored.map((r) => r.key).filter((k) => !wanted.has(k));
   await upsertRows(tx, organizationId, upserts);
   await deleteKeys(tx, organizationId, deletes);
+  await writeScopes(tx, organizationId, scopesOf(expected, deletes));
   return { upserted: upserts.length, deleted: deletes.length };
 }

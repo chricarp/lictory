@@ -46,6 +46,7 @@ import { toast } from "@lictory/ui/toast";
 import { Link } from "@lictory/platform/lib/navigation";
 import { sessionWait } from "@lictory/platform/lib/session-state";
 import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
+import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   ApprovalRequest,
@@ -796,43 +797,47 @@ function SessionField({
   return (
     <div className="shrink-0 border-t bg-background py-3">
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
-        <ChatField
-          ref={editor}
-          value={text}
-          onValueChange={setText}
-          files={sending}
-          onSubmit={() => void send()}
-          label={member ? `Message ${name}` : "Message the agent"}
-          placeholder={
-            continues
-              ? `Ask ${name} for more…`
-              : member
-                ? `Message ${name}…`
-                : session.status === "queued"
-                  ? "Add instructions before it starts…"
-                  : session.status === "waiting" && !session.approvals.length
-                    ? `${name} is waiting for your next message…`
-                    : `Steer ${name}…`
-          }
-          maxLength={MAX_MESSAGE}
-          autoFocus={
-            !member && session.status === "waiting" && !session.approvals.length
-          }
-          minHeight="2.25rem"
-          action={
-            <Button
-              type="button"
-              size="icon"
-              aria-label="Send message"
-              disabled={!ready}
-              onClick={() => void send()}
-            >
-              <SendHorizontal className="size-3.5" aria-hidden />
-            </Button>
-          }
-        >
-          {setup.modelPick}
-        </ChatField>
+        <Place projectId={session.projectId}>
+          <ChatField
+            ref={editor}
+            value={text}
+            onValueChange={setText}
+            files={sending}
+            onSubmit={() => void send()}
+            label={member ? `Message ${name}` : "Message the agent"}
+            placeholder={
+              continues
+                ? `Ask ${name} for more…`
+                : member
+                  ? `Message ${name}…`
+                  : session.status === "queued"
+                    ? "Add instructions before it starts…"
+                    : session.status === "waiting" && !session.approvals.length
+                      ? `${name} is waiting for your next message…`
+                      : `Steer ${name}…`
+            }
+            maxLength={MAX_MESSAGE}
+            autoFocus={
+              !member &&
+              session.status === "waiting" &&
+              !session.approvals.length
+            }
+            minHeight="2.25rem"
+            action={
+              <Button
+                type="button"
+                size="icon"
+                aria-label="Send message"
+                disabled={!ready}
+                onClick={() => void send()}
+              >
+                <SendHorizontal className="size-3.5" aria-hidden />
+              </Button>
+            }
+          >
+            {setup.modelPick}
+          </ChatField>
+        </Place>
         {setup.notice && (
           <p className="mt-2 px-1 text-xs text-muted-foreground">
             {setup.notice}

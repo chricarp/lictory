@@ -59,6 +59,10 @@ import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import {
+  mayName,
+  placeOfAgent,
+} from "@lictory/platform/components/workspace/readers";
 import { InlineError } from "@lictory/platform/components/workspace/settings-section";
 
 // An agent's responsibilities (docs/internals/agents-at-work.md): the
@@ -109,7 +113,7 @@ function useTriggerNames() {
         trigger.kind === "event" && trigger.channelId
           ? channel?.name
             ? `#${channel.name}`
-            : "a private channel"
+            : "a channel"
           : null,
       project: responsibility.projectId
         ? (projects.find((p) => p.id === responsibility.projectId)?.key ?? null)
@@ -644,7 +648,7 @@ function ResponsibilityForm({
   responsibility?: ResponsibilityEntity;
   onDone: () => void;
 }) {
-  const { organization, projects } = useWorkspace();
+  const { organization, projects, directory } = useWorkspace();
   const { parts } = organization;
   const { repositories } = useCodeHosts();
   const { list: channels } = useChannels();
@@ -710,10 +714,15 @@ function ResponsibilityForm({
     const { part } = responsibilityEventMeta[e];
     return !part || parts[part] || e === event;
   });
-  // Channels the owner can read (to listen) and post in (to report).
+  // Channels the owner can read (to listen) and post in (to report), of the
+  // place the responsibility is read in.
+  const place = projectId === NONE ? placeOfAgent(agent) : projectId;
   const readable = channels.filter(
     (c) =>
-      c.kind !== "direct" && !c.archivedAt && (c.kind === "public" || c.member),
+      c.kind !== "direct" &&
+      !c.archivedAt &&
+      (c.kind === "public" || c.member) &&
+      mayName(directory, place, c.projectId),
   );
   const postable = readable.filter((c) => c.member);
   const inScope = projects.filter(

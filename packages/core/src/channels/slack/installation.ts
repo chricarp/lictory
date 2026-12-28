@@ -3,6 +3,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import { slackCredentialProblems } from "@lictory/core/channels/slack/credentials";
+import { rowReadable } from "@lictory/core/domain/project-access";
 import {
   authorize,
   isAdmin,
@@ -186,15 +187,28 @@ export function signingSecret(row: InstallationRow): string {
   );
 }
 
-async function linkedCount(db: Database | Tx, organizationId: string) {
+// The linked channels that exist for this person.
+async function linkedCount(
+  db: Database | Tx,
+  userId: string,
+  organizationId: string,
+) {
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(s.channelExternalLink)
+    .innerJoin(
+      s.channel,
+      and(
+        eq(s.channel.organizationId, s.channelExternalLink.organizationId),
+        eq(s.channel.id, s.channelExternalLink.channelId),
+      ),
+    )
     .where(
       and(
         eq(s.channelExternalLink.organizationId, organizationId),
         eq(s.channelExternalLink.source, "slack"),
         isNull(s.channelExternalLink.unlinkedAt),
+        rowReadable(userId, organizationId, s.channel.projectId),
       ),
     );
   return row?.count ?? 0;
@@ -212,7 +226,10 @@ export async function readSlackConnection(
   return db.transaction(async (tx) => {
     const membership = await authorize(tx, userId, organizationId);
     const row = await installationOf(tx, organizationId);
-    const connection = summary(row, await linkedCount(tx, organizationId));
+    const connection = summary(
+      row,
+      await linkedCount(tx, userId, organizationId),
+    );
     if (!isAdmin(membership)) return { connection, manifest: null, urls: null };
     const [org] = await tx
       .select({ name: s.organization.name })
@@ -331,7 +348,7 @@ export async function saveSlackApp(
     });
     return summary(
       await installationOf(tx, organizationId),
-      await linkedCount(tx, organizationId),
+      await linkedCount(tx, userId, organizationId),
     );
   });
 }
@@ -456,15 +473,17 @@ export async function completeSlackInstall(
         "conflict",
         "Another Slack installation started meanwhile. Start it again.",
       );
-    // Another workspace than the one already linked would orphan links.
-    if (current.teamId && current.teamId !== granted.teamId) {
-      const links = await linkedCount(tx, organizationId);
-      if (links)
-        throw new DomainError(
-          "conflict",
-          `Lictory channels are linked to channels of ${current.teamName ?? "another workspace"}. Unlink them before installing in another workspace.`,
-        );
-    }
+    // Another workspace than the connected one would orphan links. Refused
+    // whether or not there are any: this person may not see them all.
+    if (
+      current.teamId &&
+      current.teamId !== granted.teamId &&
+      current.status !== "disconnected"
+    )
+      throw new DomainError(
+        "conflict",
+        `Lictory is connected to ${current.teamName ?? "another workspace"}. Disconnect Slack before installing in another workspace.`,
+      );
     await tx
       .update(s.slackInstallation)
       .set({
