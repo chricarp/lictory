@@ -801,16 +801,30 @@ void test("pull requests get layered checks behind one required Verify gate", ()
     }
   ).strategy!.matrix!.check!;
   const lint = groups.filter((group) => group.group === "lint");
-  const named = lint.flatMap((group) =>
-    group.paths!.startsWith(".") ? [] : [group.paths!],
-  );
+  // A group lints one directory without what a group inside it lints; the
+  // last one is everything the others do not lint.
+  const roots = lint.flatMap((group) => {
+    const root = group.paths!.split(" ")[0]!;
+    return root === "." ? [] : [root];
+  });
+  const without = (root: string, inside: string[]) =>
+    [root, ...inside.map((path) => `--ignore-pattern ${path}/**`)].join(" ");
+  const inside = (path: string, root: string) => path.startsWith(`${root}/`);
   assert.deepEqual(
     lint.map((group) => group.paths),
     [
-      ...named,
-      [".", ...named.map((path) => `--ignore-pattern ${path}/**`)].join(" "),
+      ...roots.map((root) =>
+        without(
+          root,
+          roots.filter((path) => inside(path, root)),
+        ),
+      ),
+      without(
+        ".",
+        roots.filter((path) => !roots.some((root) => inside(path, root))),
+      ),
     ],
-    "the last lint group is everything the others do not lint",
+    "together the lint groups lint every file once",
   );
   assert.ok(runs("static").some((run) => run.includes("eslint $LINT_PATHS")));
   // Every domain test file runs, in parallel; browser shards split the suite.
