@@ -1,241 +1,190 @@
 ---
 title: Machines
-description: Connect a computer to run coding agents, check its tasks, update the service and remove it.
+description: Connect a computer or server where agents work, prepare your repository, and limit what agents reach.
 ---
 
-A machine runs coding agents for your organization. The `lictory-machine`
-program connects out to Lictory over HTTPS. You don't need to open a port
-on the machine. Each attempt runs in its own container.
+A machine connects out to Lictory over HTTPS, so you open no port on it. It runs
+each attempt in its own container and pushes the branch itself.
 
-You can connect a **personal** machine for agents you own. An organization
-administrator can also connect a machine **for everyone**. Agents that
-[work in Lictory](/factory/agents#in-lictory) need no machine.
-
-## What you need
-
-For a server, we recommend a dedicated Linux host with systemd, Docker, Git and curl. Start with
-two cores, 4 GB of memory and 20 GB of free disk for one session. Allow room
-for repository copies, images and tools. Keep this host separate from your
-[Lictory server](/self-hosting/install) in production.
-
-The machine needs access to your server, code host, container registry and
-the npm registry for coding tools. Use an HTTPS address that the machine can
-resolve and trust. On a private network, allow the machine to reach the
-server on port 443. Check separately that your code host can send webhooks.
-
-## Coding tools
-
-Open **Machines → Coding tools** to see the installed version on each machine,
-the target version and the latest release. An administrator can choose
-**Change** to update now, stay on a version, or turn a tool off. **Go back**
-appears when a previous version is available. It pauses automatic updates
-until you choose **Update automatically** or take another update.
+```mermaid
+flowchart TD
+  M[Your machine] -->|HTTPS, outbound| L[Lictory]
+  M -->|Pushes the branch| H[Code host]
+  M -->|Starts| C[Container for one attempt]
+  C -->|Filtered| I[Internet]
+```
 
 ## Connect a machine
 
-1. Open **Machines → Connect a machine**. Choose **A Linux server** or
-   **This computer (Docker)**. If you're an administrator,
-   choose **For everyone** or **Only for me**.
-2. Choose **Show command** and copy the command to the machine's terminal.
-   The registration token works once and expires in an hour. Keep the
-   command private, including in terminal history.
-3. Run the command. The Linux service needs sudo access. The Docker
-   installation needs permission to use Docker.
-   Leave the dialog open to see the machine's name when it connects.
-4. Choose **Continue set-up** to go back to the steps that are left, or
-   **View machine** to check its coding tools and sign-ins. In
-   **Organization settings → Models**, connect a provider or a coding
-   plan for your agents.
+1. Open **Machines → Connect a machine**.
+2. Choose **A Linux server** or **This computer (Docker)**. An administrator also
+   chooses **For everyone** or **Only for me**.
+3. Choose **Show command** and run it on the machine. It works once, for one
+   hour. Keep it private.
+4. Wait for the dialog to say the machine is connected, then choose **Continue
+   set-up**.
 
-![Connect a machine: Where will it run, with A Linux server and This computer (Docker), Whose agents can run here, with For everyone and Only for me, and Show command](/screenshots/factory-connect-machine.webp)
+![Connect a machine: a Linux server or this computer, for everyone or only for me, and Show command](/screenshots/detail-connect-machine.webp)
 
-### This computer (Docker)
+|             | A Linux server                      | This computer (Docker)                                           |
+| ----------- | ----------------------------------- | ---------------------------------------------------------------- |
+| **For**     | Work that keeps running             | Trying it out; it stops when the computer sleeps or Docker quits |
+| **Needs**   | systemd, Docker, Git, curl and sudo | Docker with Linux containers; on Windows, a WSL terminal         |
+| **Updates** | Automatic, from your Lictory server | [By command](#update)                                            |
 
-Use Docker with Linux containers on an Apple silicon or Intel Mac, Windows
-with Docker Desktop and WSL integration, or Linux without systemd. On Windows,
-paste the command into a WSL terminal. On macOS you can also use OrbStack or
-Colima with its Docker runtime. Choose a local Docker context.
+Plan two cores, 4 GB of memory and 20 GB of disk for each task that runs at the
+same time. The machine must reach Lictory, your code host, a container registry
+and the npm registry. In production, keep it apart from the Lictory server.
 
-**Only for me** is the default. The machine controls your Docker daemon,
-which can give it full control of the computer. Connect only to a server
-you trust. The machine mounts the Docker socket and keeps its credential,
-mirrors and sign-ins in a named volume. Each attempt gets its own volume,
-with no host folders or socket. The same network and resource limits apply.
-Set aside memory, CPU and disk in your Docker virtual machine for your tasks.
+<Callout type="warn" title="Trust in both directions">
+  The machine uses Docker, which can give it full control of the computer.
+  Connect only to a Lictory server you trust. Whoever controls the machine can
+  read the code and the secrets it receives.
+</Callout>
 
-Closing the lid or quitting Docker makes this machine unavailable. Another
-eligible machine can take over from a saved checkpoint. Otherwise the task
-waits until a machine returns. Unsaved work since the last checkpoint can
-be lost. For work that needs to keep running, use a server.
+## Prepare a repository
 
-Docker starts the machine again when it starts. To update it, use your own
-Lictory address in this command. Updates are manual.
+A project administrator opens **Project settings → Agents' environment**.
+Changes apply to new tasks.
 
-```sh title="Update the container"
-curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --update
-```
+| Setting           | What to enter                                                                                                                          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| **Setup**         | A command to run before the agent starts, such as `npm ci`; at most 30 minutes. The image is your `devcontainer.json`'s, or Lictory's. |
+| **Services**      | PostgreSQL, MySQL, Redis or another image, fresh for each task                                                                         |
+| **Variables**     | Plain values, such as `NODE_ENV=test`. They can appear in logs.                                                                        |
+| **Secrets**       | Values of at least 8 characters, never shown again                                                                                     |
+| **Allowed hosts** | A narrower list than the machine's, one host per line. `registries` stands for the common package registries.                          |
+| **Tools (MCP)**   | A server address or a local command. Refer to a secret as `${DOCS_KEY}`.                                                               |
+| **Skills**        | Instructions with a name, such as how to run the browser tests                                                                         |
 
-To remove the container and its data, stop taking work, let tasks finish
-and run the following command. Then choose **Remove** in Machines to revoke
-its credential. Docker keeps shared images in its cache.
+![The environment of a project: the setup command, a PostgreSQL service and a secret that only setup reads](/screenshots/detail-machine-environment.webp)
 
-```sh title="Remove the container"
-curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --remove
-```
+A secret is **Setup only** unless you choose **Setup and agent**, which lets the
+agent and every command it runs read it. Setup with secrets runs on the default
+branch. Read-only tasks receive no secrets. Personal machines receive none until
+a project administrator turns on **Allow on personal machines**. Turning it off
+does not take back what a machine already has.
 
-For the machine installed by the [trial](/self-hosting/try), use the trial's
-own stop, update and removal commands.
+## Limit what agents reach
 
-### A Linux server
+The container has no root rights, no Docker socket and a read-only system. It
+reaches the public internet, but no private network. An agent can send what it
+reads to any host it reaches, so narrow the list for sensitive code. Edit
+`/etc/lictory-machine/machine.env`, then run
+`sudo systemctl restart lictory-machine`:
 
-The installer checks the downloaded bundle against the checksum from your server. It gets Node from the engine image. Append `--image IMAGE` to use your own engine image.
+| Setting                        | Default                              | Meaning                                                                                            |
+| ------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `LICTORY_MACHINE_EGRESS`       | `public`                             | `allowlist` allows only the hosts below. `open` allows everything, private networks too: avoid it. |
+| `LICTORY_MACHINE_EGRESS_ALLOW` | `registries` with `allowlist`        | Hosts separated by commas. Name a private host in full.                                            |
+| `LICTORY_MACHINE_SLOTS`        | One per 2 cores and 4 GB, at most 16 | Tasks at the same time                                                                             |
 
-The machine takes its computer's name by default. To choose another name,
-append `--name atlas` to the install command. To use an existing user's
-rootless Docker, append `--rootless-user <user>`.
+The machine gets access to the task's repository only while the task runs, where
+your code host can issue such a credential. Otherwise it gets the token you
+stored ([code hosts](/integrations/code-hosts)).
 
-To keep the token out of the command line, run the installer without it
-and paste just the token at the prompt. Replace the example address with
-your Lictory address throughout this guide.
+With a provider key, the agent gets a temporary key and yours stays on the
+server. The login of a coding plan is on the machine, where the agent can read
+it: use a provider key for code you do not trust. Your CI may run a branch
+before anyone reads it, so limit its credentials too.
 
-```sh title="Install with a prompt for the token"
-curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh
-```
+## Coding tools
 
-### Run without the service
+Lictory installs Claude Code, Codex, GitHub Copilot, OpenCode and Pi on the
+machine and keeps them current. Under **Machines → Coding tools**, an
+administrator updates a tool, stays on one version, goes back or turns it off.
 
-If you already have the standalone `lictory-machine` program, select
-**Already installed?** to get the command to connect and start it. Use
-Git and Docker or Podman. For Podman, first run
-`export LICTORY_MACHINE_RUNTIME=podman` in the same shell.
+## Check a machine
 
-You can also pass the token on standard input. Run these commands as the
-same user each time. Only the first connection needs a token.
+**Machines** shows whether it is ready, its tasks, tool versions and sign-ins. On
+a Linux server:
 
-```sh title="Connect and start in a terminal"
-lictory-machine connect --url https://lictory.example.com --name atlas --token-stdin < token-file
-lictory-machine doctor
-lictory-machine start
-```
-
-Keep the terminal open. Stopping the program saves running work and
-returns it to Lictory. Start it again with `lictory-machine start`.
-
-## Check the service
-
-Open **Machines** to see which machines are ready, what they run and
-how many tasks they can take. Select a machine for its report, recent
-tasks, coding tool versions and sign-ins. If it stops responding, check
-the service and its log on that machine.
-
-```sh title="Check the installed service"
+```sh
 sudo lictory-machine status
 sudo lictory-machine doctor
 sudo journalctl -u lictory-machine -n 50
 ```
 
-The service reads settings from `/etc/lictory-machine/machine.env`.
-After a change, restart it with `sudo systemctl restart lictory-machine`.
-Use `sudo systemctl stop lictory-machine` and
-`sudo systemctl start lictory-machine` to stop and start it separately.
-
-## Inside the sandbox
-
-Treat repository contents and model output as untrusted. A session runs
-without root privileges or the Docker socket. Its system files are
-read-only. The machine checks out the code and pushes the branch from
-outside the container. With a provider API key, the agent receives a
-temporary key for the model gateway. The provider key stays on the server.
-
-- Anyone who controls the machine can read the code it runs. Docker access
-  can give control of the host. Containers share its kernel. Do not clone a
-  connected machine or share its credential.
-- A coding plan's login stays on the machine, but the tool can read it.
-  For repositories you do not trust, use a provider API key through the
-  gateway. Revoke a compromised login at the provider too.
-- Every agent in one container can read what you give it. Keep credentials
-  out of setup commands. Give setup only the secrets it needs. A scan for
-  secret values can miss an encoded or changed value.
-- CI can run a branch before a person reads it. Limit the credentials
-  available to those workflows. Require the checks you rely on at the code
-  host. Protect the server, its backups and the keys used to encrypt data.
-
-## What agents can reach
-
-By default, the container's proxy allows public internet addresses and
-refuses private networks, loopback and cloud metadata. What an agent can
-read, it may send to a host it can reach. To restrict outbound requests,
-edit `/etc/lictory-machine/machine.env` and restart the service.
-
-- Set `LICTORY_MACHINE_EGRESS=allowlist`.
-- List the allowed hosts, for example
-  `LICTORY_MACHINE_EGRESS_ALLOW=registries,git.example.com`.
-- Set `LICTORY_MACHINE_SLOTS=1` to run one session at a time.
-
-`registries` covers common package registries. Name a private host in full.
-Include hosts needed by your coding plan. The project can narrow the list.
-The machine always allows access to Lictory. Avoid `open`, which allows
-everything the machine can reach. The slot count limits concurrent
-sessions. By default the machine budgets two cores and 4 GB per slot.
-
-Run `sudo systemctl restart lictory-machine` to apply changes.
-Follow the log with `sudo journalctl -u lictory-machine -f`.
+On this computer, run `docker logs lictory-machine`.
 
 ## When work stops
 
-- **Connection failed.** Check the server address, certificate and Docker
-  service. If the token expired or was spent, get another in **Machines**.
-- **A task stays queued.** Read its reason. Check free disk, available
-  slots, the coding tool, model connection and budget. A plan must be signed
-  in on a machine that can run this agent.
-- **A download fails.** Check the refused host in the log against both the
-  machine and project settings. If a coding tool stops updating, check
-  access to the package registry from the machine and server.
-- **A machine goes offline.** Another eligible machine can continue from
-  the last saved checkpoint. Work since that checkpoint may need repeating.
-  If the code host cannot take a push, Lictory keeps the saved work for
-  another publication attempt.
+| You see                      | Do this                                                                                     |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| The machine does not connect | Check the address, its certificate and Docker. If the command expired, create another.      |
+| A task stays queued          | Read its reason: disk (5 GB must be free), slots, the coding tool, the model or the budget. |
+| A download fails             | Find the refused host in the log. Allow it on the machine and in the project.               |
+| The machine goes offline     | Another machine continues from the last save. Work after that save is repeated.             |
 
-## Take a machine out of service
+## Pause or stop
 
-You can manage a personal machine you own. Administrators can manage
-every machine in the organization.
+| Action                  | Effect                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| **Stop taking work**    | Current tasks finish; no new ones start. Use it before maintenance.                                       |
+| **Take out of service** | Work stops now. Other machines continue from the last save.                                               |
+| **Put back**            | The machine takes work again.                                                                             |
+| **Stop all agents**     | On **Agents**, for administrators: stops all agents and automatic merges until **Let agents work again**. |
 
-- **Stop taking work** lets current tasks finish. Use it before maintenance.
-- **Take out of service** stops work here immediately. Other machines can
-  continue from the last save. Changes since that save may be lost.
-- **Put back** lets the machine accept work again.
-
-To stop agents across the organization, an administrator can choose
-**Stop all agents** on **Agents** or in the command palette. Open questions
-stay open. New work and automatic merges wait until an administrator
-chooses **Let agents work again**.
+You manage your personal machines; administrators manage all of them.
 
 ## Update
 
-The Linux service takes updates from your Lictory server automatically.
-To update or repair it yourself, run the installer again. A connected
-machine keeps its identity and needs no new token.
+A Linux server updates itself. To update or repair it now, run the installer
+again with your own address; no token is needed. Add `-s -- --no-updates` to stay
+on that version.
 
-```sh title="Update or repair the service"
+<Tabs items={["A Linux server", "This computer (Docker)"]}>
+<Tab value="A Linux server">
+
+```sh
 curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh
-sudo lictory-machine version
 ```
 
-Append `-s -- --no-updates` after `sudo sh` to stay on that version.
-Set `LICTORY_MACHINE_UPDATES="true"` in the service settings and restart
-it to take automatic updates again.
+</Tab>
+<Tab value="This computer (Docker)">
+
+```sh
+curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --update
+```
+
+</Tab>
+</Tabs>
+
+For the machine of the [trial](/self-hosting/try), use the trial's own commands.
 
 ## Remove
 
-Choose **Stop taking work** and let the tasks finish. On the machine,
-uninstall the Linux service and remove its local settings and data.
+Choose **Stop taking work** and let the tasks finish. Run the command, then
+choose **Remove** in **Machines** to revoke the machine's credential. If the
+machine is lost, **Remove** alone is enough.
 
-```sh title="Uninstall the service"
+<Tabs items={["A Linux server", "This computer (Docker)"]}>
+<Tab value="A Linux server">
+
+```sh
 curl -fsSL https://lictory.example.com/api/machine/install.sh | sudo sh -s -- --uninstall
 ```
 
-Docker and the engine image remain installed. In **Machines**, select the
-machine and choose **Remove** to revoke its credential. You can do this
-even if the machine is lost. To connect it again, use a new registration
-command.
+</Tab>
+<Tab value="This computer (Docker)">
+
+```sh
+curl -fsSL https://lictory.example.com/api/machine/docker.sh | sh -s -- --remove
+```
+
+</Tab>
+</Tabs>
+
+## Installer options
+
+Append these to the Linux command, after the token:
+
+| Option                 | Use                                                                     |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `--name atlas`         | Another name than the computer's                                        |
+| `--image IMAGE`        | Your own engine image                                                   |
+| `--rootless-user USER` | That user's rootless Docker, so the machine does not control the server |
+
+Run the installer without a token to type it at a prompt instead. Without systemd,
+choose **Already installed?** for the command that connects and starts the
+standalone program, also with Podman (`LICTORY_MACHINE_RUNTIME=podman`).

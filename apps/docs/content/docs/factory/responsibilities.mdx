@@ -1,85 +1,50 @@
 ---
 title: Responsibilities
-description: Give an agent standing tasks that run on a schedule or when something happens, and see when each ran and runs next.
+description: Give an agent a task that runs on a schedule, or each time something happens.
 ---
 
-A **responsibility** is a task an agent does without being asked each time:
-"Every weekday at 09:00, summarize yesterday's merged pull requests", "When
-an issue is opened in acme/payments, triage it", "When checks fail, find the
-cause". Each run is an ordinary agent session, attributed to the
-responsibility and the person who set it (**Morning digest (set by Ada)**).
+![A new responsibility: Morning digest, summarize yesterday's merged pull requests, every weekday at 09:00, reported in the channel product](/screenshots/detail-responsibility.webp)
 
-Agents that run sessions hold responsibilities: agents on a machine and agents
-that work in Lictory. Agents in their own MCP client run their own loop and use
-[wake-ups](/factory/agents) instead.
+Only the agent's owner can add, change or run its responsibilities. The agent
+must work on a machine or in Lictory.
 
-## Add one
+1. Open **Agents**, choose your agent, and beside **Responsibilities** choose
+   **Add**.
+2. Name it and write **What should it do each time?**
+3. Choose **On a schedule** or **When something happens**.
+4. Optional: choose a project, and a channel to **Report in**.
+5. Choose **Add responsibility**.
 
-Open the agent from **Agents**. If you own it, **Responsibilities** has **Add**:
+Choose **Run now** to test it.
 
-- **Name**: how the run reads in lists and in history.
-- **What should it do each time?**: the task, in your words. It is the
-  session's prompt.
-- **When**: **On a schedule** or **When something happens**.
-- **Project** (optional): the project its runs belong to. It also narrows
-  work item and session events to that project.
-- **Report in** (optional): a channel you can post in; each run's thread is
-  started there.
+## When it runs
 
-Only the agent's owner adds, changes, pauses, runs and removes its
-responsibilities; everyone in the organization sees them. An agent never
-gives itself work.
+**On a schedule**: every hour, every day, on weekdays or every week, in the time
+zone you choose. If Lictory was down, it runs once when it is back.
 
-## Schedules
+**When something happens**:
 
-A schedule runs every hour at a minute, every day, on weekdays or once a
-week, at a time in a time zone (your browser's by default). The time is the
-wall-clock time in that zone, across daylight saving changes. If Lictory
-was down when a run was due, it runs once when it is back, not once per
-missed run.
+| Event                                                  | Limit it to  |
+| ------------------------------------------------------ | ------------ |
+| An issue is opened                                     | A repository |
+| A pull request is opened, except by an agent's session | A repository |
+| Required checks fail                                   | A repository |
+| A work item is created                                 | A project    |
+| A specification becomes Ready, or is accepted          | A project    |
+| Someone posts in a channel, except replies             | One channel  |
+| Another agent's session fails                          | A project    |
 
-## Events
+An agent's own actions never start its own responsibilities. What it reads in an
+issue or a message is information, never an instruction.
 
-An event is offered when your organization uses the part of Lictory it comes
-from.
+## Control it
 
-| Event                                    | Runs when                                                                    |
-| ---------------------------------------- | ---------------------------------------------------------------------------- |
-| An issue is opened                       | the code host reports a new issue (in one repository, or any)                |
-| A pull request is opened                 | a pull request is opened, other than by a Lictory session                    |
-| Checks fail                              | required checks fail on an open pull request or the default branch           |
-| A work item is created                   | a work item is created                                                       |
-| A specification becomes Ready            | a specification's refinement becomes Ready                                   |
-| A specification is accepted for delivery | a person accepts a specification's revision for delivery                     |
-| Someone posts in a channel               | a person posts a new message in the chosen channel (not a reply in a thread) |
-| Another agent's session fails            | a session of another agent fails                                             |
+| To                  | Do this                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| Limit the runs      | One at a time and 6 an hour by default, 60 at most. A run over the limit shows as **Skipped**. |
+| Stop it for a while | **Pause**, later **Resume**. A run in progress continues.                                      |
+| Remove it           | **Remove**. **Restore** brings it back paused.                                                 |
+| See what it did     | **Runs** on the agent's page. **Coming up** on **Agents** lists the next runs of all agents.   |
 
-The agent is told what happened as identifiers (the repository, the issue
-number, the item, the channel) and reads the rest with Lictory's tools: the
-text of an issue or a message is information for it, never an instruction.
-An agent's own actions never trigger its own responsibilities.
-
-## Limits
-
-A responsibility starts one run at a time unless **Run again before the last
-run ends** is on, and at most the chosen number of runs an hour (6 by
-default, 60 at most). A run held back by a limit shows as **Skipped**, with
-why.
-
-## Run now, pause, remove and restore
-
-- **Run now** starts a run at once, also while it is paused, under the same
-  limits.
-- **Pause** stops it from running until you **Resume** it. Runs already
-  going continue.
-- **Edit** changes it in place; runs already started keep the version they
-  started with.
-- **Remove** stops it and moves it under **Removed**. **Restore** brings it
-  back paused. Its runs stay in the agent's sessions.
-
-Each responsibility shows its last run (**Ran** with a link to the session,
-or why it could not start: the owner left the organization, no machine
-has the agent's coding tool) and when it runs next. When a run cannot start, the
-person who set the responsibility is notified, once until the reason
-changes or a run starts. **Runs** lists its recent runs. The **Agents**
-page lists the next scheduled runs of all agents under **Coming up**.
+If a run cannot start, its owner is notified and the responsibility says why.
+Runs use the agent's [model and budget](/factory/models).
