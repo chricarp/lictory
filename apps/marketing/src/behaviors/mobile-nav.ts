@@ -5,7 +5,7 @@
 // rings and skips the motion (data-keyboard).
 export function enhanceMobileNav(root: HTMLElement) {
   const trigger = root.querySelector<HTMLButtonElement>(":scope > button");
-  const panel = root.querySelector<HTMLElement>(".mobile-nav-panel");
+  const panel = root.querySelector<HTMLElement>(":scope > nav");
   if (!trigger || !panel) return () => undefined;
   let open = false;
 
@@ -51,7 +51,7 @@ export function enhanceMobileNav(root: HTMLElement) {
   };
   // Observe the breakpoint from the start, including a quick trip to desktop
   // and back. Read the event's value rather than the later viewport size.
-  const desktop = window.matchMedia("(min-width: 960px)");
+  const desktop = window.matchMedia("(min-width: 821px)");
   const resize = (event: MediaQueryListEvent) => {
     if (event.matches) setOpen(false);
   };

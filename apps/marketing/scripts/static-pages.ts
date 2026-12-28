@@ -1,16 +1,11 @@
-// Publishes the website's content pages (guides, comparisons, legal notices,
-// /download…) without the React runtime. After `next build` exports the site,
-// those pages are server-rendered HTML whose only client code is behaviors on
-// that markup (src/behaviors) and the consent manager, so they need no
+// Publishes the website without the React runtime. After `next build` exports
+// it, every page is server-rendered HTML whose only client code is behaviors
+// on that markup (src/behaviors) and the consent manager, so none needs
 // hydration: this replaces Next.js's scripts and the page's inline React
 // Server Components payload with one small module (scripts/static/site.ts) that
 // runs the same behaviors and loads the consent manager on its own.
 //
-// The landing page (its scenes are React) and the not-found page (its
-// artwork) keep the runtime, and a client navigation from them still reaches
-// the other pages through their exported payloads (`*.txt`).
-//
-// The build fails when a content page renders a client component that is not
+// The build fails when a page renders a client component that is not
 // known to work without React (STATIC_CLIENT_COMPONENTS), or when anything of
 // Next.js's runtime is left in a published page.
 //
@@ -24,11 +19,8 @@ import { build } from "esbuild";
 const root = process.argv[2];
 if (!root) throw new Error("Usage: static-pages.ts <export directory>");
 
-/** Pages that keep the React runtime. */
-const RUNTIME_PAGES = new Set(["index.html", "404.html", "_not-found.html"]);
-
 /**
- * Client components a content page may render: their markup works as it is
+ * Client components a page may render: their markup works as it is
  * (links), they render nothing in HTML (the consent manager, behaviors), or
  * scripts/static/site.ts does what React did for them.
  */
@@ -43,10 +35,6 @@ const STATIC_CLIENT_COMPONENTS = new Set([
   "ViewportBoundary",
   "MetadataBoundary",
   "IconMark",
-  // The not-found boundary of the root layout (only rendered on 404 pages).
-  "Button",
-  "StatusPage",
-  "StateIllustration",
   "SiteBehaviors",
   "SiteConsent",
   "PrivacyPreferencesButton",
@@ -158,14 +146,13 @@ const problems: string[] = [];
 let published = 0;
 for (const file of htmlFiles(root)) {
   const page = path.relative(root, file);
-  if (RUNTIME_PAGES.has(page)) continue;
   const html = readFileSync(file, "utf8");
   const unknown = [...clientComponents(flightData(html))].filter(
     (name) => !STATIC_CLIENT_COMPONENTS.has(name),
   );
   if (unknown.length) {
     problems.push(
-      `${page} renders client components that need React: ${unknown.join(", ")}. Give them a behavior (src/behaviors) or keep the runtime for the page (RUNTIME_PAGES).`,
+      `${page} renders client components that need React: ${unknown.join(", ")}. Give them a behavior (src/behaviors).`,
     );
     continue;
   }

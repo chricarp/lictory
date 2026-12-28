@@ -41,7 +41,7 @@ test("search engines and AI assistants can discover the public website", async (
   expect(overview).toContain("/guides/definition-of-ready.md)");
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("| Approvals bound to a specific revision | Yes |");
-  expect(full).toContain("### Do we have to leave Slack, Jira or GitHub?");
+  expect(full).toContain("### Do we have to leave GitHub?");
   expect(full).toContain("### Lictory vs Jira");
   expect(full).toContain("### Lictory vs Slack + Jira");
   expect(full).toContain("| Run agents |");
@@ -115,18 +115,6 @@ test("the landing page describes itself with structured data", async ({
     await expect(
       page.getByRole("heading", { name, exact: true }),
     ).toBeAttached();
-
-  // The stack comparison is in the page for crawlers at every width: the
-  // table on wide screens, the cards on phones.
-  await expect(
-    page.getByRole("rowheader", {
-      name: "Permissions and audit",
-      includeHidden: true,
-    }),
-  ).toBeAttached();
-  await expect(
-    page.locator(".stack-cards").getByText("Permissions and audit"),
-  ).toBeAttached();
 });
 
 test("guides and comparisons are linked, indexable and described", async ({
@@ -134,45 +122,17 @@ test("guides and comparisons are linked, indexable and described", async ({
   request,
 }) => {
   await page.goto("/");
-  // Click only once the landing page has hydrated. A click that arrives
-  // earlier is replayed by React as a client navigation after hydration starts,
-  // and the landing page's server-rendered <head> metadata, which React never
-  // adopted, is left behind: the comparison would show two canonical links.
-  // Crawlers load each page fresh and never see this.
-  // Network silence only suggests hydration; React attaching its fiber to
-  // the link is the boundary this test depends on.
   const footer = page.getByRole("navigation", { name: "Footer", exact: true });
   const link = footer.getByRole("link", { name: "Lictory vs Jira" });
-  await expect
-    .poll(() =>
-      link.evaluate((a) =>
-        Object.keys(a).some((key) => key.startsWith("__reactFiber$")),
-      ),
-    )
-    .toBe(true);
   await link.click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Lictory vs Jira" }),
   ).toBeVisible();
   await expect(page).toHaveTitle(/^Lictory vs Jira: /);
-  // Client navigation replaces the previous page's metadata; exactly one
-  // canonical link must remain once it settles. Each link is reported with its
-  // parent, so a rare failure shows whether the previous page's link survived
-  // or this page's was mounted twice.
-  await expect
-    .poll(
-      () =>
-        page
-          .locator('link[rel="canonical"]')
-          .evaluateAll((links) =>
-            links.map(
-              (link) =>
-                `${link.getAttribute("href")} in <${link.parentElement?.localName}>`,
-            ),
-          ),
-      { message: "exactly one canonical link, the comparison's" },
-    )
-    .toEqual([expect.stringMatching(/\/compare\/jira in <\w+>$/)]);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/compare\/jira$/,
+  );
   await expect(
     page.getByRole("rowheader", {
       name: "Approvals bound to a specific revision",

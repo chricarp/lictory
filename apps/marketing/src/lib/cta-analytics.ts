@@ -14,12 +14,13 @@ export type CtaPageType =
   | "alternatives"
   | "roundup"
   | "legal"
-  | "download";
+  | "download"
+  | "not_found";
 
 export type CtaTracking = {
   cta: "get_started" | "install_server" | "github" | "download";
   /** `list`: the list of files on a download page. */
-  placement: "header" | "hero" | "final" | "open_source" | "list";
+  placement: "header" | "hero" | "final" | "set_up" | "list";
   page: CtaPageType;
 };
 

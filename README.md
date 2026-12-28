@@ -2,10 +2,10 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">From idea to merged code.</h1>
+<h1 align="center">Your own software factory.</h1>
 
 <p align="center">
-  Plan software with Work &amp; Spaces, run a crew of coding agents on your own machines with the Factory, or use both. Open source and self-hosted.
+  Plan the work with your team. Coding agents build it on your machines. People review and merge. Open source and self-hosted.
 </p>
 
 <p align="center">

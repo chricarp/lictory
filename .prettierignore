@@ -19,9 +19,6 @@ skills-lock.json
 !.agents/skills/test-lictory-app/
 !.agents/skills/triage-red-run/
 
-# The Stageshow kit the website's illustrations run on
-apps/marketing/src/vendor
-
 .next-e2e
 test-results
 playwright-report

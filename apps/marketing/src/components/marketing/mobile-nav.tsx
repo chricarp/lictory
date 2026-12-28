@@ -1,11 +1,18 @@
-import Link from "next/link";
-import { ChevronRight, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
+
+import {
+  SiteNavLink,
+  type NavLink,
+} from "@lictory/marketing/components/marketing/nav-link";
+import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 
 // Server-rendered closed; behaviors/mobile-nav.ts opens and closes it.
 export function MobileNav({
   links,
+  page,
 }: {
-  links: readonly (readonly [string, string])[];
+  links: readonly NavLink[];
+  page: CtaPageType;
 }) {
   return (
     <div className="mobile-nav" data-mobile-nav="">
@@ -13,23 +20,14 @@ export function MobileNav({
         type="button"
         aria-label="Open navigation"
         aria-expanded={false}
-        aria-controls="mobile-sections"
+        aria-controls="mobile-menu"
       >
-        <Menu aria-hidden className="nav-menu-icon" />
-        <X aria-hidden className="nav-close-icon" />
+        <Menu aria-hidden />
+        <X aria-hidden />
       </button>
-      <nav
-        id="mobile-sections"
-        aria-label="Mobile sections"
-        className="mobile-nav-panel"
-        aria-hidden
-        inert
-      >
-        {links.map(([label, href]) => (
-          <Link key={href} href={href}>
-            {label}
-            <ChevronRight aria-hidden />
-          </Link>
+      <nav id="mobile-menu" aria-label="Menu" aria-hidden inert>
+        {links.map((link) => (
+          <SiteNavLink key={link.href} link={link} page={page} />
         ))}
       </nav>
     </div>

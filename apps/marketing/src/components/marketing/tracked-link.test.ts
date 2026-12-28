@@ -30,7 +30,7 @@ void test("a click on a tracked link reports the CTA without preventing navigati
   };
   const link = TrackedLink({
     href: repositoryUrl,
-    tracking: { cta: "github", placement: "open_source", page: "home" },
+    tracking: { cta: "github", placement: "set_up", page: "home" },
     children: "View on GitHub",
   }) as ReactElement<Record<string, unknown>>;
   // The destination is untouched; the link carries what it reports.
@@ -74,7 +74,7 @@ void test("a click on a tracked link reports the CTA without preventing navigati
       {
         event: "cta_clicked",
         cta: "github",
-        placement: "open_source",
+        placement: "set_up",
         page_type: "home",
         href: repositoryUrl,
       },

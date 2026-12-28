@@ -93,22 +93,28 @@ primary actions and accents; see [organization branding](./branding.md).
 
 ## The public website
 
-The website uses the same language: Geist headlines set tight, mono eyebrow
-labels with an orange dot, black pill calls to action, and product
-illustrations framed in hatched trays. It follows the visitor's light or dark
-preference; one ink band marks the agent section.
+lictory.com and docs.lictory.com have their own look: large type, one flat
+orange, and small isometric people and agents at work. Its colors and heading
+type are in `packages/ui/src/sites.css`; the marketing site's header, buttons,
+footer and text pages are in `apps/marketing/src/app/styles.css`.
 
-Color and motion belong to the product illustrations, not the chrome. Each
-contributor in the hero's branch graph keeps one color wherever it appears.
+- **Orange is a field, never an accent on text.** Text on it is ink: white on
+  this orange has too little contrast. The home page is orange where it starts
+  and where it ends. Pages of text are white.
+- **Headings** are Special Gothic 600, set tight. Everything else is Geist.
+- **Scenes** (`packages/ui/src/scenes`, `<Scene name="…" />`) are drawn in code
+  on one 2:1 grid and rendered on the server. People are round, agents are
+  square, work moves on a line, and a black gate is a person's decision. A scene
+  shows something the product does; it is not decoration for an empty corner.
+- **Product pictures** are the application's own window with one example, PAY-2,
+  from plan to merge. They show what the application shows.
+- **Motion** is the line in the first picture: one step, then a pause. It has a
+  pause button and stands still under reduced motion.
+- **One look in both themes.** The website is light whatever the system says;
+  the documentation follows the reader's theme.
 
-Illustrations are built with the upstream [Stageshow kit](https://github.com/benjitaylor/skills/tree/main/stageshow)
-(`apps/marketing/src/vendor/stageshow`): the product's own window, in the
-product's tokens, with only the words the story needs and short, quiet
-supporting sentences around them (never skeleton bars, which read as
-unfinished). Each tells one story from real product concepts and capability
-names, plays once when it comes into view, ends on its result and offers Replay.
-With reduced motion it shows that result as a still frame. A window sits in a
-hatched tray, a gutter in from its edge, and fades out at its foot.
+The website's pages ship without the React runtime: what moves or answers a
+click is a small behavior on server-rendered markup (`apps/marketing/src/behaviors`).
 
 ## Application illustrations
 

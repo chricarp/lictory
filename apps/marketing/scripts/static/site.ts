@@ -8,7 +8,7 @@ import { requestPrivacyPreferences } from "@lictory/marketing/components/consent
 // buttons, and the consent manager (its banner, dialog and PostHog loader)
 // once the page has loaded, as on the other pages.
 
-enhancePage(document, location.pathname);
+enhancePage(document);
 
 document.addEventListener("click", (event) => {
   if ((event.target as Element | null)?.closest?.("[data-privacy-preferences]"))
