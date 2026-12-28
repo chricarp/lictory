@@ -2,7 +2,10 @@
 // the sitemap and llms.txt, so search engines and AI assistants read one story.
 
 import { openSource } from "@lictory/marketing/lib/open-source";
-import { comparisons } from "@lictory/marketing/content/comparisons";
+import {
+  compareIndexPath,
+  comparisons,
+} from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
 import { roundups } from "@lictory/marketing/content/roundups";
 import { configuredOrigin } from "@lictory/marketing/lib/origin";
@@ -113,7 +116,7 @@ export const publicPages: readonly PublicPage[] = [
     path: "/agents",
     title: "Set up Lictory with your agent",
     description:
-      "Ask Claude Code or Codex for a rollout plan based on your repository and the way your team works.",
+      "Paste one line into Claude Code or Codex. It reads your repository and answers with a plan for your team.",
     changeFrequency: "monthly",
     priority: 0.9,
   },
@@ -121,9 +124,20 @@ export const publicPages: readonly PublicPage[] = [
     path: "/download",
     title: "Download Lictory",
     description:
-      "The Lictory desktop app for macOS, Windows and Linux. It opens your team’s own Lictory server.",
+      "The desktop app for macOS, Windows and Linux. It opens your team’s own Lictory server.",
     changeFrequency: "monthly",
     priority: 0.8,
+  },
+  {
+    path: compareIndexPath,
+    title: "Compare Lictory with other tools",
+    description:
+      "Lictory next to Jira, Linear, Slack, Plane, OpenProject and Taiga, and which open-source or requirements tool to choose.",
+    changeFrequency: "monthly",
+    priority: 0.8,
+    lastModified: latest(
+      [...comparisons, ...roundups].map((item) => item.updated),
+    ),
   },
   ...comparisons.map((item): PublicPage => ({
     path: `/compare/${item.slug}`,
@@ -145,7 +159,7 @@ export const publicPages: readonly PublicPage[] = [
     path: "/guides",
     title: "Guides for software teams and their agents",
     description:
-      "Guides on reviewing requirements, writing acceptance criteria, defining readiness, refining the backlog asynchronously and running coding agents on your own machines.",
+      "Checklists and examples for reviewing requirements, writing acceptance criteria, refining a backlog and running coding agents. Useful with any tool.",
     changeFrequency: "monthly",
     priority: 0.7,
     lastModified: latest(guides.map((item) => item.updated)),

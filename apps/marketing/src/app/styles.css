@@ -1,7 +1,8 @@
 /* The website's look: white pages, black type set tight, one orange field at
    the start and end of the home page, and the scene kit's people and agents.
    One deliberate look, in both system themes. The home page's own styles are
-   in components/landing/landing.css. */
+   in components/landing/landing.css, every other page's in
+   components/marketing/pages.css. */
 @layer ui-sdk;
 @import "tailwindcss";
 @import "../../../../packages/ui/src/sites.css";
@@ -281,6 +282,10 @@
     margin-bottom: 6px;
     font-weight: 600;
   }
+  .site-footer nav p a {
+    padding: 0;
+    color: inherit;
+  }
   .site-footer :is(a, button) {
     padding-block: 4px;
     text-align: left;
@@ -302,222 +307,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
-  }
-
-  /* Pages of text: guides, comparisons, downloads. */
-  .marketing-article {
-    padding-block: clamp(20px, 3vw, 44px) clamp(80px, 9vw, 136px);
-  }
-  .marketing-article > div {
-    max-width: 760px;
-    margin-inline: auto;
-  }
-  .marketing-article :is(h1, h2) {
-    font-family: var(--site-display);
-    font-weight: 600;
-    letter-spacing: -0.026em;
-    line-height: 1.04;
-    text-wrap: balance;
-  }
-  .marketing-article h1 {
-    font-size: clamp(42px, 6vw, 68px);
-    letter-spacing: -0.032em;
-    line-height: 0.98;
-  }
-  .marketing-article h2 {
-    font-size: clamp(28px, 3vw, 36px);
-  }
-  .marketing-article h3 {
-    font-size: 20px;
-    font-weight: 600;
-    letter-spacing: -0.015em;
-  }
-  .site-trail {
-    color: var(--site-text-quiet);
-    font-size: 15px;
-  }
-  .site-trail :is(ol, li) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-  .site-trail svg {
-    width: 14px;
-    height: 14px;
-  }
-  .site-trail a:hover {
-    color: var(--site-text);
-    text-decoration: underline;
-    text-underline-offset: 4px;
-  }
-  .article-heading {
-    margin-top: clamp(28px, 4vw, 48px);
-  }
-  .article-heading > h1 + p {
-    margin-top: 20px;
-    color: var(--site-text-quiet);
-    font-size: clamp(19px, 1.7vw, 22px);
-    line-height: 1.42;
-    letter-spacing: -0.014em;
-    text-wrap: pretty;
-  }
-  .article-date {
-    margin-top: 16px;
-    color: var(--site-text-quiet);
-    font-size: 15px;
-  }
-
-  .prose {
-    margin-top: 20px;
-    font-size: 18px;
-    line-height: 1.6;
-  }
-  .prose:has(> h2:first-child) {
-    margin-top: 60px;
-  }
-  .article-heading + .prose {
-    margin-top: 40px;
-  }
-  .prose > * + * {
-    margin-top: 18px;
-  }
-  .prose h2 {
-    margin-top: 56px;
-  }
-  .prose > h2:first-child {
-    margin-top: 0;
-  }
-  .prose h3 {
-    margin-top: 36px;
-  }
-  .prose :is(h2, h3) + * {
-    margin-top: 12px;
-  }
-  .prose :is(ul, ol) {
-    padding-left: 24px;
-  }
-  .prose ul {
-    list-style: disc;
-  }
-  .prose ol {
-    list-style: decimal;
-  }
-  .prose li {
-    padding-left: 4px;
-  }
-  .prose li + li {
-    margin-top: 8px;
-  }
-  .prose strong {
-    font-weight: 600;
-  }
-  .prose code {
-    padding: 0.1em 0.35em;
-    border-radius: 6px;
-    background: var(--site-field);
-    font-size: 0.88em;
-    overflow-wrap: anywhere;
-  }
-  .prose pre {
-    padding: 18px 22px;
-    border-radius: 14px;
-    background: var(--site-field);
-    font-size: 15px;
-    white-space: pre-wrap;
-  }
-  .prose pre code {
-    padding: 0;
-    background: none;
-    font-size: inherit;
-  }
-  .prose table {
-    width: 100%;
-    font-size: 16px;
-    line-height: 1.5;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-  .prose tr {
-    border-bottom: 1px solid var(--site-line);
-    vertical-align: top;
-  }
-  .prose :is(th, td) {
-    padding-block: 14px;
-  }
-  .prose th {
-    width: 34%;
-    padding-right: 20px;
-    font-weight: 600;
-  }
-  .prose blockquote {
-    padding: 18px 22px;
-    border-radius: 14px;
-    background: var(--site-field);
-  }
-  .prose a,
-  .article-next p a {
-    text-decoration: underline;
-    text-decoration-thickness: 1.5px;
-    text-underline-offset: 4px;
-  }
-  .prose a {
-    text-decoration-color: var(--site-orange);
-  }
-  .prose a:hover {
-    text-decoration-color: currentColor;
-  }
-
-  .link-card {
-    display: block;
-    padding: 18px 20px;
-    border-radius: 14px;
-    background: var(--site-field);
-    transition: background-color 150ms;
-  }
-  .link-card:hover {
-    background: #e4e7eb;
-  }
-  .link-card > span {
-    display: block;
-    color: var(--site-text-quiet);
-    font-size: 16px;
-  }
-  .link-card > span:first-child {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 4px;
-    color: var(--site-text);
-    font-size: 18px;
-    font-weight: 580;
-    letter-spacing: -0.015em;
-    line-height: 1.3;
-  }
-  .link-card svg {
-    width: 18px;
-    height: 18px;
-    flex: none;
-  }
-
-  /* What to do after reading. */
-  .article-next {
-    margin-top: 72px;
-    padding: clamp(24px, 4vw, 40px);
-    border-radius: 24px;
-    background: var(--site-orange);
-    color: var(--site-ink);
-  }
-  .article-next p {
-    margin-top: 10px;
-    max-width: 32em;
-  }
-  .article-next .site-actions {
-    margin-block: 22px 18px;
-  }
-  .article-next .site-actions + p {
-    font-size: 15px;
   }
 
   /* The page that does not exist. */

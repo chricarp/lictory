@@ -71,6 +71,10 @@ test("guides and comparisons have Markdown versions for AI assistants", async ({
   );
   expect(comparison).toContain("## Frequently asked questions");
   expect((await request.get("/guides.md")).status()).toBe(200);
+  // The index leads an agent to the Markdown of every comparison.
+  expect(await (await request.get("/compare.md")).text()).toMatch(
+    /\]\(https?:\/\/[^/]+\/compare\/jira\.md\)/,
+  );
   expect((await request.get("/compare/unknown.md")).status()).toBe(404);
 
   await page.goto("/guides/definition-of-ready");
@@ -183,6 +187,7 @@ test("guides and comparisons are linked, indexable and described", async ({
     "/guides",
     "/guides/definition-of-ready",
     "/guides/coding-agents-on-your-own-machines",
+    "/compare",
     "/compare/linear",
     "/compare/slack-and-jira",
   ])
@@ -202,20 +207,13 @@ test("the stack comparison and the machines guide are pages of their own", async
     /\/compare\/slack-and-jira$/,
   );
   // Where the stack is stronger, the table says so.
-  const hosted = page.getByRole("row", {
-    name: /A service the vendor hosts for you/,
-  });
-  await expect(hosted.getByRole("img", { name: "No" })).toBeVisible();
-  await expect(hosted.getByRole("img", { name: "Yes" })).toBeVisible();
-  // Facts about Slack and Jira name their sources.
-  for (const name of ["Slack", "Jira"])
-    await expect(
-      page
-        .getByRole("table", {
-          name: /Licensing, hosting and pricing/,
-        })
-        .getByRole("columnheader", { name, exact: true }),
-    ).toBeVisible();
+  const apps = page.getByRole("row", { name: /Marketplace/ });
+  await expect(apps.getByRole("img", { name: "No" })).toBeVisible();
+  await expect(apps.getByRole("img", { name: "Yes" })).toBeVisible();
+  // Each product of the stack has its own price, and names its sources.
+  const price = page.getByRole("row", { name: /^Price/ });
+  for (const name of ["Slack:", "Jira:"])
+    await expect(price).toContainText(name);
   await expect(
     page.getByRole("link", { name: "Data residency" }),
   ).toHaveAttribute("href", "https://slack.com/help/articles/360035633934");
@@ -223,7 +221,7 @@ test("the stack comparison and the machines guide are pages of their own", async
   const markdown = await request.get("/compare/slack-and-jira.md");
   expect(markdown.status()).toBe(200);
   expect(await markdown.text()).toContain(
-    "| A service the vendor hosts for you | No | Yes |",
+    "| Marketplace of third-party apps | No | Yes |",
   );
 
   await page.goto("/guides/coding-agents-on-your-own-machines");
@@ -242,4 +240,52 @@ test("the stack comparison and the machines guide are pages of their own", async
   expect(guide.headers().link).toMatch(
     /^<https?:\/\/[^/]+\/guides\/coding-agents-on-your-own-machines>; rel="canonical"$/,
   );
+});
+
+test("the comparisons have an index, linked from the footer", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Footer", exact: true })
+    .getByRole("link", { name: "Compare", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/compare$/);
+  const main = page.getByRole("main");
+  for (const path of [
+    "/compare/jira",
+    "/compare/slack-and-jira",
+    "/alternatives/jira",
+    "/self-hosted-jira-alternative",
+    "/best-requirements-management-tools",
+  ])
+    await expect(main.locator(`a[href="${path}"]`)).toBeVisible();
+  await main.getByRole("link", { name: /^Lictory vs Linear/ }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "Compare" }),
+  ).toHaveAttribute("href", "/compare");
+});
+
+test("the agents page gives people the prompt and agents the playbook", async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/agents");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Copy prompt" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^Read https:\/\/lictory\.com\/agents\.md\./);
+  await expect(main.locator('a[href="/agents.md"]')).toBeVisible();
+  // It is none of the pages the header links to.
+  await expect(page.getByRole("banner").locator("[aria-current]")).toHaveCount(
+    0,
+  );
+  const playbook = await request.get("/agents.md");
+  expect(playbook.headers()["content-type"]).toContain("text/markdown");
+  expect(await playbook.text()).toMatch(/^# Set up Lictory at your company\n/);
 });

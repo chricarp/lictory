@@ -10,6 +10,7 @@ import { track } from "@lictory/core/lib/analytics/client";
 export type CtaPageType =
   | "home"
   | "guide"
+  | "agents"
   | "comparison"
   | "alternatives"
   | "roundup"

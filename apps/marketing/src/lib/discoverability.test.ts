@@ -108,13 +108,16 @@ void describe("search discoverability", () => {
     );
   });
 
-  void test("comparison breadcrumbs skip the missing /compare index", () => {
+  void test("comparison breadcrumbs pass through the comparisons index", () => {
     const breadcrumb = publicPageStructuredData("/compare/jira")["@graph"].find(
       (node) => node["@type"] === "BreadcrumbList",
     ) as {
       itemListElement: Array<{ item?: string }>;
     };
-    assert.equal(breadcrumb.itemListElement.length, 2);
+    assert.deepEqual(
+      breadcrumb.itemListElement.map((crumb) => crumb.item),
+      [absoluteUrl("/"), absoluteUrl("/compare"), undefined],
+    );
   });
 
   void test("JSON-LD can never close its script element", () => {
