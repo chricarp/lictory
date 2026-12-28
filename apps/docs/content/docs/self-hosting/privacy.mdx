@@ -1,50 +1,45 @@
 ---
 title: Privacy and telemetry
-description: A self-hosted installation sends no telemetry. Data leaves the server only for the services you configure.
+description: Lictory sends no usage telemetry to the project.
 ---
 
-A self-hosted Lictory sends no telemetry to the Lictory project or anyone
-else. zero-cache's anonymous usage telemetry is disabled, and zero-cache has
-no route to the internet. Outbound connections happen only for what you
-configure:
+For dictation, the browser sends live audio directly to OpenAI or short clips through Lictory to your chosen speech provider.
 
-| Setting                                                          | What leaves the server                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AI providers (admin console, `LICTORY_AI_*` or `OPENAI_API_KEY`) | Content sent to the language model you configure (reviews, Litto, hosted agents). Dictation audio to the speech-to-text provider you configure: live OpenAI dictation streams from the browser to OpenAI; other providers receive short clips through your server, which keeps nothing. Dictation off: `LICTORY_TRANSCRIPTION_PROVIDER=none`, or **No dictation** in the console. See [AI providers](/self-hosting/ai-providers) |
-| Code hosts, Slack and connectors                                 | API calls and webhook replies to GitHub, GitLab, Bitbucket, Slack and remote MCP connectors configured by an organization administrator                                                                                                                                                                                                                                                                                          |
-| Event webhooks                                                   | Identifier-only wake-up payloads to external webhook URLs allowed by the organization's security policy ([agent events](/reference/agent-events))                                                                                                                                                                                                                                                                                |
-| `POSTHOG_PROJECT_TOKEN` + `POSTHOG_HOST`                         | Product analytics: browser events via your `/relay` route, server events                                                                                                                                                                                                                                                                                                                                                         |
-| `RESEND_*` or `SMTP_*`                                           | Transactional and notification email                                                                                                                                                                                                                                                                                                                                                                                             |
-| `S3_*` or `R2_*`                                                 | Uploaded files                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `GOOGLE_*`, `MICROSOFT_*`, `OIDC_*`                              | Sign-in through those identity providers                                                                                                                                                                                                                                                                                                                                                                                         |
-| `ACME_EMAIL`, `BACKUP_*`, alert and ping URLs                    | Certificate issuance, encrypted backups, alerts and monitoring pings                                                                                                                                                                                                                                                                                                                                                             |
+```mermaid
+flowchart TD
+  B(Browser) -->|Live| O[OpenAI Realtime]
+  B -->|Clips| L[Lictory API]
+  L --> S[Speech provider]
+```
 
-The `lictory` command also reaches out, sending nothing about your
-installation: `install`, `upgrade`, `upgrade --check` and `doctor` ask
-GitHub's API for your channel's newest release (anonymous; `GITHUB_TOKEN`
-raises the rate limit), and releases pull their images from your registry
-(`ghcr.io` by default). Without that access, installing and upgrading cannot
-find releases; everything else works and `doctor` only warns.
+## What leaves the installation
 
-Uploaded documents are converted to text on your server; scanned PDFs are
-rejected rather than sent to a hosted OCR service. Content is sent only to the
-AI provider your instance administrators connected, never to another vendor
-and never as a fallback.
+| Destination                                                  | Data                                                                                                                                               |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Language model](/self-hosting/ai-providers)                 | Context for reviews, Litto and agents goes to the installation provider or the organization's [shared model](/factory/models). No fallback vendor. |
+| Speech provider                                              | Lictory stores no audio. Choose **No dictation** or set `LICTORY_TRANSCRIPTION_PROVIDER=none` in an environment-managed setup.                     |
+| Code hosts, Slack and remote MCP connectors                  | API requests and webhook responses for integrations your organization connects                                                                     |
+| [Agent webhooks](/reference/agent-events)                    | Identifiers to destinations your organization's security policy allows                                                                             |
+| [Signup webhook](/self-hosting/configuration#signup-webhook) | New account and organization identifiers                                                                                                           |
+| SMTP or Resend                                               | Transactional email and notifications                                                                                                              |
+| S3 or R2                                                     | Attachments, transferred directly by browsers                                                                                                      |
+| Google, Microsoft or OIDC                                    | Sign-in requests                                                                                                                                   |
+| External PostgreSQL                                          | Database traffic over TLS, including replication                                                                                                   |
+| ACME, backup storage and monitoring                          | Certificate requests, contact address, database backups, failure details and pings                                                                 |
+| PostHog (off by default)                                     | [Browser and server analytics](/self-hosting/configuration#analytics).                                                                             |
 
-Analytics are off unless configured, and then follow the consent mode you
-choose ([analytics](/self-hosting/configuration#analytics)).
+Lictory extracts text from documents locally and rejects scanned PDFs without sending them to an OCR service. Compose disables Zero telemetry. With bundled PostgreSQL, zero-cache has no internet route.
+
+## Release checks
+
+The bootstrap, installation, upgrades, `upgrade --check` and `doctor` can query GitHub Releases. Requests use no account by default. `GITHUB_TOKEN` supports private releases and higher rate limits.
+
+Docker pulls release images from your registry (default `ghcr.io`) and base images from Docker Hub. Without outbound access, release discovery fails. A running installation keeps serving and `doctor` warns.
 
 ## Your installation's legal notices
 
-Your installation's terms and privacy notice are yours. Lictory ships none
-and never links to the lictory.com notices. Publish your own and set
-`LEGAL_TERMS_URL` and `LEGAL_PRIVACY_URL`
-([legal notices](/self-hosting/configuration#legal-notices)); without them
-the app shows no acceptance notice at sign-up and no legal links.
+Publish [your own terms and privacy notice](/self-hosting/configuration#legal-notices). Without them, the app shows no acceptance text or legal links.
 
-This documentation site is not an installation. Like lictory.com, it counts
-visits with PostHog through its own `/relay` (your browser never contacts
-PostHog directly), without cookies unless you accept them in the banner, and
-never sends search terms or copied text. The
-[privacy notice](https://lictory.com/privacy) for both Lictory websites lists
-what is collected and every cookie they use.
+## This documentation site
+
+The [website privacy notice](https://lictory.com/privacy) covers docs.lictory.com and lictory.com. Both count visits with PostHog through `/relay`, without analytics cookies until consent. Neither sends search terms or copied text.

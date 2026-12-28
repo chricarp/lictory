@@ -1,66 +1,62 @@
 ---
 title: Develop Lictory
-description: Run Lictory from a checkout to change it, the tests that prove a change, and how contributions are reviewed.
+description: Start a local checkout, verify a change and prepare a contribution to the MIT-licensed project.
 ---
-
-Lictory is open source under the MIT license. To change it, run it from a
-checkout; to run it for a team, [self-host a release](/self-hosting) instead.
 
 ## Run it locally
 
-You need [Bun](https://bun.sh) at the version in `package.json`, Node.js 24,
-Docker, Git, `jq` and `openssl`, on macOS or Linux (on Windows, inside WSL2).
-Give Docker at least 8 GB of memory.
+Install Node.js 24 and the [Bun](https://bun.sh) version in `package.json` first. You also need Git, Docker with Compose, `jq` and `openssl`. Give Docker at least 8 GB of memory.
 
 ```sh
 git clone https://github.com/chricarp/lictory.git && cd lictory
 bun install --frozen-lockfile
-bun run dev:env               # .env for this machine
-docker compose up -d --wait   # PostgreSQL, migrations, zero-cache, Mailpit, MinIO
-bun run dev                   # the app, API, worker, collaboration service and website
+bun run dev:env
+docker compose up -d --wait
+bun run dev
 ```
 
-| What               | Where                                                |
-| ------------------ | ---------------------------------------------------- |
-| The application    | http://localhost:3000                                |
-| The website        | http://localhost:3100                                |
-| Emails (Mailpit)   | http://localhost:8025                                |
-| This documentation | `bun run --cwd apps/docs dev`, http://localhost:3200 |
+With default ports, the startup line looks like this.
 
-`bun run dev:env` creates `.env` from `.env.example` and fits it to the
-machine: beside another checkout, or when another program holds a port, it
-gives this checkout its own Compose project and moves every port by the same
-offset (defaults plus 10000: the application is then http://localhost:13000).
-On Linux it also turns on the host-network fallback when a firewall keeps
-Docker from reaching the host. It prints what it changed; rerunning keeps what
-still works.
+```text
+Starting: app http://localhost:3000, website http://localhost:3100, API health http://localhost:3002/healthz (readiness /readyz). Ctrl-C stops everything.
+```
 
-`--wait` returns once every service is ready. `bun run dev` then checks that
-zero-cache can reach the API and explains the fix when it cannot.
+| Service                                                     | Default localhost port |
+| ----------------------------------------------------------- | ---------------------- |
+| App, API, worker health, collaboration                      | 3000, 3002, 3003, 3004 |
+| Website                                                     | 3100                   |
+| Docs, started separately with `bun run --cwd apps/docs dev` | 3200                   |
+| Mailpit inbox and SMTP                                      | 8025 and 1025          |
+| PostgreSQL and zero-cache                                   | 5432 and 4848          |
+| MinIO and its console                                       | 9000 and 9001          |
 
-The development `.env` lets anyone sign up. Connect a language model in `.env`
-(a cloud key or local Ollama) or in **Admin console → AI providers** after
-signing in; optional integrations (single sign-on, email providers) stay off
-until you set their variables.
+Compose runs migrations and starts the database, sync, mail and object storage. Ctrl-C stops the development processes. Use `docker compose down` to stop the containers.
 
-The repository's dev container works with VS Code Dev Containers, GitHub
-Codespaces and the `devcontainer` CLI, with the same commands.
+## First sign-in
 
-## Prove a change
+1. Open the app and sign up. Verify your address in Mailpit.
+2. To administer the instance, run `bun run admin grant <email>` with your verified address in a second terminal.
+3. Connect a [model](/self-hosting/ai-providers) in `.env` or under **Admin console → AI providers**.
 
-`bun run check` runs lint, types, formatting and unused-code checks;
-`bun run test:domain` the domain tests; `bun run test:e2e` the browser
-workflows. Pick the lowest tier that proves the behavior. The
-[development runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/development.md)
-has the full verification sequence, the services the browser suite needs,
-and troubleshooting.
+Development defaults allow anyone to sign up and create organizations. Keep this checkout private and use synthetic data. For team use, [install a release](/self-hosting/install).
 
-## Contribute
+## Verify and contribute
 
-Read the [contribution guide](https://github.com/chricarp/lictory/blob/main/CONTRIBUTING.md)
-first: small, obvious fixes can go straight to a pull request; larger fixes
-and features start with an issue the maintainers have agreed to. Each pull
-request solves one problem and says how it was verified. The product
-principles in
-[`AGENTS.md`](https://github.com/chricarp/lictory/blob/main/AGENTS.md) apply to
-every change, by people and coding agents alike.
+| Task                                     | Command               |
+| ---------------------------------------- | --------------------- |
+| Lint, types, formatting and unused code  | `bun run check`       |
+| Domain tests                             | `bun run test:domain` |
+| Browser workflows                        | `bun run test:e2e`    |
+| Before pushing or opening a pull request | `bun run verify`      |
+
+Follow [AGENTS.md](https://github.com/chricarp/lictory/blob/main/AGENTS.md) and the [contribution guide](https://github.com/chricarp/lictory/blob/main/CONTRIBUTING.md). Small, obvious fixes can go straight to review. Get maintainer agreement in an issue before larger fixes or features.
+
+Test at the lowest tier that proves the behavior. Keep each pull request to one problem and include verification results.
+
+## Local setup
+
+| You see                         | Do this                                                                                                                                                                                                                                             |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows paths or shell errors   | Use Linux, macOS or WSL2 with the checkout inside Linux. Verification needs Bash 4+. The dev container supports VS Code, Codespaces and the `devcontainer` CLI.                                                                                     |
+| Port in use or another checkout | Rerun `bun run dev:env`. It creates `.env` from `.env.example` when missing, keeps working settings, separates Compose projects and shifts app and service ports together in steps of 10000. Read the printed URLs.                                 |
+| zero-cache cannot reach the API | Check `docker compose logs migrate zero-cache`. On Linux, rerun `bun run dev:env` for the host-network fallback, then restart Compose. See the [development runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/development.md). |
