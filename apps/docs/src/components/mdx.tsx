@@ -1,27 +1,15 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import { Pre } from "fumadocs-ui/components/codeblock";
-import {
-  ImageZoom,
-  type ImageZoomProps,
-} from "fumadocs-ui/components/image-zoom";
 import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import type { MDXComponents } from "mdx/types";
 import type { ComponentProps } from "react";
 
 import { TrackedCodeBlock } from "@lictory/docs/components/analytics";
-import { Cli, CliNotice, CliReference } from "@lictory/docs/components/cli";
-import {
-  AgentWorkplaces,
-  FactoryLoop,
-  ReadyToDone,
-} from "@lictory/docs/components/factory";
-import { Lifecycle } from "@lictory/docs/components/lifecycle";
-import {
-  DirectPublishing,
-  ReviewedChange,
-  SpaceAccess,
-} from "@lictory/docs/components/spaces";
+import { Cli, CliReference } from "@lictory/docs/components/cli";
+import { Diagram, Picture, Scene } from "@lictory/docs/components/figures";
+import { Home } from "@lictory/docs/components/home";
+import { retiredComponents } from "@lictory/docs/lib/markdown";
 
 // A section heading links to itself, and that is all it holds: Fumadocs'
 // copy button sat inside the heading, so a screen reader's headings list
@@ -54,6 +42,11 @@ function heading(As: "h2" | "h3" | "h4" | "h5" | "h6") {
   };
 }
 
+// Replaced by scenes and Mermaid; pages may still name them.
+const retired = Object.fromEntries(
+  retiredComponents.map((name) => [name, () => null]),
+) as Record<(typeof retiredComponents)[number], () => null>;
+
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
@@ -63,9 +56,6 @@ export function getMDXComponents(components?: MDXComponents) {
         <Pre>{props.children}</Pre>
       </TrackedCodeBlock>
     ),
-    // Screenshots open full size on click: detail crops keep their 2x
-    // pixels, so the enlarged view stays sharp.
-    img: (props) => <ImageZoom {...(props as ImageZoomProps)} />,
     h2: heading("h2"),
     h3: heading("h3"),
     h4: heading("h4"),
@@ -76,15 +66,13 @@ export function getMDXComponents(components?: MDXComponents) {
     Tab,
     Tabs,
     Cli,
-    CliNotice,
     CliReference,
-    AgentWorkplaces,
-    FactoryLoop,
-    ReadyToDone,
-    Lifecycle,
-    DirectPublishing,
-    ReviewedChange,
-    SpaceAccess,
+    // lib/mdx/rehype-figures.ts writes these two from Markdown.
+    Picture,
+    Diagram,
+    Scene,
+    Home,
+    ...retired,
     ...components,
   } satisfies MDXComponents;
 }

@@ -67,6 +67,8 @@ where the build removes the original `node_modules` files.
 The initial installed macOS ARM64 tree includes these cases for artifact review:
 
 - Geist fonts: OFL-1.1; caniuse-lite data: CC-BY-4.0.
+- elkjs: EPL-2.0. beautiful-mermaid (MIT) uses it to lay out the documentation's
+  diagrams while the site builds; the site ships only the drawings.
 - lightningcss, axe-core and @postgresql-typed/oids: MPL-2.0 declarations.
 - sharp's libvips binary package: LGPL-3.0-or-later declaration, including its
   own dependencies. [sharp documents these dependencies](https://sharp.pixelplumbing.com/).

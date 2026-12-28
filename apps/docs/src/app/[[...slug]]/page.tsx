@@ -9,7 +9,10 @@ import { createRelativeLink } from "fumadocs-ui/mdx";
 
 import { DocumentationPage } from "@lictory/docs/components/documentation-page";
 import { getMDXComponents } from "@lictory/docs/components/mdx";
+import { PageActions } from "@lictory/docs/components/page-actions";
+import type { DocsPage } from "@lictory/docs/lib/markdown";
 import {
+  assistantLinks,
   indexableRobots,
   markdownPath,
   site,
@@ -27,24 +30,43 @@ export default async function Page(props: PageProps<"/[[...slug]]">) {
   const page = source.getPage(slug);
   if (!page) notFound();
   const Content = page.data.body;
+  if (page.url === "/")
+    return (
+      <main id="nd-page" className="docs-home-page">
+        <Content components={getMDXComponents()} />
+        <StructuredData page={page} />
+      </main>
+    );
   return (
-    <DocumentationPage toc={page.data.toc} full={page.data.full}>
-      <DocsTitle className="docs-title">{page.data.title}</DocsTitle>
-      <DocsDescription className="docs-lede mb-8">
-        {page.data.description}
-      </DocsDescription>
+    <DocumentationPage toc={page.data.toc}>
+      <header className="docs-header">
+        <DocsTitle className="docs-title">{page.data.title}</DocsTitle>
+        <PageActions
+          markdown={markdownPath(page.url)}
+          links={assistantLinks(page.url)}
+        />
+        <DocsDescription className="docs-lede">
+          {page.data.description}
+        </DocsDescription>
+      </header>
       <DocsBody className="docs-body">
         <Content
           components={getMDXComponents({ a: createRelativeLink(source, page) })}
         />
       </DocsBody>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: serializeJsonLd(pageStructuredData(page)),
-        }}
-      />
+      <StructuredData page={page} />
     </DocumentationPage>
+  );
+}
+
+function StructuredData({ page }: { page: DocsPage }) {
+  return (
+    <script
+      type="application/ld+json"
+      dangerouslySetInnerHTML={{
+        __html: serializeJsonLd(pageStructuredData(page)),
+      }}
+    />
   );
 }
 

@@ -1,6 +1,7 @@
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 
 import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
+import { homeMarkdown } from "@lictory/docs/lib/home";
 import { absoluteUrl, site } from "@lictory/docs/lib/site";
 import type { source } from "@lictory/docs/lib/source";
 
@@ -28,6 +29,18 @@ type Placeholder = {
 /** A block of its own, separated from the text around it. */
 const block = (text: string) => `\n\n${text.trim()}\n\n`;
 
+/** Components that pages may still name and that no longer draw anything. */
+export const retiredComponents = [
+  "CliNotice",
+  "AgentWorkplaces",
+  "FactoryLoop",
+  "ReadyToDone",
+  "Lifecycle",
+  "DirectPublishing",
+  "ReviewedChange",
+  "SpaceAccess",
+] as const;
+
 // The components source.ts lists as placeholders, written as plain Markdown.
 // Illustrations repeat what the surrounding text says, so they are dropped.
 const renderers = {
@@ -54,10 +67,6 @@ const renderers = {
     block(
       `\`\`\`sh\n${commandList(attributes.command).map(usage).join("\n")}\n\`\`\``,
     ),
-  CliNotice: () =>
-    block(
-      "> **The lictory CLI:** commands marked _lictory CLI_ run the `lictory` command on the server. Each takes `--env` for another environment on the same server; `lictory <command> --help` lists its options. See the [command reference](/self-hosting/commands).",
-    ),
   CliReference: () =>
     block(
       [
@@ -67,13 +76,9 @@ const renderers = {
         ),
       ].join("\n"),
     ),
-  AgentWorkplaces: () => "",
-  FactoryLoop: () => "",
-  ReadyToDone: () => "",
-  Lifecycle: () => "",
-  DirectPublishing: () => "",
-  ReviewedChange: () => "",
-  SpaceAccess: () => "",
+  Home: () => block(homeMarkdown()),
+  Scene: () => "",
+  ...Object.fromEntries(retiredComponents.map((name) => [name, () => ""])),
 };
 
 /** Root-relative links and images become absolute, so the text stands alone. */
