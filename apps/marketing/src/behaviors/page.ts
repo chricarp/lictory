@@ -9,6 +9,20 @@ import { enhanceMobileNav } from "@lictory/marketing/behaviors/mobile-nav";
  */
 export function enhancePage(root: Document, pathname: string) {
   const cleanups = [trackCtaClicks(root)];
+  const copy = root.querySelector<HTMLButtonElement>("[data-copy-prompt]");
+  const prompt = root.querySelector<HTMLElement>("[data-agent-prompt]");
+  if (copy && prompt) {
+    const onCopy = async () => {
+      try {
+        await navigator.clipboard.writeText(prompt.innerText);
+        copy.textContent = "Copied";
+      } catch {
+        copy.textContent = "Select the prompt and copy it manually";
+      }
+    };
+    copy.addEventListener("click", onCopy);
+    cleanups.push(() => copy.removeEventListener("click", onCopy));
+  }
   for (const header of root.querySelectorAll<HTMLElement>(
     "[data-marketing-header]",
   ))

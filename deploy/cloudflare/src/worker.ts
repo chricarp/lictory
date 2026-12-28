@@ -152,7 +152,43 @@ const notFoundPages = /^\/(404|_not-found)(\.txt)?$/;
 const textDocuments = new Set(["/robots.txt", "/llms.txt", "/llms-full.txt"]);
 
 function isPagePayload(path: string) {
-  return path.endsWith(".txt") && !textDocuments.has(path);
+  return (
+    path.endsWith(".txt") &&
+    !textDocuments.has(path) &&
+    !/^\/llms\/[a-z0-9-]+\.txt$/.test(path)
+  );
+}
+
+// Only an explicit Markdown preference opts in. A wildcard alone (curl,
+// browser subrequests) or an equal preference for HTML gets the HTML page.
+function prefersMarkdown(accept: string | null) {
+  const qualities = new Map<string, number>();
+  for (const range of accept?.toLowerCase().split(",") ?? []) {
+    const [type, ...parameters] = range.split(";").map((value) => value.trim());
+    if (!type) continue;
+    const q = parameters.find((value) => /^q\s*=/.test(value));
+    const weight = q ? Number(q.slice(q.indexOf("=") + 1)) : 1;
+    if (weight >= 0 && weight <= 1)
+      qualities.set(type, Math.max(qualities.get(type) ?? 0, weight));
+  }
+  const markdown = qualities.get("text/markdown") ?? 0;
+  const html = qualities.get("text/html");
+  return (
+    markdown > 0 &&
+    (html !== undefined
+      ? markdown > html
+      : markdown >= (qualities.get("text/*") ?? qualities.get("*/*") ?? 0))
+  );
+}
+
+function varyAccept(headers: Headers) {
+  if (
+    !headers
+      .get("Vary")
+      ?.split(",")
+      .some((value) => ["*", "accept"].includes(value.trim().toLowerCase()))
+  )
+    headers.append("Vary", "Accept");
 }
 
 function permanentRedirect(destination: URL) {
@@ -166,6 +202,7 @@ async function markdown(request: Request, env: Environment, path: string) {
   const asset = await env.ASSETS.fetch(new Request(assetUrl, request));
   if (!asset.ok) return asset;
   const headers = new Headers(asset.headers);
+  varyAccept(headers);
   headers.set("Content-Type", "text/markdown; charset=utf-8");
   const page = path.slice(0, -3).replace(/^\/index$/, "/");
   headers.set("Link", `<${new URL(page, env.SITE_URL)}>; rel="canonical"`);
@@ -189,6 +226,16 @@ export default {
     if (path.startsWith("/markdown/"))
       return new Response(null, { status: 404 });
     if (path.endsWith(".md")) return markdown(request, env, path);
+    const pageRequest =
+      (request.method === "GET" || request.method === "HEAD") &&
+      !path.includes(".") &&
+      !notFoundPages.test(path) &&
+      !path.startsWith("/og/");
+    const twin = path === "/" ? "/index.md" : `${path}.md`;
+    if (pageRequest && prefersMarkdown(request.headers.get("Accept"))) {
+      const result = await markdown(request, env, twin);
+      if (result.status !== 404) return result;
+    }
     let asset: Response;
     if (notFoundPages.test(path)) {
       const notFound = await env.ASSETS.fetch(
@@ -202,6 +249,30 @@ export default {
       asset = await env.ASSETS.fetch(request);
     }
     const headers = new Headers(asset.headers);
+    if (
+      pageRequest &&
+      asset.ok &&
+      headers.get("Content-Type")?.includes("text/html")
+    ) {
+      varyAccept(headers);
+      // Some marketing pages have no Markdown twin. Point to the index on
+      // those pages instead of advertising a nonexistent representation.
+      if (
+        env.SITE_KIND === "docs" ||
+        path === "/agents" ||
+        path === "/guides" ||
+        /^\/(guides|compare|alternatives)\//.test(path)
+      )
+        headers.append(
+          "Link",
+          `<${new URL(twin, env.SITE_URL)}>; rel="alternate"; type="text/markdown"`,
+        );
+      else
+        headers.append(
+          "Link",
+          `<${new URL("/llms.txt", env.SITE_URL)}>; rel="help"; type="text/plain"`,
+        );
+    }
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
     headers.set(

@@ -449,3 +449,73 @@ void test("documentation pages have Markdown versions with a canonical HTML targ
   );
   assert.equal(internal.status, 404);
 });
+
+void test("explicit Markdown preferences honor quality and keep HTML as the default", async () => {
+  const assets = {
+    ...env,
+    ASSETS: {
+      fetch(request: Request) {
+        const path = new URL(request.url).pathname;
+        return Promise.resolve(
+          new Response(path, {
+            status: path === "/markdown/download.md" ? 404 : 200,
+            headers: {
+              "Content-Type": path.endsWith(".md") ? "text/plain" : "text/html",
+              Vary: "Accept-Encoding",
+            },
+          }),
+        );
+      },
+    },
+  };
+  for (const [accept, markdown] of [
+    ["*/*", false],
+    ["text/*", false],
+    ["text/markdown", true],
+    ["text/markdown; q=0", false],
+    ["text/markdown; q=bad", false],
+    ["text/markdown; q=1, text/html", false],
+    ["text/html, text/markdown;q=0.2", false],
+    ["text/html;q=0.1, TEXT/MARKDOWN; Q=0.8", true],
+    ["text/markdown;q=0.2, text/*;q=0.4", false],
+    ["text/markdown, */*", true],
+  ] as const) {
+    const response = await worker.fetch(
+      new Request("https://lictory.com/agents", {
+        headers: { Accept: accept },
+      }),
+      assets,
+    );
+    assert.equal(
+      await response.text(),
+      markdown ? "/markdown/agents.md" : "/agents",
+      accept,
+    );
+    assert.equal(response.headers.get("Vary"), "Accept-Encoding, Accept");
+    assert.equal(
+      response.headers.get("Link"),
+      markdown
+        ? '<https://lictory.com/agents>; rel="canonical"'
+        : '<https://lictory.com/agents.md>; rel="alternate"; type="text/markdown"',
+    );
+  }
+  const request = (path: string) =>
+    new Request("https://lictory.com" + path, {
+      headers: { Accept: "text/markdown" },
+    });
+  const fallback = await worker.fetch(request("/download"), assets);
+  assert.equal(await fallback.text(), "/download");
+  assert.match(fallback.headers.get("Link")!, /llms\.txt/);
+  const home = await worker.fetch(request("/"), {
+    ...assets,
+    SITE_KIND: "docs",
+  });
+  assert.equal(await home.text(), "/markdown/index.md");
+  assert.equal(
+    home.headers.get("Link"),
+    '<https://lictory.com/>; rel="canonical"',
+  );
+  const bundle = await worker.fetch(request("/llms/build.txt"), assets);
+  assert.equal(await bundle.text(), "/llms/build.txt");
+  assert.equal(bundle.headers.has("X-Robots-Tag"), false);
+});
