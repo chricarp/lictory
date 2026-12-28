@@ -3082,7 +3082,7 @@ Options (with --yes):
   --region <region>         AWS region (bedrock)
   --project <id>            Google Cloud project (vertex)
   --location <region>       Google Cloud region (vertex)
-  --structured-output <m>   auto, json-schema, or tool
+  --structured-output <m>   json-schema or json-object (compatible endpoints only)
   --tenant-id <id>          Microsoft Entra tenant id (azure)
   --client-id <id>          Microsoft Entra client id (azure)
   --timeout <seconds>       Model request timeout (30 to 480)
