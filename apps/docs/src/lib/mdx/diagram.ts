@@ -246,7 +246,7 @@ export function drawDiagram(
   assertEveryLineIsDrawn(text);
   const drawing = draw(text, { id, label });
   const direction = /^((?:graph|flowchart)\s+)(LR|RL|TD|TB|BT)\b/;
-  const sideways = /R/.test(direction.exec(text)?.[2] ?? "");
+  const sideways = (direction.exec(text)?.[2] ?? "").includes("R");
   const turned = (to: "TD" | "LR", tight: boolean) =>
     draw(text.replace(direction, `$1${to}`), {
       id: tight ? `${id}-narrow` : id,
