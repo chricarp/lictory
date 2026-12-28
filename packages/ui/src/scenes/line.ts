@@ -19,13 +19,13 @@ export function drawLine(
 ) {
   const tall = layout === "tall";
   const { belt, checks } = tall
-    ? { belt: { from: -13.5, to: 13.5 }, checks: 9.6 }
+    ? { belt: { from: -8.6, to: 13.5 }, checks: 9.6 }
     : { belt: { from: -12, to: 12 }, checks: -17 };
   const hub = tall ? -13.6 : 10;
   const inbound = hub + 2.5;
   const outbound = checks + 2.5;
   const firstGate = tall ? -24.5 : -26;
-  const lastGate = tall ? 25 : 24;
+  const lastGate = tall ? 24.2 : 24;
   const B = Stage.BELT;
 
   const first = () => {
@@ -111,7 +111,7 @@ export function drawLine(
       if (tall)
         drawn.push(
           stage.emerging(
-            opening(-9.5, 2, 3),
+            opening(belt.from, 2, 3.05),
             [0, 40, 0],
             sheet(-13.4) + sheet(-5.4),
           ),
@@ -119,7 +119,7 @@ export function drawLine(
           stage.emerging(
             opening(2.8, 1.75, 3.75),
             [0, 40, 0],
-            parcel(-0.8) + parcel(7.2),
+            parcel(-1.4) + parcel(6.6),
           ),
         );
       else
@@ -127,7 +127,7 @@ export function drawLine(
           stage.emerging(
             opening(-12, 1.6, 4),
             [0, 40, 0],
-            parcel(-7.6) + parcel(0.4),
+            parcel(-8.1) + parcel(-0.1),
           ),
           agent,
           stage.emerging(
@@ -164,7 +164,7 @@ export function drawLine(
             5,
             `<rect width="22.4" height="3" rx=".6" fill="#15130f"/>${lamps(true, 0.85, 1.5, 3.73)}`,
           ),
-      stage.onRight(12.5, checks + 4.5, 4.2, stage.doorway(4, 3.3)),
+      stage.onRight(12.5, checks + 4.35, 4.2, stage.doorway(3.7, 3.3)),
     ].join("");
   };
 
@@ -220,8 +220,8 @@ export function drawLine(
   return tall
     ? [first(), lead(), lanes(), quality(), watcher, last(), merger].join("")
     : [
-        stage.chimney(-8, checks + 0.2, 2, 8),
-        stage.chimney(-3.4, checks + 0.2, 2, 6.2),
+        stage.chimney(-8, checks + 0.2, 2, 6.2),
+        stage.chimney(-3.4, checks + 0.2, 2, 4.8),
         quality(),
         watcher,
         last(),

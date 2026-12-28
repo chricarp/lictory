@@ -24,9 +24,10 @@ export function Scene({
   field?: "light" | "dark" | "orange";
   className?: string;
 }) {
-  const { width, height, k, origin, draw, title: own } = drawings[name];
+  const scene = drawings[name];
+  const { width, height, k, origin, title: own } = scene;
   const stage = new Stage(`scene-${name}`, k, ...origin);
-  const markup = stage.svg(draw(stage));
+  const markup = stage.svg(scene.draw(stage));
   const label = title === true ? own : title;
   return (
     <svg

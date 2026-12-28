@@ -92,7 +92,7 @@ export const drawings = {
     title:
       "A production line: people approve a plan at the first gate, agents build it, checks run, and a person approves the merge at the last gate.",
     width: 1440,
-    height: 560,
+    height: 530,
     k: 13.5,
     origin: [700, 316],
     draw: (s) => drawLine(s, "wide", { before: 140, after: 150 }),
@@ -101,9 +101,9 @@ export const drawings = {
     title:
       "A production line: people approve a plan at the first gate, agents build it, checks run, and a person approves the merge at the last gate.",
     width: 390,
-    height: 470,
+    height: 475,
     k: 7.2,
-    origin: [196, 236],
+    origin: [196, 262],
     draw: (s) => drawLine(s, "tall", { before: 120, after: 130 }),
   },
 
@@ -500,6 +500,39 @@ export const drawings = {
     },
   },
 
+  // Figures in a row, to stand on the edge of a window.
+  person: {
+    title: "A person.",
+    width: 80,
+    height: 76,
+    k: 13,
+    origin: [28, 64],
+    draw: (s) => s.person(0, 0, 0, people.paper),
+  },
+  team: {
+    title: "Three people.",
+    width: 216,
+    height: 76,
+    k: 13,
+    origin: [28, 64],
+    draw: (s) =>
+      [people.blue, people.ink, people.yellow]
+        .map((who, index) => s.person(index * 2.6, index * -2.6, 0, who))
+        .join(""),
+  },
+  trio: {
+    title: "Three agents.",
+    width: 372,
+    height: 104,
+    k: 9,
+    origin: [52, 48],
+    draw: (s) =>
+      [yellow, paper, blue]
+        .map((fill, index) =>
+          s.agent(index * 6.7, index * -6.7, 0, fill, { delay: -index }),
+        )
+        .join(""),
+  },
   task: {
     title: "Three people and three agents around one task.",
     width: 580,
