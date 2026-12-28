@@ -43,9 +43,11 @@ import {
 import { cn } from "@lictory/core/lib/utils";
 import {
   describeStep,
+  stepCounts,
   subjectText,
   summarizeChanges,
   type Change,
+  type Field,
   type ItemRef,
   type KnownEntity,
   type Lookup,
@@ -53,8 +55,10 @@ import {
   type Step,
   type Subject,
 } from "@lictory/platform/components/intelligence/chat/activity";
+import { changeLabel } from "@lictory/platform/components/intelligence/chat/tool-text";
 import { PageCitations } from "@lictory/platform/components/intelligence/citations";
 import { Markdown } from "@lictory/platform/components/items/markdown";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // The steps of one answer, as AI Elements draws them: every step is a line of
 // a Trace (an icon, a title in the step's tense, the thing it touched), and a
@@ -143,7 +147,7 @@ export function Spinner({ className }: { className?: string }) {
 // The assistant is busy with nothing to show yet. Short pauses between steps
 // stay invisible (`delay`) so the transcript does not flicker.
 export function ThinkingLine({
-  label = "Thinking",
+  label = tr("Thinking"),
   delay = 0,
 }: {
   label?: string;
@@ -201,10 +205,10 @@ export function ReasoningStep({
       <TraceIcon>{streaming ? <Spinner /> : <Brain />}</TraceIcon>
       <TraceTitle className={cn("shrink-0", streaming && "font-medium")}>
         {streaming
-          ? "Thinking"
+          ? tr("Thinking")
           : seconds && seconds > 1
-            ? `Thought for ${seconds}s`
-            : "Thought"}
+            ? tr("Thought for {seconds}s", { seconds })
+            : tr("Thought")}
       </TraceTitle>
       {latest && (
         <span className="min-w-0 truncate text-muted-foreground/70">
@@ -264,9 +268,11 @@ export function SubjectChip({ subject }: { subject: Subject }) {
 function titleOf(activity: Activity) {
   const { step, running, failed, declined, awaiting } = activity;
   if (running) return step.running;
-  if (awaiting) return `${step.action} · waiting for you`;
-  if (declined) return `Declined: ${step.action.toLowerCase()}`;
-  if (failed) return `Could not ${step.action.toLowerCase()}`;
+  if (awaiting)
+    return trc("tool", "{action} · waiting for you", { action: step.action });
+  const action = step.action.toLowerCase();
+  if (declined) return trc("tool", "Declined: {action}", { action });
+  if (failed) return trc("tool", "Could not {action}", { action });
   return step.done;
 }
 
@@ -366,15 +372,15 @@ function StepDetail({ activity }: { activity: Activity }) {
       {step.fields.length > 0 && <Fields fields={step.fields} />}
       <Collapsible>
         <CollapsibleTrigger className="text-[11.5px] font-normal text-muted-foreground/80 underline decoration-transparent underline-offset-2 transition-colors after:content-none hover:text-foreground hover:decoration-current">
-          {({ open }) => (open ? "Hide raw data" : "Show raw data")}
+          {({ open }) => (open ? tr("Hide raw data") : tr("Show raw data"))}
         </CollapsibleTrigger>
         <CollapsiblePanel className="mt-2 grid gap-2 text-[11px]">
-          <Raw label="Request" value={part.input} />
+          <Raw label={tr("Request")} value={part.input} />
           {part.state === "output-available" && (
-            <Raw label="Response" value={part.output} />
+            <Raw label={tr("Response")} value={part.output} />
           )}
           {part.state === "output-error" && (
-            <Raw label="Error" value={part.errorText} />
+            <Raw label={tr("Error")} value={part.errorText} />
           )}
         </CollapsiblePanel>
       </Collapsible>
@@ -382,13 +388,13 @@ function StepDetail({ activity }: { activity: Activity }) {
   );
 }
 
-function Fields({ fields }: { fields: [string, string][] }) {
+function Fields({ fields }: { fields: Field[] }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-      {fields.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="min-w-0 break-words text-foreground/85">{v}</dd>
+      {fields.map(({ key, label, value }) => (
+        <div key={key} className="contents">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 break-words text-foreground/85">{value}</dd>
         </div>
       ))}
     </dl>
@@ -432,7 +438,10 @@ export function StepLines({
               <span className="text-[11px]">+</span>
             </TraceIcon>
             <TraceTitle>
-              {hidden} earlier {hidden === 1 ? "step" : "steps"}
+              {tr(
+                { one: "{count} earlier step", other: "{count} earlier steps" },
+                { count: hidden },
+              )}
             </TraceTitle>
           </TraceLine>
         </button>
@@ -468,13 +477,7 @@ export function WorkSummary({
   // An answer watched as it streamed keeps its steps open, so nothing moves
   // under the reader when it completes; history opens folded.
   const [open, setOpen] = useState(watched);
-  const detail = [
-    steps > 0 ? `${steps} ${steps === 1 ? "step" : "steps"}` : null,
-    changes > 0 ? `${changes} ${changes === 1 ? "change" : "changes"}` : null,
-    failed > 0 ? `${failed} failed` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const detail = stepCounts(steps, changes, failed);
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger>
@@ -483,7 +486,9 @@ export function WorkSummary({
             {failed > 0 ? <AlertTriangle /> : <CircleCheck />}
           </TraceIcon>
           <TraceTitle>
-            {ms ? `Worked for ${formatDuration(ms)}` : "Worked"}
+            {ms
+              ? tr("Worked for {time}", { time: formatDuration(ms) })
+              : tr("Worked")}
           </TraceTitle>
           {detail && <TraceDescription>· {detail}</TraceDescription>}
         </TraceLine>
@@ -494,6 +499,14 @@ export function WorkSummary({
     </TraceCollapsible>
   );
 }
+
+// Other records' statuses have no translation and stay as they are.
+const threadStatus = (status: string) =>
+  status === "open"
+    ? trc("feminine", "open")
+    : status === "resolved"
+      ? trc("feminine", "resolved")
+      : status;
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -517,27 +530,31 @@ export function Confirmation({
     part.state === "approval-requested"
       ? part.approval.requestReason
       : undefined;
-  const isId = ([, value]: [string, string]) => uuidPattern.test(value);
+  const isId = ({ value }: Field) => uuidPattern.test(value);
   const ids = step.detail.filter(isId);
   // The thing acted on, as an earlier step read it, so the card says which
   // discussion (or other record) this is and what changes about it.
   const target = ids
-    .map(([label, id]) => ({ label, found: known?.(id) }))
+    .map(({ key, label, value }) => ({ key, label, found: known?.(value) }))
     .find((t) => t.found);
-  const before = (label: string): string | null => {
+  const before = (key: string): string | null => {
     const found = target?.found;
     if (!found) return null;
-    if (label === "Blocking" && found.blocking !== null)
-      return found.blocking ? "Yes" : "No";
-    if (label === "Resolved" && found.status)
-      return found.status === "resolved" ? "Yes" : "No";
+    if (key === "blocking" && found.blocking !== null)
+      return found.blocking ? tr("Yes") : tr("No");
+    if (key === "resolved" && found.status)
+      return found.status === "resolved" ? tr("Yes") : tr("No");
     return null;
   };
   const readable = step.detail
     .filter((field) => !isId(field))
-    .map(([label, value]): [string, string] => {
-      const was = before(label);
-      return [label, was && was !== value ? `${was} → ${value}` : value];
+    .map(({ key, label, value }): Field => {
+      const was = before(key);
+      return {
+        key,
+        label,
+        value: was && was !== value ? `${was} → ${value}` : value,
+      };
     });
   const decide = (approved: boolean) => {
     setDeciding(approved);
@@ -551,7 +568,9 @@ export function Confirmation({
       tabIndex={-1}
       variant="attention"
       role="group"
-      aria-label={`${step.action}: waiting for your approval`}
+      aria-label={tr("{action}: waiting for your approval", {
+        action: step.action,
+      })}
       className="activity-enter items-start"
     >
       <ItemMedia
@@ -569,23 +588,25 @@ export function Confirmation({
           </div>
         )}
         <ItemDescription>
-          {reason ?? "Runs as you once you approve."}
+          {reason ?? tr("Runs as you once you approve.")}
         </ItemDescription>
       </ItemContent>
       {target?.found?.excerpt && (
         <blockquote className="basis-full border-l-2 border-warning/50 pl-3 text-[12.5px] leading-5 text-foreground/85">
           <span className="mb-0.5 block text-[11.5px] font-medium text-muted-foreground not-italic">
-            {target.label === "Thread" ? "Discussion" : target.label}
-            {target.found.status ? ` · ${target.found.status}` : ""}
-            {target.found.blocking ? " · blocking" : ""}
+            {target.key === "threadId" ? tr("Discussion") : target.label}
+            {target.found.status
+              ? ` · ${threadStatus(target.found.status)}`
+              : ""}
+            {target.found.blocking ? ` · ${tr("blocking")}` : ""}
           </span>
           “{target.found.excerpt}”
         </blockquote>
       )}
       {readable.length > 0 && (
         <dl className="grid basis-full gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-[12.5px]">
-          {readable.map(([label, value]) => (
-            <div key={label} className="min-w-0">
+          {readable.map(({ key, label, value }) => (
+            <div key={key} className="min-w-0">
               <dt className="text-[11.5px] font-medium text-muted-foreground">
                 {label}
               </dt>
@@ -611,12 +632,12 @@ export function Confirmation({
               className="size-3 transition-transform duration-150 group-data-open/details:rotate-90"
               aria-hidden
             />
-            Technical details
+            {tr("Technical details")}
           </CollapsibleTrigger>
           <CollapsiblePanel>
             <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-              {ids.map(([label, value]) => (
-                <div key={label} className="contents">
+              {ids.map(({ key, label, value }) => (
+                <div key={key} className="contents">
                   <dt>{label}</dt>
                   <dd className="min-w-0 font-mono text-[11.5px] break-all select-all">
                     {value}
@@ -636,7 +657,7 @@ export function Confirmation({
             onClick={() => decide(false)}
             className="touch:h-11 touch:px-4"
           >
-            {deciding === false ? "Declining…" : "Decline"}
+            {deciding === false ? tr("Declining…") : tr("Decline")}
           </Button>
           <Button
             size="sm"
@@ -645,7 +666,7 @@ export function Confirmation({
             className="touch:h-11 touch:px-4"
           >
             <ShieldCheck className="size-3.5" aria-hidden />
-            {deciding === true ? "Approving…" : step.action}
+            {deciding === true ? tr("Approving…") : step.action}
           </Button>
         </ItemActions>
       </ItemFooter>
@@ -665,7 +686,10 @@ export function Sources({ pages }: { pages: PageEvidence[] }) {
             <FileText />
           </TraceIcon>
           <TraceTitle>
-            Read {pages.length} {pages.length === 1 ? "page" : "pages"}
+            {tr(
+              { one: "Read {count} page", other: "Read {count} pages" },
+              { count: pages.length },
+            )}
           </TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
@@ -687,17 +711,21 @@ export function Failures({
   // edit and send: Litto never retries a failed action on its own.
   onFollowUp?: (prompt: string) => void;
 }) {
-  const prompt = `${activities
-    .map(
-      (a) =>
-        `“${titleOf(a)}” did not complete${a.step.outcome.error ? `: ${a.step.outcome.error}` : "."}`,
-    )
-    .join(" ")} What should we do instead?`;
+  const prompt = [
+    ...activities.map((a) => {
+      const step = titleOf(a);
+      const { error } = a.step.outcome;
+      return error
+        ? tr("“{step}” did not complete: {error}", { step, error })
+        : tr("“{step}” did not complete.", { step });
+    }),
+    tr("What should we do instead?"),
+  ].join(" ");
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2.5">
       <div
         role="list"
-        aria-label="Steps that did not complete"
+        aria-label={tr("Steps that did not complete")}
         className="flex flex-col gap-1.5"
       >
         {activities.map((a) => (
@@ -710,7 +738,8 @@ export function Failures({
               {a.step.subject && <SubjectChip subject={a.step.subject} />}
             </TraceLine>
             <p className="mt-0.5 ml-6 text-[12px] leading-5 text-foreground/75">
-              {a.step.outcome.error ?? "Interrupted before it was confirmed."}
+              {a.step.outcome.error ??
+                tr("Interrupted before it was confirmed.")}
             </p>
           </div>
         ))}
@@ -723,7 +752,7 @@ export function Failures({
             onClick={() => onFollowUp(prompt)}
             className="touch:h-11 touch:px-4"
           >
-            Ask Litto what to do instead
+            {tr("Ask Litto what to do instead")}
           </Button>
         </div>
       )}
@@ -741,7 +770,7 @@ function ChangeLine({ change }: { change: Change }) {
       <TraceIcon className="text-success">
         <Check strokeWidth={3} />
       </TraceIcon>
-      <span className="shrink-0">{change.verb}</span>
+      <span className="shrink-0">{changeLabel(change.verb)}</span>
       {item ? (
         <>
           <span className="shrink-0 font-mono text-[11.5px] text-foreground/80">
@@ -766,7 +795,7 @@ export function Changes({ changes }: { changes: Change[] }) {
   const [open, setOpen] = useState(false);
   if (changes.length <= INLINE_CHANGES)
     return (
-      <Trace aria-label="Changes made" role="list" className="gap-0.5">
+      <Trace aria-label={tr("Changes made")} role="list" className="gap-0.5">
         {changes.map((change, i) => (
           <div role="listitem" key={i}>
             <ChangeLine change={change} />
@@ -776,13 +805,16 @@ export function Changes({ changes }: { changes: Change[] }) {
     );
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen}>
-      <TraceCollapsibleTrigger aria-label="Changes made">
+      <TraceCollapsibleTrigger aria-label={tr("Changes made")}>
         <TraceLine>
           <TraceIcon className="text-success">
             <Check strokeWidth={3} />
           </TraceIcon>
           <TraceTitle className="font-medium text-foreground">
-            Changed {changes.length} items
+            {tr(
+              { one: "Changed {count} item", other: "Changed {count} items" },
+              { count: changes.length },
+            )}
           </TraceTitle>
           <TraceDescription>· {summarizeChanges(changes)}</TraceDescription>
         </TraceLine>

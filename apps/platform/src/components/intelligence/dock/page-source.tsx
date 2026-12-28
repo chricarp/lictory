@@ -10,6 +10,7 @@ import {
   usePublishDockPage,
   type DockPage,
 } from "@lictory/platform/components/intelligence/dock/store";
+import { tr } from "@lictory/core/i18n/text";
 
 type Selected = {
   quote: string;
@@ -160,7 +161,7 @@ export function SelectionAskAction({
       onClick={() => dock.open()}
       className={className}
     >
-      <IntelligenceMark className="size-3.5 text-primary" /> Ask Litto
+      <IntelligenceMark className="size-3.5 text-primary" /> {tr("Ask Litto")}
     </button>
   );
 }

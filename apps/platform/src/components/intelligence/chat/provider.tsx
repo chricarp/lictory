@@ -26,6 +26,7 @@ import {
   type LittoChat,
 } from "@lictory/platform/components/intelligence/chat/chat-instance";
 import { answerMood } from "@lictory/platform/components/intelligence/chat/mood";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // Client state for Litto: the person's conversation list and one live client
 // per open conversation. It lives outside React for the browser session.
@@ -281,10 +282,7 @@ class ChatStore {
     } catch (error) {
       if (signal.aborted || isAbortError(error)) return;
       this.set({
-        listError:
-          error instanceof Error
-            ? error.message
-            : "Conversations did not load.",
+        listError: errorText(error, tr("Conversations did not load.")),
         loaded: true,
       });
       if (error instanceof ConnectivityError) throw error;
@@ -304,7 +302,7 @@ class ChatStore {
     } catch (error) {
       if (signal?.aborted || isAbortError(error)) throw error;
       throw new ConnectivityError(
-        error instanceof Error ? error.message : "Conversations did not load.",
+        errorText(error, tr("Conversations did not load.")),
       );
     }
     if (signal?.aborted) return;
@@ -414,9 +412,7 @@ class ChatStore {
     } catch (error) {
       this.errors.set(
         id,
-        error instanceof Error
-          ? error.message
-          : "This conversation did not load.",
+        errorText(error, tr("This conversation did not load.")),
       );
     } finally {
       this.loading.delete(id);

@@ -4,6 +4,7 @@ import {
   segmentDictationSupported,
   type SegmentRecorder,
 } from "@lictory/platform/components/intelligence/chat/segment-recorder";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
 
 // Dictation in one of the server's two modes (directory.ai.dictationMode):
 // - realtime: live over WebRTC. The microphone streams straight to the
@@ -78,8 +79,11 @@ async function transcribeClip(
   } | null;
   if (!response.ok || typeof json?.text !== "string")
     throw new Error(
-      json?.error?.message ??
-        "Voice input could not transcribe what you said. What was transcribed is kept.",
+      json?.error?.message
+        ? trServer(json.error.message)
+        : tr(
+            "Voice input could not transcribe what you said. What was transcribed is kept.",
+          ),
     );
   return json.text;
 }
@@ -87,11 +91,13 @@ async function transcribeClip(
 function micError(error: unknown) {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError")
-    return "Microphone access is blocked. Allow it in your browser's site settings to dictate.";
+    return tr(
+      "Microphone access is blocked. Allow it in your browser's site settings to dictate.",
+    );
   if (name === "NotFoundError" || name === "OverconstrainedError")
-    return "No microphone was found. Connect one and try again.";
+    return tr("No microphone was found. Connect one and try again.");
   if (name === "NotReadableError")
-    return "The microphone is in use by another app.";
+    return tr("The microphone is in use by another app.");
   return null;
 }
 
@@ -106,7 +112,9 @@ async function requestSession(organizationId: string, signal: AbortSignal) {
     (Session & { error?: { message?: string } }) | null;
   if (!response.ok || !json?.token)
     throw new Error(
-      json?.error?.message ?? "Voice input could not start. Try again.",
+      json?.error?.message
+        ? trServer(json.error.message)
+        : tr("Voice input could not start. Try again."),
     );
   return json;
 }
@@ -150,7 +158,7 @@ export function useDictation(
   const start = useCallback(async () => {
     if (run.current || !organizationId) return;
     if (!dictationSupported(mode)) {
-      setError("This browser does not support voice input.");
+      setError(tr("This browser does not support voice input."));
       return;
     }
     const r: Run = {
@@ -185,7 +193,7 @@ export function useDictation(
           },
           onError: (e) => {
             if (run.current === r)
-              fail(e instanceof Error ? e.message : "Voice input stopped.");
+              fail(errorText(e, tr("Voice input stopped.")));
           },
         });
         setState("listening");
@@ -240,8 +248,10 @@ export function useDictation(
           } else
             fail(
               event.error?.message
-                ? `Voice input stopped: ${event.error.message}`
-                : "Voice input stopped unexpectedly.",
+                ? tr("Voice input stopped: {message}", {
+                    message: event.error.message,
+                  })
+                : tr("Voice input stopped unexpectedly."),
             );
         }
       });
@@ -252,7 +262,9 @@ export function useDictation(
           pc.connectionState === "disconnected"
         )
           fail(
-            "Voice input lost its connection. What was transcribed is kept.",
+            tr(
+              "Voice input lost its connection. What was transcribed is kept.",
+            ),
           );
       });
 
@@ -269,7 +281,10 @@ export function useDictation(
       });
       if (!answer.ok)
         throw new Error(
-          `The speech-to-text provider rejected the connection (HTTP ${answer.status}).`,
+          tr(
+            "The speech-to-text provider rejected the connection (HTTP {status}).",
+            { status: answer.status },
+          ),
         );
       if (r.ended) return;
       await pc.setRemoteDescription({
@@ -278,10 +293,7 @@ export function useDictation(
       });
     } catch (e) {
       if (r.ended) return;
-      fail(
-        micError(e) ??
-          (e instanceof Error ? e.message : "Voice input could not start."),
-      );
+      fail(micError(e) ?? errorText(e, tr("Voice input could not start.")));
     }
   }, [organizationId, end, fail, mode]);
 

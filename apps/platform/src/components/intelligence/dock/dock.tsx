@@ -82,6 +82,7 @@ import {
   usePaneResize,
   type PaneSpec,
 } from "@lictory/platform/components/workspace/pane-resizer";
+import { errorText, msg, tr, trServer } from "@lictory/core/i18n/text";
 
 type Run = EntityOf<"aiRun">;
 type SendExtra = {
@@ -93,61 +94,100 @@ type SendExtra = {
 // Strong ease-out: immediate response, soft landing.
 const ease = [0.23, 1, 0.32, 1] as const;
 
+const proposed: Record<
+  Run["findings"][number]["severity"],
+  (n: number) => string
+> = {
+  blocker: (count) =>
+    tr(
+      { one: "{count} proposed blocker", other: "{count} proposed blocker" },
+      { count },
+    ),
+  major: (count) =>
+    tr(
+      { one: "{count} proposed major", other: "{count} proposed major" },
+      { count },
+    ),
+  minor: (count) =>
+    tr(
+      { one: "{count} proposed minor", other: "{count} proposed minor" },
+      { count },
+    ),
+  info: (count) =>
+    tr(
+      { one: "{count} proposed note", other: "{count} proposed note" },
+      { count },
+    ),
+};
+
 function itemSuggestions(item: DockItem): Suggestion[] {
   if (item.review?.viewing)
     return [
       {
-        label: "Walk me through this review",
-        prompt:
+        label: tr("Walk me through this review"),
+        prompt: tr(
           "Walk me through this review: what should I fix first, and which findings need a human decision?",
+        ),
       },
       {
-        label: "Which findings can I ignore?",
-        prompt:
+        label: tr("Which findings can I ignore?"),
+        prompt: tr(
           "Which findings of this review are low value or already covered, and why?",
+        ),
       },
     ];
   if (item.review)
     return [
       {
-        label: "What is still unclear?",
-        prompt: `What is still ambiguous or missing in ${item.key}? List the questions engineering and QA would ask.`,
+        label: tr("What is still unclear?"),
+        prompt: tr(
+          "What is still ambiguous or missing in {key}? List the questions engineering and QA would ask.",
+          { key: item.key },
+        ),
       },
       {
-        label: "Draft acceptance criteria",
-        prompt: `Propose acceptance criteria for ${item.key}, including failure behavior, as a suggestion I can review.`,
+        label: tr("Draft acceptance criteria"),
+        prompt: tr(
+          "Propose acceptance criteria for {key}, including failure behavior, as a suggestion I can review.",
+          { key: item.key },
+        ),
       },
       {
-        label: "Summarize the discussion",
-        prompt: `Summarize the discussions on ${item.key}: what is decided, what is blocking, and who needs to answer.`,
+        label: tr("Summarize the discussion"),
+        prompt: tr(
+          "Summarize the discussions on {key}: what is decided, what is blocking, and who needs to answer.",
+          { key: item.key },
+        ),
       },
     ];
   return [
     {
-      label: "Where does this stand?",
-      prompt: `Summarize ${item.key} and where it stands.`,
+      label: tr("Where does this stand?"),
+      prompt: tr("Summarize {key} and where it stands.", { key: item.key }),
     },
     {
-      label: "Break it down",
-      prompt: `Propose subtasks for ${item.key}.`,
+      label: tr("Break it down"),
+      prompt: tr("Propose subtasks for {key}.", { key: item.key }),
     },
   ];
 }
 
-const selectionSuggestions: Suggestion[] = [
+const selectionSuggestions = (): Suggestion[] => [
   {
-    label: "What does this mean?",
-    prompt:
+    label: tr("What does this mean?"),
+    prompt: tr(
       "What does this mean, in the context of the rest of the specification?",
+    ),
   },
   {
-    label: "What is missing here?",
-    prompt: "What is missing, ambiguous or untestable in this part?",
+    label: tr("What is missing here?"),
+    prompt: tr("What is missing, ambiguous or untestable in this part?"),
   },
   {
-    label: "Suggest clearer wording",
-    prompt:
+    label: tr("Suggest clearer wording"),
+    prompt: tr(
       "Propose clearer wording for this part as a suggestion I can review.",
+    ),
   },
 ];
 
@@ -160,7 +200,7 @@ const wideQuery = "(min-width: 1024px)";
 // The side sheet: 360px, 400px from 1440px windows, 420px from 2200px.
 const littoPane: PaneSpec = {
   pane: "litto",
-  label: "Litto",
+  label: msg("Litto"),
   edge: "start",
   min: 320,
   max: 720,
@@ -217,7 +257,7 @@ export function IntelligenceDock() {
   const pageLabel = (
     openPage
       ? page.kind === "page-history"
-        ? `${openPage.title} · History`
+        ? `${openPage.title} · ${tr("History")}`
         : openPage.title
       : routeSpace
         ? page.kind === "space"
@@ -342,10 +382,7 @@ export function IntelligenceDock() {
     } catch (error) {
       setAssessing({
         pending: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "The assessment could not start.",
+        error: errorText(error, tr("The assessment could not start.")),
       });
     }
   }, [openItem]);
@@ -421,7 +458,7 @@ export function IntelligenceDock() {
         <motion.button
           key="scrim"
           type="button"
-          aria-label="Close Litto"
+          aria-label={tr("Close Litto")}
           tabIndex={-1}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -440,9 +477,9 @@ export function IntelligenceDock() {
           pageLabel={pageLabel}
           suggestions={
             attached?.pageId
-              ? pageSelectionSuggestions
+              ? pageSelectionSuggestions()
               : attached
-                ? selectionSuggestions
+                ? selectionSuggestions()
                 : openItem
                   ? itemSuggestions(openItem)
                   : openPage && page.kind === "space-page"
@@ -566,7 +603,9 @@ function Panel({
         onDismiss={chat ? onDismissAssessment : undefined}
         onDiscuss={(reviewRunId) =>
           onSend(
-            "Walk me through this assessment: what should I fix first, and which findings need a human decision?",
+            tr(
+              "Walk me through this assessment: what should I fix first, and which findings need a human decision?",
+            ),
             { reviewRunId },
           )
         }
@@ -591,7 +630,7 @@ function Panel({
       onKeyDown={onKeyDown}
       role={modal ? "dialog" : "complementary"}
       aria-modal={modal || undefined}
-      aria-label="Litto"
+      aria-label={tr("Litto")}
       data-intelligence-dock="panel"
       className={cn(
         "flex flex-col overflow-hidden bg-background",
@@ -619,7 +658,7 @@ function Panel({
       <header className="flex h-11 shrink-0 items-center gap-1 border-b pr-1.5 pl-3">
         <DockMark chat={chat} review={item?.review} />
         <div className="mr-auto flex min-w-0 items-baseline gap-2">
-          <p className="text-[13px] font-semibold">Litto</p>
+          <p className="text-[13px] font-semibold">{tr("Litto")}</p>
           {/* What Litto is looking at, so answers are read in context. */}
           {item && (
             <p className="truncate font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
@@ -629,11 +668,11 @@ function Panel({
         </div>
         {chat && <ChatActions chat={chat} onContinue={onContinue} />}
         {chat && (
-          <HeaderButton label="New conversation" onClick={onNewChat}>
+          <HeaderButton label={tr("New conversation")} onClick={onNewChat}>
             <SquarePen className="size-4" />
           </HeaderButton>
         )}
-        <HeaderButton label="Close Litto (Esc)" onClick={dismiss}>
+        <HeaderButton label={tr("Close Litto (Esc)")} onClick={dismiss}>
           <X className="size-4" />
         </HeaderButton>
       </header>
@@ -664,10 +703,10 @@ function Panel({
             <div>
               <p className="mb-2 text-[12px] font-medium text-muted-foreground">
                 {attached
-                  ? "About the selection"
+                  ? tr("About the selection")
                   : item
-                    ? `About ${item.key}`
-                    : `On ${pageLabel}`}
+                    ? tr("About {key}", { key: item.key })
+                    : tr("On {page}", { page: pageLabel })}
               </p>
               <Suggestions wrap>
                 {suggestions.map((s) => (
@@ -770,7 +809,11 @@ function ChatActions({
   if (!messages.length) return null;
   return (
     <HeaderButton
-      label={busy ? "Open in Litto when the answer finishes" : "Open in Litto"}
+      label={
+        busy
+          ? tr("Open in Litto when the answer finishes")
+          : tr("Open in Litto")
+      }
       disabled={busy}
       onClick={() => onContinue(chat.id)}
     >
@@ -842,7 +885,7 @@ function Footer({
           <>
             <span
               className="inline-flex h-6 max-w-[60%] min-w-0 items-center gap-1.5 rounded-full bg-muted px-2 text-[11px] text-muted-foreground"
-              title="Sent with your next message"
+              title={tr("Sent with your next message")}
             >
               <LocateFixed className="size-3 shrink-0" aria-hidden />
               <span className="truncate">
@@ -865,7 +908,7 @@ function Footer({
                       <button
                         type="button"
                         {...props}
-                        aria-label="Show the selected text"
+                        aria-label={tr("Show the selected text")}
                         className="inline-flex min-w-0 items-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                       >
                         <Quote className="size-3 shrink-0" aria-hidden />
@@ -877,8 +920,8 @@ function Footer({
                   >
                     <div className="max-h-64 overflow-y-auto p-3 text-[12.5px] leading-5 whitespace-pre-wrap select-text">
                       <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">
-                        Sent with your next message
-                        {attached.section ? ` · ${attached.section}` : ""}
+                        {tr("Sent with your next message")}
+                        {attached.section && ` · ${attached.section}`}
                       </p>
                       {attached.quote}
                     </div>
@@ -886,7 +929,7 @@ function Footer({
                   <button
                     type="button"
                     onClick={onDetach}
-                    aria-label="Remove the selection from the message"
+                    aria-label={tr("Remove the selection from the message")}
                     className="relative grid size-5 place-items-center rounded-full after:absolute after:-inset-2.5 after:content-[''] hover:bg-primary/15"
                   >
                     <X className="size-3" />
@@ -898,12 +941,12 @@ function Footer({
         }
         placeholder={
           thread?.pendingQuestion
-            ? "Answer above to continue"
+            ? tr("Answer above to continue")
             : attached
-              ? "Ask about the selection…"
+              ? tr("Ask about the selection…")
               : item
-                ? `Ask about ${item.key}…`
-                : "Ask Litto…"
+                ? tr("Ask about {key}…", { key: item.key })
+                : tr("Ask Litto…")
         }
         onSend={(text) => onSend(text)}
         onStop={() => {
@@ -940,18 +983,24 @@ function ReviewCard({
   onDiscuss: (runId: string) => void;
 }) {
   const { completed, active, failed, latest } = reviewState(review);
-  const error = assessing?.error ?? (failed ? failed.error : null);
+  const error =
+    assessing?.error ??
+    (failed?.error
+      ? tr("The last assessment failed: {error}", {
+          error: trServer(failed.error),
+        })
+      : null);
   const shown: Run | undefined = completed;
   return (
     <section
-      aria-label={`Assessment of ${item.key}`}
+      aria-label={tr("Assessment of {key}", { key: item.key })}
       className="relative rounded-xl border bg-card p-3"
     >
       {onDismiss && (
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Hide the assessment"
+          aria-label={tr("Hide the assessment")}
           className="absolute top-2 right-2 grid size-6 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <X className="size-3.5" />
@@ -971,8 +1020,9 @@ function ReviewCard({
             <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
             <div className="min-w-0">
               <p className="font-medium">
-                {latest?.status === "running" ? "Assessing" : "Queued:"}{" "}
-                {item.key}…
+                {latest?.status === "running"
+                  ? tr("Assessing {key}…", { key: item.key })
+                  : tr("Queued: {key}…", { key: item.key })}
               </p>
             </div>
           </motion.div>
@@ -990,12 +1040,18 @@ function ReviewCard({
               </span>
               <div className="min-w-0 flex-1">
                 <p className="mb-0.5 font-mono text-[10px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
-                  AI assessment · proposal
+                  {tr("AI assessment · proposal")}
                 </p>
                 <p className="text-[13px] font-medium">
                   {shown.findings.length
-                    ? `${shown.findings.length} proposed ${shown.findings.length === 1 ? "concern" : "concerns"}`
-                    : "No proposed concerns"}
+                    ? tr(
+                        {
+                          one: "{count} proposed concern",
+                          other: "{count} proposed concerns",
+                        },
+                        { count: shown.findings.length },
+                      )
+                    : tr("No proposed concerns")}
                 </p>
                 <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                   <span
@@ -1006,14 +1062,18 @@ function ReviewCard({
                         : "bg-success/8 text-success ring-success/20",
                     )}
                   >
-                    {shown.staleAt ? "Outdated" : "Current"}
+                    {shown.staleAt ? tr("Outdated") : tr("Current")}
                   </span>
                   <span className="truncate">
                     {shown.staleAt
-                      ? (shown.staleReason ?? "content changed")
+                      ? shown.staleReason
+                        ? trServer(shown.staleReason)
+                        : tr("content changed")
                       : [
                           item.review?.revisionOf(shown) != null
-                            ? `Read revision ${item.review.revisionOf(shown)}`
+                            ? tr("Read revision {number}", {
+                                number: item.review.revisionOf(shown)!,
+                              })
                             : null,
                           relativeTime(shown.completedAt ?? shown.createdAt),
                         ]
@@ -1025,7 +1085,7 @@ function ReviewCard({
                   <div className="mt-1 flex flex-wrap gap-1">
                     {counts(shown.findings).map(([s, n]) => (
                       <Badge key={s} tone={severityMeta[s].tone}>
-                        {n} proposed {severityMeta[s].label.toLowerCase()}
+                        {proposed[s](n)}
                       </Badge>
                     ))}
                   </div>
@@ -1058,14 +1118,14 @@ function ReviewCard({
                 variant="secondary"
                 onClick={() => onOpenFindings(shown.id)}
               >
-                Open findings
+                {tr("Open findings")}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => onDiscuss(shown.id)}
               >
-                <MessagesSquare className="size-3.5" /> Talk it through
+                <MessagesSquare className="size-3.5" /> {tr("Talk it through")}
               </Button>
               <Button
                 size="sm"
@@ -1075,7 +1135,7 @@ function ReviewCard({
                 title={review.blocked ?? undefined}
                 onClick={onAssess}
               >
-                <RotateCcw className="size-3.5" /> Assess again
+                <RotateCcw className="size-3.5" /> {tr("Assess again")}
               </Button>
             </div>
           </motion.div>
@@ -1091,7 +1151,9 @@ function ReviewCard({
               <Sparkles className="size-4" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium">Assess {item.key}</p>
+              <p className="text-[13px] font-medium">
+                {tr("Assess {key}", { key: item.key })}
+              </p>
               {review.blocked && (
                 <p className="text-xs text-muted-foreground">
                   {review.blocked}
@@ -1099,14 +1161,13 @@ function ReviewCard({
               )}
             </div>
             <Button size="sm" disabled={!!review.blocked} onClick={onAssess}>
-              Assess
+              {tr("Assess")}
             </Button>
           </motion.div>
         )}
       </AnimatePresence>
       {error && !active && !assessing?.pending && (
         <p role="alert" className="mt-2 text-xs text-destructive">
-          {failed && !assessing?.error ? "The last assessment failed: " : ""}
           {error}
         </p>
       )}

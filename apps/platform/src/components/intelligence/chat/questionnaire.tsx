@@ -31,6 +31,7 @@ import type {
   AskQuestionsOutput,
 } from "@lictory/core/intelligence/chat/shared";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // Clarifying questions Litto asks before it acts (Questionnaire): one
 // question at a time, letters pick an answer, Enter continues, optional
@@ -120,8 +121,8 @@ export function Questionnaire({
               setSent(true);
               void onSubmit({ dismissed: true }).then(() => setSent(false));
             }}
-            aria-label="Dismiss questions"
-            title="Dismiss and answer in the chat instead"
+            aria-label={tr("Dismiss questions")}
+            title={tr("Dismiss and answer in the chat instead")}
             className="-mr-2 grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground touch:size-11"
           >
             <X className="size-3.5" />
@@ -143,7 +144,7 @@ export function Questionnaire({
                 {q.prompt}
                 {!q.required && (
                   <span className="ml-2 text-[11px] font-normal text-muted-foreground">
-                    Optional
+                    {tr("Optional")}
                   </span>
                 )}
               </QuestionnaireTitle>
@@ -188,20 +189,25 @@ export function Questionnaire({
                   aria-label={
                     q.kind === "text"
                       ? q.prompt
-                      : `Another answer to: ${q.prompt}`
+                      : tr("Another answer to: {prompt}", { prompt: q.prompt })
                   }
                   placeholder={
-                    q.kind === "text" ? "Type your answer…" : "Something else…"
+                    q.kind === "text"
+                      ? tr("Type your answer…")
+                      : tr("Something else…")
                   }
                 />
               )}
               <QuestionnaireError>
                 {q.kind === "text"
-                  ? "Write an answer to continue."
-                  : "Choose an answer to continue."}
+                  ? tr("Write an answer to continue.")
+                  : tr("Choose an answer to continue.")}
               </QuestionnaireError>
               <span className="sr-only">
-                Question {index + 1} of {questions.length}
+                {tr("Question {index} of {count}", {
+                  index: index + 1,
+                  count: questions.length,
+                })}
               </span>
             </QuestionnaireItem>
           ))}
@@ -209,12 +215,12 @@ export function Questionnaire({
         <QuestionnaireActions className="border-t bg-muted/30 px-4 py-2.5">
           <QuestionnairePrevious />
           <span className="mr-auto hidden text-[11px] text-muted-foreground sm:inline">
-            Letters choose · Enter continues
+            {tr("Letters choose · Enter continues")}
           </span>
           <QuestionnaireSkip />
           <QuestionnaireNext />
           <QuestionnaireSubmit disabled={sent}>
-            {last > 0 ? "Submit answers" : "Submit"}
+            {last > 0 ? tr("Submit answers") : tr("Submit")}
           </QuestionnaireSubmit>
         </QuestionnaireActions>
       </Form>
@@ -236,7 +242,9 @@ export function AnsweredQuestions({
         <TraceIcon>
           <CircleHelp />
         </TraceIcon>
-        <TraceTitle>Questions dismissed: {input.title}</TraceTitle>
+        <TraceTitle>
+          {tr("Questions dismissed: {title}", { title: input.title })}
+        </TraceTitle>
       </TraceLine>
     );
   return (
@@ -246,7 +254,9 @@ export function AnsweredQuestions({
           <TraceIcon>
             <MessageSquareReply />
           </TraceIcon>
-          <TraceTitle>You answered: {input.title}</TraceTitle>
+          <TraceTitle>
+            {tr("You answered: {title}", { title: input.title })}
+          </TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
@@ -266,7 +276,7 @@ export function AnsweredQuestions({
                       "font-normal text-muted-foreground italic",
                   )}
                 >
-                  {answer.skipped ? "Skipped" : value}
+                  {answer.skipped ? tr("Skipped") : value}
                 </dd>
               </div>
             );

@@ -6,9 +6,13 @@ import {
   subjectText,
   summarizeChanges,
   summarizeSteps,
+  type Field,
   type Lookup,
   findKnown,
 } from "@lictory/platform/components/intelligence/chat/activity";
+
+const shown = (fields: Field[]) =>
+  fields.map(({ label, value }) => [label, value]);
 
 const names: Record<string, string> = {
   "project:p1": "Payments",
@@ -62,7 +66,7 @@ void test("inputs name people, statuses and items instead of ids", () => {
   assert.equal(step.kind, "write");
   assert.equal(step.done, "Updated work item");
   assert.equal(subjectText(step.subject!), "PAY-142 Checkout retries");
-  assert.deepEqual(step.fields, [
+  assert.deepEqual(shown(step.fields), [
     ["Assignee", "Ada Lovelace"],
     ["Status", "In progress"],
     ["Estimate", "3"],
@@ -89,7 +93,7 @@ void test("searches show the query and how much came back", () => {
   assert.equal(step.kind, "search");
   assert.equal(subjectText(step.subject!), "“retry”");
   assert.equal(step.outcome.summary, "2 of 40 work items");
-  assert.deepEqual(step.fields, [["Project", "Payments"]]);
+  assert.deepEqual(shown(step.fields), [["Project", "Payments"]]);
 });
 
 void test("pagination, unset flags and unreadable ids stay in the raw data", () => {
@@ -109,7 +113,7 @@ void test("pagination, unset flags and unreadable ids stay in the raw data", () 
     lookup,
   );
   assert.equal(step.action, "Merge pull request");
-  assert.deepEqual(step.fields, [["Message", "Ship it"]]);
+  assert.deepEqual(shown(step.fields), [["Message", "Ship it"]]);
 });
 
 void test("failures carry the capability's message", () => {
@@ -302,7 +306,7 @@ void test("an approval keeps a long title whole, not only the clipped subject", 
   );
   assert.ok(subjectText(step.subject!).endsWith("…"));
   assert.deepEqual(
-    step.detail.find(([label]) => label === "Title"),
-    ["Title", title],
+    step.detail.find(({ key }) => key === "title"),
+    { key: "title", label: "Title", value: title },
   );
 });

@@ -7,6 +7,7 @@
 //
 // Nothing is kept: audio lives in memory until its clip is sent.
 
+import { tr } from "@lictory/core/i18n/text";
 const RATE = 16_000;
 // Speech louder than this (RMS of a buffer, after auto gain) opens a clip.
 const SPEECH_RMS = 0.012;
@@ -133,7 +134,9 @@ export function recordSegments(
       failed = true;
       handlers.onError(
         new Error(
-          "Voice input stopped: transcription fell behind. What was transcribed is kept.",
+          tr(
+            "Voice input stopped: transcription fell behind. What was transcribed is kept.",
+          ),
         ),
       );
       return;

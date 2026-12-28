@@ -25,7 +25,6 @@ import {
   MAX_CONTEXT_CONTENT,
   MAX_CONTEXT_DOCUMENT_SIZE,
   MAX_CONTEXT_TITLE,
-  scopeLabel,
   type ContextEntrySummary,
   type ContextTarget,
   type ContextVersionSummary,
@@ -46,6 +45,7 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, intlLocale, tr, trServer } from "@lictory/core/i18n/text";
 
 type Listing = {
   canManage: boolean;
@@ -77,7 +77,7 @@ const entryTarget = (e: ContextEntrySummary): ContextTarget =>
       : { scope: "organization" };
 const inTarget = (e: ContextEntrySummary, t: ContextTarget) =>
   targetKey(entryTarget(e)) === targetKey(t);
-const chars = (n: number) => n.toLocaleString("en-US");
+const chars = (n: number) => n.toLocaleString(intlLocale());
 
 function useContextApi() {
   const { organization } = useWorkspace();
@@ -91,7 +91,9 @@ function useContextApi() {
     };
     if (!response.ok)
       throw new Error(
-        body.error ?? "Lictory Intelligence Context could not be loaded.",
+        body.error
+          ? trServer(body.error)
+          : tr("Lictory Intelligence Context could not be loaded."),
       );
     return body;
   }, [base]);
@@ -104,9 +106,10 @@ function useContextApi() {
         })
         .catch((e: unknown) =>
           setLoadError(
-            e instanceof Error
-              ? e.message
-              : "Lictory Intelligence Context could not be loaded.",
+            errorText(
+              e,
+              tr("Lictory Intelligence Context could not be loaded."),
+            ),
           ),
         ),
     [load],
@@ -123,7 +126,9 @@ function useContextApi() {
       error?: string;
     } | null;
     if (!response.ok)
-      throw new Error(body?.error ?? "The change was not saved.");
+      throw new Error(
+        body?.error ? trServer(body.error) : tr("The change was not saved."),
+      );
     await reload();
   };
   const history = async (entryId: string) => {
@@ -135,7 +140,9 @@ function useContextApi() {
       error?: string;
     };
     if (!response.ok || !body.versions)
-      throw new Error(body.error ?? "History could not be loaded.");
+      throw new Error(
+        body.error ? trServer(body.error) : tr("History could not be loaded."),
+      );
     return body.versions;
   };
   return { listing, loadError, send, history };
@@ -164,13 +171,16 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
   );
   const options = [
     ...(pinned.scope === "organization"
-      ? [{ key: "organization", label: "Organization" }]
+      ? [{ key: "organization", label: tr("Organization") }]
       : []),
     ...scopedProjects.map((p) => ({
       key: `project:${p.id}`,
-      label: `Project · ${p.name}`,
+      label: tr("Project · {name}", { name: p.name }),
     })),
-    ...teams.map((t) => ({ key: `team:${t.id}`, label: `Team · ${t.name}` })),
+    ...teams.map((t) => ({
+      key: `team:${t.id}`,
+      label: tr("Team · {name}", { name: t.name }),
+    })),
   ];
   const [chosen, setChosen] = useState<string>();
   const linkedEntry = api.listing?.entries.find((e) => e.id === linked);
@@ -212,11 +222,13 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
     <SettingsSection
       id="intelligence-context"
       icon={<BookOpen />}
-      title="Lictory Intelligence Context"
+      title={tr("Lictory Intelligence Context")}
       description={
         pinnedProject
-          ? `Added to every review of ${pinnedProject.name}'s work.`
-          : "Added to every review. The narrowest scope wins."
+          ? tr("Added to every review of {project}'s work.", {
+              project: pinnedProject.name,
+            })
+          : tr("Added to every review. The narrowest scope wins.")
       }
       action={
         canManage && !adding ? (
@@ -226,14 +238,14 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
               variant="secondary"
               onClick={() => setAdding("note")}
             >
-              <NotebookPen className="size-3.5" /> Write note
+              <NotebookPen className="size-3.5" /> {tr("Write note")}
             </Button>
             <Button
               size="sm"
               variant="secondary"
               onClick={() => setAdding("document")}
             >
-              <Upload className="size-3.5" /> Upload document
+              <Upload className="size-3.5" /> {tr("Upload document")}
             </Button>
           </div>
         ) : undefined
@@ -246,11 +258,11 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
               htmlFor="intelligence-context-scope"
               className="text-[13px] text-muted-foreground"
             >
-              Scope
+              {tr("Scope")}
             </label>
             <DropdownSelect
               id="intelligence-context-scope"
-              aria-label="Context scope"
+              aria-label={tr("Context scope")}
               className="w-64"
               value={key}
               onValueChange={(v) => {
@@ -268,8 +280,13 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
         )}
         {pinned.scope === "project" && (
           <span className="text-[13px] text-muted-foreground">
-            Also applies: {inherited} organization{" "}
-            {inherited === 1 ? "entry" : "entries"}.
+            {tr(
+              {
+                one: "Also applies: {count} organization entry.",
+                other: "Also applies: {count} organization entries.",
+              },
+              { count: inherited },
+            )}
           </span>
         )}
         <BudgetMeter used={used} />
@@ -298,7 +315,7 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
       ) : !api.listing ? (
         <p className="flex items-center gap-2 px-5 py-6 text-[13px] text-muted-foreground">
           <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
-          Loading context…
+          {tr("Loading context…")}
         </p>
       ) : (
         <SettingsList
@@ -307,12 +324,17 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
             <>
               <StateIllustration kind="knowledge" className="size-28" />
               <span className="block text-sm font-medium text-foreground">
-                No {scopeLabel[target.scope].toLowerCase()} context yet
+                {target.scope === "organization"
+                  ? tr("No organization context yet")
+                  : target.scope === "project"
+                    ? tr("No project context yet")
+                    : tr("No team context yet")}
               </span>
               {canManage && (
                 <span className="mt-4 flex justify-center">
                   <Button size="sm" onClick={() => setAdding("note")}>
-                    <NotebookPen className="size-3.5" /> Write the first note
+                    <NotebookPen className="size-3.5" />{" "}
+                    {tr("Write the first note")}
                   </Button>
                 </span>
               )}
@@ -339,7 +361,12 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
             variant="ghost"
             onClick={() => setShowArchived((v) => !v)}
           >
-            {showArchived ? "Hide" : "Show"} archived ({archived.length})
+            {tr(
+              showArchived
+                ? "Hide archived ({count})"
+                : "Show archived ({count})",
+              { count: archived.length },
+            )}
           </Button>
         </div>
       )}
@@ -355,10 +382,13 @@ function BudgetMeter({ used }: { used: number }) {
         "ml-auto text-xs tabular-nums",
         over ? "text-warning" : "text-muted-foreground",
       )}
-      title="Active context in this scope"
+      title={tr("Active context in this scope")}
     >
-      {chars(used)} / {chars(CONTEXT_PROMPT_BUDGET)} characters
-      {over && " · over budget, rest trimmed"}
+      {tr("{used} / {limit} characters", {
+        used: chars(used),
+        limit: chars(CONTEXT_PROMPT_BUDGET),
+      })}
+      {over && ` · ${tr("over budget, rest trimmed")}`}
     </span>
   );
 }
@@ -388,33 +418,42 @@ function ContextForm({
       onSubmit={async (e) => {
         e.preventDefault();
         setError("");
-        if (upload && !file) return setError("Choose a document to upload.");
+        if (upload && !file)
+          return setError(tr("Choose a document to upload."));
         if (file && file.size > MAX_CONTEXT_DOCUMENT_SIZE)
           return setError(
-            `Documents can be at most ${MAX_CONTEXT_DOCUMENT_SIZE / 1024 / 1024} MB.`,
+            tr("Documents can be at most {limit} MB.", {
+              limit: MAX_CONTEXT_DOCUMENT_SIZE / 1024 / 1024,
+            }),
           );
         setPending(true);
         try {
           await onSubmit(upload ? { title, file: file! } : { title, content });
         } catch (err) {
-          setError(err instanceof Error ? err.message : "Not saved.");
+          setError(errorText(err, tr("Not saved.")));
         } finally {
           setPending(false);
         }
       }}
     >
       <p className="text-[13px] font-medium">
-        {initial ? "Edit entry" : upload ? "Upload document" : "New note"}
+        {initial
+          ? tr("Edit entry")
+          : upload
+            ? tr("Upload document")
+            : tr("New note")}
       </p>
       <label className="block text-[13px]">
-        <span className="text-muted-foreground">Title</span>
+        <span className="text-muted-foreground">{tr("Title")}</span>
         <Input
           className="mt-1 h-8 rounded-md text-sm"
           value={title}
           maxLength={MAX_CONTEXT_TITLE}
           onChange={(e) => setTitle(e.target.value)}
           placeholder={
-            upload ? "e.g. API design guidelines" : "e.g. Payments glossary"
+            upload
+              ? tr("e.g. API design guidelines")
+              : tr("e.g. Payments glossary")
           }
           required
           autoFocus
@@ -422,7 +461,7 @@ function ContextForm({
       </label>
       {upload ? (
         <label className="block text-[13px]">
-          <span className="text-muted-foreground">Document</span>
+          <span className="text-muted-foreground">{tr("Document")}</span>
           <input
             type="file"
             accept={ACCEPT_CONTEXT_DOCUMENTS}
@@ -437,23 +476,28 @@ function ContextForm({
             }}
           />
           <span className="mt-1 block text-xs text-muted-foreground">
-            PDF, Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, CSV, Markdown
-            or text, up to {MAX_CONTEXT_DOCUMENT_SIZE / 1024 / 1024} MB. Scanned
-            PDFs without text are not supported.
+            {tr(
+              "PDF, Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, CSV, Markdown or text, up to {limit} MB. Scanned PDFs without text are not supported.",
+              { limit: MAX_CONTEXT_DOCUMENT_SIZE / 1024 / 1024 },
+            )}
           </span>
         </label>
       ) : (
         <div className="text-[13px]">
-          <span className="text-muted-foreground">Content (Markdown)</span>
+          <span className="text-muted-foreground">
+            {tr("Content (Markdown)")}
+          </span>
           <MarkdownEditor
-            aria-label="Context content"
+            aria-label={tr("Context content")}
             containerClassName="mt-1"
             value={content}
             onValueChange={setContent}
             references={false}
             minHeight="14rem"
             maxHeight="32rem"
-            placeholder="e.g. Every payment API is idempotent on the client's request ID."
+            placeholder={tr(
+              "e.g. Every payment API is idempotent on the client's request ID.",
+            )}
           />
           <span
             className={cn(
@@ -463,14 +507,17 @@ function ContextForm({
                 : "text-muted-foreground",
             )}
           >
-            {chars(content.length)} / {chars(MAX_CONTEXT_CONTENT)} characters
+            {tr("{used} / {limit} characters", {
+              used: chars(content.length),
+              limit: chars(MAX_CONTEXT_CONTENT),
+            })}
           </span>
         </div>
       )}
       <InlineError>{error}</InlineError>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button type="submit" size="sm" disabled={pending}>
           {pending && (
@@ -478,13 +525,13 @@ function ContextForm({
           )}
           {pending
             ? upload
-              ? "Converting…"
-              : "Saving…"
+              ? tr("Converting…")
+              : tr("Saving…")
             : initial
-              ? "Save new version"
+              ? tr("Save new version")
               : upload
-                ? "Upload"
-                : "Add note"}
+                ? tr("Upload")
+                : tr("Add note")}
         </Button>
       </div>
     </form>
@@ -520,7 +567,7 @@ function EntryRow({
       await send({ entryId: e.id, ...fields });
       setVersions(undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Not saved.");
+      setError(errorText(err, tr("Not saved.")));
     } finally {
       setPending(false);
     }
@@ -537,12 +584,16 @@ function EntryRow({
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{v.title}</span>
           <span className="block truncate text-xs text-muted-foreground">
-            {v.source ? `${v.source.filename} · ` : "Note · "}v{v.number} ·{" "}
-            {nameOf(v.authorId)} · {relativeTime(v.createdAt)} ·{" "}
-            {chars(v.content.length)} characters
+            {[
+              v.source?.filename ?? tr("Note"),
+              `v${v.number}`,
+              nameOf(v.authorId),
+              relativeTime(v.createdAt),
+              tr("{count} characters", { count: chars(v.content.length) }),
+            ].join(" · ")}
           </span>
         </span>
-        {e.archivedAt && <Badge>Archived</Badge>}
+        {e.archivedAt && <Badge>{tr("Archived")}</Badge>}
       </CollapsibleTrigger>
       <CollapsiblePanel className="space-y-3 px-5 pb-4">
         {mode === "edit" ? (
@@ -560,12 +611,12 @@ function EntryRow({
           <>
             {mode === "history" && !versions && (
               <p className="rounded-md border px-3.5 py-2.5 text-xs text-muted-foreground">
-                Loading history…
+                {tr("Loading history…")}
               </p>
             )}
             {mode === "history" && versions && (
               <ToggleGroup
-                aria-label="Versions"
+                aria-label={tr("Versions")}
                 orientation="vertical"
                 deselectable={false}
                 value={[shown.id]}
@@ -598,8 +649,10 @@ function EntryRow({
             )}
             {viewing && (
               <p className="text-xs text-warning">
-                Viewing version {viewing.number}. Lictory Intelligence uses
-                version {v.number}.
+                {tr(
+                  "Viewing version {viewed}. Lictory Intelligence uses version {current}.",
+                  { viewed: viewing.number, current: v.number },
+                )}
               </p>
             )}
             <div className="max-h-80 overflow-y-auto rounded-md border bg-background px-4 py-3">
@@ -627,14 +680,14 @@ function EntryRow({
                   history(e.id)
                     .then(setVersions)
                     .catch((err: unknown) =>
-                      setError(
-                        err instanceof Error ? err.message : "Not loaded.",
-                      ),
+                      setError(errorText(err, tr("Not loaded."))),
                     );
               }}
             >
               <History className="size-3.5" />
-              {mode === "history" ? "Hide history" : `History (${e.versions})`}
+              {mode === "history"
+                ? tr("Hide history")
+                : tr("History ({count})", { count: e.versions })}
             </Button>
             {canManage && !e.archivedAt && (
               <>
@@ -647,7 +700,7 @@ function EntryRow({
                     setMode("edit");
                   }}
                 >
-                  <NotebookPen className="size-3.5" /> Edit
+                  <NotebookPen className="size-3.5" /> {tr("Edit")}
                 </Button>
                 {e.kind === "document" && (
                   <>
@@ -656,7 +709,9 @@ function EntryRow({
                       type="file"
                       accept={ACCEPT_CONTEXT_DOCUMENTS}
                       className="sr-only"
-                      aria-label={`Replace ${v.title} with a new file`}
+                      aria-label={tr("Replace {title} with a new file", {
+                        title: v.title,
+                      })}
                       onChange={(ev) => {
                         const file = ev.target.files?.[0];
                         ev.target.value = "";
@@ -677,7 +732,7 @@ function EntryRow({
                       }
                     >
                       <Upload className="size-3.5" />
-                      {pending ? "Converting…" : "Replace file"}
+                      {pending ? tr("Converting…") : tr("Replace file")}
                     </Button>
                   </>
                 )}
@@ -687,7 +742,7 @@ function EntryRow({
                   disabled={pending}
                   onClick={() => void act({ action: "archive" })}
                 >
-                  <Archive className="size-3.5" /> Archive
+                  <Archive className="size-3.5" /> {tr("Archive")}
                 </Button>
               </>
             )}
@@ -698,7 +753,7 @@ function EntryRow({
                 disabled={pending}
                 onClick={() => void act({ action: "restore" })}
               >
-                <RotateCcw className="size-3.5" /> Restore
+                <RotateCcw className="size-3.5" /> {tr("Restore")}
               </Button>
             )}
           </div>

@@ -2,6 +2,16 @@
 // "Read PAY-142 Checkout retries" instead of a capability name and JSON. Pure:
 // the caller supplies a lookup that resolves ids against the synced workspace.
 
+import {
+  changeLabel,
+  fieldLabel,
+  humanize,
+  resultText,
+  toolText,
+} from "@lictory/platform/components/intelligence/chat/tool-text";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
+import { headlineText } from "@lictory/core/intelligence/insights";
+
 export type ItemRef = {
   id?: string;
   key: string;
@@ -55,6 +65,9 @@ export type Outcome = {
   error: string | null;
 };
 
+// `key` is the input's own name ("workItemId").
+export type Field = { key: string; label: string; value: string };
+
 export type Step = {
   kind: StepKind;
   // "Create work item": waiting for approval, declined or failed.
@@ -62,112 +75,15 @@ export type Step = {
   running: string;
   done: string;
   subject: Subject | null;
-  fields: [string, string][];
+  // What the call did in one English word ("Created"): it tells changes
+  // apart, and `changeLabel` shows it.
+  past: string;
+  fields: Field[];
   // The same fields in full, for approvals: what a person authorizes is
   // never shortened.
-  detail: [string, string][];
+  detail: Field[];
   outcome: Outcome;
 };
-
-const verbs: Record<string, [running: string, done: string, kind?: StepKind]> =
-  {
-    list: ["Listing", "Listed", "search"],
-    search: ["Searching", "Searched", "search"],
-    get: ["Reading", "Read", "read"],
-    count: ["Counting", "Counted", "read"],
-    describe: ["Inspecting", "Inspected", "read"],
-    preview: ["Previewing", "Previewed", "read"],
-    create: ["Creating", "Created"],
-    update: ["Updating", "Updated"],
-    archive: ["Archiving", "Archived"],
-    remove: ["Removing", "Removed"],
-    delete: ["Deleting", "Deleted"],
-    set: ["Setting", "Set"],
-    add: ["Adding", "Added"],
-    request: ["Requesting", "Requested"],
-    reply: ["Replying", "Replied"],
-    decide: ["Deciding", "Decided"],
-    merge: ["Merging", "Merged"],
-    rank: ["Ranking", "Ranked"],
-    reorder: ["Reordering", "Reordered"],
-    start: ["Starting", "Started"],
-    complete: ["Completing", "Completed"],
-    commit: ["Committing", "Committed"],
-    publish: ["Publishing", "Published"],
-    mark: ["Marking", "Marked"],
-    sync: ["Syncing", "Synced"],
-    cancel: ["Canceling", "Canceled"],
-    revert: ["Reverting", "Reverted"],
-    rerun: ["Rerunning", "Reran"],
-    apply: ["Applying", "Applied"],
-    connect: ["Connecting", "Connected"],
-    disconnect: ["Disconnecting", "Disconnected"],
-    refresh: ["Refreshing", "Refreshed"],
-    link: ["Linking", "Linked"],
-    unlink: ["Unlinking", "Unlinked"],
-    revise: ["Revising", "Revised"],
-    reset: ["Resetting", "Reset"],
-    revoke: ["Revoking", "Revoked"],
-    finish: ["Finishing", "Finished"],
-    watch: ["Watching", "Watched"],
-  };
-
-// Names whose generic reading would be awkward.
-const phrases: Record<
-  string,
-  [running: string, done: string, kind?: StepKind]
-> = {
-  getWorkspace: ["Reading workspace setup", "Read workspace setup", "read"],
-  getWatching: ["Checking watch state", "Checked watch state", "read"],
-  updateSpecification: ["Revising specification", "Revised specification"],
-  revertSpecification: ["Restoring revision", "Restored revision"],
-  createThread: ["Starting discussion", "Started discussion"],
-  replyToThread: ["Replying to discussion", "Replied to discussion"],
-  setThreadState: ["Updating discussion", "Updated discussion"],
-  requestAiReview: [
-    "Requesting Intelligence review",
-    "Requested Intelligence review",
-  ],
-  syncRead: ["Synchronizing workspace", "Synchronized workspace", "read"],
-  getInsights: ["Gathering insights", "Gathered insights", "read"],
-  draftProposals: ["Drafting proposals", "Drafted proposals", "read"],
-};
-
-// What a person approves, in their words, where the tool name says it badly.
-const actions: Record<string, string> = {
-  updateSpecification: "Revise specification",
-  revertSpecification: "Restore revision",
-  createThread: "Start discussion",
-  replyToThread: "Reply to discussion",
-  setThreadState: "Update discussion",
-  requestAiReview: "Request Intelligence review",
-};
-
-function actionOf(name: string, input: Record<string, unknown> | undefined) {
-  if (name === "setThreadState" && typeof input?.resolved === "boolean")
-    return input.resolved ? "Resolve discussion" : "Reopen discussion";
-  return actions[name] ?? humanize(name);
-}
-
-// "createWorkItem" -> "Create work item".
-export function humanize(name: string) {
-  const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function phrase(name: string): [string, string, StepKind] {
-  const fixed = phrases[name];
-  if (fixed) return [fixed[0], fixed[1], fixed[2] ?? "write"];
-  const verb = /^[a-z]+/.exec(name)?.[0] ?? "";
-  const rest = humanize(name).slice(verb.length).trim().toLowerCase();
-  const known = verbs[verb];
-  if (!known) return [humanize(name), humanize(name), "write"];
-  return [
-    rest ? `${known[0]} ${rest}` : known[0],
-    rest ? `${known[1]} ${rest}` : known[1],
-    known[2] ?? "write",
-  ];
-}
 
 const refFields: Record<string, RefKind | "item"> = {
   projectId: "project",
@@ -199,13 +115,6 @@ const hidden = new Set([
   "limit",
 ]);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const fieldLabels: Record<string, string> = {
-  workItemId: "Work item",
-  parentId: "Parent",
-  fromId: "From",
-  toId: "To",
-};
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -246,12 +155,12 @@ function resolve(
 
 function display(value: unknown, full = false): string {
   const fit = full ? (text: string) => text.trim() : clip;
-  if (value === null) return "None";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (value === null) return tr("None");
+  if (typeof value === "boolean") return value ? tr("Yes") : tr("No");
   if (typeof value === "string") return fit(value);
   if (typeof value === "number") return String(value);
   if (Array.isArray(value) && value.every((v) => typeof v !== "object"))
-    return value.length ? fit(value.join(", ")) : "None";
+    return value.length ? fit(value.join(", ")) : tr("None");
   return full ? JSON.stringify(value, null, 2) : clip(JSON.stringify(value));
 }
 
@@ -263,7 +172,7 @@ export function describeInput(
   lookup: Lookup,
   skip: string[] = [],
   full = false,
-): [string, string][] {
+): Field[] {
   const fields = record(input);
   if (!fields) return [];
   // In full (an approval), clearing a value, turning something off and an
@@ -276,12 +185,12 @@ export function describeInput(
         !hidden.has(k) &&
         !skip.includes(k),
     )
-    .flatMap(([k, v]): [string, string][] => {
+    .flatMap(([k, v]): Field[] => {
       const value =
         resolve(k, v, lookup) ??
-        (full && v === "" ? "(empty)" : display(v, full));
+        (full && v === "" ? tr("(empty)") : display(v, full));
       if (uuid.test(value) && !full) return [];
-      return [[fieldLabels[k] ?? humanize(k.replace(/Ids?$/, "")), value]];
+      return [{ key: k, label: fieldLabel(k), value }];
     })
     .slice(0, full ? undefined : 8);
 }
@@ -313,7 +222,7 @@ function asPage(value: unknown, lookup: Lookup): PageEvidence | undefined {
   if (read && typeof read.id === "string" && typeof r.commitId === "string")
     return {
       pageId: read.id,
-      title: text(r.title) ?? "Page",
+      title: text(r.title) ?? tr("Page"),
       space: text(read.spaceName),
       commitId: r.commitId,
       version: typeof r.version === "number" ? r.version : null,
@@ -346,23 +255,23 @@ function asPage(value: unknown, lookup: Lookup): PageEvidence | undefined {
 // Tool results are `{ ok, result }` or `{ ok: false, error }` (see agentTools).
 function outcomeOf(
   output: unknown,
-  errorText: string | undefined,
+  failure: string | undefined,
   lookup: Lookup,
 ): Outcome {
-  if (errorText) return { summary: null, items: [], error: errorText };
+  if (failure) return { summary: null, items: [], error: trServer(failure) };
   const envelope = record(output);
-  if (envelope?.ok === false)
+  if (envelope?.ok === false) {
+    const message = record(envelope.error)?.message as string | undefined;
     return {
       summary: null,
       items: [],
-      error:
-        (record(envelope.error)?.message as string | undefined) ??
-        "The action failed.",
+      error: message ? trServer(message) : tr("The action failed."),
     };
+  }
   const result = record(envelope?.result);
   if (!result) return { summary: null, items: [], error: null };
   if (typeof result.headline === "string")
-    return { summary: result.headline, items: [], error: null };
+    return { summary: headlineText(result.headline), items: [], error: null };
   const single = asItem(result.item, lookup);
   if (single) return { summary: null, items: [single], error: null };
   const read = asPage(result, lookup);
@@ -380,12 +289,8 @@ function outcomeOf(
           ? "pages"
           : humanize(key).toLowerCase();
     const total = typeof result.total === "number" ? result.total : null;
-    const count =
-      total !== null && total !== value.length
-        ? `${value.length} of ${total}`
-        : String(value.length);
     return {
-      summary: value.length === 0 ? `No ${noun}` : `${count} ${noun}`,
+      summary: resultText(noun, value.length, total),
       items: items.slice(0, 5),
       pages: pages.slice(0, 5),
       error: null,
@@ -446,12 +351,12 @@ export function describeStep(
   name: string,
   input: unknown,
   output: unknown,
-  errorText: string | undefined,
+  failure: string | undefined,
   lookup: Lookup,
 ): Step {
-  const [running, done, kind] = phrase(name);
-  const outcome = outcomeOf(output, errorText, lookup);
+  const outcome = outcomeOf(output, failure, lookup);
   const fields = record(input);
+  const { kind, action, running, done, past } = toolText(name, fields);
   const { subject, used } = subjectOf(fields, outcome, output, lookup);
   // An approval shows everything that would run: a field stays in it unless
   // the subject already shows its value whole.
@@ -461,9 +366,10 @@ export function describeStep(
   });
   return {
     kind,
-    action: actionOf(name, fields),
+    action,
     running,
     done,
+    past,
     subject,
     fields: describeInput(input, lookup, used),
     detail: describeInput(input, lookup, shownWhole, true),
@@ -479,7 +385,28 @@ export function subjectText(subject: Subject) {
       : subject.text;
 }
 
-// One line for a finished run of steps: "5 steps · 2 changes · 1 failed".
+// "5 steps · 2 changes · 1 failed".
+export function stepCounts(steps: number, changes: number, failed: number) {
+  return [
+    steps > 0 &&
+      tr({ one: "{count} step", other: "{count} steps" }, { count: steps }),
+    changes > 0 &&
+      tr(
+        { one: "{count} change", other: "{count} changes" },
+        { count: changes },
+      ),
+    failed > 0 &&
+      trc(
+        "steps",
+        { one: "{count} failed", other: "{count} failed" },
+        { count: failed },
+      ),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+// One line for a finished run of steps.
 export function summarizeSteps(
   steps: { step: Pick<Step, "kind">; failed: boolean; declined: boolean }[],
 ) {
@@ -487,12 +414,10 @@ export function summarizeSteps(
     (s) => s.step.kind === "write" && !s.failed && !s.declined,
   ).length;
   const failed = steps.filter((s) => s.failed).length;
-  const parts = [`${steps.length} ${steps.length === 1 ? "step" : "steps"}`];
-  if (changes) parts.push(`${changes} ${changes === 1 ? "change" : "changes"}`);
-  if (failed) parts.push(`${failed} failed`);
-  return parts.join(" · ");
+  return stepCounts(steps.length, changes, failed);
 }
 
+// `verb` is the step's `past`.
 export type Change = { verb: string; subject: Subject };
 
 // What the assistant changed in one answer, newest verb per subject, so the
@@ -508,11 +433,10 @@ export function changesOf(
       step.subject.kind === "item"
         ? `item:${step.subject.item.id ?? step.subject.item.key}`
         : `text:${step.subject.text}`;
-    const verb = step.done.split(" ")[0]!;
     const previous = changes.get(id);
     changes.delete(id);
     changes.set(id, {
-      verb: previous?.verb === "Created" ? "Created" : verb,
+      verb: previous?.verb === "Created" ? "Created" : step.past,
       subject: step.subject,
     });
   }
@@ -526,7 +450,12 @@ export function summarizeChanges(changes: Change[]) {
   for (const { verb } of changes) counts.set(verb, (counts.get(verb) ?? 0) + 1);
   return [...counts]
     .sort((a, b) => b[1] - a[1])
-    .map(([verb, n]) => `${n} ${verb.toLowerCase()}`)
+    .map(([verb, count]) =>
+      trc("change", "{count} {verb}", {
+        count,
+        verb: changeLabel(verb).toLowerCase(),
+      }),
+    )
     .join(" · ");
 }
 
