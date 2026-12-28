@@ -29,18 +29,6 @@ type Placeholder = {
 /** A block of its own, separated from the text around it. */
 const block = (text: string) => `\n\n${text.trim()}\n\n`;
 
-/** Components that pages may still name and that no longer draw anything. */
-export const retiredComponents = [
-  "CliNotice",
-  "AgentWorkplaces",
-  "FactoryLoop",
-  "ReadyToDone",
-  "Lifecycle",
-  "DirectPublishing",
-  "ReviewedChange",
-  "SpaceAccess",
-] as const;
-
 // The components source.ts lists as placeholders, written as plain Markdown.
 // Illustrations repeat what the surrounding text says, so they are dropped.
 const renderers = {
@@ -78,7 +66,6 @@ const renderers = {
     ),
   Home: () => block(homeMarkdown()),
   Scene: () => "",
-  ...Object.fromEntries(retiredComponents.map((name) => [name, () => ""])),
 };
 
 /** Root-relative links and images become absolute, so the text stands alone. */

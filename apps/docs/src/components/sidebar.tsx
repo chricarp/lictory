@@ -93,7 +93,10 @@ function Section({
           >
             {label}
           </SidebarItem>
-          <button {...toggle} aria-label={`Pages in ${String(label)}`}>
+          <button
+            {...toggle}
+            aria-label={`Pages in ${typeof label === "string" ? label : "this section"}`}
+          >
             {chevron}
           </button>
         </div>
@@ -126,7 +129,12 @@ function useDrawer() {
     const { overflow } = document.documentElement.style;
     document.documentElement.style.overflow = "hidden";
     const current = ref.current.querySelector<HTMLElement>("[aria-current]");
-    (current ?? ref.current.querySelector("a"))?.focus({ preventScroll: true });
+    // The drawer is hidden, and takes no focus, until its first frame.
+    const frame = requestAnimationFrame(() =>
+      (current ?? ref.current?.querySelector("a"))?.focus({
+        preventScroll: true,
+      }),
+    );
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
@@ -134,6 +142,7 @@ function useDrawer() {
     return () => {
       document.documentElement.style.overflow = overflow;
       document.removeEventListener("keydown", escape);
+      cancelAnimationFrame(frame);
       opener?.focus({ preventScroll: true });
     };
   }, [shown, setOpen]);

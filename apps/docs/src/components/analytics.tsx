@@ -20,15 +20,22 @@ import { site } from "@lictory/docs/lib/site";
 export function TrackedCodeBlock({
   surface,
   command,
+  label,
   ...props
-}: CodeBlockProps & { surface: "cli" | "mdx"; command?: string }) {
-  // Each scrollable code block is a region; its title names it, so pages
-  // with several blocks have distinguishable landmarks.
-  const label = typeof props.title === "string" ? props.title : undefined;
+}: CodeBlockProps & {
+  surface: "cli" | "mdx";
+  command?: string;
+  /** Each code block is a region: its name tells several on a page apart. */
+  label?: string;
+}) {
+  const title = typeof props.title === "string" ? props.title : undefined;
   return (
     <CodeBlock
       {...props}
-      viewportProps={{ "aria-label": label, ...props.viewportProps }}
+      viewportProps={{
+        "aria-label": label ?? title,
+        ...props.viewportProps,
+      }}
       Actions={({ className, children }) => (
         <div
           className={`empty:hidden ${className ?? ""}`}

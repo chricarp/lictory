@@ -29,6 +29,7 @@ type ImportDeclaration = {
   type: string;
   source: { type: string; value: string };
   specifiers: { type: string; local: { type: string; name: string } }[];
+  attributes?: never[];
 };
 type File = { path: string; dirname?: string };
 
@@ -150,7 +151,7 @@ export function rehypeFigures() {
       const title = /title="([^"]+)"/.exec(code.data?.meta ?? "")?.[1];
       const label =
         title ??
-        (caption && caption.map(text).join("").trim()) ??
+        caption?.map(text).join("").trim() ??
         (heading ? `Diagram: ${heading}` : "Diagram");
       try {
         const { svg, width, narrow } = drawDiagram(source, {

@@ -1,15 +1,27 @@
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import { Pre } from "fumadocs-ui/components/codeblock";
 import { Step, Steps } from "fumadocs-ui/components/steps";
-import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import type { MDXComponents } from "mdx/types";
-import type { ComponentProps } from "react";
+import { isValidElement, type ComponentProps, type ReactNode } from "react";
 
 import { TrackedCodeBlock } from "@lictory/docs/components/analytics";
 import { Cli, CliReference } from "@lictory/docs/components/cli";
 import { Diagram, Picture, Scene } from "@lictory/docs/components/figures";
 import { Home } from "@lictory/docs/components/home";
-import { retiredComponents } from "@lictory/docs/lib/markdown";
+import { Tab, Tabs } from "@lictory/docs/components/tabs";
+
+const text = (node: ReactNode): string =>
+  Array.isArray(node)
+    ? node.map(text).join("")
+    : isValidElement<{ children?: ReactNode }>(node)
+      ? text(node.props.children)
+      : typeof node === "string"
+        ? node
+        : "";
+
+/** Names a code block without a title by its first line. */
+const codeLabel = (children: ReactNode) =>
+  `Code: ${text(children).trim().split("\n")[0]!.slice(0, 80)}`;
 
 // A section heading links to itself, and that is all it holds: Fumadocs'
 // copy button sat inside the heading, so a screen reader's headings list
@@ -42,17 +54,16 @@ function heading(As: "h2" | "h3" | "h4" | "h5" | "h6") {
   };
 }
 
-// Replaced by scenes and Mermaid; pages may still name them.
-const retired = Object.fromEntries(
-  retiredComponents.map((name) => [name, () => null]),
-) as Record<(typeof retiredComponents)[number], () => null>;
-
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
     // Fumadocs' own code block, with the copy event.
     pre: (props) => (
-      <TrackedCodeBlock {...props} surface="mdx">
+      <TrackedCodeBlock
+        {...props}
+        surface="mdx"
+        label={props.title ?? codeLabel(props.children)}
+      >
         <Pre>{props.children}</Pre>
       </TrackedCodeBlock>
     ),
@@ -72,7 +83,6 @@ export function getMDXComponents(components?: MDXComponents) {
     Diagram,
     Scene,
     Home,
-    ...retired,
     ...components,
   } satisfies MDXComponents;
 }

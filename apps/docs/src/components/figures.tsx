@@ -100,8 +100,15 @@ function Drawn({
   width: number;
   show?: "column" | "phone";
 }) {
+  // Too wide for a phone, it scrolls there, also from the keyboard.
+  const scrolls = width > 380 && show !== "column";
   return (
     <div
+      {...(scrolls && {
+        role: "group",
+        tabIndex: 0,
+        "aria-label": "Diagram, scrolls sideways on a narrow screen",
+      })}
       className="docs-plate docs-diagram"
       data-show={show}
       style={{ "--diagram-width": width } as CSSProperties}

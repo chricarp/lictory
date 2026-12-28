@@ -105,7 +105,7 @@ function describe(svg: string) {
   const labels = new Map(
     [
       ...svg.matchAll(
-        /<g class="(?:node|actor|entity|class-node)" data-id="([^"]*)" data-label="([^"]*)"/g,
+        /<g class="(?:node|actor|entity|class-node)" data-id="([^"]*)" data-label="([^"]+)"/g,
       ),
     ].map(([, id, label]) => [id!, decode(label!)]),
   );
@@ -114,7 +114,7 @@ function describe(svg: string) {
       ? "Start"
       : id === "_end"
         ? "End"
-        : (labels.get(id) || decode(id)).trim();
+        : (labels.get(id) ?? decode(id)).trim();
   return [
     ...svg.matchAll(
       /<(?:polyline(?: class="[^"]*")?|g class="message") data-(?:from|entity1)="([^"]*)" data-(?:to|entity2)="([^"]*)"([^>]*)>/g,

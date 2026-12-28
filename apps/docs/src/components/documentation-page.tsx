@@ -9,6 +9,7 @@ import { DocsPage, type DocsPageProps } from "fumadocs-ui/layouts/docs/page";
 import {
   TOCPopover,
   TOCProvider,
+  type TOCPopoverProps,
 } from "fumadocs-ui/layouts/docs/page/slots/toc";
 import { useFooterItems } from "fumadocs-ui/utils/use-footer-items";
 
@@ -69,8 +70,17 @@ function PageTurn() {
   );
 }
 
+/** On a narrow screen. Outside a landmark its <header> is a second banner. */
+function PageContentsMenu(props: TOCPopoverProps) {
+  return (
+    <nav className="contents" aria-label="Page contents">
+      <TOCPopover {...props} />
+    </nav>
+  );
+}
+
 const slots = {
-  toc: { provider: TOCProvider, main: PageContents, popover: TOCPopover },
+  toc: { provider: TOCProvider, main: PageContents, popover: PageContentsMenu },
   breadcrumb: Breadcrumb,
   footer: PageTurn,
 };
