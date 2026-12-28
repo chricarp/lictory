@@ -23,6 +23,7 @@ import {
 import { setOrganizationParts } from "@lictory/core/domain/parts";
 import { createRunnerRegistration } from "@lictory/core/factory/runners";
 import { createSampleProject } from "@lictory/core/factory/sample";
+import { sourceText, tr } from "@lictory/core/i18n/text";
 import { closeDatabase, db } from "@lictory/core/db";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -163,7 +164,7 @@ type Described =
 function describeLine(name: string, d: Described) {
   if (d.state !== "configured")
     return `${name}: ${d.state === "invalid" ? `invalid (${d.problems.join(" ")})` : name === "Text" ? "not connected" : "off"}`;
-  return `${name}: ${d.label}, model ${d.model || "(default)"}, ${d.endpoint}${d.authenticated ? ` (key: ${d.keySetting})` : ""}`;
+  return `${name}: ${sourceText(d.label)}, model ${d.model || "(default)"}, ${d.endpoint}${d.authenticated ? ` (key: ${d.keySetting})` : ""}`;
 }
 
 function checkResult(report: AiCheckReport) {
@@ -454,12 +455,12 @@ async function run(command: string, parsed: Parsed): Promise<Result> {
         text: [
           "Text (LICTORY_AI_PROVIDER):",
           ...Object.entries(textProviders).map(
-            ([id, p]) => `  ${id.padEnd(18)} ${p.label} (${p.hosting})`,
+            ([id, p]) => `  ${id.padEnd(18)} ${tr(p.label)} (${p.hosting})`,
           ),
           "Dictation (LICTORY_TRANSCRIPTION_PROVIDER):",
           ...Object.entries(transcriptionProviders).map(
             ([id, p]) =>
-              `  ${id.padEnd(18)} ${p.label} (${p.hosting}, ${p.mode === "realtime" ? "live" : "recorded clips"})`,
+              `  ${id.padEnd(18)} ${tr(p.label)} (${p.hosting}, ${p.mode === "realtime" ? "live" : "recorded clips"})`,
           ),
         ].join("\n"),
       };

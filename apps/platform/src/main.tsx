@@ -5,6 +5,7 @@ import "@ui-sdk/core/web.css";
 import "@lictory/platform/app.css";
 import { configureAnalytics } from "@lictory/core/lib/analytics/client";
 import { publicConfig } from "@lictory/platform/lib/public-config";
+import { deviceLocale, showLocale } from "@lictory/platform/lib/locale";
 import { router } from "@lictory/platform/router";
 
 // Browser analytics follow this installation's runtime configuration; without
@@ -26,6 +27,9 @@ for (const route of firstRoutes)
 // stylesheets kept failing (lib/load-recovery), and the app would render
 // half-styled.
 const root = document.getElementById("root");
+// Text is written in the reader's language from the first render on.
+const locale = deviceLocale();
+if (locale !== "en") await showLocale(locale);
 if (root)
   createRoot(root).render(
     <StrictMode>

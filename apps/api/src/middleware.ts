@@ -3,6 +3,7 @@ import type { MiddlewareHandler } from "hono";
 import { CapabilityError } from "@lictory/core/capabilities/core";
 import { errorResponse } from "@lictory/core/capabilities/http";
 import { matchesPlatformOrigin } from "@lictory/core/lib/auth-base-url";
+import { tr } from "@lictory/core/i18n/text";
 
 export const MB = 1024 * 1024;
 
@@ -10,7 +11,7 @@ export const MB = 1024 * 1024;
 // or not the client declared Content-Length.
 export function limit(
   max: number,
-  message = "The request is too large.",
+  message = tr("The request is too large."),
   shape: "object" | "string" = "object",
 ): MiddlewareHandler {
   return bodyLimit({
@@ -46,7 +47,7 @@ export const sameOriginWrites: MiddlewareHandler = async (c, next) => {
     !matchesPlatformOrigin(c.req.header("origin") ?? null)
   )
     return errorResponse(
-      new CapabilityError("forbidden", "Invalid request origin."),
+      new CapabilityError("forbidden", tr("Invalid request origin.")),
     );
   await next();
 };

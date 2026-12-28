@@ -1,11 +1,13 @@
 import { Link, Text } from "@react-email/components";
 
 import {
-  AuthEmailLayout,
+  authEmailLayout,
   emailLinkColor,
   emailParagraph,
   type EmailBrand,
 } from "@lictory/core/emails/components/auth-email-layout";
+import { rich } from "@lictory/core/i18n/rich";
+import { tr } from "@lictory/core/i18n/text";
 
 export type NotificationEmailProps = {
   organizationName: string;
@@ -26,31 +28,36 @@ export function NotificationEmail({
   preferencesUrl,
   brand,
 }: NotificationEmailProps) {
-  return (
-    <AuthEmailLayout
-      preview={headline}
-      heading={headline}
-      actionLabel="Open in Lictory"
-      actionUrl={actionUrl}
-      brand={brand}
-      footerText={
-        <>
-          Sent because of your notification settings in {organizationName}.{" "}
+  return authEmailLayout({
+    preview: headline,
+    heading: headline,
+    actionLabel: tr("Open in Lictory"),
+    actionUrl,
+    brand,
+    footerText: rich(
+      "Sent because of your notification settings in {organizationName}. <link>Change settings</link>.",
+      {
+        organizationName,
+        link: (text) => (
           <Link href={preferencesUrl} style={{ color: emailLinkColor(brand) }}>
-            Change settings
+            {text}
           </Link>
-          .
-        </>
-      }
-    >
-      {title && (
-        <Text style={{ ...emailParagraph, color: "#18181b", fontWeight: 600 }}>
-          {title}
-        </Text>
-      )}
-      {body && <Text style={emailParagraph}>{body}</Text>}
-    </AuthEmailLayout>
-  );
+        ),
+      },
+    ),
+    children: (
+      <>
+        {title && (
+          <Text
+            style={{ ...emailParagraph, color: "#18181b", fontWeight: 600 }}
+          >
+            {title}
+          </Text>
+        )}
+        {body && <Text style={emailParagraph}>{body}</Text>}
+      </>
+    ),
+  });
 }
 
 NotificationEmail.PreviewProps = {

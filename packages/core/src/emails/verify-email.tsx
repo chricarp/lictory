@@ -1,9 +1,10 @@
 import { Text } from "@react-email/components";
 
 import {
-  AuthEmailLayout,
+  authEmailLayout,
   emailParagraph,
 } from "@lictory/core/emails/components/auth-email-layout";
+import { tr } from "@lictory/core/i18n/text";
 
 export type VerifyEmailProps = {
   name: string;
@@ -11,21 +12,24 @@ export type VerifyEmailProps = {
 };
 
 export function VerifyEmail({ name, verificationUrl }: VerifyEmailProps) {
-  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
-
-  return (
-    <AuthEmailLayout
-      preview="Confirm your email address for Lictory."
-      heading="Verify your email"
-      actionLabel="Verify email"
-      actionUrl={verificationUrl}
-    >
-      <Text style={emailParagraph}>{greeting}</Text>
-      <Text style={emailParagraph}>
-        Confirm your email address for Lictory. This link expires in one hour.
-      </Text>
-    </AuthEmailLayout>
-  );
+  return authEmailLayout({
+    preview: tr("Confirm your email address for Lictory."),
+    heading: tr("Verify your email"),
+    actionLabel: tr("Verify email"),
+    actionUrl: verificationUrl,
+    children: (
+      <>
+        <Text style={emailParagraph}>
+          {name.trim() ? tr("Hi {name},", { name: name.trim() }) : tr("Hi,")}
+        </Text>
+        <Text style={emailParagraph}>
+          {tr(
+            "Confirm your email address for Lictory. This link expires in one hour.",
+          )}
+        </Text>
+      </>
+    ),
+  });
 }
 
 VerifyEmail.PreviewProps = {

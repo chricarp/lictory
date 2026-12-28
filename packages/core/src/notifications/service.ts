@@ -24,6 +24,7 @@ import {
   partOfKind,
   waitingKinds,
 } from "@lictory/core/notifications/catalog";
+import { tr } from "@lictory/core/i18n/text";
 import { toldReadable } from "@lictory/core/notifications/readable";
 
 const kind = z
@@ -260,7 +261,7 @@ export function createNotificationService(db: Database) {
     if (!m)
       throw new DomainError(
         "forbidden",
-        "You are not a member of this organization.",
+        tr("You are not a member of this organization."),
       );
     await assertOrganizationAccess(db, userId, organizationId);
   }
@@ -408,7 +409,10 @@ export function createNotificationService(db: Database) {
           ),
         );
       if (!item)
-        throw new DomainError("not_found", "This work item is unavailable.");
+        throw new DomainError(
+          "not_found",
+          tr("This work item is unavailable."),
+        );
       const [row] = await db
         .select({ watching: s.workItemWatcher.watching })
         .from(s.workItemWatcher)
@@ -567,7 +571,7 @@ export function createNotificationService(db: Database) {
               ),
             );
           if (!item)
-            throw new DomainError("not_found", "This item is unavailable.");
+            throw new DomainError("not_found", tr("This item is unavailable."));
           const key = and(
             eq(s.workItemWatcher.organizationId, a.organizationId),
             eq(s.workItemWatcher.workItemId, a.workItemId),
@@ -653,5 +657,12 @@ async function requireScope(
               )
           ).length > 0;
   if (!exists)
-    throw new DomainError("not_found", `That ${scope} is unavailable.`);
+    throw new DomainError(
+      "not_found",
+      scope === "organization"
+        ? tr("That organization is unavailable.")
+        : scope === "project"
+          ? tr("That project is unavailable.")
+          : tr("That team is unavailable."),
+    );
 }

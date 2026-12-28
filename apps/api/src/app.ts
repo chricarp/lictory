@@ -24,6 +24,7 @@ import { codeWebhookRoutes } from "@lictory/api/routes/code";
 import { slackRoutes } from "@lictory/api/routes/slack";
 import { tokenBuckets } from "@lictory/api/token-bucket";
 import { createZeroEndpoints, validApiKey } from "@lictory/api/zero/server";
+import { tr } from "@lictory/core/i18n/text";
 
 function rpcError(
   status: number,
@@ -234,7 +235,10 @@ export function createApp(options: { draining?: () => boolean } = {}) {
   app.route("/", intelligenceRoutes());
   app.route("/", eventRoutes());
   app.all("/api/*", (c) =>
-    c.json({ error: { category: "unavailable", message: "Not found." } }, 404),
+    c.json(
+      { error: { category: "unavailable", message: tr("Not found.") } },
+      404,
+    ),
   );
   app.route("/", relayRoutes());
   app.route("/", documentRoutes());
@@ -251,7 +255,7 @@ export function createApp(options: { draining?: () => boolean } = {}) {
       {
         error: {
           category: "server",
-          message: "The operation failed unexpectedly. Retry shortly.",
+          message: tr("The operation failed unexpectedly. Retry shortly."),
         },
       },
       500,

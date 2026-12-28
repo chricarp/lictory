@@ -1,9 +1,10 @@
 import { Text } from "@react-email/components";
 
 import {
-  AuthEmailLayout,
+  authEmailLayout,
   emailParagraph,
 } from "@lictory/core/emails/components/auth-email-layout";
+import { tr } from "@lictory/core/i18n/text";
 
 export type ResetPasswordEmailProps = {
   name: string;
@@ -14,22 +15,24 @@ export function ResetPasswordEmail({
   name,
   resetUrl,
 }: ResetPasswordEmailProps) {
-  const greeting = name.trim() ? `Hi ${name.trim()},` : "Hi,";
-
-  return (
-    <AuthEmailLayout
-      preview="Reset your Lictory password."
-      heading="Reset your password"
-      actionLabel="Reset password"
-      actionUrl={resetUrl}
-    >
-      <Text style={emailParagraph}>{greeting}</Text>
-      <Text style={emailParagraph}>
-        Someone requested a password reset for your Lictory account. This link
-        expires in one hour.
-      </Text>
-    </AuthEmailLayout>
-  );
+  return authEmailLayout({
+    preview: tr("Reset your Lictory password."),
+    heading: tr("Reset your password"),
+    actionLabel: tr("Reset password"),
+    actionUrl: resetUrl,
+    children: (
+      <>
+        <Text style={emailParagraph}>
+          {name.trim() ? tr("Hi {name},", { name: name.trim() }) : tr("Hi,")}
+        </Text>
+        <Text style={emailParagraph}>
+          {tr(
+            "Someone requested a password reset for your Lictory account. This link expires in one hour.",
+          )}
+        </Text>
+      </>
+    ),
+  });
 }
 
 ResetPasswordEmail.PreviewProps = {
