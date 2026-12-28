@@ -3,11 +3,11 @@ title: Connect code
 description: Link GitHub, GitLab or Bitbucket Cloud to a project so you can review code beside the work it delivers.
 ---
 
-In a repository linked to Payments, put `PAY-2` in the pull request title to see it on that item.
+In a linked repository, `PAY-2` in the pull request title links it to that item.
 
 ```mermaid
 flowchart LR
-  pr[Pull request PAY-2] --> repo[Repository serves PAY] --> item[PAY-2 · Changes]
+  pr[PR] -->|PAY-2| item[Work item]
 ```
 
 ## Connect a host
@@ -82,7 +82,7 @@ flowchart LR
 
 ### GitLab access token
 
-Create a group or project token under **Settings → Access tokens**, or a personal access token for a bot.
+Use group or project **Settings → Access tokens**, or a bot’s personal access token.
 
 | Setting | Value                                                     |
 | ------- | --------------------------------------------------------- |
@@ -101,7 +101,7 @@ Create a group or project token under **Settings → Access tokens**, or a perso
 1. Open **Workspace settings → OAuth consumers → Add consumer**.
 2. Select **This is a private consumer**.
 3. Set **Callback URL** to your Lictory address.
-4. Enter the consumer key and secret in Lictory after granting these permissions.
+4. Give Lictory the consumer key and secret.
 
 | Access | Permissions                         |
 | ------ | ----------------------------------- |
