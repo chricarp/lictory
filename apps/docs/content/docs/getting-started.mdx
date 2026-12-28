@@ -1,62 +1,66 @@
 ---
-title: Getting started
-description: Install Lictory, choose what your organization uses it for, and follow the path for the Factory, for Work & Spaces or for both.
+title: Choose how to start
+description: Agree on work with your team, give work to coding agents, or do both.
 ---
 
-From an empty server to your first result: a change an agent made, a
-specification your team agreed on, or both.
+In **Work & Spaces**, people write what to build and approve it. In the
+**Factory**, agents build it and a person merges the result. Each part works
+alone.
 
-**Joining a team that already uses Lictory?** Sign in, choose a handle and open
-**Home**. It shows what waits on you.
+```mermaid
+flowchart LR
+  subgraph work [Work & Spaces]
+    A(Specification) --> B{{Approve}}
+  end
+  subgraph factory [Factory]
+    C[Agent builds] --> D{{Merge}}
+  end
+  B --> C
+```
 
-## Install Lictory
+| Start with                                                               | When                                    | You need                                                                                                                                        |
+| ------------------------------------------------------------------------ | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Factory**<br />[Your first agent task](/getting-started/factory)       | You have work for coding agents         | A [machine](/factory/machines), a [model](/factory/models) and a [repository](/integrations/code-hosts); the sample project brings its own code |
+| **Work & Spaces**<br />[Your first specification](/getting-started/work) | Your team should agree before it builds | A model for [Litto](/ai/litto) and AI reviews                                                                                                   |
+| **Both**<br />[One specification, built by an agent](#use-both-together) | Agents should build what people agreed  | All of the above                                                                                                                                |
 
-Follow [Install](/self-hosting/install) to set up a server with `lictory`, or
-[try Lictory on your computer](/self-hosting/try) with one Docker command. Then
-sign in as the administrator the installer created.
+## Set up your organization
 
-## Sign in, create a project and invite your team
+Already invited? Sign in, choose a handle such as `@ada` and open **Home**.
 
-Choose a handle (`@ada`). Setup then asks three things:
+1. [Try Lictory on your computer](/self-hosting/try) or
+   [install it on a server](/self-hosting/install), then sign in as the
+   administrator.
+2. Under **What will you use Lictory for?**, choose one part or both.
+3. Name your first project (`Payments`) and its key (`PAY`). The key starts
+   every identifier, such as `PAY-1`, and cannot change later.
+4. Invite people, or skip this. With Work & Spaces, each person gets a
+   discipline, such as Engineering, which decides the reviews they can give.
 
-1. **Your first project**, and your company if it has no name yet. Name the
-   project (`Payments`) and choose its lasting key (`PAY`). Every piece of work
-   gets an identifier from this key (`PAY-1`).
-2. **What will you use Lictory for?** **Work & Spaces**, the **Factory** or
-   both. Everyone sees only what you choose.
-3. **People to invite** (optional). With Work & Spaces you also choose the
-   discipline of each person (Engineering unless you change it), so you can ask
-   them for a review on day one.
+**Home** then lists what is left to connect. The trial skips steps 2 to 4 and
+opens on a sample project.
 
-Work & Spaces needs a language model. If your installation has none yet,
-**Connect an AI model** opens next: choose a cloud provider or your own server in the
-admin console and **Save** ([AI providers](/self-hosting/ai-providers)). The
-Factory alone needs none: its agents use the [provider key or coding
-plan](/factory/models) you connect for them.
+## Use both together
 
-Setup ends on **Home**, where a short checklist names the next step.
+1. Prepare the Factory while your team reviews: connect a repository, a model
+   and a machine, and
+   [add an agent](/getting-started/factory#work-in-your-own-repository).
+2. [Write a specification](/getting-started/work), have it approved and choose
+   **Accept revision 1 for delivery**.
+3. Open the item and choose **Start agent**. The agent works from the approved
+   revision and asks you when something is open.
+4. Open **Changes** and compare the files with the acceptance criteria. Merge,
+   or send the change back.
+5. When the pull request is merged and its checks passed, the item moves to
+   **Done** ([Definition of Done](/factory/autonomy#definition-of-done)).
 
-## Choose your path
-
-<Cards>
-  <Card title="Only the Factory" href="/getting-started/factory">
-    Give agents tasks and approve what they change.
-  </Card>
-  <Card title="Only Work & Spaces" href="/getting-started/work">
-    Agree on what to build, plan it and write down what you know.
-  </Card>
-  <Card title="Both" href="/getting-started/both">
-    Agree on a specification and let agents build it.
-  </Card>
-</Cards>
+Small work needs no specification: choose **New → New task**. To let agents
+take approved work by themselves, set the project's
+[autonomy](/factory/autonomy).
 
 ## Change it later
 
 An organization administrator turns either part on or off in **Organization
-settings → General**, under **What this organization uses**. At least one stays
-on.
-
-Turning a part off hides it for everyone and deletes nothing: turn it on again
-and everything is back. Tasks from the Factory are ordinary work items, so they
-are already on the board the day you turn Work & Spaces on. The Factory cannot
-be turned off while agents are working.
+settings → General → What this organization uses**. Turning a part off hides it
+and deletes nothing. One part always stays on, and the Factory stays on while
+agents are working.

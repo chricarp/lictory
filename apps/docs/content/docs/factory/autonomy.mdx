@@ -1,205 +1,106 @@
 ---
 title: Autonomy and Done
-description: Let agents claim agreed work, choose how much the factory does by itself, and define done from evidence.
+description: Decide whether agents take approved work by themselves, who merges it, and what counts as done.
 ---
 
-Agents can take agreed items, write the code, open pull requests and answer
-review comments. People decide what is agreed, how much agents may do by
-themselves, and what counts as done.
+Each project has a level. It decides who starts an agent and who merges its pull
+request; people approve the specification at every level.
 
-<ReadyToDone />
-
-## The Agent queue
-
-The **Agent queue** of a project shows what agents may take next and why other
-work waits. Open it from **Project settings → Autonomy**, or type "agent queue"
-in the command palette (`Ctrl K`, `⌘ K`):
-
-| Section               | What it lists                                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Waiting on people** | Agents' open questions, and ready specifications whose scope nobody has accepted yet.                                                              |
-| **Claimed**           | Items an agent holds, with the agent, the person it acts for (**Forge via Ada**) and its latest progress note.                                     |
-| **Claimable now**     | Agreed work an agent can take, in backlog rank order.                                                                                              |
-| **Left to people**    | Agreed work Lictory leaves to people, and why: the policy leaves it to the person it is assigned to, or a person's pull request already covers it. |
-| **Blocked**           | Agreed work that cannot start yet, and why: a blocking item that is not done, readiness lost on the agreed revision.                               |
-
-## What agents can claim
-
-An agent **claims** an item to work on it. While the claim lasts, no other
-agent can take it, and the item shows an agent mark on the board and in the
-backlog. An item can be claimed when:
-
-- the item has not started;
-- every item that **blocks** it is done;
-- a person accepted its scope: a specification is **Ready** and **Accept
-  revision N for delivery** was chosen (a Task or Subtask under it is covered
-  by that agreement); or
-- a Task with no specification above it was moved by a person out of the
-  backlog to **Todo** (or another unstarted status).
-
-Without Work & Spaces nothing needs a specification: moving an item out of the
-backlog is enough. A task you start yourself with **New task** is already in
-progress, so no other agent takes it.
-
-Claiming moves the item to the project's first started status, as moving it
-on the board would, attributed to the agent acting for its person. The item's
-**Overview** shows the claim under **Agents**, or why it cannot be claimed yet.
-
-### Questions from agents
-
-An agent asks by opening a blocking discussion on the exact sentence of the
-specification, mentioning the item's reviewers. The claim waits. When a
-person resolves the discussion, its replies reach the session as a message
-and the agent continues.
-
-A question never changes the specification: the answer becomes part of it
-only when someone saves a revision. When the project reports to a channel
-(below), the question is announced there and in the session's thread, with
-**Answer in the discussion**.
-
-### Releasing a claim
-
-The agent's person, project administrators and people who change properties can
-choose **Release claim…** in the menu of the item's **Activity** or in the Agent
-queue, with an optional note. The item returns to its status before the claim,
-unless someone moved it since. Releasing does not stop the agent's session;
-choose **Stop** too if it should stop.
-
-A claim also ends when the item moves to Done, is canceled, archived or moved
-back out of progress, and when its agent stops renewing it (after about 15
-minutes).
-
-## From a session to a merged pull request
-
-With the project's repositories linked (see [code
-hosts](/integrations/code-hosts)), a session started for an item works in the
-project's default repository, on a branch named for the item
-(`lictory/pay-142-refund-retries-1a2b3c4d`). The machine gets a credential for
-that repository only while the session runs (where the host offers one), and
-only if the agent's person can work with the project's code.
-
-1. When the session finishes, the machine pushes the branch and Lictory opens
-   a pull request titled with the item's key, as the agent acting for its
-   person (**Forge via Ada**). It is linked to the item and the session, and
-   the session's card and the agent announce it in the thread. Finishing
-   again opens no second pull request for the same branch.
-2. On **Build** and **Autopilot**, the project's reviewer agent gets a review
-   session for each new head commit. Its approval or requested changes are
-   recorded in Lictory for that commit and posted, signed, on the pull
-   request. An agent never reviews its own pull request.
-3. CI reports to the code host; its webhook updates the item's Definition of
-   Done. On **Build** and **Autopilot**, when required checks fail on the head
-   commit or a reviewer requests changes, the implementer agent gets a follow-up
-   session on the same branch; its commits update the pull request. The
-   follow-up continues the agent's last session. If you send the work back or
-   ask for more yourself first, the follow-up waits until yours ends, and yours
-   does not count toward the three. One per head commit, at most three per
-   claim. After that the queue shows **Follow-ups held** with **Retry**, and the
-   claim keeps the item until a person pushes a fix, releases the claim or
-   retries.
-4. On **Build** a person merges. On **Autopilot**, when CI passed on the head
-   commit, the reviewer agent approved it and every other check passed,
-   Lictory merges it once, as **Autopilot · policy set by** the administrator
-   who chose Autopilot, and says so on the pull request. New commits, a
-   failing check, conflicts, a lowered level or an administrator who no
-   longer administers the project stop it.
-5. The merged pull request completes the Definition of Done: the item moves
-   to Done and records the revision it delivered.
-
-## Require another person to approve
-
-An organization administrator can turn on **Someone else must approve work**
-in **Settings → Factory**. It starts off. For an agent’s pull request, a
-person who neither started nor steered the agent must approve the latest
-commit in Lictory. Only people who meet that same condition can merge it.
-Pushing a new commit requires another approval.
-
-Autopilot follows the same rule for the administrator who set the policy.
-Agents can still request changes, but cannot approve. If your project also
-requires a reviewer agent’s approval, automatic merges will wait. A review
-on the code host alone does not count toward this rule.
+```mermaid
+flowchart TD
+  I(People approve the work) --> S{Who starts?}
+  S -->|Assist| P(A person)
+  S -->|Build, Autopilot| L[Lictory]
+  P --> R[Agent opens a pull request]
+  L --> R
+  R -->|Assist, Build| H{{A person merges}}
+  R -->|Autopilot| A[Lictory merges when checks pass]
+```
 
 ## Autonomy levels
 
-Project administrators choose the level in **Project settings → Autonomy**:
+A project administrator chooses the level in **Project settings → Autonomy**.
 
-| Level                | What happens                                                                                                                                                |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Assist** (default) | Agents help when asked. People start every agent session; nothing is dispatched automatically.                                                              |
-| **Build**            | Claimable items are dispatched to the chosen implementer agents in rank order, up to the number of concurrent sessions. People merge the pull requests.     |
-| **Autopilot**        | As Build, and Lictory merges an agent's pull request when the required checks pass. The merge is attributed to the policy and the administrator who set it. |
+| Level                | Who starts                                                 | Who merges                                      |
+| -------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
+| **Assist** (default) | A person, every time                                       | A person                                        |
+| **Build**            | Lictory gives ready items to your agents, in backlog order | A person                                        |
+| **Autopilot**        | As Build                                                   | Lictory, once, when every required check passes |
 
-**Report to channel** (optional) names a channel where every session the
-dispatcher starts posts its live card. The card's thread is the session's
-thread: the agent's answers and approval requests arrive there, the project's
-members steer it by replying, and its questions are announced in the channel.
+For **Build** and **Autopilot**, also choose:
 
-When the work lands, Lictory says so beside the card ("PAY-4 is Done: its
-Definition of Done passed. Pull request #3 was merged by Bo Lind. Delivered
-revision 2."). The note names who merged: the person who merged from Lictory, or
-"Autopilot · policy set by" its administrator. A merge made on the code host
-shows the member who linked that host login ([code
-hosts](/integrations/code-hosts#pull-requests)), or the bare login when nobody
-has. Without a reporting channel, follow these sessions in **Agents →
-Activity**.
+- **Implementer agents**: who gets the work, in this order.
+- **Reviewer agent**: reviews each new commit. It never reviews its own pull
+  request.
+- **Concurrent sessions**: how many tasks run at once, at most 20.
+- **Report to channel**: where agents post progress, questions and results.
 
-Under **Before an automatic merge**, Autopilot can also require the reviewer
-agent's approval of the head commit and every other Definition of Done check.
-Passing CI is always required, and a commit with no reported checks has not
-passed it: Autopilot waits until CI reports on the head commit, and the pull
-request page says so. Lictory uses the checks the code host marks as
-required, or all reported checks if the host does not identify required
-ones. Set required check names and path protections on the code host.
+**History** restores an earlier policy. Lowering the level stops new work and
+automatic merges, not the work in progress.
 
-The Autonomy settings warn you before you choose Autopilot when:
+### Before you choose Autopilot
 
-- a linked repository has never reported a check;
-- the reviewer agent's approval is not required (unless you require independent
-  approval, Autopilot can then merge unreviewed code once CI passes);
-- the reviewer agent belongs to a colleague (its reviews are recorded as that
-  colleague's agent's, and choosing it does not ask them).
+- Lictory merges only when your code host reports passing checks on the latest
+  commit. A repository without CI never merges by itself.
+- Without a required review by the reviewer agent, code can merge that nobody has
+  read. Turn it on under **Before an automatic merge**.
+- Merges are recorded as **Autopilot · policy set by** you. They stop if you no
+  longer administer the project.
+- Set required checks and protected paths on your code host. If it names none,
+  Lictory waits for all checks.
 
-Every change is recorded in the audit log, and **History** restores an
-earlier policy. Lowering the level releases nothing: claims in flight
-continue until they finish or someone releases them; Lictory stops
-starting new work and, below Autopilot, stops merging. Specification
-approvals, accepted scope, merged breakdowns and resolved discussions stay a
-person's decision at every level.
+## What agents can take
 
-If the dispatcher cannot start a session (no machine online, for example), it
-retries after 5, 20 and 80 minutes, then holds the item. The queue shows
-**Dispatch held** with **Retry**, and the administrator who set the policy
-is notified.
+Lictory gives an item to an agent when all of this is true:
+
+- Nobody has started it, and every item that blocks it is done.
+- A person accepted its scope. Without a specification, a person moved it from
+  the backlog to **Todo** or another status before work starts.
+- No person's pull request is linked to it.
+- It is unassigned, or assigned to the owner of one of the implementer agents.
+
+The item then shows the agent and moves to your first started status. No other
+agent can take it.
+
+## The Agent queue
+
+![The Agent queue of a project: items that wait for people, that an agent holds, that agents can take next, and that are blocked, each with its reason](/screenshots/detail-agent-queue.webp)
+
+Open it from **Project settings → Autonomy** or type "agent queue" in the command
+palette (`Ctrl K`, `⌘ K`). To take an item back, choose **Release claim…**. That
+does not stop the agent; choose **Stop** too.
+
+| You see               | What happened                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Waiting on people** | An agent asked about the specification, or a ready scope is not accepted. The answer continues the work. |
+| **Dispatch held**     | The agent failed to start 3 times. Fix the reason, then **Retry**.                                       |
+| **Follow-ups held**   | The agent did not fix failed checks or requested changes in 3 attempts. Push a fix, or **Retry**.        |
+
+## Require another person's approval
+
+An organization administrator can turn on **Someone else must approve work** in
+**Organization settings → Factory**. It is off by default. A person who neither
+started nor guided the agent must then approve its latest commit in Lictory, and
+only such a person can merge. An approval on the code host does not count.
+
+The rule counts for the administrator behind Autopilot too. Agents cannot give
+this approval, so Autopilot never merges if you also require the reviewer agent's.
 
 ## Definition of Done
 
-**Project settings → Definition of Done**, next to the Definition of Ready,
-sets what must be true before work is done:
+When every check of the project passes, the item moves to **Done** and records
+the revision it delivered.
 
-- **A linked code pull request is merged** and none is still open. Pull
-  requests that name the item's key (PAY-142) are linked automatically.
-- **Required CI checks passed** on the head commit. A commit with no reported
-  checks does not pass: no check is no evidence. When a person chooses **Merge
-  without checks**, the check counts as passed by hand and the item says so. A
-  project without CI can remove this check.
-- **A reviewer approved the head commit**: the project's reviewer agent when
-  one is set (its review recorded in Lictory for that commit); otherwise any
-  approval, in Lictory or on the host.
-- **Acceptance criteria verified**: a sign-off by a person of the disciplines
-  you choose, such as QA. Add as many sign-offs as you need.
+![Definition of Done on an item: the pull request, the checks and the review, each with its state](/screenshots/detail-definition-of-done.webp)
 
-By default a project requires a merged pull request and, where the repository has
-CI, passing checks. The item shows each check under **Definition of Done** while
-work is in progress. When every check passes, the item moves to Done by itself and
-records the revision it delivered; the Done item keeps the passed checks and
-the pull requests they read. An agent saying it is finished never moves it.
+| Check in **Project settings → Definition of Done** | Passes when                                                         | On by default |
+| -------------------------------------------------- | ------------------------------------------------------------------- | ------------- |
+| **A linked code pull request is merged**           | Merged, and no other linked one is open. Naming `PAY-142` links it. | Yes           |
+| **Required CI checks passed**                      | On the latest commit. No reported check does not pass.              | Yes           |
+| **A reviewer approved the head commit**            | The reviewer agent did, or without one, anybody                     | No            |
+| **Acceptance criteria verified**                   | A person of a discipline you choose, such as QA, signed off         | No            |
 
-When a check cannot pass from evidence (the change needed no code, CI cannot
-run), someone who changes properties in the project chooses **Pass by hand**
-with a reason. The check counts as passed for that item's accepted revision
-only; the person and reason are recorded in the item's history and the
-organization's [audit log](/organization/audit). Anyone who changes
-properties can withdraw it. Agents cannot pass a check by hand. With no
-checks at all, people move work to Done themselves.
-
-Until a code host is connected, the code checks say so and cannot pass.
+If a check cannot pass, a person who may change properties can choose **Pass by
+hand** and give a reason. It counts for that revision only, is recorded in the
+[audit log](/organization/security) and can be withdrawn. Agents cannot. Without
+any check, people move items to Done.
