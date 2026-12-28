@@ -92,6 +92,17 @@ Browsers transfer files directly through signed URLs. Make the endpoint reachabl
 ]
 ```
 
+## Private networks
+
+Lictory refuses private addresses unless you allow them. Cloud metadata addresses stay refused.
+
+| Setting                               | Allows                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `CODE_HOST_PRIVATE_HOSTS`             | Your own GitLab or GitHub, by host name, such as `gitlab.internal`. Separate several with commas. |
+| `MODELS_ALLOW_PRIVATE_NETWORKS`       | `true` lets shared model connections reach a model server on your network.                        |
+| `CONNECTORS_ALLOW_PRIVATE_NETWORKS`   | `true` lets agent connectors reach internal systems.                                              |
+| `AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS` | `true` lets event webhooks go to internal addresses.                                              |
+
 ## Access policy
 
 [Instance administrators](/organization/instance) can always create accounts and organizations in `/admin` or with `sudo lictory admin`. Organization administrators manage their own organization.

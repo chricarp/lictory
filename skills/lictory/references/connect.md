@@ -15,7 +15,7 @@ Call `listOrganizations`, confirm the organization, then `getWorkspace` with its
 
 ## Prepare Factory
 
-- An administrator connects a [code host](https://docs.lictory.com/integrations/code-hosts.md) and adds the webhook. Prefer a GitHub App. For GitLab use a narrow project token with api scope for writes. Sessions receive stored tokens with their full access. For private GitLab confirm CODE_HOST_PRIVATE_HOSTS reaches the API and worker, plus HTTPS trust from the services and machine. Stop if the deployment cannot pass that setting.
+- An administrator connects a [code host](https://docs.lictory.com/integrations/code-hosts.md) and adds the webhook. Prefer a GitHub App. For GitLab use a narrow project token with api scope for writes. Sessions receive stored tokens with their full access. For a host on a private network, have the operator list it in CODE_HOST_PRIVATE_HOSTS (releases after 0.30.0) and confirm HTTPS trust from the services and the machine.
 - Have the owner open **Machines → Connect a machine** on a trusted installation. The person runs the generated command privately with shell history disabled. The token expires after one hour and works once. Verify the [machine](https://docs.lictory.com/factory/machines.md) connects. It controls Docker.
 - Select an [agent](https://docs.lictory.com/factory/agents.md) with an owner, coding tool and budget. For a coding plan, sign in on that machine and refresh its status. Keep Assist.
 
