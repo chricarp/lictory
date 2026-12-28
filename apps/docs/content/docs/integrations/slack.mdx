@@ -1,6 +1,6 @@
 ---
 title: Slack
-description: Sync Lictory channels with Slack channels while your team moves over, or for as long as you like.
+description: Sync a Lictory channel with a Slack channel, so both sides see one conversation.
 ---
 
 Messages, replies, edits, deletions and reactions cross in both directions. Each message belongs to the side where it was written.
@@ -15,10 +15,10 @@ sequenceDiagram
   L-->>S: Reactions
 ```
 
-| Written in | Edit or delete it in | On the other side                                                                      |
-| ---------- | -------------------- | -------------------------------------------------------------------------------------- |
-| Slack      | Slack only           | Carries a **Slack** mark, with the member's name or **Name (Slack)**                   |
-| Lictory    | Lictory only         | Posted with the author's name and picture                                              |
+| Written in | Edit or delete it in | On the other side                                                    |
+| ---------- | -------------------- | -------------------------------------------------------------------- |
+| Slack      | Slack only           | Carries a **Slack** mark, with the member's name or **Name (Slack)** |
+| Lictory    | Lictory only         | Posted with the author's name and picture                            |
 
 - Files cross as links. The side that holds the file decides who can open it.
 - A Slack person writes as a member when their confirmed Slack email is the member's verified email. Anyone else has no rights in Lictory.
@@ -55,9 +55,9 @@ A Slack message that mentions an agent is a request to it, so the agent gets tha
 
 ## If something goes wrong
 
-| You see                                    | Do this                                                                                                                 |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Slack says the events URL is not verified  | Save the app in Lictory, then choose **Retry** under **Event Subscriptions** in Slack. If it fails again, copy the Signing Secret again. |
-| **Needs attention** in the settings        | The app was removed or its token revoked. Choose **Reinstall**.                                                         |
-| A red dot on **Synced with #channel**      | The app may have left the Slack channel. Invite it again.                                                               |
-| **Not sent to Slack**                      | Lictory already retried. Read the reason, then choose **Retry**.                                                        |
+| You see                                   | Do this                                                                                                                                  |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Slack says the events URL is not verified | Save the app in Lictory, then choose **Retry** under **Event Subscriptions** in Slack. If it fails again, copy the Signing Secret again. |
+| **Needs attention** in the settings       | The app was removed or its token revoked. Choose **Reinstall**.                                                                          |
+| A red dot on **Synced with #channel**     | The app may have left the Slack channel. Invite it again.                                                                                |
+| **Not sent to Slack**                     | Lictory already retried. Read the reason, then choose **Retry**.                                                                         |

@@ -7,8 +7,8 @@ In a Direct space, an editor publishes the draft. In a Reviewed space, a change 
 
 ```mermaid
 flowchart LR
-  A(Direct: edit draft) --> B{{Publish}}
-  C(Reviewed: edit branch) --> D{{Approve}}
+  A(Direct: draft) --> B{{Publish}}
+  C(Reviewed: branch) --> D{{Approve}}
   D --> E{{Merge}}
   B --> F[New version]
   E --> F
@@ -30,7 +30,7 @@ Direct spaces offer this too, under **⋯ → Branches**.
 1. Choose **Start a branch** and write.
 2. Choose **Commit**, pick a **Reviewer**, then choose **Commit and send for review**.
 3. The reviewer opens the pull request and chooses **Approve** or **Request changes**.
-4. When every check passes, choose **Merge pull request…**.
+4. When every check passes, choose **Merge pull request…** and confirm.
 
 ![A page pull request waiting for Dev Patel's approval, with the merge checks, the reviewers and the text it adds](/screenshots/detail-page-pull-request.webp)
 
@@ -41,8 +41,8 @@ Direct spaces offer this too, under **⋯ → Branches**.
 
 <Callout type="warn" title="Merging deletes the discussions">
   Merging a pull request, or deleting a branch, permanently deletes its
-  discussions. The confirmation says how many. Write a conclusion worth keeping into the
-  page or record it as a [decision](/specifications/discussions).
+  discussions. The confirmation says how many. Write a conclusion worth keeping
+  into the page or record it as a [decision](/specifications/discussions).
 </Callout>
 
 ## Resolve a conflict
@@ -65,12 +65,12 @@ Open **⋯ → Version history** and select a version to see what it changed.
 
 ## If a merge is blocked
 
-| You see                                                   | Do this                                                                              |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| _Mark this pull request ready for review_                 | It is a draft. Choose **Ready for review** in its **⋯** menu.                        |
-| _Commit or discard live changes on the source branch_     | Someone typed after the last commit. Commit the text.                                |
-| _Request at least one required review_                    | Choose **Add reviewer**.                                                             |
-| _Required reviewers must approve the current result_      | Wait for them. A reviewer marked **Outdated** must approve again.                    |
-| _Address the requested changes and ask for review again_  | Commit the fix. The reviewer then approves or revokes their decision.                |
-| _Resolve blocking discussions_                            | Settle the point, then choose **Resolve**.                                           |
-| _No single common version_                                | Start a new branch from the version you want.                                        |
+| You see                                                  | Do this                                                               |
+| -------------------------------------------------------- | --------------------------------------------------------------------- |
+| _Mark this pull request ready for review_                | It is a draft. Choose **Ready for review** in its **⋯** menu.         |
+| _Commit or discard live changes on the source branch_    | Someone typed after the last commit. Commit the text.                 |
+| _Request at least one required review_                   | Choose **Add reviewer**.                                              |
+| _Required reviewers must approve the current result_     | Wait for them. A reviewer marked **Outdated** must approve again.     |
+| _Address the requested changes and ask for review again_ | Commit the fix. The reviewer then approves or revokes their decision. |
+| _Resolve blocking discussions_                           | Settle the point, then choose **Resolve**.                            |
+| _No single common version_                               | Start a new branch from the version you want.                         |

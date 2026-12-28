@@ -15,11 +15,11 @@ You need a discipline that can request reviews or write specifications.
 2. Choose **Open findings**.
 3. Act on the findings that matter, and ignore the rest.
 
-| To                              | Choose                                                                                                     |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Ask your team the question      | **Ask the team**. It opens a discussion on the item.                                                       |
-| Fix the text                    | Tick the findings, then **Propose a corrective change**. It opens a pull request that people review.       |
-| Check a newer revision          | **Run a new review**. An **Outdated** review cannot open pull requests.                                    |
+| To                         | Choose                                                                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Ask your team the question | **Ask the team**. It opens a discussion on the item.                                                 |
+| Fix the text               | Tick the findings, then **Propose a corrective change**. It opens a pull request that people review. |
+| Check a newer revision     | **Run a new review**. An **Outdated** review cannot open pull requests.                              |
 
 The score rates how complete the text reads. It does not say that the item is ready.
 
@@ -27,11 +27,11 @@ The score rates how complete the text reads. It does not say that the item is re
 
 A project administrator chooses the policy under **Project settings → Pull requests**.
 
-| Policy                 | What happens                                                                                       |
-| ---------------------- | -------------------------------------------------------------------------------------------------- |
-| **On request**         | A review runs when someone starts it.                                                              |
-| **Advisory** (default) | Every new commit is reviewed. Findings do not stop a merge.                                        |
-| **Required**           | A merge waits for a review of the latest commit. Blocker findings open blocking discussions.       |
+| Policy                 | What happens                                                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------- |
+| **On request**         | A review runs when someone starts it.                                                        |
+| **Advisory** (default) | Every new commit is reviewed. Findings do not stop a merge.                                  |
+| **Required**           | A merge waits for a review of the latest commit. Blocker findings open blocking discussions. |
 
 Draft pull requests are not reviewed automatically. Findings appear in the **Checks** tab and as discussions. **Commit suggestion** adds the proposed text as your commit, and reviewers approve again.
 
@@ -49,20 +49,20 @@ Context tells every review and agent session what your team already knows: terms
 
 ![Intelligence context of a project: three notes, and a meter of how much of the character budget they use](/screenshots/detail-ai-context.webp)
 
-| Scope             | Set it in                                        | Who can change it                         |
-| ----------------- | ------------------------------------------------ | ----------------------------------------- |
-| Organization      | **Organization settings → Lictory Intelligence** | Organization administrators               |
-| Project or team   | **Project settings → Intelligence context**      | Project and organization administrators   |
+| Scope           | Set it in                                        | Who can change it                       |
+| --------------- | ------------------------------------------------ | --------------------------------------- |
+| Organization    | **Organization settings → Lictory Intelligence** | Organization administrators             |
+| Project or team | **Project settings → Intelligence context**      | Project and organization administrators |
 
 1. Choose the scope, then **Write note** or **Upload document**.
 2. State one rule or term per note: "Every payment API is idempotent on the client's request ID."
 
-| Limit                 | Value                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| Entries               | 50 active entries per scope, 100,000 characters each                                           |
-| Documents             | 4 MB: PDF with text, Office, OpenDocument, RTF, EPUB, CSV, Markdown or plain text              |
-| Sent with a review    | 40,000 characters. Team entries go first, then project, then organization.                     |
-| Sent to an agent      | 12,000 characters                                                                              |
+| Limit              | Value                                                                             |
+| ------------------ | --------------------------------------------------------------------------------- |
+| Entries            | 50 active entries per scope, 100,000 characters each                              |
+| Documents          | 4 MB: PDF with text, Office, OpenDocument, RTF, EPUB, CSV, Markdown or plain text |
+| Sent with a review | 40,000 characters. Team entries go first, then project, then organization.        |
+| Sent to an agent   | 12,000 characters                                                                 |
 
 - When entries disagree, team wins over project, and project over organization.
 - Every member can read all entries. Leave out what some must not see.
@@ -72,12 +72,12 @@ Context tells every review and agent session what your team already knows: terms
 
 Content goes to the provider your administrator connected. Lictory never falls back to another one.
 
-| Activity          | What is sent                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Review of an item | Specifications of the item, its parents and children, its status, estimates and relations, the start of its open discussions, and context   |
-| Review of a pull request | The same, and the changed lines                                                                                                      |
-| Litto             | Your messages, the page or text you are on, and what Litto reads for you                                                                    |
-| Draft proposals   | Your material, the project's disciplines, excerpts of related decisions and approved revisions, and context                                 |
-| Dictation         | Your voice, from your browser to the speech provider. Lictory does not store it.                                                            |
+| Activity                 | What is sent                                                                                                                              |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Review of an item        | Specifications of the item, its parents and children, its status, estimates and relations, the start of its open discussions, and context |
+| Review of a pull request | The same, and the changed lines                                                                                                           |
+| Litto                    | Your messages, the page or text you are on, and what Litto reads for you                                                                  |
+| Draft proposals          | Your material, the project's disciplines, excerpts of related decisions and approved revisions, and context                               |
+| Dictation                | Your voice, from your browser to the speech provider. Lictory does not store it.                                                          |
 
 Lictory never sends live drafts, credentials or content you cannot read, and asks the provider not to store requests. The provider's own terms apply: see [privacy](/self-hosting/privacy).
