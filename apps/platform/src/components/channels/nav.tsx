@@ -31,6 +31,7 @@ import {
   CreateChannelDialog,
   NewMessageDialog,
 } from "@lictory/platform/components/channels/browser";
+import { msg, tr, trc } from "@lictory/core/i18n/text";
 
 // Lictory Channels in the shell (components/shell/nav-registry.tsx): the
 // Channels and Direct messages sections, their badges and the palette's
@@ -56,10 +57,13 @@ function ChannelsSection({ badge }: NavSectionProps) {
   return (
     <SidebarGroup
       id="channels"
-      label="Channels"
+      label={tr("Channels")}
       badge={badge}
       actions={
-        <SidebarAction label="New channel" onClick={() => setCreating(true)}>
+        <SidebarAction
+          label={tr("New channel")}
+          onClick={() => setCreating(true)}
+        >
           <Plus />
         </SidebarAction>
       }
@@ -69,7 +73,7 @@ function ChannelsSection({ badge }: NavSectionProps) {
         active={active(all, true)}
         icon={<MessagesSquare />}
       >
-        All channels
+        {tr("All channels")}
       </SidebarLink>
       {channels.map((c) => {
         const href = paths.channel(organization.slug, c.id);
@@ -82,7 +86,7 @@ function ChannelsSection({ badge }: NavSectionProps) {
             unread={unreadOf(c)}
             badge={rowBadge(
               c.mentions,
-              c.mentions === 1 ? "mention" : "mentions",
+              tr(c.mentions === 1 ? "mention" : "mentions"),
             )}
           >
             {c.name ?? "channel"}
@@ -103,10 +107,13 @@ function DirectMessagesSection({ badge }: NavSectionProps) {
   return (
     <SidebarGroup
       id="direct-messages"
-      label="Direct messages"
+      label={tr("Direct messages")}
       badge={badge}
       actions={
-        <SidebarAction label="New message" onClick={() => setMessaging(true)}>
+        <SidebarAction
+          label={tr("New message")}
+          onClick={() => setMessaging(true)}
+        >
           <Plus />
         </SidebarAction>
       }
@@ -128,21 +135,26 @@ function DirectMessagesSection({ badge }: NavSectionProps) {
                 <PersonAvatar
                   person={{
                     id: first?.id ?? "you",
-                    name: first ? memberName(first.id) : "You",
+                    name: first ? memberName(first.id) : tr("You"),
                   }}
                   size={16}
                 />
               )
             }
             unread={unreadOf(c)}
-            badge={rowBadge(count, "unread")}
+            badge={rowBadge(
+              count,
+              count === 1
+                ? trc("message", "unread")
+                : trc("messages", "unread"),
+            )}
           >
             {channelLabel(c, memberName)}
           </SidebarLink>
         );
       })}
       {!conversations.length && (
-        <SidebarNote>No conversations yet.</SidebarNote>
+        <SidebarNote>{tr("No conversations yet.")}</SidebarNote>
       )}
       {messaging && <NewMessageDialog onClose={() => setMessaging(false)} />}
     </SidebarGroup>
@@ -151,7 +163,7 @@ function DirectMessagesSection({ badge }: NavSectionProps) {
 
 export const channelsSection: NavSection = {
   id: "channels",
-  label: "Channels",
+  label: msg("Channels"),
   icon: Hash,
   href: paths.channels,
   part: "work",
@@ -160,7 +172,7 @@ export const channelsSection: NavSection = {
     return channels > 0
       ? {
           count: channels,
-          label: channels === 1 ? "unread mention" : "unread mentions",
+          label: channels === 1 ? tr("unread mention") : tr("unread mentions"),
           tone: "strong",
           dock: true,
         }
@@ -171,7 +183,7 @@ export const channelsSection: NavSection = {
 
 export const directMessagesSection: NavSection = {
   id: "direct-messages",
-  label: "Direct messages",
+  label: msg("Direct messages"),
   icon: AtSign,
   href: paths.channels,
   part: "work",
@@ -180,7 +192,7 @@ export const directMessagesSection: NavSection = {
     return direct > 0
       ? {
           count: direct,
-          label: direct === 1 ? "unread message" : "unread messages",
+          label: direct === 1 ? tr("unread message") : tr("unread messages"),
           tone: "strong",
           dock: true,
         }
@@ -194,7 +206,7 @@ export const directMessagesSection: NavSection = {
 export const channelsPalette: PaletteProvider = {
   id: "channels",
   part: "work",
-  group: "Conversations",
+  group: msg("Conversations"),
   useEntries: () => {
     const { organization, memberName } = useWorkspace();
     const { list } = useChannels();
@@ -211,7 +223,7 @@ export const channelsPalette: PaletteProvider = {
           label: direct
             ? channelLabel(c, memberName)
             : `#${c.name ?? "channel"}`,
-          hint: direct ? "Direct message" : "Channel",
+          hint: direct ? tr("Direct message") : tr("Channel"),
           icon: direct ? (
             <AtSign className="size-4" />
           ) : c.kind === "private" ? (
@@ -219,7 +231,9 @@ export const channelsPalette: PaletteProvider = {
           ) : (
             <Hash className="size-4" />
           ),
-          keywords: direct ? "direct message" : "channel",
+          keywords: direct
+            ? `direct message ${tr("Direct message")}`
+            : `channel ${tr("Channel")}`,
           href: paths.channel(org, c.id),
         };
       });

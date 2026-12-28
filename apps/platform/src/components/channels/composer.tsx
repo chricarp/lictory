@@ -10,6 +10,7 @@ import {
   type MarkdownEditorHandle,
   type Mentionable,
 } from "@lictory/platform/components/editor/markdown-editor";
+import { intlLocale, tr } from "@lictory/core/i18n/text";
 
 // The message composer: the shared rich Markdown editor (mentions, work
 // item, page and decision references, files and images pasted or dropped,
@@ -36,7 +37,7 @@ export function Composer({
   label,
   onTyping,
   references = true,
-  hint = "Enter to send · Shift+Enter for a new line · @ to mention · # for work items",
+  hint,
   maxLength = CHANNEL_MESSAGE_MAX,
   className,
 }: {
@@ -79,9 +80,9 @@ export function Composer({
   const offline = !canWrite(connection);
   const reconnecting = connection === "connecting" && everConnected;
   const connectionNote = offline
-    ? "You’re offline. Your message stays here until you can send it."
+    ? tr("You’re offline. Your message stays here until you can send it.")
     : reconnecting
-      ? "Reconnecting… Messages send once reconnected."
+      ? tr("Reconnecting… Messages send once reconnected.")
       : undefined;
   const send = () => {
     const text = body.trim();
@@ -148,7 +149,7 @@ export function Composer({
         </div>
         <Button
           size="icon"
-          aria-label="Send message"
+          aria-label={tr("Send message")}
           disabled={!body.trim() || tooLong || Boolean(disabled) || offline}
           onClick={send}
         >
@@ -167,8 +168,14 @@ export function Composer({
         )}
       >
         {tooLong
-          ? `At most ${maxLength.toLocaleString()} characters. Put longer text in a page.`
-          : (connectionNote ?? hint)}
+          ? tr("At most {count} characters. Put longer text in a page.", {
+              count: maxLength.toLocaleString(intlLocale()),
+            })
+          : (connectionNote ??
+            hint ??
+            tr(
+              "Enter to send · Shift+Enter for a new line · @ to mention · # for work items",
+            ))}
       </p>
     </div>
   );

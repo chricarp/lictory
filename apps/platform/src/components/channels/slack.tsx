@@ -16,6 +16,7 @@ import { useChannelLink } from "@lictory/platform/components/channels/store";
 import { SlackMark } from "@lictory/platform/components/identity/slack-mark";
 import { StatusChip } from "@lictory/ui/status-chip";
 import type { Channel } from "@lictory/platform/components/channels/data";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // Lictory Channels ↔ Slack in the browser (docs/internals/channels.md#slack):
 // the mark on messages written in Slack, the "Synced with #x in Slack"
@@ -29,10 +30,10 @@ export { SlackMark };
 /** "Slack" beside the author of a message written there. */
 export function FromSlack() {
   return (
-    <Tooltip label="Written in Slack. Edit or delete it there.">
+    <Tooltip label={tr("Written in Slack. Edit or delete it there.")}>
       <span className="inline-flex">
         <StatusChip tone="neutral" icon={<SlackMark />}>
-          Slack
+          {tr("Slack")}
         </StatusChip>
       </span>
     </Tooltip>
@@ -44,7 +45,9 @@ export function SlackSyncStatus({ channel }: { channel: Channel }) {
   const link = useChannelLink(channel.id, channel.externalSource === "slack");
   if (!link) return null;
   const failing = link.health === "failing";
-  const label = `Synced with #${link.externalName} in Slack`;
+  const label = tr("Synced with #{name} in Slack", {
+    name: link.externalName,
+  });
   // A chip in the header: the Slack channel it syncs with, or that the
   // sync fails (a person must act).
   const content = (
@@ -54,7 +57,7 @@ export function SlackSyncStatus({ channel }: { channel: Channel }) {
       className="max-w-48"
     >
       <span className="max-sm:sr-only">
-        {failing ? "Slack sync failing" : `#${link.externalName}`}
+        {failing ? tr("Slack sync failing") : `#${link.externalName}`}
       </span>
       {link.externalUrl && (
         <ArrowUpRight
@@ -67,7 +70,11 @@ export function SlackSyncStatus({ channel }: { channel: Channel }) {
   // The name starts with the chip's words ("Slack sync failing"), so voice
   // control users can say what they see (WCAG 2.5.3).
   const tooltip = failing
-    ? `Slack sync failing. ${label}. ${link.lastError ?? "Messages are not reaching Slack."}`
+    ? `${tr("Slack sync failing")}. ${label}. ${
+        link.lastError
+          ? trServer(link.lastError)
+          : tr("Messages are not reaching Slack.")
+      }`
     : label;
   return (
     <Tooltip label={tooltip}>
@@ -107,14 +114,14 @@ export function SlackSendFailure({
       className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-destructive"
     >
       <SlackMark />
-      Not sent to Slack: {error}
+      {tr("Not sent to Slack: {error}", { error })}
       {onRetry && (
         <button
           type="button"
           onClick={onRetry}
           className="inline-flex items-center gap-1 rounded px-1 font-medium underline-offset-2 focus-ring outline-none hover:underline"
         >
-          <RotateCw className="size-3" aria-hidden /> Retry
+          <RotateCw className="size-3" aria-hidden /> {tr("Retry")}
         </button>
       )}
     </p>
@@ -164,7 +171,7 @@ export function LinkSlackDialog({
           setUnavailable(
             e instanceof Error
               ? e.message
-              : "Slack channels could not be read.",
+              : tr("Slack channels could not be read."),
           );
       });
     return () => {
@@ -187,37 +194,43 @@ export function LinkSlackDialog({
         backfill,
       });
       toast({
-        title: "Channel linked to Slack",
+        title: tr("Channel linked to Slack"),
         description:
           backfill > 0
-            ? `Importing up to ${backfill} recent Slack messages.`
+            ? tr("Importing up to {count} recent Slack messages.", {
+                count: backfill,
+              })
             : undefined,
         type: "success",
         duration: 5000,
       });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Not linked.");
+      setError(e instanceof Error ? e.message : tr("Not linked."));
     } finally {
       setBusy(false);
     }
   };
   return (
     <Dialog
-      title="Link to a Slack channel"
-      description={`Messages sync both ways.${
-        teamName ? ` Workspace: ${teamName}.` : ""
-      }`}
+      title={tr("Link to a Slack channel")}
+      description={
+        teamName
+          ? tr("Messages sync both ways. Workspace: {name}.", {
+              name: teamName,
+            })
+          : tr("Messages sync both ways.")
+      }
       onClose={onClose}
       onSubmit={() => void link()}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!selected || busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}
-            Link channel
+            {tr("Link channel")}
           </Button>
         </>
       }
@@ -232,31 +245,40 @@ export function LinkSlackDialog({
               href={paths.settings(organization.slug, "integrations")}
               className="inline-flex items-center gap-1 underline underline-offset-2"
             >
-              Open Slack settings <ArrowUpRight className="size-3" />
+              {tr("Open Slack settings")} <ArrowUpRight className="size-3" />
             </Link>
           )}
         </div>
       ) : !options ? (
         <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <Loader2 className="size-3.5 animate-spin" /> Reading Slack channels…
+          <Loader2 className="size-3.5 animate-spin" />{" "}
+          {tr("Reading Slack channels…")}
         </p>
       ) : (
         <div className="space-y-4">
           <Field
-            label="Slack channel"
+            label={tr("Slack channel")}
             htmlFor={ids.channel}
             hint={
               eligible.length
-                ? `Only ${isPrivate ? "private" : "public"} channels the Lictory app is in.`
-                : `No ${isPrivate ? "private" : "public"} Slack channel available. In Slack, run /invite @Lictory, then reopen this.`
+                ? isPrivate
+                  ? tr("Only private channels the Lictory app is in.")
+                  : tr("Only public channels the Lictory app is in.")
+                : isPrivate
+                  ? tr(
+                      "No private Slack channel available. In Slack, run /invite @Lictory, then reopen this.",
+                    )
+                  : tr(
+                      "No public Slack channel available. In Slack, run /invite @Lictory, then reopen this.",
+                    )
             }
           >
             <DropdownSelect
               id={ids.channel}
               value={selected}
               onValueChange={setSelected}
-              placeholder="Choose a channel"
-              aria-label="Slack channel"
+              placeholder={tr("Choose a channel")}
+              aria-label={tr("Slack channel")}
             >
               {eligible.map((o) => (
                 <DropdownSelectOption key={o.id} value={o.id} label={o.name}>
@@ -273,21 +295,25 @@ export function LinkSlackDialog({
             </DropdownSelect>
           </Field>
           <Field
-            label="Import recent Slack messages"
+            label={tr("Import recent Slack messages")}
             htmlFor={ids.backfill}
-            hint="Once, when linking."
+            hint={tr("Once, when linking.")}
           >
             <DropdownSelect
               id={ids.backfill}
               value={backfill}
               onValueChange={(v) => setBackfill(Number(v))}
-              aria-label="Import recent Slack messages"
+              aria-label={tr("Import recent Slack messages")}
             >
               {BACKFILL_CHOICES.map((n) => (
                 <DropdownSelectOption
                   key={n}
                   value={n}
-                  label={n ? `The last ${n} messages` : "None"}
+                  label={
+                    n
+                      ? tr("The last {count} messages", { count: n })
+                      : tr("None")
+                  }
                 />
               ))}
             </DropdownSelect>

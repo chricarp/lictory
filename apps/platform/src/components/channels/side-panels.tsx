@@ -13,6 +13,7 @@ import {
   type Channel,
   type MessageRow,
 } from "@lictory/platform/components/channels/data";
+import { tr } from "@lictory/core/i18n/text";
 
 // The right-hand panels of a conversation: a thread (?thread=) or message
 // search. On phones they cover the conversation; Escape closes them.
@@ -20,12 +21,14 @@ import {
 function Panel({
   title,
   subtitle,
+  closeLabel,
   onClose,
   actions,
   children,
 }: {
   title: string;
   subtitle?: string;
+  closeLabel: string;
   onClose: () => void;
   actions?: ReactNode;
   children: ReactNode;
@@ -49,7 +52,7 @@ function Panel({
         {actions}
         <button
           type="button"
-          aria-label={`Close ${title.toLowerCase()}`}
+          aria-label={closeLabel}
           onClick={onClose}
           className="grid size-8 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
@@ -117,7 +120,8 @@ export function ThreadPanel({
   }, [replies.length]);
   return (
     <Panel
-      title="Thread"
+      title={tr("Thread")}
+      closeLabel={tr("Close thread")}
       subtitle={label}
       onClose={onClose}
       actions={
@@ -134,7 +138,7 @@ export function ThreadPanel({
             {/* One control in two states: the same bell, tinted while
                 following. */}
             <Bell className="size-3.5" aria-hidden />
-            {following ? "Following" : "Follow"}
+            {following ? tr("Following") : tr("Follow")}
           </button>
         )
       }
@@ -144,14 +148,14 @@ export function ThreadPanel({
         role="log"
         // Announced one by one through the workspace's announcer instead.
         aria-live="off"
-        aria-label="Thread replies"
+        aria-label={tr("Thread replies")}
       >
         {!root ? (
           <div className="grid h-full place-items-center text-[13px] text-muted-foreground">
             {complete ? (
-              "This thread is unavailable."
+              tr("This thread is unavailable.")
             ) : (
-              <Spinner label="Loading" />
+              <Spinner label={tr("Loading")} />
             )}
           </div>
         ) : (
@@ -159,7 +163,10 @@ export function ThreadPanel({
             {renderMessage(root, false)}
             <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
               <span>
-                {shown} {shown === 1 ? "reply" : "replies"}
+                {tr(
+                  { one: "{count} reply", other: "{count} replies" },
+                  { count: shown },
+                )}
               </span>
               <div className="h-px flex-1 bg-border" />
             </div>
@@ -226,15 +233,18 @@ export function SearchPanel({
       .catch((e: unknown) =>
         setState({
           type: "error",
-          message: e instanceof Error ? e.message : "Search failed.",
+          message: e instanceof Error ? e.message : tr("Search failed."),
         }),
       );
   }, 250);
   return (
     <Panel
-      title="Search"
+      title={tr("Search")}
+      closeLabel={tr("Close search")}
       subtitle={
-        channel?.name ? `In #${channel.name}` : "In channels you can read"
+        channel?.name
+          ? tr("In #{name}", { name: channel.name })
+          : tr("In channels you can read")
       }
       onClose={onClose}
     >
@@ -247,8 +257,8 @@ export function SearchPanel({
           <Input
             autoFocus
             type="search"
-            aria-label="Search messages"
-            placeholder='Words, "a phrase", -exclude'
+            aria-label={tr("Search messages")}
+            placeholder={tr('Words, "a phrase", -exclude')}
             value={query}
             className="h-9 pl-9 text-[14px]"
             onChange={(e) => {
@@ -261,7 +271,7 @@ export function SearchPanel({
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {state.type === "loading" && (
           <div className="grid place-items-center py-8">
-            <Spinner label="Loading" />
+            <Spinner label={tr("Loading")} />
           </div>
         )}
         {state.type === "error" && (
@@ -271,7 +281,7 @@ export function SearchPanel({
         )}
         {state.type === "done" && !state.results.length && (
           <p className="p-3 text-[13px] text-muted-foreground">
-            No messages match.
+            {tr("No messages match.")}
           </p>
         )}
         {state.type === "done" && (
@@ -285,7 +295,7 @@ export function SearchPanel({
                 >
                   <span className="flex items-baseline gap-1.5 text-[12px] text-muted-foreground">
                     <span className="font-medium text-foreground">
-                      {r.message.author.name}
+                      {authorName(r.message.author.name)}
                     </span>
                     {r.channelName && <span>#{r.channelName}</span>}
                     <span className="ml-auto tabular-nums">
@@ -302,6 +312,10 @@ export function SearchPanel({
     </Panel>
   );
 }
+
+// The server names whoever it cannot (someone who left) in English.
+const authorName = (name: string) =>
+  name === "Former member" ? tr("Former member") : name;
 
 // PostgreSQL marks matches with « »; render them as highlights (as text,
 // never as HTML).

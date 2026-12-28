@@ -59,6 +59,8 @@ import {
   SlackSyncStatus,
 } from "@lictory/platform/components/channels/slack";
 import { callCapability } from "@lictory/core/capabilities/client";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 const iconButton =
   "grid size-8 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground";
@@ -112,20 +114,20 @@ export function ChannelHeader({
       type: "setChannelNotificationLevel",
       channelId: channel.id,
       level: next as "all" | "mentions" | "none",
-    }).catch(failed("Notifications not changed"));
+    }).catch(failed(tr("Notifications not changed")));
   const archive = (archived: boolean) =>
     mutateConfirmed({
       type: "setChannelArchived",
       channelId: channel.id,
       archived,
-    }).catch(failed(archived ? "Not archived" : "Not restored"));
+    }).catch(failed(archived ? tr("Not archived") : tr("Not restored")));
   const leave = () =>
     mutateConfirmed({ type: "leaveChannel", channelId: channel.id })
       .then(() => {
         if (channel.kind === "private")
           router.push(paths.channels(organization.slug));
       })
-      .catch(failed("You did not leave the channel"));
+      .catch(failed(tr("You did not leave the channel")));
   const unlink = () =>
     callCapability("unlinkSlackChannel", {
       organizationId: organization.id,
@@ -133,14 +135,14 @@ export function ChannelHeader({
     })
       .then(() =>
         toast({
-          title: "Unlinked from Slack",
+          title: tr("Unlinked from Slack"),
           duration: 5000,
         }),
       )
-      .catch(failed("Not unlinked"));
+      .catch(failed(tr("Not unlinked")));
   const join = () =>
     mutateConfirmed({ type: "joinChannel", channelId: channel.id }).catch(
-      failed("Not joined"),
+      failed(tr("Not joined")),
     );
   const facepile = [
     ...people.map((m) => person(m.userId)),
@@ -182,7 +184,7 @@ export function ChannelHeader({
             <>
               {channel.archivedAt && (
                 <StatusChip tone="neutral" icon={<Archive />}>
-                  Archived
+                  {tr("Archived")}
                 </StatusChip>
               )}
               {channel.topic && (
@@ -197,12 +199,12 @@ export function ChannelHeader({
           <>
             <SlackSyncStatus channel={channel} />
             {!member && channel.kind === "public" && !channel.archivedAt && (
-              <Button onClick={join}>Join channel</Button>
+              <Button onClick={join}>{tr("Join channel")}</Button>
             )}
-            <Tooltip label="Search messages">
+            <Tooltip label={tr("Search messages")}>
               <button
                 type="button"
-                aria-label="Search messages"
+                aria-label={tr("Search messages")}
                 aria-pressed={searchOpen}
                 className={cn(
                   iconButton,
@@ -236,10 +238,18 @@ export function ChannelHeader({
                   </span>
                   <Users className="size-4 sm:hidden" aria-hidden />
                   <span className="tabular-nums">
-                    {memberCount}
-                    <span className="sr-only">
-                      {memberCount === 1 ? " member" : " members"}
-                    </span>
+                    {rich(
+                      {
+                        one: "{count}<label> member</label>",
+                        other: "{count}<label> members</label>",
+                      },
+                      {
+                        count: memberCount,
+                        label: (text) => (
+                          <span className="sr-only">{text}</span>
+                        ),
+                      },
+                    )}
                   </span>
                 </button>
               )}
@@ -258,7 +268,7 @@ export function ChannelHeader({
                   render={
                     <button
                       type="button"
-                      aria-label={`Notifications: ${levelLabel(level)}`}
+                      aria-label={levelLabel(level)}
                       className={cn(iconButton, "max-sm:hidden")}
                     />
                   }
@@ -272,16 +282,22 @@ export function ChannelHeader({
                   )}
                 </MenuTrigger>
                 <MenuContent align="end" width={260}>
-                  <MenuLabel>Notify me about</MenuLabel>
+                  <MenuLabel>{tr("Notify me about")}</MenuLabel>
                   <MenuRadioGroup
                     value={level}
                     onValueChange={(v) => void setLevel(String(v))}
                   >
-                    <MenuRadioItem value="all">All new messages</MenuRadioItem>
-                    <MenuRadioItem value="mentions">
-                      {direct ? "Mentions only" : "Mentions and my threads"}
+                    <MenuRadioItem value="all">
+                      {tr("All new messages")}
                     </MenuRadioItem>
-                    <MenuRadioItem value="none">Nothing (mute)</MenuRadioItem>
+                    <MenuRadioItem value="mentions">
+                      {direct
+                        ? tr("Mentions only")
+                        : tr("Mentions and my threads")}
+                    </MenuRadioItem>
+                    <MenuRadioItem value="none">
+                      {tr("Nothing (mute)")}
+                    </MenuRadioItem>
                   </MenuRadioGroup>
                 </MenuContent>
               </Menu>
@@ -292,7 +308,7 @@ export function ChannelHeader({
                   render={
                     <button
                       type="button"
-                      aria-label="Channel actions"
+                      aria-label={tr("Channel actions")}
                       className={iconButton}
                     />
                   }
@@ -302,32 +318,33 @@ export function ChannelHeader({
                 <MenuContent align="end" width={220}>
                   {!channel.archivedAt && (
                     <MenuItem onSelect={() => setEditing(true)}>
-                      <Pencil className="size-3.5 text-muted-foreground" /> Edit
-                      name and topic
+                      <Pencil className="size-3.5 text-muted-foreground" />{" "}
+                      {tr("Edit name and topic")}
                     </MenuItem>
                   )}
                   {!channel.archivedAt &&
                     (channel.externalSource === "slack" ? (
                       <MenuItem onSelect={() => void unlink()}>
-                        <SlackMark className="size-3.5" /> Unlink from Slack
+                        <SlackMark className="size-3.5" />{" "}
+                        {tr("Unlink from Slack")}
                       </MenuItem>
                     ) : (
                       !channel.externalSource && (
                         <MenuItem onSelect={() => setLinking(true)}>
-                          <SlackMark className="size-3.5" /> Link to Slack
-                          channel…
+                          <SlackMark className="size-3.5" />{" "}
+                          {tr("Link to Slack channel…")}
                         </MenuItem>
                       )
                     ))}
                   {channel.archivedAt ? (
                     <MenuItem onSelect={() => void archive(false)}>
                       <ArchiveRestore className="size-3.5 text-muted-foreground" />{" "}
-                      Restore channel
+                      {tr("Restore channel")}
                     </MenuItem>
                   ) : (
                     <MenuItem onSelect={() => void archive(true)}>
                       <Archive className="size-3.5 text-muted-foreground" />{" "}
-                      Archive channel
+                      {tr("Archive channel")}
                     </MenuItem>
                   )}
                   {member && (
@@ -335,7 +352,7 @@ export function ChannelHeader({
                       <MenuSeparator />
                       <MenuItem onSelect={() => void leave()}>
                         <LogOut className="size-3.5 text-muted-foreground" />{" "}
-                        Leave channel
+                        {tr("Leave channel")}
                       </MenuItem>
                     </>
                   )}
@@ -360,10 +377,10 @@ export function ChannelHeader({
 
 function levelLabel(level: string) {
   return level === "all"
-    ? "all messages"
+    ? tr("Notifications: all messages")
     : level === "none"
-      ? "muted"
-      : "mentions";
+      ? tr("Notifications: muted")
+      : tr("Notifications: mentions");
 }
 
 function MembersPanel({
@@ -386,13 +403,13 @@ function MembersPanel({
       type: "addChannelMembers",
       channelId: channel.id,
       userIds: [id],
-    }).catch(failed("Not added"));
+    }).catch(failed(tr("Not added")));
   const addAgent = (agentId: string) =>
     mutateConfirmed({
       type: "addChannelMembers",
       channelId: channel.id,
       agentIds: [agentId],
-    }).catch(failed("Not added"));
+    }).catch(failed(tr("Not added")));
   const memberAgents = new Set(agents.map((m) => m.agentId));
   const addable = factory.agents.filter(
     (a) =>
@@ -403,7 +420,7 @@ function MembersPanel({
   );
   const agentLabel = (id: string | null) => {
     const agent = id ? factory.agentById.get(id) : undefined;
-    return agent ? `${agent.name} (@${agent.handle})` : "Agent";
+    return agent ? `${agent.name} (@${agent.handle})` : tr("Agent");
   };
   const remove = (member: MemberRow) =>
     mutateConfirmed({
@@ -412,11 +429,11 @@ function MembersPanel({
       ...(member.userId
         ? { userId: member.userId }
         : { agentId: member.agentId! }),
-    }).catch(failed("Not removed"));
+    }).catch(failed(tr("Not removed")));
   return (
     <div className="flex max-h-96 flex-col">
       <p className="px-3 pt-2.5 pb-1 text-xs font-semibold text-muted-foreground">
-        Members
+        {tr("Members")}
       </p>
       <ul className="min-h-0 flex-1 overflow-y-auto p-1">
         {people.map((m) => (
@@ -428,13 +445,13 @@ function MembersPanel({
             <span className="min-w-0 flex-1 truncate">
               {memberName(m.userId)}
               {m.userId === userId && (
-                <span className="text-muted-foreground"> (you)</span>
+                <span className="text-muted-foreground"> {tr("(you)")}</span>
               )}
             </span>
             {canManage && m.userId !== userId && (
               <button
                 type="button"
-                aria-label={`Remove ${memberName(m.userId)}`}
+                aria-label={tr("Remove {name}", { name: memberName(m.userId) })}
                 className="grid size-7 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
                 onClick={() => void remove(m)}
               >
@@ -462,7 +479,9 @@ function MembersPanel({
             {canManage && (
               <button
                 type="button"
-                aria-label={`Remove ${agentLabel(m.agentId)}`}
+                aria-label={tr("Remove {name}", {
+                  name: agentLabel(m.agentId),
+                })}
                 className="grid size-7 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
                 onClick={() => void remove(m)}
               >
@@ -487,12 +506,12 @@ function MembersPanel({
                   className="size-3.5 text-muted-foreground"
                   aria-hidden
                 />
-                Add people
+                {tr("Add people")}
               </button>
             )}
           >
             <PeoplePicker
-              title="Add to channel"
+              title={tr("Add to channel")}
               projectId={channel.projectId}
               excludeIds={people.flatMap((m) => (m.userId ? [m.userId] : []))}
               memberValue={(person) => person.id}
@@ -510,7 +529,7 @@ function MembersPanel({
                 }
               >
                 <Bot className="size-3.5 text-muted-foreground" aria-hidden />
-                Add an agent
+                {tr("Add an agent")}
               </MenuTrigger>
               <MenuContent align="start" width={260}>
                 {addable.map((a) => (
@@ -555,30 +574,34 @@ function EditChannelDialog({
     })
       .then(onClose)
       .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : "Not saved."),
+        setError(e instanceof Error ? e.message : tr("Not saved.")),
       );
   };
   return (
     <Dialog
-      title="Edit channel"
+      title={tr("Edit channel")}
       onClose={onClose}
       onSubmit={save}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!normalized}>
-            Save
+            {tr("Save")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <Field
-          label="Name"
+          label={tr("Name")}
           htmlFor={ids.name}
-          hint={normalized !== name ? `Will be #${normalized}` : undefined}
+          hint={
+            normalized !== name
+              ? tr("Will be #{name}", { name: normalized })
+              : undefined
+          }
         >
           <Input
             id={ids.name}
@@ -587,7 +610,7 @@ function EditChannelDialog({
             data-autofocus
           />
         </Field>
-        <Field label="Topic" htmlFor={ids.topic} optional>
+        <Field label={tr("Topic")} htmlFor={ids.topic} optional>
           <Input
             id={ids.topic}
             value={topic}

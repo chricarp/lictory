@@ -3,6 +3,7 @@ import {
   unreadMessages,
   type ChannelKind,
 } from "@lictory/core/channels/shared";
+import { intlLocale, tr } from "@lictory/core/i18n/text";
 
 // Lictory Channels as the browser sees them: synchronized rows of the
 // `channels`, `myChannelMemberships`, `directConversationMembers` and
@@ -154,10 +155,10 @@ export type Person = { id: string; name: string; handle?: string | null };
 export function channelLabel(
   channel: Pick<Channel, "kind" | "name" | "others">,
   nameOf: (id: string) => string,
-  agentName: (id: string) => string = () => "agent",
+  agentName: (id: string) => string = () => tr("agent"),
 ): string {
   if (channel.kind !== "direct") return channel.name ?? "channel";
-  if (!channel.others.length) return "You";
+  if (!channel.others.length) return tr("You");
   return channel.others
     .map((o) => (o.kind === "user" ? nameOf(o.id) : agentName(o.id)))
     .sort((a, b) => a.localeCompare(b))
@@ -185,10 +186,10 @@ function dayKey(at: number) {
 
 function dayLabel(at: number, now = Date.now()) {
   const key = dayKey(at);
-  if (key === dayKey(now)) return "Today";
-  if (key === dayKey(now - 86_400_000)) return "Yesterday";
+  if (key === dayKey(now)) return tr("Today");
+  if (key === dayKey(now - 86_400_000)) return tr("Yesterday");
   const date = new Date(at);
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(intlLocale(), {
     weekday: "long",
     month: "long",
     day: "numeric",
@@ -384,7 +385,7 @@ export function lastOwnMessage(
 // call, which a long channel pays for on every row it draws.
 let timeFormat: Intl.DateTimeFormat | undefined;
 export function formatTime(at: number) {
-  timeFormat ??= new Intl.DateTimeFormat(undefined, {
+  timeFormat ??= new Intl.DateTimeFormat(intlLocale(), {
     hour: "numeric",
     minute: "2-digit",
   });

@@ -51,6 +51,7 @@ import {
   SearchPanel,
   type SearchResult,
 } from "@lictory/platform/components/channels/side-panels";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // /{org}/channels: every channel I can read, joined or not, with a filter,
 // and the ways to start a conversation (a new channel, a direct message).
@@ -94,7 +95,7 @@ export function ChannelBrowser() {
       .then(() => open(channel))
       .catch((e: unknown) =>
         toast({
-          title: "Not joined",
+          title: tr("Not joined"),
           type: "error",
           description: e instanceof Error ? e.message : undefined,
         }),
@@ -109,7 +110,7 @@ export function ChannelBrowser() {
     <div className="flex h-full min-h-0">
       <div className="flex min-w-0 flex-1 flex-col">
         <PageHeader
-          title="Channels"
+          title={tr("Channels")}
           icon={<Hash />}
           ownSearch={hasConversations}
           ownCreate
@@ -117,8 +118,11 @@ export function ChannelBrowser() {
             loaded &&
             hasChannels && (
               <span>
-                {list.filter((c) => c.kind !== "direct" && c.member).length}{" "}
-                joined · {list.filter((c) => c.kind !== "direct").length} in all
+                {tr("{joined} joined · {total} in all", {
+                  joined: list.filter((c) => c.kind !== "direct" && c.member)
+                    .length,
+                  total: list.filter((c) => c.kind !== "direct").length,
+                })}
               </span>
             )
           }
@@ -127,28 +131,28 @@ export function ChannelBrowser() {
               {hasConversations && (
                 <Button
                   variant="secondary"
-                  aria-label="Search messages"
+                  aria-label={tr("Search messages")}
                   onClick={() => setSearching(true)}
                 >
                   <Search className="size-3.5" aria-hidden />
-                  <span className="max-md:hidden">Search messages</span>
+                  <span className="max-md:hidden">{tr("Search messages")}</span>
                 </Button>
               )}
               <Button
                 variant="secondary"
-                aria-label="New message"
+                aria-label={tr("New message")}
                 onClick={() => setMessaging(true)}
               >
                 <MessageSquarePlus className="size-3.5" aria-hidden />
-                <span className="max-md:hidden">New message</span>
+                <span className="max-md:hidden">{tr("New message")}</span>
               </Button>
               {hasChannels && (
                 <Button
-                  aria-label="New channel"
+                  aria-label={tr("New channel")}
                   onClick={() => setCreating(true)}
                 >
                   <Plus className="size-3.5" aria-hidden />
-                  <span className="max-sm:hidden">New channel</span>
+                  <span className="max-sm:hidden">{tr("New channel")}</span>
                 </Button>
               )}
             </>
@@ -166,8 +170,8 @@ export function ChannelBrowser() {
                   />
                   <Input
                     type="search"
-                    aria-label="Find a channel"
-                    placeholder="Find a channel"
+                    aria-label={tr("Find a channel")}
+                    placeholder={tr("Find a channel")}
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     className="h-9 pl-9 text-[14px]"
@@ -182,14 +186,14 @@ export function ChannelBrowser() {
                         setShowArchived(checked === true)
                       }
                     />
-                    Show {archivedCount} archived
+                    {tr("Show {count} archived", { count: archivedCount })}
                   </label>
                 )}
               </div>
             )}
             {!loaded && !list.length ? null : shown ? (
               <ul
-                aria-label="Channels"
+                aria-label={tr("Channels")}
                 className="divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border)"
               >
                 {channels.map((c) => (
@@ -207,17 +211,17 @@ export function ChannelBrowser() {
                     meta={
                       c.topic ||
                       (c.kind === "private"
-                        ? "Private channel"
-                        : "Public channel")
+                        ? tr("Private channel")
+                        : tr("Public channel"))
                     }
                     chips={
                       c.archivedAt ? (
                         <StatusChip tone="neutral" icon={<Archive />}>
-                          Archived
+                          {tr("Archived")}
                         </StatusChip>
                       ) : c.member ? (
                         <StatusChip tone="neutral" icon={<Check />}>
-                          Joined
+                          {tr("Joined")}
                         </StatusChip>
                       ) : undefined
                     }
@@ -225,10 +229,12 @@ export function ChannelBrowser() {
                       !c.member && !c.archivedAt ? (
                         <Button
                           variant="secondary"
-                          aria-label={`Join #${c.name}`}
+                          aria-label={tr("Join #{name}", {
+                            name: c.name ?? "",
+                          })}
                           onClick={() => join(c)}
                         >
-                          Join
+                          {trc("channel", "Join")}
                         </Button>
                       ) : undefined
                     }
@@ -238,10 +244,11 @@ export function ChannelBrowser() {
             ) : (
               <EmptyState
                 illustration="inbox"
-                title={query ? "No channel matches" : "No channels yet"}
+                title={query ? tr("No channel matches") : tr("No channels yet")}
                 action={
                   <Button onClick={() => setCreating(true)}>
-                    <Plus className="size-3.5" aria-hidden /> New channel
+                    <Plus className="size-3.5" aria-hidden />{" "}
+                    {tr("New channel")}
                   </Button>
                 }
               />
@@ -249,7 +256,7 @@ export function ChannelBrowser() {
             {direct.length > 0 && (
               <section aria-labelledby={directId}>
                 <SectionCaption as="h2" count={direct.length}>
-                  <span id={directId}>Direct messages</span>
+                  <span id={directId}>{tr("Direct messages")}</span>
                 </SectionCaption>
                 <ul className="divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border)">
                   {direct.map((c) => (
@@ -278,7 +285,12 @@ export function ChannelBrowser() {
                         c.unread > 0 ? (
                           <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-[18px] font-semibold text-white tabular-nums">
                             {c.unread}
-                            <span className="sr-only"> unread</span>
+                            <span className="sr-only">
+                              {" "}
+                              {c.unread === 1
+                                ? trc("message", "unread")
+                                : trc("messages", "unread")}
+                            </span>
                           </span>
                         ) : undefined
                       }
@@ -348,75 +360,75 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
       .catch((e: unknown) => {
         setSending(false);
         setError(
-          e instanceof Error ? e.message : "The channel was not created.",
+          e instanceof Error ? e.message : tr("The channel was not created."),
         );
       });
   };
   return (
     <Dialog
-      title="New channel"
+      title={tr("New channel")}
       onClose={onClose}
       onSubmit={create}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!normalized || sending}>
-            Create channel
+            {tr("Create channel")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <Field
-          label="Name"
+          label={tr("Name")}
           htmlFor={ids.name}
           hint={
             normalized && normalized !== name
-              ? `Will be #${normalized}`
-              : "Lowercase, no spaces"
+              ? tr("Will be #{name}", { name: normalized })
+              : tr("Lowercase, no spaces")
           }
         >
           <Input
             id={ids.name}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. payments"
+            placeholder={tr("e.g. payments")}
             data-autofocus
           />
         </Field>
-        <Field label="Topic" htmlFor={ids.topic} optional>
+        <Field label={tr("Topic")} htmlFor={ids.topic} optional>
           <Input
             id={ids.topic}
             value={topic}
             maxLength={250}
             onChange={(e) => setTopic(e.target.value)}
-            placeholder="What this channel is for"
+            placeholder={tr("What this channel is for")}
           />
         </Field>
         <RadioCards
-          legend="Visibility"
+          legend={tr("Visibility")}
           name="channel-kind"
           value={kind}
           onChange={setKind}
           options={[
             {
               value: "public",
-              label: "Public",
+              label: tr("Public"),
               description: isMembersOnly(directory, projectId)
-                ? "Anyone in the project can join."
-                : "Anyone in the organization can join.",
+                ? tr("Anyone in the project can join.")
+                : tr("Anyone in the organization can join."),
             },
             {
               value: "private",
-              label: "Private",
-              description: "Only members can see it.",
+              label: tr("Private"),
+              description: tr("Only members can see it."),
             },
           ]}
         />
         {projects.filter((p) => !p.archivedAt).length > 0 && (
-          <Field label="Project" optional>
+          <Field label={tr("Project")} optional>
             <Select
               value={projectId || ORGANIZATION}
               onValueChange={(value) => {
@@ -429,12 +441,12 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
                 );
               }}
             >
-              <SelectTrigger aria-label="Project" className="w-full">
+              <SelectTrigger aria-label={tr("Project")} className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ORGANIZATION}>
-                  The whole organization
+                  {tr("The whole organization")}
                 </SelectItem>
                 {projects
                   .filter((p) => !p.archivedAt)
@@ -447,7 +459,7 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
             </Select>
           </Field>
         )}
-        <Field label="People" optional>
+        <Field label={tr("People")} optional>
           <div className="flex flex-wrap items-center gap-1.5">
             {memberIds.map((id) => (
               <span
@@ -462,7 +474,7 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
               width={280}
               trigger={(props) => (
                 <Button {...props} size="sm" variant="secondary">
-                  Add people
+                  {tr("Add people")}
                 </Button>
               )}
             >
@@ -514,23 +526,23 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
       .catch((e: unknown) => {
         setSending(false);
         setError(
-          e instanceof Error ? e.message : "The conversation did not open.",
+          e instanceof Error ? e.message : tr("The conversation did not open."),
         );
       });
   };
   return (
     <Dialog
-      title="New message"
-      description="Up to eight people."
+      title={tr("New message")}
+      description={tr("Up to eight people.")}
       onClose={onClose}
       onSubmit={open}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!people.length || sending}>
-            Open conversation
+            {tr("Open conversation")}
           </Button>
         </>
       }

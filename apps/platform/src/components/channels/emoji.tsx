@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Popover, type PopoverTriggerProps } from "@lictory/ui/popover";
+import { tr } from "@lictory/core/i18n/text";
 
 // The quick reaction set: common answers in a conversation (agree, thanks,
 // looking, done, blocked) rather than a full emoji catalog.
@@ -52,7 +53,7 @@ export function EmojiPicker({
               }}
             >
               {/* Named by the emoji it shows, after what it does. */}
-              <span className="sr-only">React with </span>
+              <span className="sr-only">{tr("React with")} </span>
               {emoji}
             </button>
           ))}

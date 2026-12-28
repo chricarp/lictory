@@ -66,6 +66,8 @@ import {
   TypingIndicator,
   useAnnounceTyping,
 } from "@lictory/platform/components/channels/typing";
+import { listText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // /{org}/channels/{channel}: one conversation. The channel is addressed by
 // its id (renames never break links); a name also resolves. `?thread=`
@@ -84,21 +86,21 @@ export function ChannelConversation() {
       // Like every dead end, it offers a way on.
       <MissingState
         illustration="search"
-        title="This channel is unavailable"
+        title={tr("This channel is unavailable")}
         action={
           <Button
             variant="secondary"
             render={<Link href={paths.channels(organization.slug)} />}
           >
-            All channels
+            {tr("All channels")}
           </Button>
         }
       >
-        It may be private. Ask a member to add you.
+        {tr("It may be private. Ask a member to add you.")}
       </MissingState>
     ) : (
       <div className="grid h-full place-items-center">
-        <Spinner label="Loading" />
+        <Spinner label={tr("Loading")} />
       </div>
     );
   // A new conversation (and its window) for every channel.
@@ -127,6 +129,10 @@ function Conversation({ channel }: { channel: Channel }) {
   );
   const label = channelLabel(channel, memberName);
   const title = channel.kind === "direct" ? label : `#${label}`;
+  const messageLabel =
+    channel.kind === "direct"
+      ? tr("Message {name}", { name: label })
+      : tr("Message #{channel}", { channel: label });
   const [editingId, setEditingId] = useState<string>();
   const [promoting, setPromoting] = useState<{
     kind: PromotionChoice;
@@ -179,7 +185,7 @@ function Conversation({ channel }: { channel: Channel }) {
   );
   const agentNameOf = useCallback(
     (id: string | null | undefined) =>
-      (id ? factory.agentById.get(id)?.name : undefined) ?? "Agent",
+      (id ? factory.agentById.get(id)?.name : undefined) ?? tr("Agent"),
     [factory.agentById],
   );
   const agentOf = useCallback(
@@ -193,7 +199,7 @@ function Conversation({ channel }: { channel: Channel }) {
       message.authorKind === "agent"
         ? agentNameOf(message.authorAgentId)
         : message.authorKind === "external"
-          ? (message.externalAuthorName ?? "Someone")
+          ? (message.externalAuthorName ?? tr("Someone"))
           : memberName(message.authorUserId),
     [agentNameOf, memberName],
   );
@@ -293,7 +299,7 @@ function Conversation({ channel }: { channel: Channel }) {
         void conversation.edit(channel.id, message.id, body),
       remove: (message) => {
         void conversation.remove(channel.id, message.id);
-        toast({ title: "Message deleted", duration: 4000 });
+        toast({ title: tr("Message deleted"), duration: 4000 });
       },
       promote: (message, kind) => setPromoting({ kind, message }),
       copyLink: (message) => {
@@ -302,7 +308,7 @@ function Conversation({ channel }: { channel: Channel }) {
           : `?message=${message.id}`;
         void navigator.clipboard
           .writeText(`${location.origin}${base}${query}`)
-          .then(() => toast({ title: "Link copied", duration: 2500 }));
+          .then(() => toast({ title: tr("Link copied"), duration: 2500 }));
       },
       markUnread: channel.member
         ? (message) =>
@@ -315,7 +321,7 @@ function Conversation({ channel }: { channel: Channel }) {
           messageId: message.id,
         }).catch((e: unknown) =>
           toast({
-            title: "Not retried",
+            title: tr("Not retried"),
             type: "error",
             description: e instanceof Error ? e.message : undefined,
           }),
@@ -384,7 +390,7 @@ function Conversation({ channel }: { channel: Channel }) {
   };
   const participant = threads.find((t) => t.rootMessageId === threadId);
   const disabledReason = channel.archivedAt
-    ? "This channel is archived. Restore it to post."
+    ? tr("This channel is archived. Restore it to post.")
     : undefined;
   return (
     <div className="flex h-full min-h-0">
@@ -416,8 +422,8 @@ function Conversation({ channel }: { channel: Channel }) {
             draftKey={`${organization.id}:${channel.id}`}
             organizationId={organization.id}
             channelId={channel.id}
-            label={`Message ${title}`}
-            placeholder={`Message ${title}`}
+            label={messageLabel}
+            placeholder={messageLabel}
             mentions={mentions}
             disabled={!canPost}
             disabledReason={disabledReason}
@@ -456,28 +462,37 @@ function Conversation({ channel }: { channel: Channel }) {
                 draftKey={`${organization.id}:${channel.id}:${threadId}`}
                 organizationId={organization.id}
                 channelId={channel.id}
-                label="Reply in thread"
+                label={tr("Reply in thread")}
                 placeholder={
                   threadSession && threadAgent
                     ? steers
-                      ? `Reply to steer ${threadAgent.name}…`
-                      : `Reply… (${threadAgent.name} takes instructions only from ${
-                          threadSession.projectId
-                            ? "members of its project"
-                            : [
+                      ? tr("Reply to steer {agent}…", {
+                          agent: threadAgent.name,
+                        })
+                      : threadSession.projectId
+                        ? tr(
+                            "Reply… ({agent} takes instructions only from members of its project)",
+                            { agent: threadAgent.name },
+                          )
+                        : tr(
+                            "Reply… ({agent} takes instructions only from {names})",
+                            {
+                              agent: threadAgent.name,
+                              names: listText([
                                 ...new Set([
                                   memberName(threadSession.requestedById),
                                   memberName(threadAgent.ownerId),
                                 ]),
-                              ].join(" and ")
-                        })`
-                    : "Reply…"
+                              ]),
+                            },
+                          )
+                    : tr("Reply…")
                 }
                 mentions={mentions}
                 onSend={(body) => send(body, threadId)}
                 onEscape={closeThread}
                 // The narrow panel keeps the keys that matter on one line.
-                hint="Enter to send · Shift+Enter for a new line"
+                hint={tr("Enter to send · Shift+Enter for a new line")}
                 autoFocus
               />
             ) : null
@@ -550,14 +565,16 @@ function ChannelStart({ channel, label }: { channel: Channel; label: string }) {
         )}
       </div>
       <h2 className="text-lg font-semibold">
-        {direct ? label : `Welcome to #${label}`}
+        {direct ? label : tr("Welcome to #{channel}", { channel: label })}
       </h2>
       <p className="text-[13px] text-muted-foreground">
         {direct
           ? others.length === 1
-            ? `This is the start of your conversation with ${others[0]!.name}.`
-            : "This is the start of your conversation."
-          : channel.topic || "This is the start of the channel."}
+            ? tr("This is the start of your conversation with {name}.", {
+                name: others[0]!.name,
+              })
+            : tr("This is the start of your conversation.")
+          : channel.topic || tr("This is the start of the channel.")}
       </p>
     </div>
   );
@@ -568,14 +585,17 @@ function JoinBar({ channel, label }: { channel: Channel; label: string }) {
   if (channel.archivedAt)
     return (
       <div className="mx-3 mb-3 rounded-xl border bg-muted/40 px-4 py-3 text-center text-[13px] text-muted-foreground sm:mx-4">
-        This channel is archived.
+        {tr("This channel is archived.")}
       </div>
     );
   return (
     <div className="mx-3 mb-3 flex flex-wrap items-center justify-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-[13px] sm:mx-4">
       <span className="text-muted-foreground">
-        You are reading{" "}
-        <span className="font-medium text-foreground">#{label}</span>.
+        {rich("You are reading {channel}.", {
+          channel: (
+            <span className="font-medium text-foreground">#{label}</span>
+          ),
+        })}
       </span>
       <Button
         size="sm"
@@ -583,14 +603,14 @@ function JoinBar({ channel, label }: { channel: Channel; label: string }) {
           mutateConfirmed({ type: "joinChannel", channelId: channel.id }).catch(
             (e: unknown) =>
               toast({
-                title: "Not joined",
+                title: tr("Not joined"),
                 type: "error",
                 description: e instanceof Error ? e.message : undefined,
               }),
           )
         }
       >
-        Join channel
+        {tr("Join channel")}
       </Button>
     </div>
   );

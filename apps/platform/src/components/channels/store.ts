@@ -15,6 +15,7 @@ import {
   type MemberRow,
   type MessageRow,
 } from "@lictory/platform/components/channels/data";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // Lictory Channels in the browser: Zero subscriptions (authorized on the
 // server by channel access) and the conversation writer's mutators. Zero
@@ -159,14 +160,14 @@ export function useMyThreads() {
 
 // A conversation write failed on the server: Zero removed its prediction;
 // say why, once.
-function reportRejection(call: MutationCall, what: string) {
+function reportRejection(call: MutationCall, title: string) {
   void call.server.then((outcome) => {
     if (outcome.type !== "error") return;
     const rejection = rejectionOf(outcome);
     toast({
-      title: `${what} failed`,
+      title,
       type: "error",
-      description: rejection.message,
+      description: trServer(rejection.message),
       duration: 8000,
     });
   });
@@ -199,7 +200,7 @@ export function useConversation() {
             attachmentIds: args.attachments?.map((a) => a.id),
           }),
         ),
-        "Sending",
+        tr("Sending failed"),
       ),
     [zero, organizationId],
   );
@@ -214,7 +215,7 @@ export function useConversation() {
             body,
           }),
         ),
-        "Editing",
+        tr("Editing failed"),
       ),
     [zero, organizationId],
   );
@@ -224,7 +225,7 @@ export function useConversation() {
         zero.mutate(
           mutators.channels.remove({ organizationId, channelId, messageId }),
         ),
-        "Deleting",
+        tr("Deleting failed"),
       ),
     [zero, organizationId],
   );
@@ -240,7 +241,7 @@ export function useConversation() {
             add,
           }),
         ),
-        "Reacting",
+        tr("Reacting failed"),
       ),
     [zero, organizationId],
   );
@@ -319,7 +320,10 @@ export function useMirrorFailures(channelId: string, linked: boolean) {
       new Map(
         (
           rows as readonly { messageId: string; lastError: string | null }[]
-        ).map((r) => [r.messageId, r.lastError ?? "Not sent to Slack."]),
+        ).map((r) => [
+          r.messageId,
+          r.lastError ? trServer(r.lastError) : tr("Not sent to Slack."),
+        ]),
       ),
     [rows],
   );

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { MessageRow } from "@lictory/platform/components/channels/data";
+import { tr } from "@lictory/core/i18n/text";
 import {
   speakable,
   useAnnounce,
@@ -20,11 +21,15 @@ export function messageAnnouncement(
   const text = speakable(message.body);
   const files =
     message.attachments.length + (message.externalFiles?.length ?? 0);
-  const said =
-    text ||
-    (files ? `shared ${files === 1 ? "a file" : `${files} files`}` : "");
-  if (!said) return null;
-  return `${speakerOf(message)}: ${said}`;
+  if (text) return `${speakerOf(message)}: ${text}`;
+  if (!files) return null;
+  return tr(
+    {
+      one: "{name}: shared a file",
+      other: "{name}: shared {count} files",
+    },
+    { name: speakerOf(message), count: files },
+  );
 }
 
 // Announces messages that arrive in the open conversation (or thread)
