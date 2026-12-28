@@ -64,12 +64,13 @@ A secret is **Setup only** unless you choose **Setup and agent**, which lets the
 agent and every command it runs read it. Setup with secrets runs on the default
 branch. Read-only tasks receive no secrets. Personal machines receive none until
 a project administrator turns on **Allow on personal machines**. Turning it off
-does not take back what a machine already has.
+does not take back what a machine already has. Lictory checks an agent's
+change for secret values before it pushes, but can miss an encoded one.
 
 ## Limit what agents reach
 
-The container has no root rights, no Docker socket and a read-only system. It
-reaches the public internet, but no private network. An agent can send what it
+The container has no root rights, no Docker socket and a read-only system, but it
+shares the machine's kernel. It reaches the public internet, but no private network. An agent can send what it
 reads to any host it reaches, so narrow the list for sensitive code. Edit
 `/etc/lictory-machine/machine.env`, then run
 `sudo systemctl restart lictory-machine`:
