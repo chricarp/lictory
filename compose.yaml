@@ -22,7 +22,7 @@ services:
   # triggers that replicate schema changes incrementally (without them, every
   # migration resets all synced state).
   postgres:
-    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_DB: lictory
       POSTGRES_USER: lictory
@@ -54,7 +54,7 @@ services:
   # its own (as in production), separate from the application's data. Created
   # here rather than by an init script so existing volumes get it too.
   postgres-setup:
-    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       PGHOST: postgres
       PGUSER: lictory
@@ -76,7 +76,7 @@ services:
   # zero-cache replicates) before zero-cache starts. Re-run after generating a
   # migration with `docker compose run --rm migrate` or `bun run db:migrate`.
   migrate:
-    image: oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b
+    image: oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645
     working_dir: /app
     command: ["bun", "scripts/migrate.ts"]
     environment:
