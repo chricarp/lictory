@@ -1,123 +1,70 @@
 ---
-title: Install
-description: Install Lictory on a server with the guided lictory command, create the first administrator, then check that sign-in, email and realtime updates work.
+title: Install Lictory
+description: Install the stable release on Linux and create the first instance administrator and organization.
 ---
 
-<CliNotice />
+## Prepare the server
 
-## Before you start
+1. Check the [requirements](/self-hosting#requirements). The installer adds `deploy` to the Docker group, giving that account root-equivalent access.
+2. Point your DNS name (here `lictory.example.com`) at the server. For a move, lower the DNS TTL to 300 seconds a day ahead.
+3. Open TCP 80 and 443 for automatic HTTPS. If you restrict issuers through CAA, allow `letsencrypt.org`. For other setups, choose a [TLS mode](/self-hosting/reverse-proxy).
 
-1. Provision a server that meets the [requirements](/self-hosting#requirements)
-   and harden it to your own standard.
-2. Create DNS records for your Lictory host (for example
-   `lictory.example.com`) pointing at the server. If certificates come from
-   Let's Encrypt, a `CAA` record must allow `letsencrypt.org`. Lower the TTL
-   to 300 seconds a day before moving existing traffic.
-3. Have ready: the host name, an email address for certificate notices,
-   a language model (API key or self-hosted endpoint), your email service and
-   any optional integration ([configuration](/self-hosting/configuration)).
-
-## Install
-
-Install the `lictory` command, then run the installer as root:
+Run both commands on the server. The first command installs the tools under `/srv/lictory` and links `/usr/local/bin/lictory`.
 
 <Cli command={["bootstrap", "install"]} />
 
-`lictory install` walks through nine steps: checking the server (Docker and
-Compose versions, memory, disk), address and certificates (with DNS and port
-checks), database (bundled PostgreSQL or an
-[external database](/self-hosting/database)), email, attachment storage, single
-sign-on and backups, the [access policy](/self-hosting/configuration#access-policy),
-reviewing every answer (secrets masked) before applying, installing, checking
-`/readyz`, and creating the first administrator. It ends with the next steps,
-including connecting a language model for Work & Spaces when none is set. Choices are menus
-(arrow keys and Enter); long steps show progress and log their output under
-`/srv/lictory/production/logs`.
+```text
+? How do browsers reach Lictory securely? (↑/↓, Enter)
+  ❯ ● acme      Automatic HTTPS with Let's Encrypt (public DNS name, ports 80 and 443)
+    ○ proxy     Your reverse proxy or ingress terminates TLS in front of this server
+    ○ internal  Certificates from your internal CA, or the gateway's own CA
+    ○ http      Plain HTTP for evaluation on a trusted machine only
+```
 
-For an unattended install, pass the settings as flags with `--yes`, or as
-`LICTORY_<FLAG>` environment variables to keep secrets out of the shell
-history (for example `LICTORY_SMTP_PASSWORD`). The bootstrap installs the
-newest stable release (set `LICTORY_CHANNEL=nightly` or
-`LICTORY_VERSION=<version>` before it for another) and verifies its image
-digests before pulling anything. Settings go to the environment's `.env` file
-(by default `/srv/lictory/production/.env`, mode `0600`), with generated
-database passwords, `BETTER_AUTH_SECRET`, `DELIVERY_CREDENTIALS_KEY` and Zero
-keys.
+## Answer the prompts
 
-<Callout type="warn" title="Keep a copy of .env">
-  Store the `.env` file in your password manager (`sudo lictory config show
-  --reveal` prints it). Two values matter in a recovery: `BETTER_AUTH_SECRET`
-  keeps sessions valid, and `DELIVERY_CREDENTIALS_KEY` keeps stored credentials
-  readable (code hosts, Slack, AI providers, agent event webhooks). Never rotate
-  `DELIVERY_CREDENTIALS_KEY` once any is stored; `lictory config` refuses to
-  change it without `--force`.
+Use the arrow keys and Enter. For a public host, follow these steps.
+
+1. Choose **acme** and enter your host name and ACME contact email.
+2. Choose **bundled** or supply a [direct database endpoint](/self-hosting/database#set-up-an-external-database). Changing database type later requires moving the data.
+3. Choose **smtp** or **resend** for [email](/self-hosting/configuration#email). Skip attachments and single sign-on unless you have a bucket or identity provider ready.
+4. Choose a [backup target](/self-hosting/backups) and enter an age public key or accept `generate`. A blank local path keeps backups on this server.
+5. Review the [access policy](/self-hosting/configuration#access-policy). Defaults require invitations and reserve organization creation for instance administrators. [Company SSO](/self-hosting/configuration#sign-in-and-single-sign-on) can provision accounts independently.
+6. Confirm the masked settings. Wait for migrations, initial sync and the `/readyz` check.
+7. Create the first administrator. Enter the organization name and URL handle, your name, work email and a 10–64 character password without whitespace.
+
+The administrator owns the organization at `https://lictory.example.com/<handle>`. The account starts with a verified email, even without outbound mail.
+
+<Callout type="warn" title="Save both recovery files">
+  Copy `/srv/lictory/production/.env` (mode `0600`) to your password manager.
+  It holds database passwords, Zero keys and `BETTER_AUTH_SECRET` for sessions.
+  Changing `DELIVERY_CREDENTIALS_KEY` makes stored credentials unreadable.
+
+Move any generated `/root/lictory-production-backup-identity.txt` offline.
+You need it to decrypt backups.
+
 </Callout>
-
-On an empty database the first release runs in order: PostgreSQL creates its
-roles and databases, the migrations run, zero-cache performs its initial
-sync, then the proxy, API, worker and collaboration service start.
-
-Installing from a **private repository or a fork**? GitHub hides private
-releases without a token: run the bootstrap in a root shell with
-`GITHUB_TOKEN` set to a token that can read the repository (and
-`LICTORY_REPOSITORY` and `LICTORY_IMAGE_REGISTRY` for a fork); `lictory
-upgrade` needs it too. The
-[operator runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/self-hosting.md#bootstrap)
-has the exact commands.
-
-Keyboard controls, unattended examples, reconfiguration and account recovery:
-[terminal guide](/self-hosting/terminal).
-
-## The first administrator
-
-The last step creates the first **instance administrator**, the account that
-runs Lictory, and the organization they own: the organization's name and
-handle (its address, `https://<your host>/<handle>`), your name, work email
-and a password. The email counts as verified, so email need not be configured
-yet. With `--yes`, pass `--organization`, `--admin-name` and
-`--admin-email`, and the password in `LICTORY_ADMIN_PASSWORD`; without them
-the step waits for `sudo lictory admin setup`.
-
-<Cli command={["admin-setup", "admin-grant"]} />
-
-In the admin console (`https://<your host>/admin`) the administrator invites
-people, creates accounts and organizations, and appoints other
-administrators. When nobody can sign in, for example to recover the only
-administrator, use `lictory admin` on the server:
-
-<Cli command={["admin-create-user", "admin-set-password"]} />
-
-## Connect a language model
-
-For Work & Spaces, choose a [shared key](/factory/models) in Organization
-settings or provide a default model for the installation. You can always
-open Factory and Organization settings. To provide a default model, choose
-one of these options.
-
-- **In the browser:** sign in as the first administrator, open **Admin console
-  → AI providers** (`https://<your host>/admin/ai`), choose a provider and
-  model, run **Test before saving** and choose **Save**.
-- **On the server:** run `sudo lictory ai setup`, or configure `LICTORY_AI_*`
-  environment variables.
-
-<Cli command={["ai-setup", "ai-check"]} />
-
-See [AI providers](/self-hosting/ai-providers) for supported cloud and
-self-hosted providers and optional dictation setup.
 
 ## Check the installation
 
-<Cli command={["status", "doctor", "ai-check"]} />
+1. Sign in at your host and open `/admin`. For Work & Spaces, connect an [instance model](/self-hosting/ai-providers) or choose a [shared key](/factory/models) in **Organization settings → Models**.
+2. Run `sudo lictory status` and `sudo lictory doctor`. For an instance model, run `sudo lictory ai check`.
+3. If you configured email, accept an invitation in another browser and test password reset.
+4. In Work & Spaces, edit a specification in both browsers. Check that edits appear in both. If you enabled attachments, upload and download a file.
+5. Take a [backup and test the restore](/self-hosting/backups#restore-drill).
 
-Then, in a browser:
+## Other installation options
 
-- sign in as the administrator and open the admin console;
-- invite a colleague, accept the invitation in another browser and reset a
-  password (this needs outbound email);
-- open the same specification in two browsers and check that a change in one
-  appears in the other (the realtime connection);
-- upload and download an attachment, if file storage is configured;
-- run a first [backup](/self-hosting/backups) and a restore drill.
+| Task                       | Use                                                                                                                                                                                                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unattended                 | [Install flags](/self-hosting/commands) with `--yes`. Each flag maps to `LICTORY_<FLAG>` with underscores. Pass secrets such as `LICTORY_SMTP_PASSWORD` through the environment.                                                                        |
+| First account with `--yes` | `--organization`, optional `--organization-handle`, `--admin-name`, `--admin-email` and `LICTORY_ADMIN_PASSWORD`                                                                                                                                        |
+| Different release          | Replace `sudo sh` in the bootstrap with `sudo LICTORY_CHANNEL=nightly sh` or `sudo LICTORY_VERSION=X.Y.Z sh`. [Verify signatures separately](/self-hosting/upgrades#verify-release-images).                                                             |
+| Private release or fork    | [Run in a root shell](https://github.com/chricarp/lictory/blob/main/docs/operations/self-hosting.md#bootstrap) with repository read access through `GITHUB_TOKEN` (also for upgrades). For forks set `LICTORY_REPOSITORY` and `LICTORY_IMAGE_REGISTRY`. |
 
-If a check fails, `lictory doctor` names the fix; see also
-[troubleshooting](/self-hosting/troubleshooting).
+## Recovery
+
+| You see                                 | Do this                                                                                                                                                                          |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Failed install or unreachable `/readyz` | Check the interactive logs in `/srv/lictory/production/logs` and [troubleshoot](/self-hosting/troubleshooting). Run `sudo lictory install` again. Enter keeps existing settings. |
+| No administrator yet                    | Run `sudo lictory admin setup` or [recover an existing account](/self-hosting/troubleshooting).                                                                                  |
