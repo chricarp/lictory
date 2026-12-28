@@ -185,6 +185,22 @@ void test("freshly written Markdown reads back as the same document and is a fix
   }
 });
 
+void test("marks that start together nest by how far they reach", () => {
+  for (const markdown of [
+    "***a** b*",
+    "***a* b**",
+    "***a** b **c***",
+    "~~**a** b~~",
+    "*[a](https://example.test) b*",
+    "**[*a* b](https://example.test) c**",
+  ]) {
+    const { doc } = parseMarkdown(markdown);
+    const fresh = serializeMarkdown(doc);
+    assert.equal(fresh, markdown);
+    assert.deepEqual(parseMarkdown(fresh).doc, doc, markdown);
+  }
+});
+
 void test("agent mentions (channels) read and write as agent mentions", () => {
   const markdown =
     "Ask @[forge](agent:agent-1) with @[ada](mention:user-ada).\n";
