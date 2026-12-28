@@ -9,10 +9,9 @@ of third-party dependencies or a guarantee of copyright in generated artwork.
 
 ## Materials distributed as source
 
-| Material                                          | Location                              | Upstream and retained terms                                                                                                |
-| ------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Stageshow kit used by the website's illustrations | `apps/marketing/src/vendor/stageshow` | [Benji Taylor's Stageshow kit](https://github.com/benjitaylor/skills/tree/main/stageshow), MIT; license alongside the copy |
-| UI primitives adapted through shadcn              | `packages/ui/src`                     | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt)                                         |
+| Material                             | Location          | Upstream and retained terms                                                        |
+| ------------------------------------ | ----------------- | ---------------------------------------------------------------------------------- |
+| UI primitives adapted through shadcn | `packages/ui/src` | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt) |
 
 The engine image that sessions run in, and the page of their live workspace, are
 built from [T3 Code](https://github.com/pingdotgg/t3code) (MIT) at the commit in
@@ -34,7 +33,8 @@ when distributing the font files; keep the reserved font-name terms intact.
 The websites set their headings in
 [Special Gothic](https://github.com/AlistairMcCready/Special-Gothic), under the
 SIL Open Font License 1.1. The Latin subset (from `@fontsource-variable/special-gothic`
-6.0.0) is `packages/ui/src/fonts/special-gothic-latin-wght.woff2`; preserve its
+6.0.0) is `packages/ui/src/fonts/special-gothic-latin-wght.woff2`, and its 600
+weight, for social cards, `special-gothic-latin-600.woff`; preserve the
 [notice](LICENSES/special-gothic.txt).
 
 Lucide React supplies icons and contains ISC and Feather-derived MIT notices.

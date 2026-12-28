@@ -56,7 +56,7 @@ export default async function GuidePage({
         <PageHeading title={guide.headline} lead={guide.description}>
           <Updated date={guide.updated} />
         </PageHeading>
-        <Prose className="mt-10">{guide.body}</Prose>
+        <Prose>{guide.body}</Prose>
       </article>
       <TryLictory page="guide" />
       <section aria-labelledby="related-title" className="mt-16">

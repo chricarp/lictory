@@ -26,25 +26,25 @@ export function absoluteUrl(path: string) {
 }
 
 export const siteName = "Lictory";
-export const siteTitle = "Lictory: From idea to merged code.";
+export const siteTitle = "Lictory: Your own software factory";
 
 export const siteTagline =
-  "Lictory is an open-source, self-hosted workspace for software teams and their coding agents.";
+  "Lictory is an open-source app that a software team hosts itself. People agree on the work, coding agents build it, and people merge it.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "From idea to merged code.";
+export const siteCardTagline = "Your own software factory";
 
 export const siteDescription =
-  "Plan software with Work & Spaces, run coding agents on your own machines with the Factory, or use both from idea to merged code. Open source and self-hosted.";
+  "Plan the work with your team. Coding agents build it on your machines. People review and merge. Open source and self-hosted.";
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
   siteTagline +
-  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and documentation. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, with a live Workspace where the team can follow and steer them. With both, one work item goes from the first idea to a merged change on GitHub, GitLab or Bitbucket. People approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
+  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and shared pages. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, and brings back a pull request on GitHub, GitLab or Bitbucket. Only people approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
   `${openSource.summary} ${openSource.detail}`;
 
-/** Browser chrome colors: the page's paper and ink backgrounds. */
-export const siteThemeColors = { light: "#f4f5f7", dark: "#0c0d0f" } as const;
+/** Browser chrome colors: the page's paper, and the home page's orange. */
+export const siteThemeColors = { page: "#ffffff", home: "#ea6a2f" } as const;
 
 /** Search snippet policy for every indexable page. */
 export const indexableRobots = {

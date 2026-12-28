@@ -14,6 +14,6 @@ import { enhancePage } from "@lictory/marketing/behaviors/page";
  */
 export function SiteBehaviors() {
   const pathname = usePathname();
-  useEffect(() => enhancePage(document, pathname), [pathname]);
+  useEffect(() => enhancePage(document), [pathname]);
   return null;
 }

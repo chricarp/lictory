@@ -214,35 +214,21 @@ test("Download is in the navigation, the sitemap and llms.txt", async ({
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-  // A click before React hydrates "/" is replayed as a client navigation that
-  // leaves the server-rendered canonical link of "/" behind (crawlers load
-  // each page fresh and never see it). Network silence does not prove
-  // hydration; React attaching its fiber to the link does (as in seo.spec.ts).
-  const nav = page.getByRole("navigation", { name: "Sections", exact: true });
+  const nav = page.getByRole("navigation", { name: "Main", exact: true });
   const download = nav.getByRole("link", { name: "Download", exact: true });
-  await expect
-    .poll(() =>
-      download.evaluate((a) =>
-        Object.keys(a).some((key) => key.startsWith("__reactFiber$")),
-      ),
-    )
-    .toBe(true);
   await download.click();
   await expect(page).toHaveURL(/\/download$/);
-  await expect(download).toHaveAttribute("aria-current", "location");
-  await expect
-    .poll(() =>
-      page
-        .locator('link[rel="canonical"]')
-        .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
-    )
-    .toEqual([expect.stringMatching(/\/download$/)]);
+  await expect(download).toHaveAttribute("aria-current", "true");
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/download$/,
+  );
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(
     page
-      .getByRole("navigation", { name: "Mobile sections" })
+      .getByRole("navigation", { name: "Menu" })
       .getByRole("link", { name: "Download", exact: true }),
   ).toHaveAttribute("href", "/download");
 
@@ -254,35 +240,22 @@ test("Download is in the navigation, the sitemap and llms.txt", async ({
   );
 });
 
-for (const width of [960, 1100])
-  test(`the header fits Download beside every section at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto("/download");
-    const nav = page.getByRole("navigation", { name: "Sections", exact: true });
-    await expect(nav.getByRole("link", { name: "Download" })).toBeVisible();
-    const boxes = await page.evaluate(() =>
-      [".header-logo", ".desktop-nav", ".header-account", ".header-inner"].map(
-        (selector) => {
-          const box = document.querySelector(selector)!.getBoundingClientRect();
-          return { left: box.left, right: box.right };
-        },
-      ),
-    );
-    const [logo, links, account, header] = boxes as {
-      left: number;
-      right: number;
-    }[] as [
-      { left: number; right: number },
-      { left: number; right: number },
-      { left: number; right: number },
-      { left: number; right: number },
-    ];
-    expect(logo.right).toBeLessThanOrEqual(links.left);
-    expect(links.right).toBeLessThanOrEqual(account.left);
-    expect(account.right).toBeLessThanOrEqual(header.right);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(width);
-  });
+// The narrowest window that shows the navigation instead of the menu.
+test("the header fits at 821px", async ({ page }) => {
+  await page.setViewportSize({ width: 821, height: 800 });
+  await page.goto("/download");
+  const banner = page.getByRole("banner");
+  const boxes = await Promise.all(
+    [
+      banner.getByRole("link", { name: "Lictory" }),
+      banner.getByRole("navigation", { name: "Main" }),
+      banner.getByRole("link", { name: "Get started" }),
+    ].map((part) => part.boundingBox()),
+  );
+  const [logo, links, start] = boxes.map((box) => box!);
+  expect(logo!.x + logo!.width).toBeLessThanOrEqual(links!.x);
+  expect(links!.x + links!.width).toBeLessThanOrEqual(start!.x);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    821,
+  );
+});

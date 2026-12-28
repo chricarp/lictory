@@ -48,7 +48,7 @@ export const socialImage = {
   url: `${site.website}/og/marketing`,
   width: 1200,
   height: 630,
-  alt: "Lictory: From idea to merged code.",
+  alt: "Lictory: Your own software factory.",
 } as const;
 
 /** Search snippet policy for every documentation page. */

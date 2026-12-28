@@ -1,10 +1,61 @@
-// Landing copy that is also published as structured data and in llms.txt, so the
-// visible page, search-result rich snippets and AI assistants never disagree.
+// The landing page's copy, also published as metadata, structured data and in
+// llms.txt, so the visible page, search results and AI assistants never
+// disagree. Below it, the facts only llms.txt and the comparison pages tell.
 
 /** The hero: what Lictory is, in the words the README and docs home reuse. */
-export const heroTitle = "From idea to merged code.";
+export const heroTitle = "Your own software factory.";
 export const heroLead =
-  "Use Work & Spaces to plan software, or run a crew of coding agents on your own machines with the Factory. Use both to take one work item from the first idea to a merged change.";
+  "Plan the work with your team. Coding agents build it on your machines. People review and merge.";
+
+/** What people paste into their coding agent; lictory.com/agents.md answers. */
+export const agentPrompt =
+  "Read https://lictory.com/agents.md. What should we do to set up Lictory in our company?";
+
+/** One work item, PAY-2, from plan to merge: the page's three pictures. */
+export const steps = {
+  plan: {
+    title: "Agree before anyone builds.",
+    body: "Write the plan together. Settle a question on the sentence it is about. Approve the exact version.",
+  },
+  build: {
+    title: "Hand it to one agent, or a crew.",
+    body: "They work in a container on a machine you connect. Watch live and step in at any time.",
+  },
+  merge: {
+    title: "Merge what you asked for.",
+    body: "The change sits next to the request. Comment on a line to send it back, or merge it.",
+  },
+} as const;
+
+/** The two parts an organization turns on, by the names they have in the app. */
+export const parts = [
+  {
+    name: "Work & Spaces",
+    items: [
+      {
+        scene: "plan",
+        name: "Boards",
+        body: "Backlog, sprints and estimates.",
+      },
+      {
+        scene: "write",
+        name: "Pages",
+        body: "What the team knows, written together.",
+      },
+    ],
+  },
+  {
+    name: "Factory",
+    items: [
+      { scene: "crew", name: "Crews", body: "A lead and up to eight agents." },
+      {
+        scene: "machine",
+        name: "Machines",
+        body: "A Linux server, or a laptop with Docker.",
+      },
+    ],
+  },
+] as const;
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [
@@ -369,64 +420,31 @@ export const stackRows: ReadonlyArray<{
 
 /** Capabilities named in structured data: only what the page itself says. */
 export const featureList: readonly string[] = [
-  ...modules.map((module) => `${module.name}: ${module.summary}`),
-  ...trustPrinciples.map((principle) => principle.title),
+  ...Object.values(steps).map((step) => `${step.title} ${step.body}`),
+  ...parts.flatMap((part) =>
+    part.items.map((item) => `${part.name}, ${item.name}: ${item.body}`),
+  ),
 ];
 
 export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
-    question: "What is Lictory?",
+    question: "What does it cost?",
     answer:
-      "One self-hosted app for software teams, with two parts. Work & Spaces is for specifications, planning and documentation. The Factory is for coding agents. Use either one or both, and change that later without moving your work.",
+      "Nothing. It is MIT licensed, with every feature. You pay for your server and your models.",
   },
   {
-    question: "Can we use only the Factory?",
-    answer:
-      "Yes. Choose it at setup, then connect a repository, a machine and a model. Tasks are ordinary work items, so they are already on the board the day you turn Work & Spaces on.",
+    question: "Do we have to leave GitHub?",
+    answer: "No. Your code stays on GitHub, GitLab or Bitbucket.",
   },
   {
-    question: "Which coding agents can it run?",
-    answer: `${codingTools.slice(0, -1).join(", ")} and ${codingTools.at(-1)}. Connect a provider’s API key or your own model server, or sign in to a Claude, ChatGPT or GitHub Copilot plan on a machine. Agents of one crew can use different tools and models.`,
+    question: "Can agents merge on their own?",
+    answer:
+      "Only if an administrator turns on Autopilot, and every required check passes.",
   },
   {
-    question: "What is the Workspace?",
+    question: "What can an agent reach?",
     answer:
-      "The live view of a task inside its page: each agent’s conversation, the files, the changes and a terminal. Everyone in the project can open it and write to the agent. The terminal needs a permission of its own. The Workspace is built on the open source T3 Code.",
-  },
-  {
-    question: "Do agents need a machine?",
-    answer:
-      "Only to write code. Agents that work in Lictory need nothing installed: they use your organization’s model and work with items, pages, channels and the connectors an admin gives them. Coding agents run in containers on machines you connect. Other agents connect over MCP with their own agent token.",
-  },
-  {
-    question: "Do we need an AI provider?",
-    answer:
-      "Work & Spaces needs a language model for Litto: a cloud provider, or a model server you run. The Factory alone does not. Its agents use the provider key or the coding plan you connect for them.",
-  },
-  {
-    question: "Which AI models can we use? Can they run on our own servers?",
-    answer:
-      "Cloud: OpenAI, Anthropic, Google Gemini and Vertex AI, Azure OpenAI, Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter. Self-hosted: Ollama, vLLM, LM Studio, llama.cpp or any OpenAI-compatible server, plus Whisper servers such as Speaches or whisper.cpp for dictation.",
-  },
-  {
-    question: "What can a coding agent reach?",
-    answer:
-      "Its container has the repository, no root and no Docker socket, and shares the machine’s Linux kernel. It can reach the public internet unless you allow only named hosts. Private networks stay closed by default. A coding plan’s sign-in stays on the machine, but the tool that uses it can read it. Use a machine you can dedicate to agents.",
-  },
-  {
-    question: "Can an agent approve a specification or merge code?",
-    answer:
-      "Never a specification: approvals, accepted scope, resolved discussions and decisions are always a person’s act. Code can be: under Autopilot, which a project admin turns on, Lictory merges an agent’s pull request when every required check passes.",
-  },
-  {
-    question: "Do we have to leave Slack, Jira or GitHub?",
-    answer:
-      "Slack and GitHub stay: your code stays on GitHub, GitLab or Bitbucket, and a channel can be linked to a Slack channel. With Work & Spaces, Jira goes: boards, backlog and sprints run in Lictory, so one system owns the work from conversation to merged code.",
-  },
-  {
-    question: "Do product people need to understand Git?",
-    answer:
-      "No. You work with requirements, discussions and approvals. A branch is a proposed change; a pull request brings it back for review.",
+      "The repository in its container and the public internet. No root, no Docker socket, no private network by default.",
   },
 ];
 

@@ -426,7 +426,7 @@ export class Stage {
       `M${u(-r)} ${u(from)}V${u(to)}A${u(r)} ${u(r / 2)} 0 0 0 ${u(r)} ${u(to)}V${u(from)}A${u(r)} ${u(r / 2)} 0 0 1 ${u(-r)} ${u(from)}Z`;
     const puff = (cx: number, cy: number, size: number, opacity: number) =>
       `<circle cx="${u(cx)}" cy="${u(cy)}" r="${u(size)}" fill="#fff" opacity="${opacity}"/>`;
-    return `<g transform="translate(${n(a)} ${n(b)})">${puff(0.25, -1, 0.5, 0.95)}${puff(1.1, -2.3, 0.78, 0.7)}${puff(2.3, -3.7, 1.05, 0.4)}<path d="${ring(0, height)}" fill="url(#${wall})"/><path d="${ring(0.7, 1.5)}" fill="${SCREEN}"/><ellipse rx="${u(r)}" ry="${u(r / 2)}" fill="var(--scene-paper-top)"/><ellipse rx="${u(r * 0.68)}" ry="${u(r * 0.34)}" fill="${SCREEN}"/></g>`;
+    return `<g transform="translate(${n(a)} ${n(b)})">${puff(0.3, -0.85, 0.42, 0.95)}${puff(0.95, -1.8, 0.64, 0.7)}${puff(1.85, -2.8, 0.88, 0.4)}<path d="${ring(0, height)}" fill="url(#${wall})"/><path d="${ring(0.7, 1.5)}" fill="${SCREEN}"/><ellipse rx="${u(r)}" ry="${u(r / 2)}" fill="var(--scene-paper-top)"/><ellipse rx="${u(r * 0.68)}" ry="${u(r * 0.34)}" fill="${SCREEN}"/></g>`;
   }
 
   /**

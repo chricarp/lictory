@@ -12,10 +12,18 @@ export const tryUrl = `${docsUrl}/self-hosting/try`;
 /** The server installation guide, the step after a trial. */
 export const installUrl = `${docsUrl}/self-hosting/install`;
 
+/** The commands of the trial and of the server installation (their docs pages
+    explain what each does first). */
+const scripts =
+  "https://raw.githubusercontent.com/chricarp/lictory/main/deploy";
+export const tryCommand = `curl -fsSL ${scripts}/try.sh | sh`;
+export const installCommand = `curl -fsSL ${scripts}/get.sh | sudo sh\nsudo lictory install`;
+
 /** The source repository. */
 export const repositoryUrl = "https://github.com/chricarp/lictory";
 
 export const getStartedLabel = "Get started";
+export const tryLabel = "Try it now";
 export const installLabel = "Install on a server";
 export const repositoryLabel = "GitHub";
 

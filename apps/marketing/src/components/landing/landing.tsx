@@ -1,530 +1,367 @@
-import Link from "next/link";
+import { Pause, Play } from "lucide-react";
 import type { ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
 
+import "./landing.css";
+import { Scene } from "@lictory/ui/scenes/scene";
 import {
+  agentPrompt,
   codingTools,
-  factoryFacts,
   faqs,
   heroLead,
   heroTitle,
-  roleTemplates,
-  trustPrinciples,
+  parts,
+  steps,
 } from "@lictory/marketing/components/landing/content";
 import {
-  AgentJobs,
-  AutonomyLevels,
-  LoopDiagram,
-  ModuleGrid,
-  StackComparison,
-  WaysOfWorking,
-} from "@lictory/marketing/components/landing/factory-sections";
-import {
-  ProductPicture,
-  crewPicture,
-  startPicture,
-  workspacePictures,
-} from "@lictory/marketing/components/landing/product-picture";
+  BuildMock,
+  MergeMock,
+  PlanMock,
+  SetupMock,
+} from "@lictory/marketing/components/landing/mocks";
 import { StructuredData } from "@lictory/marketing/components/landing/structured-data";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
-import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
+import { CopyButton } from "@lictory/marketing/components/marketing/copy-button";
 import {
   GetStartedCta,
-  InstallServerLink,
   RepositoryCta,
 } from "@lictory/marketing/components/marketing/get-started-cta";
-import { FactoryScene } from "@lictory/marketing/components/landing/scenes/factory-scene";
-import { BranchesScene } from "@lictory/marketing/components/landing/scenes/branches-scene";
-import { ReviewScene } from "@lictory/marketing/components/landing/scenes/review-scene";
-import { AgentsScene } from "@lictory/marketing/components/landing/scenes/agents-scene";
-import { ModelsScene } from "@lictory/marketing/components/landing/scenes/models-scene";
-import { SpacesEditorScene } from "@lictory/marketing/components/landing/scenes/spaces-editor-scene";
-import {
-  BoardStill,
-  DoneStill,
-} from "@lictory/marketing/components/landing/scenes/delivery-scenes";
-import { openSource } from "@lictory/marketing/lib/open-source";
+import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
-import { crewDocsUrl, downloadPath } from "@lictory/marketing/lib/get-started";
+import {
+  installCommand,
+  installLabel,
+  installUrl,
+  tryCommand,
+  tryLabel,
+  tryUrl,
+} from "@lictory/marketing/lib/get-started";
+import { openSource } from "@lictory/marketing/lib/open-source";
 
 export function Landing() {
   return (
-    <div className="marketing-site min-h-dvh bg-background text-foreground">
-      <MarketingHeader page="home" />
-      <main id="main-content">
+    <>
+      <MarketingHeader page="home" overlay />
+      <main id="main-content" className="home">
         <Hero />
-        <Product />
-        <Factory />
-        <Loop />
-        <Comparison />
-        <Specifications />
-        <Spaces />
-        <Trust />
-        <SelfHosted />
-        <Faq />
-        <FinalCta />
+        <Step id="plan" className="home-plan" {...steps.plan}>
+          <Scene name="team" field="light" />
+          <PlanMock />
+        </Step>
+        <Step id="build" className="home-build" {...steps.build}>
+          <Scene name="trio" field="dark" />
+          <BuildMock />
+        </Step>
+        <Step id="merge" className="home-merge" {...steps.merge}>
+          <Scene name="person" field="light" />
+          <MergeMock />
+        </Step>
+        <Parts />
+        <YourSide />
+        <Setup />
+        <Answers />
+        <End />
       </main>
-      <MarketingFooter />
+      <MarketingFooter field="orange" />
       <StructuredData />
-    </div>
+    </>
   );
 }
+
+/** The three places in the picture where something is decided or made. */
+const pins = [
+  { by: "person", text: "Your team approves the plan" },
+  { by: "agent", text: "Agents build it" },
+  { by: "person", text: "You merge" },
+] as const;
 
 function Hero() {
   return (
-    <section aria-labelledby="hero-title" className="hero site-width">
-      <div className="hero-copy">
+    <section aria-labelledby="hero-title" className="hero" data-scene-motion="">
+      <div className="site-width hero-words">
+        <h1 id="hero-title" className="site-display">
+          {heroTitle}
+        </h1>
         <div>
-          <Marker>{openSource.eyebrow}</Marker>
-          <h1 id="hero-title">{heroTitle}</h1>
-        </div>
-        <div className="hero-side">
-          <p className="hero-lead">{heroLead}</p>
-          <div className="hero-actions">
-            <GetStartedCta placement="hero" page="home" />
-            <RepositoryCta placement="hero" page="home" />
+          <p className="home-lead">{heroLead}</p>
+          <div className="site-actions">
+            <GetStartedCta placement="hero" page="home" label={tryLabel} />
+            <CopyButton source="agent-prompt" variant="secondary">
+              Copy prompt for your agent
+            </CopyButton>
           </div>
-          <InstallServerLink
-            placement="hero"
-            page="home"
-            className="cta-next-step"
-          />
+          <p className="hero-note">{openSource.eyebrow}</p>
         </div>
       </div>
-      <FactoryScene />
+      <div className="hero-line">
+        <Scene name="line" title field="orange" />
+        <Scene name="line-tall" title field="orange" />
+        <ol>
+          {pins.map(({ by, text }, index) => (
+            <li key={text} data-by={by}>
+              <span>{index + 1}</span>
+              {text}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <button
+        type="button"
+        className="hero-pause"
+        data-motion-toggle=""
+        aria-label="Pause the animation"
+      >
+        <Pause aria-hidden />
+        <Play aria-hidden />
+      </button>
     </section>
   );
 }
 
-/** A section label in the brand accent. */
-function Marker({ children }: { children: ReactNode }) {
-  return <p className="marker">{children}</p>;
-}
-
-function SectionHeading({
+function Heading({
   id,
-  label,
   title,
   children,
-  compact = false,
 }: {
   id: string;
-  label: string;
-  title: ReactNode;
-  children?: ReactNode;
-  // Supporting sections take a smaller scale, so the main arguments lead.
-  compact?: boolean;
+  title: string;
+  children: ReactNode;
 }) {
   return (
-    <div className={compact ? "section-heading compact" : "section-heading"}>
-      <Marker>{label}</Marker>
-      <h2 id={`${id}-title`}>{title}</h2>
-      {children ? <p className="section-intro">{children}</p> : null}
+    <div className="home-heading">
+      <h2 id={`${id}-title`} className="site-display">
+        {title}
+      </h2>
+      <p className="home-lead">{children}</p>
     </div>
   );
 }
 
-/** Why one system: each need, in a stack of separate tools and in Lictory. */
-function Comparison() {
+function Step({
+  id,
+  title,
+  body,
+  className,
+  children,
+}: {
+  id: string;
+  title: string;
+  body: string;
+  className: string;
+  children: ReactNode;
+}) {
+  const heading = (
+    <Heading id={id} title={title}>
+      {body}
+    </Heading>
+  );
+  const dark = id === "build";
   return (
     <section
-      id="compare"
-      aria-labelledby="compare-title"
-      className="section site-width"
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className="home-section site-width"
     >
-      <SectionHeading
-        id="compare"
-        label="Why one system"
-        title="One system instead of five tools and the glue between them"
-      >
-        Your code stays on GitHub, GitLab or Bitbucket. Everything else your
-        team and its agents do happens in Lictory, under one permission check
-        and one history.
-      </SectionHeading>
-      <StackComparison />
-    </section>
-  );
-}
-
-function Product() {
-  return (
-    <section
-      id="product"
-      aria-labelledby="product-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="product"
-        label="Product"
-        title="Start with either part. Add the other anytime."
-      >
-        One app with two parts. Use Work &amp; Spaces to agree and plan, or the
-        Factory to put coding agents to work. With both, agents build the
-        specification your team approved.
-      </SectionHeading>
-      <ModuleGrid />
-    </section>
-  );
-}
-
-function Loop() {
-  return (
-    <section
-      id="how-it-works"
-      aria-labelledby="how-it-works-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="how-it-works"
-        label="Both together"
-        title="One loop, with a person at every gate"
-      >
-        Agents do the work inside each stage. A person, or evidence, moves it to
-        the next.
-      </SectionHeading>
-      <LoopDiagram />
-    </section>
-  );
-}
-
-/** The Factory: a task, its crew, the Workspace, the rules and other jobs. */
-function Factory() {
-  return (
-    <section
-      id="factory"
-      aria-labelledby="factory-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="factory"
-        label="Factory"
-        title="Give the task to a crew. Watch it work."
-      >
-        Follow every agent in the live Workspace of the task: its conversation,
-        files, changes and terminal. Everyone in the project can open it and
-        tell an agent what to do differently.
-      </SectionHeading>
-      <figure className="workspace-shot">
-        <ProductPicture pictures={workspacePictures} />
-        <figcaption>
-          The sample project, with a scripted model. The Workspace is built on
-          the open source{" "}
-          <a href="https://github.com/pingdotgg/t3code">T3 Code</a>.
-        </figcaption>
-      </figure>
-
-      <div className="factory-detail">
-        <div className="factory-detail-copy">
-          <h3>Choose how they work</h3>
-          <p>
-            Pick a lead, then add agents to its crew.{" "}
-            <a href={crewDocsUrl} className="section-intro-link">
-              Agents working together
-            </a>
-          </p>
-        </div>
-        <WaysOfWorking />
+      {dark ? null : heading}
+      <div className={`home-field ${className}`}>
+        {dark ? heading : null}
+        {children}
       </div>
-
-      <div className="delivery-options factory-shots">
-        <article>
-          <ProductPicture pictures={startPicture} />
-          <h3>Say it in your words</h3>
-          <p>
-            Add files, and point to work items and pages with #. Keep the
-            agent’s model or choose another for this task. Agents work with{" "}
-            {codingTools.slice(0, -1).join(", ")} or {codingTools.at(-1)}.
-          </p>
-        </article>
-        <article>
-          <ProductPicture pictures={crewPicture} />
-          <h3>See who does what</h3>
-          <p>
-            Each agent has its own conversation, model and part of the task.
-            Write to one, stop one, or stop them all.
-          </p>
-        </article>
-      </div>
-
-      <dl className="hosting-facts factory-facts">
-        {factoryFacts.map(({ title, body }) => (
-          <div key={title}>
-            <dt>{title}</dt>
-            <dd>{body}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <div className="factory-detail">
-        <div className="factory-detail-copy">
-          <h3>Choose how much runs by itself</h3>
-          <p>Per project. Turning it down never strands work.</p>
-        </div>
-        <AutonomyLevels />
-      </div>
-
-      <div id="agents" className="factory-detail-copy agents-copy">
-        <h3>Agents for more than code</h3>
-        <p>
-          Start from a role: {roleTemplates.slice(0, -1).join(", ")} or{" "}
-          {roleTemplates.at(-1)}. Give it a task to repeat, on a schedule or
-          when something happens. Agents without code to write need no machine.
-        </p>
-      </div>
-      <AgentJobs />
-    </section>
-  );
-}
-
-function Specifications() {
-  return (
-    <section
-      id="specifications"
-      aria-labelledby="specifications-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="specifications"
-        label="Specifications"
-        title="Agents build what people approved"
-      >
-        The approved specification is the contract agents and people work
-        against. Changes happen on branches and merge only after review.
-      </SectionHeading>
-      <BranchesScene />
-
-      <div className="review-stage">
-        <div className="review-stage-copy">
-          <h3>
-            See what changed.
-            <br />
-            Know what you’re approving.
-          </h3>
-          <p>
-            Every change is a revision. Approvals name the revision they cover,
-            and a later change makes them stale.
-          </p>
-        </div>
-        <ReviewScene />
-      </div>
-
-      <div className="delivery-options">
-        <article>
-          <BoardStill />
-          <h3>Delivered in the same place</h3>
-          <p>
-            Stories and tasks remember the revision they came from. Boards,
-            backlog, sprints or cycles, estimates and relations.
-          </p>
-        </article>
-        <article>
-          <DoneStill />
-          <h3>Done on evidence</h3>
-          <p>
-            An item is done when its Definition of Done passes: pull request
-            merged, required checks green.
-          </p>
-        </article>
-      </div>
-    </section>
-  );
-}
-
-/** Lictory Spaces: pages written together live and changed through reviewed history. */
-function Spaces() {
-  return (
-    <section
-      id="spaces"
-      aria-labelledby="spaces-title"
-      className="section site-width"
-    >
-      <SectionHeading
-        id="spaces"
-        compact
-        label="Spaces"
-        title="Write down what the team and its agents know"
-      >
-        Runbooks, architecture notes and handbooks. Edit together live, publish
-        directly or through review. Agents propose changes, people publish them.
-      </SectionHeading>
-      <SpacesEditorScene />
-    </section>
-  );
-}
-
-function Trust() {
-  return (
-    <section id="trust" aria-labelledby="trust-title" className="agents ink">
-      <div className="site-width">
-        <SectionHeading
-          id="trust"
-          label="Trust"
-          title="Every agent answers to a person"
-        >
-          Every action has one permission check, whether you click it, ask Litto
-          or call it over MCP. Nothing moves because text said so.
-        </SectionHeading>
-        <AgentsScene />
-        <dl className="trust-list">
-          {trustPrinciples.map(({ title, body }) => (
-            <div key={title}>
-              <dt>{title}</dt>
-              <dd>{body}</dd>
-            </div>
+      {dark ? (
+        <ul aria-label="Works with" className="home-tools">
+          {codingTools.map((tool) => (
+            <li key={tool}>{tool}</li>
           ))}
-        </dl>
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function Parts() {
+  return (
+    <section
+      id="parts"
+      aria-labelledby="parts-title"
+      className="home-section site-width"
+    >
+      <Heading id="parts" title="Start with one part. Add the other later.">
+        Team chat, with agents in it, comes with both.
+      </Heading>
+      <div className="home-parts">
+        {parts.map((part) => (
+          <section key={part.name} aria-label={part.name}>
+            <h3>{part.name}</h3>
+            <ul>
+              {part.items.map((item) => (
+                <li key={item.name}>
+                  <div className="home-field">
+                    <Scene name={item.scene} field="light" />
+                  </div>
+                  <h4>{item.name}</h4>
+                  <p>{item.body}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </section>
   );
 }
 
-const hostingFacts = [
-  [
-    "On your server",
-    "One Linux server with Docker Compose and PostgreSQL. There is no Lictory cloud.",
-  ],
-  [
-    "Company sign-in",
-    "OpenID Connect: Okta, Microsoft Entra ID, Keycloak, Google Workspace and more.",
-  ],
-  [
-    "Organizations kept apart",
-    "Every record belongs to one organization, authorized on the server.",
-  ],
-  [
-    "Agents on their own machines",
-    "Coding agents run apart from the server, on computers you connect.",
-  ],
-] as const;
-
-function SelfHosted() {
+function YourSide() {
   return (
     <section
       id="self-hosted"
       aria-labelledby="self-hosted-title"
-      className="section site-width"
+      className="home-section site-width"
     >
-      <SectionHeading
-        id="self-hosted"
-        label="Self-hosted"
-        title="Your server, your machines, your model"
-      >
-        Connect OpenAI, Anthropic, Google Gemini or Vertex AI, Azure OpenAI,
-        Amazon Bedrock, Mistral, xAI, Groq, DeepSeek or OpenRouter, or run
-        open-weight models with Ollama, vLLM, LM Studio or llama.cpp.
-      </SectionHeading>
-      <dl className="hosting-facts">
-        {hostingFacts.map(([title, body]) => (
-          <div key={title}>
-            <dt>{title}</dt>
-            <dd>{body}</dd>
-          </div>
-        ))}
-      </dl>
-      <ModelsScene />
-      <div className="model-facts">
+      <div className="home-field home-side">
         <div>
-          <h3>One model for everybody, or your own</h3>
-          <p>
-            An administrator connects the installation’s model once. An
-            organization can use its own provider key instead.
+          <h2 id="self-hosted-title" className="site-display">
+            It runs on your side.
+          </h2>
+          <p className="home-lead">
+            There is no Lictory cloud. You choose the server, the code host and
+            the model.
           </p>
         </div>
-        <div>
-          <h3>Self-hosted means self-hosted</h3>
-          <p>
-            Connect your own model server, and no AI provider sees your content.
-          </p>
-        </div>
-        <div>
-          <h3>Desktop app</h3>
-          <p>
-            Your Lictory with native notifications, on macOS, Windows and Linux.
-            Switch to another server from the menu.{" "}
-            <Link href={downloadPath} className="section-intro-link">
-              Download
-            </Link>
-          </p>
+        <div className="home-map">
+          <Scene name="host" title field="light" />
+          <p data-at="server">Your server</p>
+          <p data-at="machines">Your machines</p>
+          <p data-at="code">Your code host</p>
+          <p data-at="model">Your model</p>
         </div>
       </div>
-      <OpenSource />
     </section>
   );
 }
 
-function OpenSource() {
+/** Ways to begin. Radio buttons, so the choice needs no script. */
+const starts = [
+  {
+    id: "agent",
+    label: "Ask your agent",
+    text: agentPrompt,
+    copy: "Copy prompt",
+    note: "The page tells it what to read and what to ask you.",
+  },
+  {
+    id: "laptop",
+    label: "Laptop",
+    text: tryCommand,
+    copy: "Copy command",
+    note: "Needs Docker and a language model.",
+    link: { href: tryUrl, label: "What it does", cta: "get_started" },
+  },
+  {
+    id: "server",
+    label: "Server",
+    text: installCommand,
+    copy: "Copy commands",
+    note: "Linux with Docker, and a host name.",
+    link: { href: installUrl, label: installLabel, cta: "install_server" },
+  },
+] as const;
+
+function Setup() {
   return (
-    <div
-      id="open-source"
-      role="region"
-      aria-labelledby="open-source-title"
-      className="open-source"
+    <section
+      id="set-up"
+      aria-labelledby="set-up-title"
+      className="home-section site-width home-setup"
     >
       <div>
-        <h2 id="open-source-title">Open source. Yours to shape.</h2>
-        <p>
-          {openSource.summary} {openSource.detail}
+        <h2 id="set-up-title" className="site-display">
+          Let your agent set it up.
+        </h2>
+        <p className="home-lead">
+          Our docs and commands are written for coding agents too. Or run the
+          command yourself.
         </p>
+        <fieldset className="home-start">
+          <legend className="sr-only">Where to start</legend>
+          <div className="home-start-choices">
+            {starts.map(({ id, label }, index) => (
+              <label key={id}>
+                <input
+                  type="radio"
+                  name="start"
+                  value={id}
+                  defaultChecked={index === 0}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          {starts.map((start) => (
+            <div key={start.id} data-start={start.id}>
+              <code id={`${start.id}-prompt`}>{start.text}</code>
+              <div>
+                <CopyButton source={`${start.id}-prompt`} size="md">
+                  {start.copy}
+                </CopyButton>
+                <p>
+                  {start.note}{" "}
+                  {"link" in start ? (
+                    <TrackedLink
+                      href={start.link.href}
+                      tracking={{
+                        cta: start.link.cta,
+                        placement: "set_up",
+                        page: "home",
+                      }}
+                    >
+                      {start.link.label}
+                    </TrackedLink>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+          ))}
+        </fieldset>
       </div>
-      <TrackedLink
-        href={openSource.repositoryUrl}
-        tracking={{ cta: "github", placement: "open_source", page: "home" }}
-        className="source-link"
-      >
-        View on GitHub <ArrowUpRight aria-hidden />
-      </TrackedLink>
-    </div>
+      <SetupMock />
+    </section>
   );
 }
 
-function Faq() {
+function Answers() {
   return (
     <section
       id="faq"
-      aria-labelledby="faq-title"
-      className="section site-width split"
+      aria-label="Questions"
+      className="home-section site-width home-answers"
     >
-      <SectionHeading
-        id="faq"
-        compact
-        label="Questions"
-        title="Before you begin"
-      />
-      <div className="faq-list">
-        {faqs.map(({ question, answer }) => (
-          <details key={question}>
-            <summary>
-              <h3 className="faq-question">{question}</h3>
-              <span aria-hidden />
-            </summary>
-            <p>{answer}</p>
-          </details>
-        ))}
-      </div>
+      {faqs.map(({ question, answer }) => (
+        <div key={question}>
+          <h3>{question}</h3>
+          <p>{answer}</p>
+        </div>
+      ))}
     </section>
   );
 }
 
-function FinalCta() {
+function End() {
   return (
-    <section aria-labelledby="start-title" className="final-cta site-width">
-      <div>
-        <h2 id="start-title">Start with one task</h2>
-        <p>
-          Give the sample project to an agent, or write down what your team
-          should agree on.
-        </p>
-      </div>
-      <div>
-        <div className="final-cta-actions">
-          <GetStartedCta placement="final" page="home" />
-          <RepositoryCta placement="final" page="home" />
+    <section aria-labelledby="end-title" className="home-end">
+      <div className="site-width">
+        <div>
+          <h2 id="end-title" className="site-display">
+            Start with one task.
+          </h2>
+          <div className="site-actions">
+            <GetStartedCta placement="final" page="home" label={tryLabel} />
+            <RepositoryCta
+              placement="final"
+              page="home"
+              label="View on GitHub"
+            />
+          </div>
         </div>
-        <InstallServerLink
-          placement="final"
-          page="home"
-          className="cta-next-step"
-        />
+        <Scene name="task" field="orange" />
       </div>
     </section>
   );
