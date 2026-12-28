@@ -15,6 +15,7 @@ import {
 import type { AgentScope } from "@lictory/core/factory/authority";
 import type { MemoryNote } from "@lictory/core/factory/entities";
 import { factoryWrite } from "@lictory/core/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // An agent's memory (docs/internals/agents-at-work.md#memory): short notes
 // it keeps for its future sessions. The agent writes and retires its own
@@ -74,7 +75,8 @@ async function memoryAgent(
         agentReadable(userId),
       ),
     );
-  if (!row) throw new DomainError("not_found", "This agent does not exist.");
+  if (!row)
+    throw new DomainError("not_found", tr("This agent does not exist."));
   return row;
 }
 
@@ -101,17 +103,22 @@ async function assertMemoryReader(
   if (agent.ownerId !== actor.userId && !isAdmin(membership))
     throw new DomainError(
       "forbidden",
-      `${agent.name}'s memory is private to its owner and organization administrators.`,
+      tr(
+        "{agent}'s memory is private to its owner and organization administrators.",
+        { agent: agent.name },
+      ),
     );
 }
 
 function noteContent(content: string) {
   const text = content.trim();
-  if (!text) throw new DomainError("validation", "Write the note.");
+  if (!text) throw new DomainError("validation", tr("Write the note."));
   if (text.length > MAX_NOTE)
     throw new DomainError(
       "validation",
-      `Keep a note under ${MAX_NOTE.toLocaleString("en")} characters; split it or link to a page.`,
+      tr("Keep a note under {limit} characters; split it or link to a page.", {
+        limit: MAX_NOTE.toLocaleString("en"),
+      }),
     );
   return text;
 }
@@ -139,7 +146,7 @@ async function insertNote(
     );
   if (existing) {
     if (existing.agentId !== agent.id)
-      throw new DomainError("conflict", "This note id is already used.");
+      throw new DomainError("conflict", tr("This note id is already used."));
     return noteEntity(existing);
   }
   const [count] = await tx
@@ -155,7 +162,10 @@ async function insertNote(
   if ((count?.active ?? 0) >= MAX_ACTIVE_NOTES)
     throw new DomainError(
       "validation",
-      `${agent.name} keeps at most ${MAX_ACTIVE_NOTES} notes. Retire notes it no longer needs first.`,
+      tr(
+        "{agent} keeps at most {limit} notes. Retire notes it no longer needs first.",
+        { agent: agent.name, limit: MAX_ACTIVE_NOTES },
+      ),
     );
   const [row] = await tx
     .insert(s.agentMemoryNote)
@@ -251,7 +261,7 @@ export async function addAgentMemoryNote(
     if (agent.archivedAt)
       throw new DomainError(
         "conflict",
-        "Restore this agent before changing it.",
+        tr("Restore this agent before changing it."),
       );
     return insertNote(tx, agent, {
       id: input.noteId ?? crypto.randomUUID(),
@@ -284,7 +294,8 @@ export async function forgetNote(
       )
       .for("update");
     await authorize(tx, actor.userId, organizationId);
-    if (!note) throw new DomainError("not_found", "This note does not exist.");
+    if (!note)
+      throw new DomainError("not_found", tr("This note does not exist."));
     const agent = await memoryAgent(
       tx,
       organizationId,

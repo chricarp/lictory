@@ -4,6 +4,7 @@ import {
   codingTools,
   type CodingTool,
 } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 export const REGISTRATION_TOKEN_PREFIX = "lrt_";
 // A lease lasts this long past the last heartbeat or write.
@@ -217,14 +218,18 @@ export function repositoryProblem(url: string) {
   try {
     parsed = new URL(url);
   } catch {
-    return "Enter the repository's https or ssh clone address.";
+    return tr("Enter the repository's https or ssh clone address.");
   }
   if (!["https:", "ssh:", "http:"].includes(parsed.protocol))
-    return "Enter the repository's https or ssh clone address.";
+    return tr("Enter the repository's https or ssh clone address.");
   if (parsed.search || parsed.hash)
-    return "Remove the query or fragment from the repository address before sharing it.";
+    return tr(
+      "Remove the query or fragment from the repository address before sharing it.",
+    );
   if (parsed.password || (parsed.protocol !== "ssh:" && parsed.username))
-    return "Remove the credentials from the address. Machines get repository access from the code host integration or their own git credentials.";
+    return tr(
+      "Remove the credentials from the address. Machines get repository access from the code host integration or their own git credentials.",
+    );
   return null;
 }
 

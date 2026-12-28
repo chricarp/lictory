@@ -4,6 +4,7 @@ import { and, eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as s from "@lictory/core/db/schema";
+import { tr } from "@lictory/core/i18n/text";
 import {
   ACCOUNT_DEACTIVATED,
   accountCreationProblem,
@@ -123,10 +124,14 @@ export async function assertSessionAllowed(db: Database, userId: string) {
 
 function passwordProblem(password: string) {
   if (password.length < MIN_PASSWORD_LENGTH)
-    return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
+    return tr("Use at least {limit} characters.", {
+      limit: MIN_PASSWORD_LENGTH,
+    });
   if (password.length > MAX_PASSWORD_LENGTH)
-    return `Use at most ${MAX_PASSWORD_LENGTH} characters.`;
-  if (containsWhitespace(password)) return "Password can't contain spaces.";
+    return tr("Use at most {limit} characters.", {
+      limit: MAX_PASSWORD_LENGTH,
+    });
+  if (containsWhitespace(password)) return tr("Password can't contain spaces.");
   return null;
 }
 
@@ -165,7 +170,7 @@ export function instanceAdministration() {
           if (await ctx.context.internalAdapter.findUserByEmail(email))
             throw new APIError("BAD_REQUEST", {
               code: "USER_ALREADY_EXISTS",
-              message: "An account with this email already exists.",
+              message: tr("An account with this email already exists."),
             });
           // Administrators vouch for the address, so it counts as verified.
           const user = await ctx.context.internalAdapter.createUser(

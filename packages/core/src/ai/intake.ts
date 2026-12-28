@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AnalyzerCall, AnalyzerSource } from "@lictory/core/ai/analyzer";
 import { proposalIntakeSystem } from "@lictory/core/ai/prompts";
+import { tr } from "@lictory/core/i18n/text";
 
 // Proposal intake turns rough material (meeting notes, customer requests,
 // support tickets, documents) into *proposed* proposals. Nothing is created:
@@ -139,7 +140,7 @@ export async function createProposalDrafter(
           }),
         },
         call,
-        "Draft the proposals again",
+        tr("Draft the proposals again"),
       ),
   };
 }

@@ -1,4 +1,5 @@
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // The factory loop's boundaries (docs/internals/claims.md#ports). Claims own
 // the loop's rules; agents, runners and sessions belong to the Factory
@@ -269,8 +270,9 @@ export type ClaimPorts = {
   merges: CodeMergeExecutor;
 };
 
-const noCodeHost =
-  "No code host is connected. An organization administrator connects GitHub, GitLab or Bitbucket under Code.";
+const noCodeHost = msg(
+  "No code host is connected. An organization administrator connects GitHub, GitLab or Bitbucket under Code.",
+);
 
 export const defaultClaimPorts: ClaimPorts = {
   agents: { agents: () => Promise.resolve([]) },
@@ -278,8 +280,9 @@ export const defaultClaimPorts: ClaimPorts = {
     launch: () =>
       Promise.resolve({
         started: false,
-        reason:
+        reason: tr(
           "No agents that work on machines are configured. Connect a machine in Machines and add an agent in Agents before choosing Build or Autopilot.",
+        ),
         retryable: true,
       }),
   },
@@ -290,7 +293,7 @@ export const defaultClaimPorts: ClaimPorts = {
         new Map(
           workItemIds.map((id) => [
             id,
-            { connected: false, explanation: noCodeHost } as const,
+            { connected: false, explanation: tr(noCodeHost) } as const,
           ]),
         ),
       ),
@@ -299,8 +302,9 @@ export const defaultClaimPorts: ClaimPorts = {
     requestMerge: () =>
       Promise.resolve({
         requested: false,
-        reason:
+        reason: tr(
           "No code host is connected, so Lictory cannot merge pull requests.",
+        ),
       }),
   },
 };

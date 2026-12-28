@@ -1,4 +1,11 @@
 import { formatReference } from "@lictory/core/contracts/references";
+import {
+  english,
+  inLocale,
+  msg,
+  tr,
+  type Message,
+} from "@lictory/core/i18n/text";
 import type { PageNode } from "./canonical";
 import type { WorkListFilter } from "./schema";
 
@@ -29,11 +36,11 @@ export type MarkdownOptions = {
 
 const RESOLVED = "__resolvedWorkList";
 
-export const workListLabels: Record<WorkListFilter, string> = {
-  "epic-children": "Work in this epic",
-  iteration: "Work in this sprint",
-  label: "Work with this label",
-  referenced: "Work referenced on this page",
+export const workListLabels: Record<WorkListFilter, Message> = {
+  "epic-children": msg("Work in this epic"),
+  iteration: msg("Work in this sprint"),
+  label: msg("Work with this label"),
+  referenced: msg("Work referenced on this page"),
 };
 
 export function workListAttrs(n: PageNode): WorkListAttrs {
@@ -54,7 +61,11 @@ function escape(text: string) {
 export function workListMarkdown(n: PageNode): string {
   const attrs = workListAttrs(n);
   const resolved = n.attrs?.[RESOLVED] as ResolvedWorkList | undefined;
-  const label = attrs.title ?? resolved?.label ?? workListLabels[attrs.filter];
+  const label =
+    attrs.title ??
+    resolved?.label ??
+    // Markdown reads the same whoever derives it.
+    inLocale(english, () => tr(workListLabels[attrs.filter]));
   const heading = `**${escape(label)}** (live list in Lictory)`;
   if (!resolved) return heading;
   if (!resolved.items.length) return `${heading}\n\n*No work items*`;

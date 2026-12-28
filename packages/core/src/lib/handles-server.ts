@@ -7,6 +7,7 @@ import {
   refreshDirectoryProjection,
 } from "@lictory/core/domain/projections";
 
+import { tr } from "@lictory/core/i18n/text";
 import {
   handleCandidates,
   handleProblem,
@@ -33,7 +34,7 @@ export async function checkHandle(
     .where(and(eq(s.user.handle, handle), ne(s.user.id, userId)))
     .limit(1);
   return taken.length
-    ? { handle, available: false, reason: "That handle is already taken." }
+    ? { handle, available: false, reason: tr("That handle is already taken.") }
     : { handle, available: true };
 }
 
@@ -80,7 +81,7 @@ export async function claimHandle(
       return {
         handle: check.handle,
         available: false,
-        reason: "That handle is already taken.",
+        reason: tr("That handle is already taken."),
       };
     throw error;
   }

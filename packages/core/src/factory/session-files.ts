@@ -20,6 +20,7 @@ import {
   MOST_MESSAGE_FILES,
   MOST_PEOPLE_FILES,
 } from "@lictory/machine-protocol/files";
+import { tr } from "@lictory/core/i18n/text";
 
 // What a person gives an agent with their words. A file is uploaded first and
 // waits for its uploader alone; sending the words hands it to the session,
@@ -47,9 +48,11 @@ export async function uploadSessionFile(
 ) {
   const { organizationId, content } = input;
   const name = fileName(input.name);
-  if (!content.length) throw invalid(`${name} is empty.`);
+  if (!content.length) throw invalid(tr("{name} is empty.", { name }));
   if (content.length > MAX_FILE)
-    throw invalid(`Files can be up to ${MAX_FILE / MB} MB each.`);
+    throw invalid(
+      tr("Files can be up to {limit} MB each.", { limit: MAX_FILE / MB }),
+    );
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, userId, organizationId, "factory");
     // One person's uploads take turns, so together they keep to the limit.
@@ -65,7 +68,9 @@ export async function uploadSessionFile(
       unsent!.size + content.length > MAX_PEOPLE_FILES
     )
       throw invalid(
-        "Too many files wait to be sent. Remove some, or send what you have.",
+        tr(
+          "Too many files wait to be sent. Remove some, or send what you have.",
+        ),
       );
     const id = crypto.randomUUID();
     await tx.insert(f).values({
@@ -106,7 +111,9 @@ export async function filesToSend(
   if (!wanted.length) return { links: "", take: async () => undefined };
   const { organizationId } = session;
   if (wanted.length > MOST_MESSAGE_FILES)
-    throw invalid(`Send up to ${MOST_MESSAGE_FILES} files at once.`);
+    throw invalid(
+      tr("Send up to {limit} files at once.", { limit: MOST_MESSAGE_FILES }),
+    );
   const mine = and(unsentOf(organizationId, userId), inArray(f.id, wanted));
   const rows = await tx
     .select({ id: f.id, name: f.name, size: f.size })
@@ -114,10 +121,14 @@ export async function filesToSend(
     .where(mine)
     .for("update");
   if (rows.length < wanted.length)
-    throw invalid("A file is no longer here. Remove it and attach it again.");
+    throw invalid(
+      tr("A file is no longer here. Remove it and attach it again."),
+    );
   const size = rows.reduce((sum, r) => sum + r.size, 0);
   if (size > MAX_START_FILES)
-    throw invalid(`Send up to ${MAX_START_FILES / MB} MB at once.`);
+    throw invalid(
+      tr("Send up to {limit} MB at once.", { limit: MAX_START_FILES / MB }),
+    );
   const [sent] = await tx
     .select(held)
     .from(f)
@@ -133,7 +144,10 @@ export async function filesToSend(
     sent!.size + size > MAX_PEOPLE_FILES
   )
     throw invalid(
-      `A session takes up to ${MOST_PEOPLE_FILES} files and ${MAX_PEOPLE_FILES / MB} MB from people.`,
+      tr("A session takes up to {files} files and {size} MB from people.", {
+        files: MOST_PEOPLE_FILES,
+        size: MAX_PEOPLE_FILES / MB,
+      }),
     );
   return {
     links: wanted

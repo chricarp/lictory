@@ -7,6 +7,7 @@ import {
   workListFilters,
 } from "./schema";
 import { sortKeys as sort, stableSerialize } from "./serialize";
+import { tr } from "@lictory/core/i18n/text";
 
 export { stableSerialize };
 
@@ -19,7 +20,9 @@ export type PageNode = {
 };
 export class PageDocumentError extends Error {
   constructor(
-    message = "Page content is invalid. Check its blocks, formatting and references.",
+    message = tr(
+      "Page content is invalid. Check its blocks, formatting and references.",
+    ),
   ) {
     super(message);
     this.name = "PageDocumentError";
@@ -35,7 +38,7 @@ function checkAttrs(attrs: unknown, allowed: Record<string, unknown>) {
   for (const [key, value] of Object.entries(object(attrs))) {
     if (!Object.hasOwn(allowed, key))
       throw new PageDocumentError(
-        `Page content has an unsupported attribute: ${key}.`,
+        tr("Page content has an unsupported attribute: {key}.", { key }),
       );
     if (value === undefined) continue;
     const nullable = [
@@ -87,10 +90,12 @@ function checkAttrs(attrs: unknown, allowed: Record<string, unknown>) {
 }
 function inspect(value: unknown, depth = 0): PageNode {
   if (depth > 100)
-    throw new PageDocumentError("Page nesting exceeds 100 levels.");
+    throw new PageDocumentError(tr("Page nesting exceeds 100 levels."));
   const n = object(value);
   if (typeof n.type !== "string" || !pageSchema.nodes[n.type])
-    throw new PageDocumentError("Page content contains an unsupported block.");
+    throw new PageDocumentError(
+      tr("Page content contains an unsupported block."),
+    );
   if (
     Object.keys(n).some(
       (k) => !["type", "attrs", "content", "marks", "text"].includes(k),
@@ -108,13 +113,13 @@ function inspect(value: unknown, depth = 0): PageNode {
         Object.keys(m).some((k) => !["type", "attrs"].includes(k))
       )
         throw new PageDocumentError(
-          "Page content contains unsupported formatting.",
+          tr("Page content contains unsupported formatting."),
         );
       checkAttrs(m.attrs, pageSchema.marks[m.type]!.spec.attrs ?? {});
       if (m.type === "link") {
         const href = object(m.attrs).href;
         if (typeof href !== "string" || !isSafePageLink(href))
-          throw new PageDocumentError("Page links must use a safe URL.");
+          throw new PageDocumentError(tr("Page links must use a safe URL."));
       }
     }
   }
@@ -127,24 +132,26 @@ function inspect(value: unknown, depth = 0): PageNode {
         ? ["decisionId"]
         : [])
     if (typeof a[key] !== "string" || !a[key].trim())
-      throw new PageDocumentError("Page references require an identifier.");
+      throw new PageDocumentError(tr("Page references require an identifier."));
   if (
     n.type === "pageRef" &&
     a.commitId != null &&
     (typeof a.commitId !== "string" ||
       !/^[A-Za-z0-9_-]{1,160}$/.test(a.commitId))
   )
-    throw new PageDocumentError("A pinned page reference needs a commit id.");
+    throw new PageDocumentError(
+      tr("A pinned page reference needs a commit id."),
+    );
   if (n.type === "workList") {
     const filter = a.filter ?? "referenced";
     if (!(workListFilters as readonly unknown[]).includes(filter))
-      throw new PageDocumentError("A work list needs a supported filter.");
+      throw new PageDocumentError(tr("A work list needs a supported filter."));
     for (const key of ["projectId", "filterId"] as const) {
       const value = a[key];
       const required = filter !== "referenced";
       if (value == null ? required : !isIdentifier(value))
         throw new PageDocumentError(
-          "A work list needs its project and what it lists.",
+          tr("A work list needs its project and what it lists."),
         );
     }
     if (
@@ -152,7 +159,7 @@ function inspect(value: unknown, depth = 0): PageNode {
       (typeof a.title !== "string" || a.title.length > 200)
     )
       throw new PageDocumentError(
-        "A work list title has at most 200 characters.",
+        tr("A work list title has at most 200 characters."),
       );
   }
   if (
@@ -161,7 +168,7 @@ function inspect(value: unknown, depth = 0): PageNode {
       !(/^\/api\/files\/[a-zA-Z0-9_-]+$/.test(a.src) || isHttps(a.src)))
   )
     throw new PageDocumentError(
-      "Images require a Lictory file reference or HTTPS URL.",
+      tr("Images require a Lictory file reference or HTTPS URL."),
     );
   if (
     (n.type === "text" && n.content !== undefined) ||
@@ -191,7 +198,7 @@ export function canonicalizeDocument(json: unknown): PageNode {
   try {
     const input = inspect(structuredClone(json));
     if (input.type !== "doc")
-      throw new PageDocumentError("Page content must be a document.");
+      throw new PageDocumentError(tr("Page content must be a document."));
     const node = pageSchema.nodeFromJSON(input);
     node.check();
     const output = node.toJSON() as PageNode;

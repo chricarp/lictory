@@ -8,10 +8,11 @@ import {
 } from "@lictory/core/capabilities/core";
 import { auditCategories } from "@lictory/core/contracts/audit";
 import { MAX_AUDIT_PAGE, readAuditLog } from "@lictory/core/domain/audit-log";
+import { tr } from "@lictory/core/i18n/text";
 
-const day = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-01-31.");
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, {
+  error: () => tr("Use a date like 2026-01-31."),
+});
 
 export const auditLogFilterInput = z.object({
   category: z.enum(auditCategories).nullish(),

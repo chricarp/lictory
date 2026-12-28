@@ -31,6 +31,7 @@ import {
   type Installation,
 } from "@lictory/core/factory/workspaces/access";
 import type { Login, Tunnel } from "@lictory/core/factory/workspaces/server";
+import { tr } from "@lictory/core/i18n/text";
 // A person's terminal to a coding tool's own sign-in on a machine. What goes through it can be worth
 // an account: codes one way, links the other. The API only carries the bytes. It never looks into
 // them, keeps none and says nothing about them, also not when something fails.
@@ -80,7 +81,9 @@ async function requireTerminal(tx: Tx, who: Plan) {
   )
     throw new DomainError(
       "forbidden",
-      "Choose a plan you can sign in to and a machine in this organization.",
+      tr(
+        "Choose a plan you can sign in to and a machine in this organization.",
+      ),
     );
   const open = signInOpen.safeParse({ connectionId, tool: found.tool });
   if (
@@ -89,7 +92,7 @@ async function requireTerminal(tx: Tx, who: Plan) {
   )
     throw new DomainError(
       "conflict",
-      "Choose a machine with this coding tool installed.",
+      tr("Choose a machine with this coding tool installed."),
     );
   return { open: open.data, name: found.name };
 }
@@ -146,11 +149,13 @@ export async function carrySignIn(
     tunnel.streams.size >= maxStreams ||
     (tunnel.people.get(who.userId)?.sockets ?? 0) >= maxSockets
   )
-    return say("This machine is not connected. Try again when it is online.");
+    return say(
+      tr("This machine is not connected. Try again when it is online."),
+    );
   const { streams, socket, people } = tunnel;
   const theirs = people.get(who.userId) ?? { streams: 0, sockets: 0 };
   if (theirs.streams >= maxPersonStreams)
-    return say("Close another terminal and try again.");
+    return say(tr("Close another terminal and try again."));
   people.set(who.userId, theirs);
   theirs.streams++;
   theirs.sockets++;
@@ -180,7 +185,7 @@ export async function carrySignIn(
       ws.resume?.();
     }
   };
-  const lost = () => end("You can no longer sign in here.");
+  const lost = () => end(tr("You can no longer sign in here."));
   const deadline = setTimeout(lost, 6000);
   let checking = false;
   const looking = setInterval(() => {
@@ -194,11 +199,16 @@ export async function carrySignIn(
     }, lost);
   }, LOOK_AGAIN_MS);
   const limit = setTimeout(
-    () => end(`This took longer than ${SIGN_IN_MINUTES} minutes. Start again.`),
+    () =>
+      end(
+        tr("This took longer than {count} minutes. Start again.", {
+          count: SIGN_IN_MINUTES,
+        }),
+      ),
     SIGN_IN_MINUTES * 60_000,
   );
   streams.set(id, {
-    reset: () => end("The connection to this machine broke. Start again."),
+    reset: () => end(tr("The connection to this machine broke. Start again.")),
     read(type, body) {
       if (type === f.ack) {
         typed.ack();
@@ -206,12 +216,12 @@ export async function carrySignIn(
         return;
       }
       if (type === f.reset)
-        return end("The machine ended this. Start again.", false);
+        return end(tr("The machine ended this. Start again."), false);
       if (type === f.end) return end(null, false);
       if (type !== f.data && type !== f.text) throw new Error();
       unread += body.length;
       if (unread > windowBytes * 2 || ++pending > 128)
-        return end("Start again.");
+        return end(tr("Start again."));
       ws.send(body, { binary: type === f.data }, () => {
         pending--;
         unread -= body.length;
@@ -222,7 +232,7 @@ export async function carrySignIn(
   ws.on("close", () => end(null));
   ws.on("message", (data: Buffer) => {
     if (typed.full || data.length > MAX_TYPED)
-      return end("That is too long to paste here.");
+      return end(tr("That is too long to paste here."));
     typed.send(data.length);
     send(f.data, data);
     if (typed.full) ws.pause?.();

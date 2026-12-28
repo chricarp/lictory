@@ -4,6 +4,7 @@ import type { ServerResponse } from "node:http";
 import { extname, join, resolve } from "node:path";
 import { env } from "@lictory/core/lib/env";
 import type { HeadersList } from "@lictory/machine-protocol/workspaces";
+import { activeLocale } from "@lictory/core/i18n/text";
 
 // The workspace's page: the engine's web client, which Lictory serves as its own static files
 // (scripts/workspace-client.ts, and a stage of the Dockerfile, take them out of the engine's image).
@@ -136,7 +137,7 @@ export function sendNotice(
       "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors ${origin}`,
     })
     .end(
-      `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Lictory</title><style>:root{color-scheme:light dark}body{display:grid;place-items:center;min-height:100dvh;margin:0;padding:24px;box-sizing:border-box;font:14px/1.5 system-ui,sans-serif;text-align:center}</style><main><p role="alert">${message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p><p><a href="${link.href}" target="_top">${link.text}</a></p></main></html>`,
+      `<!doctype html><html lang="${activeLocale()}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Lictory</title><style>:root{color-scheme:light dark}body{display:grid;place-items:center;min-height:100dvh;margin:0;padding:24px;box-sizing:border-box;font:14px/1.5 system-ui,sans-serif;text-align:center}</style><main><p role="alert">${message.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</p><p><a href="${link.href}" target="_top">${link.text}</a></p></main></html>`,
     );
 }
 

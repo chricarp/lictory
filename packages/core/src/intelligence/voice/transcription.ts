@@ -12,6 +12,7 @@ import {
   transcriptionModel,
   transcriptionOptions,
 } from "@lictory/core/ai/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // Dictation for the Litto composer, in one of two modes (the provider
 // decides, contracts/ai-provider.ts):
@@ -75,8 +76,12 @@ export async function createDictationSession(
     throw new CapabilityError(
       "unavailable",
       config
-        ? "This server dictates recorded clips, not live audio. Reload the page and try again."
-        : "Voice input is not set up on this server. An instance administrator chooses a dictation provider in the admin console.",
+        ? tr(
+            "This server dictates recorded clips, not live audio. Reload the page and try again.",
+          )
+        : tr(
+            "Voice input is not set up on this server. An instance administrator chooses a dictation provider in the admin console.",
+          ),
     );
   const baseUrl = options.baseUrl ?? realtime?.baseURL ?? OPENAI_REALTIME_URL;
   const response = await (options.fetch ?? fetch)(
@@ -104,13 +109,18 @@ export async function createDictationSession(
   if (!response.ok)
     throw new CapabilityError(
       "unavailable",
-      `The speech-to-text provider refused to start a session (HTTP ${response.status}). Try again, or type your message.`,
+      tr(
+        "The speech-to-text provider refused to start a session (HTTP {status}). Try again, or type your message.",
+        { status: response.status },
+      ),
     );
   const parsed = secret.safeParse(await response.json().catch(() => null));
   if (!parsed.success)
     throw new CapabilityError(
       "unavailable",
-      "The speech-to-text provider returned an unexpected response. Try again, or type your message.",
+      tr(
+        "The speech-to-text provider returned an unexpected response. Try again, or type your message.",
+      ),
     );
   return {
     provider: "openai",
@@ -147,16 +157,16 @@ export async function transcribeSegment(
     throw new CapabilityError(
       "unavailable",
       config
-        ? "This server dictates live audio. Reload the page and try again."
-        : "Voice input is not configured on this server.",
+        ? tr("This server dictates live audio. Reload the page and try again.")
+        : tr("Voice input is not configured on this server."),
     );
   const type = mediaType.split(";")[0]!.trim().toLowerCase();
   if (!audioTypes.has(type))
-    throw new CapabilityError("validation", "Unsupported audio format.");
+    throw new CapabilityError("validation", tr("Unsupported audio format."));
   if (audio.byteLength === 0 || audio.byteLength > MAX_SEGMENT_BYTES)
     throw new CapabilityError(
       "validation",
-      "A dictated clip must be between 0 and 30 seconds long.",
+      tr("A dictated clip must be between 0 and 30 seconds long."),
     );
   try {
     // The AI SDK loads with the first clip, not at API boot.
@@ -181,7 +191,7 @@ export async function transcribeSegment(
       "unavailable",
       error instanceof EndpointRefused
         ? error.message
-        : describeProviderError(error, "Try again", speechNames(config)),
+        : describeProviderError(error, tr("Try again"), speechNames(config)),
     );
   }
 }
@@ -194,9 +204,11 @@ export function speechNames(config: TranscriptionConfig) {
     baseURL: config.baseURL,
     keySetting:
       config.keySetting ??
-      (env ? "LICTORY_TRANSCRIPTION_API_KEY" : "the dictation API key"),
-    modelSetting: env ? "LICTORY_TRANSCRIPTION_MODEL" : "the dictation model",
+      (env ? "LICTORY_TRANSCRIPTION_API_KEY" : tr("the dictation API key")),
+    modelSetting: env
+      ? "LICTORY_TRANSCRIPTION_MODEL"
+      : tr("the dictation model"),
     urlSetting: config.urlSetting,
-    service: "speech-to-text provider",
+    service: tr("speech-to-text provider"),
   };
 }

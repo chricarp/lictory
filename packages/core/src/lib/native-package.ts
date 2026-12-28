@@ -1,4 +1,5 @@
 import { CapabilityError } from "@lictory/core/capabilities/core";
+import { tr } from "@lictory/core/i18n/text";
 
 // Packages with native binaries (deploy/docker/src/native-packages.mjs) load
 // with their first use, not with the server, so the servers start without
@@ -29,9 +30,10 @@ export async function loadNativePackage<T>(
     }
     throw new CapabilityError(
       "server",
-      `${purpose} is unavailable on this server: the ${name} package did not load. ` +
-        "An administrator finds the cause in the server log (native_package.load_failed); " +
-        "the server image must be built for this platform.",
+      tr(
+        "{purpose} is unavailable on this server: the {name} package did not load. An administrator finds the cause in the server log (native_package.load_failed); the server image must be built for this platform.",
+        { purpose, name },
+      ),
       { status: 503, kind: "native_package_unavailable" },
     );
   }

@@ -15,6 +15,7 @@ import { pageAccess, type SpaceActor } from "@lictory/core/spaces/access";
 import { writeSpaceProjections } from "@lictory/core/spaces/projections";
 import type { PageNode } from "@lictory/core/spaces/document/canonical";
 import { quoteOccursIn } from "@lictory/core/spaces/source-quote";
+import { tr } from "@lictory/core/i18n/text";
 
 // Knowledge link commands (docs/internals/knowledge-links.md), applied by
 // `applyMutation` inside its transaction after the organization lock, the
@@ -36,7 +37,7 @@ export type KnowledgeCommandContext = {
 };
 
 const unavailablePage = () =>
-  new DomainError("not_found", "This page is unavailable.");
+  new DomainError("not_found", tr("This page is unavailable."));
 const fail = (
   message: string,
   category: DomainError["category"] = "validation",
@@ -50,7 +51,7 @@ async function readablePage(tx: Tx, actor: SpaceActor, pageId: string) {
   const row = await pageAccess(tx, actor, pageId);
   if (!row?.level) throw unavailablePage();
   if (row.page.archivedAt || row.space.archivedAt)
-    fail("Restore this page before linking it.", "conflict");
+    fail(tr("Restore this page before linking it."), "conflict");
   return row;
 }
 
@@ -73,7 +74,7 @@ async function commitOfPage(
   if (!commit)
     throw new DomainError(
       "not_found",
-      "That version of the page is unavailable.",
+      tr("That version of the page is unavailable."),
     );
   return commit;
 }
@@ -106,9 +107,9 @@ async function activeItem(
       ),
     );
   if (!item || item.projectArchivedAt)
-    throw new DomainError("not_found", "This work item is unavailable.");
+    throw new DomainError("not_found", tr("This work item is unavailable."));
   if (item.archivedAt)
-    fail("Restore this item before changing it.", "conflict");
+    fail(tr("Restore this item before changing it."), "conflict");
   return item;
 }
 
@@ -120,7 +121,9 @@ function requireItemProperties(
 ) {
   if (!capabilitiesOf(ctx.roster, ctx.userId, projectId).changeProperties)
     fail(
-      "Your disciplines in this project cannot change item properties, which attaching and detaching pages needs.",
+      tr(
+        "Your disciplines in this project cannot change item properties, which attaching and detaching pages needs.",
+      ),
       "forbidden",
     );
 }
@@ -135,7 +138,9 @@ function requireContextManager(
 ) {
   if (!canCurateProjectLists(ctx.roster, ctx.userId, ctx.admin, projectId))
     fail(
-      "Project administrators and members whose discipline can change item properties manage this project's context pages.",
+      tr(
+        "Project administrators and members whose discipline can change item properties manage this project's context pages.",
+      ),
       "forbidden",
     );
 }
@@ -157,7 +162,7 @@ async function activeProject(
       ),
     );
   if (!project)
-    throw new DomainError("not_found", "This project is unavailable.");
+    throw new DomainError("not_found", tr("This project is unavailable."));
 }
 
 type LinkRow = typeof s.pageContextLink.$inferSelect;
@@ -200,13 +205,13 @@ function rankAmong(
     if (!id) return null;
     const link = links.find((l) => l.id === id);
     if (!link)
-      fail("Place the page next to another context page of the same list.");
+      fail(tr("Place the page next to another context page of the same list."));
     return link!.rank;
   };
   let low = neighbour(afterId);
   const high = neighbour(beforeId);
   if (low !== null && high !== null && low >= high)
-    fail("Place the page between neighbours that are already in order.");
+    fail(tr("Place the page between neighbours that are already in order."));
   if (!afterId && !beforeId)
     low =
       links
@@ -236,7 +241,7 @@ async function contextLink(
       ),
     );
   const unavailable = () =>
-    new DomainError("not_found", "This context page is unavailable.");
+    new DomainError("not_found", tr("This context page is unavailable."));
   if (!link) throw unavailable();
   // A link to a page the actor cannot read is not theirs to see.
   const row = await pageAccess(
@@ -288,7 +293,7 @@ export async function applyKnowledgeCommand(
         .where(eq(s.workItemPageAttachment.id, c.attachmentId));
       if (taken)
         fail(
-          "This attachment id is already used. Retry with a new id.",
+          tr("This attachment id is already used. Retry with a new id."),
           "conflict",
         );
       const [current] = await tx
@@ -303,7 +308,7 @@ export async function applyKnowledgeCommand(
           ),
         );
       if (current?.purpose === c.purpose && current.commitId === commitId)
-        fail("Nothing to change: the page is already attached this way.");
+        fail(tr("Nothing to change: the page is already attached this way."));
       if (current) {
         await tx
           .update(s.workItemPageAttachment)
@@ -355,7 +360,7 @@ export async function applyKnowledgeCommand(
           ),
         );
       const unavailable = () =>
-        new DomainError("not_found", "This attachment is unavailable.");
+        new DomainError("not_found", tr("This attachment is unavailable."));
       if (!attachment) throw unavailable();
       const row = await pageAccess(tx, actor, attachment.pageId);
       if (!row?.level) throw unavailable();
@@ -386,7 +391,9 @@ export async function applyKnowledgeCommand(
       const iterationId = c.iterationId ?? null;
       if (teamId && iterationId)
         fail(
-          "Link a context page to the project, a team or a sprint, not both.",
+          tr(
+            "Link a context page to the project, a team or a sprint, not both.",
+          ),
         );
       if (
         teamId &&
@@ -397,7 +404,7 @@ export async function applyKnowledgeCommand(
       )
         throw new DomainError(
           "not_found",
-          "The team is unavailable in this project.",
+          tr("The team is unavailable in this project."),
         );
       // Completed iterations keep context too: retrospectives come after.
       if (
@@ -408,7 +415,7 @@ export async function applyKnowledgeCommand(
       )
         throw new DomainError(
           "not_found",
-          "The sprint is unavailable in this project.",
+          tr("The sprint is unavailable in this project."),
         );
       await readablePage(tx, actor, c.pageId);
       const [taken] = await tx
@@ -416,11 +423,14 @@ export async function applyKnowledgeCommand(
         .from(s.pageContextLink)
         .where(eq(s.pageContextLink.id, c.linkId));
       if (taken)
-        fail("This link id is already used. Retry with a new id.", "conflict");
+        fail(
+          tr("This link id is already used. Retry with a new id."),
+          "conflict",
+        );
       const scope = { projectId: c.projectId, teamId, iterationId };
       const links = await activeLinks(tx, organizationId, scope);
       if (links.some((l) => l.pageId === c.pageId))
-        fail("This page is already a context page here.", "conflict");
+        fail(tr("This page is already a context page here."), "conflict");
       const rank = rankAmong(links, c.afterId, c.beforeId);
       await tx.insert(s.pageContextLink).values({
         id: c.linkId,
@@ -466,9 +476,9 @@ export async function applyKnowledgeCommand(
       const link = await contextLink(tx, ctx, c.projectId, c.linkId);
       requireContextManager(ctx, c.projectId);
       if (link.removedAt)
-        fail("This page is no longer a context page here.", "conflict");
+        fail(tr("This page is no longer a context page here."), "conflict");
       if (c.afterId === link.id || c.beforeId === link.id)
-        fail("A context page cannot be its own neighbour.");
+        fail(tr("A context page cannot be its own neighbour."));
       const siblings = (await activeLinks(tx, organizationId, link)).filter(
         (l) => l.id !== link.id,
       );
@@ -516,7 +526,7 @@ export async function recordWorkItemSource(
   if (blockId && !(content.content ?? []).some((b) => b.attrs?.id === blockId))
     throw new DomainError(
       "validation",
-      "The quoted block is not part of that version of the page.",
+      tr("The quoted block is not part of that version of the page."),
     );
   // The quote is evidence of what the page said: it must be that version's
   // text, starting in the named block (source-quote.ts).
@@ -524,8 +534,12 @@ export async function recordWorkItemSource(
     throw new DomainError(
       "validation",
       blockId
-        ? "The quote is not the text of that block in that version of the page. Quote the page's words exactly, starting in that block, or leave the quote out."
-        : "The quote is not text of that version of the page. Quote the page's words exactly, or leave the quote out.",
+        ? tr(
+            "The quote is not the text of that block in that version of the page. Quote the page's words exactly, starting in that block, or leave the quote out.",
+          )
+        : tr(
+            "The quote is not text of that version of the page. Quote the page's words exactly, or leave the quote out.",
+          ),
     );
   await tx.insert(s.workItemPageSource).values({
     organizationId: actor.organizationId,

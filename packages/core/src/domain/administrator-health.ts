@@ -17,6 +17,7 @@ import { DomainError } from "@lictory/core/domain/errors";
 import { projectReadable } from "@lictory/core/domain/project-access";
 import { toldReadable } from "@lictory/core/notifications/readable";
 import { isInstanceAdmin } from "@lictory/core/lib/instance-policy";
+import { tr } from "@lictory/core/i18n/text";
 
 // What the server already knows is wrong with an organization's background
 // work, for the "Needs an administrator" card on its administrators' Home
@@ -58,7 +59,7 @@ export async function readAdministratorHealth(
   if (!isAdmin(membership))
     throw new DomainError(
       "forbidden",
-      "Only organization administrators see the organization's health.",
+      tr("Only organization administrators see the organization's health."),
     );
   const emailTellable = sql`exists (
     select 1 from ${s.notification}
@@ -129,8 +130,24 @@ export async function readAdministratorHealth(
   if (waiting > 0)
     problems.push({
       key: "background_work",
-      title: "Background work is not being processed",
-      detail: `${waiting} ${waiting === 1 ? "task has" : "tasks have"} waited more than 15 minutes (${membership.parts.work ? "notifications, email or Lictory Intelligence" : "notifications or email"}). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).`,
+      title: tr("Background work is not being processed"),
+      detail: membership.parts.work
+        ? waiting === 1
+          ? tr(
+              "1 task has waited more than 15 minutes (notifications, email or Lictory Intelligence). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).",
+            )
+          : tr(
+              "{count} tasks have waited more than 15 minutes (notifications, email or Lictory Intelligence). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).",
+              { count: waiting },
+            )
+        : waiting === 1
+          ? tr(
+              "1 task has waited more than 15 minutes (notifications or email). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).",
+            )
+          : tr(
+              "{count} tasks have waited more than 15 minutes (notifications or email). The server's worker may be stopped or overloaded: whoever runs this server checks it (lictory status).",
+              { count: waiting },
+            ),
     });
 
   // Email that failed for good in the last day.
@@ -150,11 +167,18 @@ export async function readAdministratorHealth(
       key: "email_failed",
       title:
         failedEmail.failed === 1
-          ? "1 notification email could not be sent"
-          : `${failedEmail.failed} notification emails could not be sent`,
-      detail: `In the last day${
-        failedEmail.latest ? `; the latest error: ${failedEmail.latest}` : ""
-      }. Whoever runs this server checks its email settings (lictory doctor).`,
+          ? tr("1 notification email could not be sent")
+          : tr("{count} notification emails could not be sent", {
+              count: failedEmail.failed,
+            }),
+      detail: failedEmail.latest
+        ? tr(
+            "In the last day; the latest error: {error}. Whoever runs this server checks its email settings (lictory doctor).",
+            { error: failedEmail.latest },
+          )
+        : tr(
+            "In the last day. Whoever runs this server checks its email settings (lictory doctor).",
+          ),
     });
 
   // Lictory Intelligence runs that failed in the last day or are stuck.
@@ -209,16 +233,35 @@ export async function readAdministratorHealth(
           .orderBy(desc(s.aiRun.createdAt))
           .limit(1)
       : [];
-    const parts = [
-      runs.failed > 0 && `${runs.failed} failed in the last day`,
-      runs.stuck > 0 && `${runs.stuck} running for more than 30 minutes`,
-    ].filter(Boolean);
+    const { failed, stuck } = runs;
+    const error = latest?.error;
     problems.push({
       key: "intelligence_failed",
-      title: "Lictory Intelligence runs are failing",
-      detail: `${parts.join(", ")}${
-        latest?.error ? `; the latest error: ${latest.error}` : ""
-      }. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.`,
+      title: tr("Lictory Intelligence runs are failing"),
+      detail: !failed
+        ? tr(
+            "{stuck} running for more than 30 minutes. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.",
+            { stuck },
+          )
+        : stuck
+          ? error
+            ? tr(
+                "{failed} failed in the last day, {stuck} running for more than 30 minutes; the latest error: {error}. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.",
+                { failed, stuck, error },
+              )
+            : tr(
+                "{failed} failed in the last day, {stuck} running for more than 30 minutes. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.",
+                { failed, stuck },
+              )
+          : error
+            ? tr(
+                "{failed} failed in the last day; the latest error: {error}. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.",
+                { failed, error },
+              )
+            : tr(
+                "{failed} failed in the last day. Check the AI provider under Lictory Intelligence settings, or ask whoever runs this server.",
+                { failed },
+              ),
     });
   }
 
@@ -263,16 +306,27 @@ async function replicationProblem(
         Number(slot.lag ?? 0) > SLOT_LAG_BYTES,
     );
     const detail = bad
-      ? `Replication slot ${bad.name} is ${formatBytes(Number(bad.lag ?? 0))} behind (wal_status ${bad.walStatus ?? "unknown"}). Browsers may show old data until zero-cache catches up; docs/operations/deployment.md describes the recovery.`
+      ? tr(
+          "Replication slot {name} is {size} behind (wal_status {status}). Browsers may show old data until zero-cache catches up; docs/operations/deployment.md describes the recovery.",
+          {
+            name: bad.name,
+            size: formatBytes(Number(bad.lag ?? 0)),
+            status: bad.walStatus ?? "unknown",
+          },
+        )
       : !slots.length
-        ? "No logical replication slot exists, so zero-cache is not replicating and browsers do not see changes. Check the zero-cache service (lictory status)."
+        ? tr(
+            "No logical replication slot exists, so zero-cache is not replicating and browsers do not see changes. Check the zero-cache service (lictory status).",
+          )
         : !live.length
-          ? "zero-cache's replication slot is not in use, so browsers do not see changes. Check the zero-cache service (lictory status)."
+          ? tr(
+              "zero-cache's replication slot is not in use, so browsers do not see changes. Check the zero-cache service (lictory status).",
+            )
           : null;
     return detail
       ? {
           key: "replication",
-          title: "Live updates are behind on this server",
+          title: tr("Live updates are behind on this server"),
           detail,
         }
       : null;

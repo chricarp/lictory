@@ -36,6 +36,7 @@ import {
   type LineThread,
 } from "@lictory/core/spaces/discussion-lifecycle";
 import { pageLineStates } from "@lictory/core/spaces/history-state";
+import { tr } from "@lictory/core/i18n/text";
 
 // Discussions on pages (docs/internals/spaces.md#comments), applied by
 // `applySpaceCommand` inside `applyMutation`'s transaction. They follow the
@@ -48,9 +49,9 @@ import { pageLineStates } from "@lictory/core/spaces/history-state";
 // to the page's writers).
 
 const unavailablePage = () =>
-  new DomainError("not_found", "This page is unavailable.");
+  new DomainError("not_found", tr("This page is unavailable."));
 const unavailableThread = () =>
-  new DomainError("not_found", "This discussion is unavailable.");
+  new DomainError("not_found", tr("This discussion is unavailable."));
 
 // The page as a commenter may see it: people without access get not found
 // (restricted spaces do not reveal themselves); readers learn why not.
@@ -65,17 +66,22 @@ async function requireCommenter(
   if (!spaceLevelAtLeast(row.level, "comment"))
     throw new DomainError(
       "forbidden",
-      `You can view ${row.space.name} but not comment on it. Ask one of its administrators for comment access.`,
+      tr(
+        "You can view {name} but not comment on it. Ask one of its administrators for comment access.",
+        { name: row.space.name },
+      ),
     );
   if (row.space.archivedAt)
     throw new DomainError(
       "conflict",
-      `${row.space.name} is archived. Restore it before discussing its pages.`,
+      tr("{name} is archived. Restore it before discussing its pages.", {
+        name: row.space.name,
+      }),
     );
   if (row.page.archivedAt)
     throw new DomainError(
       "conflict",
-      "This page is archived. Restore it before discussing it.",
+      tr("This page is archived. Restore it before discussing it."),
     );
   return row;
 }
@@ -118,7 +124,9 @@ async function requireOpenContext(
   if (pr && pullRequestState(pr) === "closed")
     throw new DomainError(
       "conflict",
-      "This discussion belongs to a closed pull request. Start a new discussion on the page instead.",
+      tr(
+        "This discussion belongs to a closed pull request. Start a new discussion on the page instead.",
+      ),
       undefined,
       "invalid_state",
     );
@@ -148,12 +156,14 @@ async function anchorReferences(
     if (!branch)
       throw new DomainError(
         "not_found",
-        "This branch is unavailable on this page.",
+        tr("This branch is unavailable on this page."),
       );
     if (branch.deletedAt)
       throw new DomainError(
         "conflict",
-        "This branch was deleted. Comment on a version of the page instead.",
+        tr(
+          "This branch was deleted. Comment on a version of the page instead.",
+        ),
       );
   }
   switch (anchor.kind) {
@@ -173,7 +183,7 @@ async function anchorReferences(
       if (!commit)
         throw new DomainError(
           "not_found",
-          "This version of the page is unavailable.",
+          tr("This version of the page is unavailable."),
         );
       return { commitId: commit.id, branchId: branchId ?? null };
     }
@@ -195,22 +205,26 @@ async function anchorReferences(
       if (!draft)
         throw new DomainError(
           "not_found",
-          "This draft is unavailable on this page.",
+          tr("This draft is unavailable on this page."),
         );
       if (draft.fencedAt)
         throw new DomainError(
           "conflict",
-          "This draft was closed. Comment on a version of the page instead.",
+          tr(
+            "This draft was closed. Comment on a version of the page instead.",
+          ),
         );
       if (draft.epoch !== anchor.epoch)
         throw new DomainError(
           "conflict",
-          "This draft was replaced after the text was selected. Select the text again and retry.",
+          tr(
+            "This draft was replaced after the text was selected. Select the text again and retry.",
+          ),
         );
       if (branchId && branchId !== draft.branchId)
         throw new DomainError(
           "validation",
-          "A draft discussion belongs to the draft's own branch.",
+          tr("A draft discussion belongs to the draft's own branch."),
         );
       return { commitId: null, branchId: draft.branchId };
     }
@@ -235,7 +249,9 @@ async function requireNewIds(
   if (thread || message)
     throw new DomainError(
       "conflict",
-      `This ${thread ? "discussion" : "message"} id is already used. Retry with a new id.`,
+      thread
+        ? tr("This discussion id is already used. Retry with a new id.")
+        : tr("This message id is already used. Retry with a new id."),
     );
 }
 
@@ -332,7 +348,7 @@ export async function applyPageDiscussionCommand(
         if (pr?.pageId !== page.id || pr.deletedAt)
           throw new DomainError(
             "not_found",
-            "This pull request is unavailable on this page.",
+            tr("This pull request is unavailable on this page."),
           );
         // Merging removed its discussions; a new one would outlive it.
         requireStep(pagePullRequest, pr.status, "discuss");

@@ -29,6 +29,7 @@ import {
 } from "@lictory/core/claims/service";
 import { requireStep } from "@lictory/core/domain/errors";
 import { lock, type Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Follow-ups (docs/internals/claims.md#follow-ups): in a Build or Autopilot
 // project, when the one open pull request of a claimed item has failing
@@ -88,7 +89,7 @@ export function dispatchPolicy(
       { level, setById: row.updatedById },
       roster.members.find((m) => m.id === row.updatedById)?.name ??
         roster.formerMembers.find((m) => m.id === row.updatedById)?.name ??
-        "a former member",
+        tr("a former member"),
     ),
   };
   return { policy, project, implementers, dispatchedBy };
@@ -156,19 +157,30 @@ function historyOf(
 
 const listed = (names: string[]) =>
   names.length > 3
-    ? `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`
+    ? tr("{names} and {count} more", {
+        names: names.slice(0, 3).join(", "),
+        count: names.length - 3,
+      })
     : names.join(", ");
 
 // One line for people: why the agent was sent back (or why it was not).
 function followUpReason(followUp: FollowUpLaunch) {
   return [
     followUp.failingChecks.length
-      ? `failing checks: ${listed(followUp.failingChecks)}`
+      ? tr("failing checks: {checks}", {
+          checks: listed(followUp.failingChecks),
+        })
       : null,
     followUp.changesRequested.length
-      ? `changes requested by ${listed([...new Set(followUp.changesRequested.map((r) => r.by))])}`
+      ? tr("changes requested by {names}", {
+          names: listed([
+            ...new Set(followUp.changesRequested.map((r) => r.by)),
+          ]),
+        })
       : null,
-    followUp.hostChangesRequested ? "changes requested on the code host" : null,
+    followUp.hostChangesRequested
+      ? tr("changes requested on the code host")
+      : null,
   ]
     .filter(Boolean)
     .join("; ");
@@ -324,7 +336,7 @@ export async function planFollowUps(
     const changesRequested = (pr.changesRequested ?? []).map((r) => ({
       by:
         (r.agentId
-          ? (agentNameIn(agents, r.agentId, claim.projectId) ?? "An agent")
+          ? (agentNameIn(agents, r.agentId, claim.projectId) ?? tr("An agent"))
           : r.agentName) ??
         roster.members.find((m) => m.id === r.userId)?.name ??
         roster.formerMembers.find((m) => m.id === r.userId)?.name ??
@@ -451,7 +463,20 @@ async function holdFollowUps(
     claim.organizationId,
     claim.projectId,
   );
-  const reason = `${MAX_FOLLOW_UPS} follow-ups did not fix ${followUp.number ? `#${followUp.number}` : "the pull request"} (${followUpReason(followUp)}). Push a fix, or retry to send ${claim.agentName} back.`;
+  const values = {
+    count: MAX_FOLLOW_UPS,
+    reason: followUpReason(followUp),
+    agent: claim.agentName,
+  };
+  const reason = followUp.number
+    ? tr(
+        "{count} follow-ups did not fix {pullRequest} ({reason}). Push a fix, or retry to send {agent} back.",
+        { ...values, pullRequest: `#${followUp.number}` },
+      )
+    : tr(
+        "{count} follow-ups did not fix the pull request ({reason}). Push a fix, or retry to send {agent} back.",
+        values,
+      );
   await recordDispatchFailure(
     tx,
     claim.organizationId,
@@ -551,9 +576,7 @@ export async function settleFollowUp(
   )
     return "duplicate";
   const before = await claimOrganizationEntities(tx, organizationId, projectId);
-  const pullRequest = followUp.number
-    ? `#${followUp.number}`
-    : "its pull request";
+  const pullRequest = followUp.number ? `#${followUp.number}` : null;
   // The session may have moved before this transaction: read it under the
   // lock. One that already ended unsuccessfully never becomes the claim's
   // (followSessionEnd found no claim for it): it counts as a refusal, and
@@ -573,14 +596,21 @@ export async function settleFollowUp(
     ? { reason: result.reason, hold: !result.retryable }
     : session?.status === "canceled"
       ? {
-          reason: "its session was canceled. Retry to send the agent back.",
+          reason: tr("its session was canceled. Retry to send the agent back."),
           hold: true,
         }
       : session?.status === "failed"
-        ? { reason: "its session failed.", hold: false }
+        ? { reason: tr("its session failed."), hold: false }
         : null;
   if (refusal) {
-    const reason = `Follow-up on ${pullRequest}: ${refusal.reason}`;
+    const reason = pullRequest
+      ? tr("Follow-up on {pullRequest}: {reason}", {
+          pullRequest,
+          reason: refusal.reason,
+        })
+      : tr("Follow-up on its pull request: {reason}", {
+          reason: refusal.reason,
+        });
     const backoff = await recordDispatchFailure(
       tx,
       organizationId,
@@ -624,7 +654,14 @@ export async function settleFollowUp(
   }
   if (!result.started) return "refused";
   requireStep(claimMachine, claim.state, "renew");
-  const note = `Following up on ${pullRequest}: ${followUpReason(followUp)}.`;
+  const note = pullRequest
+    ? tr("Following up on {pullRequest}: {reason}.", {
+        pullRequest,
+        reason: followUpReason(followUp),
+      })
+    : tr("Following up on its pull request: {reason}.", {
+        reason: followUpReason(followUp),
+      });
   // The claim follows the new session from here: its runner renews a
   // working lease as for a first start; a session that already completed
   // gets the delivery hold followSessionEnd would have given it.

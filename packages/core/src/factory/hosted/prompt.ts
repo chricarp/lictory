@@ -32,6 +32,7 @@ export function hostedSystemPrompt(input: {
     input.parts.work
       ? "Never approve, merge, accept scope, resolve discussions or record decisions: people decide. Propose and ask instead."
       : "Never approve or merge anything: people decide. Propose and ask instead.",
+    "Answer people in the language they write in. What you write into work, pages or discussions keeps the language they are written in.",
     `When you cannot go on without a person, call ${ASK_PERSON} with one clear question and wait for the answer. When the task is done, call ${FINISH} with a short summary of what you did and what remains. Saying you are done proves nothing: what changed in Lictory does.`,
     ...(input.workItem
       ? [

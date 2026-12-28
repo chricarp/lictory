@@ -68,6 +68,7 @@ import {
   type Wait,
 } from "@lictory/machine-protocol/causes";
 import { ONLINE_SECONDS } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // What becomes of a session whose attempt ended before its work was done.
 
@@ -194,7 +195,7 @@ export async function giveBack(
   } as const;
   if (cause && passes(cause)) {
     if (cause === "host") {
-      how = { ...how, text: "Cannot reach the repository." };
+      how = { ...how, text: tr("Cannot reach the repository.") };
       const service = await hostService(tx, session);
       if (service) await reportFailure(tx, service, { cause, text: how.text });
     }
@@ -257,9 +258,17 @@ export async function giveBack(
   if (recoveries > MAX_RECOVERIES || machines > MAX_RECOVERIES) {
     const often =
       recoveries > MAX_RECOVERIES
-        ? `This was attempt ${recoveries} in a row to end that way`
-        : `This session lost ${machines} machines within an hour`;
-    const error = `${how.text} ${often}, so Lictory stopped. Retry when the cause is fixed.`;
+        ? tr(
+            "This was attempt {count} in a row to end that way, so Lictory stopped.",
+            { count: recoveries },
+          )
+        : tr(
+            "This session lost {count} machines within an hour, so Lictory stopped.",
+            { count: machines },
+          );
+    const error = [how.text, often, tr("Retry when the cause is fixed.")].join(
+      " ",
+    );
     await expireApprovals(tx, session.id);
     const row = await moveSession(
       tx,
@@ -341,7 +350,7 @@ export async function park(
       { ...values, status: "waiting", parkedAt: new Date(), runnerId: null },
       {
         phase: "parked",
-        message: "Waiting for tasks. The machine is free.",
+        message: tr("Waiting for tasks. The machine is free."),
       },
       publish,
     );
@@ -354,8 +363,9 @@ export async function park(
       data: {
         phase: "parked",
         status: "waiting",
-        message:
+        message: tr(
           "The machine is free. The agent goes on when somebody answers.",
+        ),
       },
     },
   ]);
@@ -446,10 +456,14 @@ export async function recoverLostAttempts(
         {
           state: "lost",
           text: found.out
-            ? `${found.machine} was taken out of service.`
+            ? tr("{machine} was taken out of service.", {
+                machine: found.machine,
+              })
             : found.online
-              ? `${found.machine} no longer has this session.`
-              : `${found.machine} stopped responding.`,
+              ? tr("{machine} no longer has this session.", {
+                  machine: found.machine,
+                })
+              : tr("{machine} stopped responding.", { machine: found.machine }),
           cause: found.out ? "node" : null,
         },
         publish,
@@ -553,7 +567,7 @@ export async function reconcile(
           now,
           {
             state: "lost",
-            text: `${by.name} never got this session.`,
+            text: tr("{machine} never got this session.", { machine: by.name }),
             cause: "node",
           },
           publish,
@@ -629,7 +643,10 @@ export async function reconcile(
           parkedAt: null,
           waitingFor: null,
         },
-        { phase: "readopted", message: `${by.name} is back with the work.` },
+        {
+          phase: "readopted",
+          message: tr("{name} is back with the work.", { name: by.name }),
+        },
         publish,
       );
       return { attemptId: now.id, sessionId: session.id };

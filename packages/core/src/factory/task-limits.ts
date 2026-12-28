@@ -7,6 +7,7 @@ import type { Database, Tx } from "@lictory/core/domain/service";
 import { assertPerson } from "@lictory/core/factory/authority";
 import type { SessionActor } from "@lictory/core/factory/sessions";
 import { lockFactory, type SessionRow } from "@lictory/core/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 export const LEAST_SECONDS = 5 * 60;
 export const taskLimits = z.object({
@@ -45,7 +46,7 @@ export async function configureTasks(
       tx,
       actor.userId,
       organizationId,
-      "Only an organization administrator can manage task limits.",
+      tr("Only an organization administrator can manage task limits."),
     );
     if (!limits) return { limits: await limitsOf(tx, organizationId) };
     await tx
@@ -66,12 +67,15 @@ export async function configureTasks(
   });
 }
 
-export const limitReached = (what: string) =>
-  new DomainError(
-    "conflict",
-    `This task has reached its limit of ${what}. Finish with the work you have.`,
-    undefined,
-    "task_limit",
+export const limitReached = (message: string) =>
+  new DomainError("conflict", message, undefined, "task_limit");
+
+export const workLimitReached = (minutes: number) =>
+  limitReached(
+    tr(
+      "This task has reached its limit of {count} minutes of work. Finish with the work you have.",
+      { count: minutes },
+    ),
   );
 
 // Reserve an attempt's entire allowance before dispatch. Ended attempts return

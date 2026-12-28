@@ -3,6 +3,7 @@ import {
   type Directory,
 } from "@lictory/core/contracts/protocol";
 import { codePullRequest } from "@lictory/core/contracts/state-machines";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // Why Lictory would not merge a pull request now, in the words the person
 // reads. Shared by the merge command (which refuses with the first reason),
@@ -58,7 +59,7 @@ export function reviewState(
   return pr.reviewDecision;
 }
 
-export const approvalNeeded = "Approve this change first.";
+export const approvalNeeded = msg("Approve this change first.");
 
 export function mergeBlockers(pr: MergeCandidate): string[] {
   const refusal = codePullRequest.refusal(pr.state, "merge");
@@ -67,19 +68,22 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
   const blockers: string[] = [];
   if (pr.draft)
     blockers.push(
-      "It is a draft. Mark it ready for review on the code host first.",
+      tr("It is a draft. Mark it ready for review on the code host first."),
     );
-  if (pr.checks.state === "failure") blockers.push("Checks are failing.");
-  if (pr.checks.state === "pending") blockers.push("Checks are still running.");
+  if (pr.checks.state === "failure") blockers.push(tr("Checks are failing."));
+  if (pr.checks.state === "pending")
+    blockers.push(tr("Checks are still running."));
   if (pr.checks.state === "none" && pr.ciRequired && !pr.withoutChecks)
     blockers.push(
-      "The Definition of Done requires CI to pass, and the code host has reported no checks for this commit yet.",
+      tr(
+        "The Definition of Done requires CI to pass, and the code host has reported no checks for this commit yet.",
+      ),
     );
   if (reviewState(pr) === "changes_requested")
-    blockers.push("A reviewer requested changes.");
+    blockers.push(tr("A reviewer requested changes."));
   if (pr.provider === "lictory") {
     if (pr.checks.state === "none")
-      blockers.push("Run the tests on the machine first.");
+      blockers.push(tr("Run the tests on the machine first."));
     if (
       !pr.reviews?.some(
         (r) =>
@@ -88,13 +92,15 @@ export function mergeBlockers(pr: MergeCandidate): string[] {
           r.decision === "approve",
       )
     )
-      blockers.push(approvalNeeded);
+      blockers.push(tr(approvalNeeded));
   }
   if (pr.mergeable === false)
     blockers.push(
       pr.provider === "lictory"
-        ? "Send this back to the agent to merge origin/main and run the tests again."
-        : "It conflicts with its base branch.",
+        ? tr(
+            "Send this back to the agent to merge origin/main and run the tests again.",
+          )
+        : tr("It conflicts with its base branch."),
     );
   return blockers;
 }

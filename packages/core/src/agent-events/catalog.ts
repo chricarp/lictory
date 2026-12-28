@@ -5,6 +5,7 @@ import {
   partOfKind,
   type NotificationKind,
 } from "@lictory/core/notifications/catalog";
+import { msg, type Message } from "@lictory/core/i18n/text";
 
 // The agent event catalog (docs/internals/agent-events.md): what an external
 // agent can be woken for. Every type is *addressed*: it names something
@@ -56,39 +57,43 @@ export const noticeKindsOf = (part: Part): SourceKind[] =>
   );
 
 type Definition = {
-  label: string;
-  description: string;
+  label: Message;
+  description: Message;
   from: readonly SourceKind[];
 };
 
 export const agentEventTypes = {
   "channel.mentioned": {
-    label: "Mentioned in a channel",
-    description:
+    label: msg("Mentioned in a channel"),
+    description: msg(
       "You, or your agent, were @mentioned in a channel, thread or direct message.",
+    ),
     from: ["channel_mentioned", "agent_mentioned"],
   },
   "channel.direct_message": {
-    label: "Direct message",
-    description: "Someone sent you a direct message.",
+    label: msg("Direct message"),
+    description: msg("Someone sent you a direct message."),
     from: ["direct_message"],
   },
   "discussion.mentioned": {
-    label: "Mentioned in a discussion",
-    description:
+    label: msg("Mentioned in a discussion"),
+    description: msg(
       "You were @mentioned in a discussion on a specification or a page.",
+    ),
     from: ["mentioned", "page_mentioned"],
   },
   "discussion.blocking": {
-    label: "Blocking discussion",
-    description:
+    label: msg("Blocking discussion"),
+    description: msg(
       "A blocking discussion was opened on a specification or page you are involved in.",
+    ),
     from: ["blocking_thread", "page_blocking_thread"],
   },
   "review.requested": {
-    label: "Review requested",
-    description:
+    label: msg("Review requested"),
+    description: msg(
       "You, or a discipline you belong to, were asked to review a specification, a pull request, a suggestion or a page change.",
+    ),
     from: [
       "review_requested",
       "pull_request_review_requested",
@@ -97,32 +102,36 @@ export const agentEventTypes = {
     ],
   },
   "review.decided": {
-    label: "Review decided",
-    description:
+    label: msg("Review decided"),
+    description: msg(
       "A reviewer approved, requested changes on, or revoked approval of a specification or suggestion you own or requested review for.",
+    ),
     from: ["review_decided", "suggestion_decided"],
   },
   "approval.invalidated": {
-    label: "Approval went stale",
-    description:
+    label: msg("Approval went stale"),
+    description: msg(
       "Something you approved changed, so your approval needs your review again.",
+    ),
     from: ["approval_invalidated", "page_approval_invalidated"],
   },
   "item.assigned": {
-    label: "Assigned to you",
-    description: "A work item was assigned to you.",
+    label: msg("Assigned to you"),
+    description: msg("A work item was assigned to you."),
     from: ["assigned"],
   },
   "item.ready": {
-    label: "Ready for delivery",
-    description:
+    label: msg("Ready for delivery"),
+    description: msg(
       "Every readiness check passes for a specification you are involved in.",
+    ),
     from: ["item_ready"],
   },
   "pull_request.decided": {
-    label: "Pull request decided",
-    description:
+    label: msg("Pull request decided"),
+    description: msg(
       "A reviewer approved or requested changes on a pull request you authored or collaborate on (specification, page or code).",
+    ),
     from: [
       "pull_request_decided",
       "page_pull_request_decided",
@@ -130,44 +139,50 @@ export const agentEventTypes = {
     ],
   },
   "pull_request.mergeable": {
-    label: "Pull request ready to merge",
-    description:
+    label: msg("Pull request ready to merge"),
+    description: msg(
       "A specification pull request you authored meets its merge requirements.",
+    ),
     from: ["pull_request_mergeable"],
   },
   "pull_request.merged": {
-    label: "Pull request merged",
-    description:
+    label: msg("Pull request merged"),
+    description: msg(
       "A pull request you authored, collaborate on or reviewed was merged.",
+    ),
     from: ["pull_request_merged", "code_pull_request_merged"],
   },
   "pull_request.unmergeable": {
-    label: "Pull request no longer mergeable",
-    description:
+    label: msg("Pull request no longer mergeable"),
+    description: msg(
       "A code pull request linked to your work can no longer be merged (conflicts or failing required checks).",
+    ),
     from: ["code_pull_request_unmergeable"],
   },
   "agent.approval_requested": {
-    label: "Agent asks for a decision",
-    description:
+    label: msg("Agent asks for a decision"),
+    description: msg(
       "An agent session you started, or whose agent you own, waits for a person to approve or deny something. Only a person can answer it.",
+    ),
     from: ["agent_approval_requested"],
   },
   "agent.session_finished": {
-    label: "Agent session finished",
-    description: "An agent session you started completed or failed.",
+    label: msg("Agent session finished"),
+    description: msg("An agent session you started completed or failed."),
     from: ["agent_session_finished"],
   },
   "claim.question_resolved": {
-    label: "Agent's question resolved",
-    description:
+    label: msg("Agent's question resolved"),
+    description: msg(
       "A person resolved a question your agent asked on its claimed work.",
+    ),
     from: ["claim_question_resolved"],
   },
   "claim.released": {
-    label: "Agent's claim ended",
-    description:
+    label: msg("Agent's claim ended"),
+    description: msg(
       "Your agent's claim ended: released by a person, expired without renewal, or completed by its Definition of Done.",
+    ),
     from: ["claim_released"],
   },
 } as const satisfies Record<string, Definition>;

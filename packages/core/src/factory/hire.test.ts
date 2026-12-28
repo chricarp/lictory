@@ -29,6 +29,7 @@ import {
   TEMPLATE_LIMITS,
   templateTrigger,
 } from "@lictory/core/factory/roles";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 const adminUrl =
   process.env.SCHEMA_TEST_DATABASE_URL ??
@@ -154,13 +155,13 @@ function fromTemplate(id: string, timezone = "Europe/Rome") {
     name: t.name,
     handle: `${t.handle}_${crypto.randomUUID().slice(0, 6)}`,
     avatar: t.avatar,
-    description: t.description,
-    role: t.title,
+    description: tr(t.description),
+    role: tr(t.title),
     access: t.access,
     instructions: t.steering,
     roleTemplate: t.id,
     responsibilities: t.responsibilities.map((r) => ({
-      title: r.title,
+      title: tr(r.title),
       task: r.task,
       trigger: templateTrigger(r.trigger, timezone),
     })),
@@ -184,7 +185,7 @@ void test("every role template is valid against the responsibility catalog and t
     responsibilities: [
       {
         key: "listen",
-        title: "Listen",
+        title: msg("Listen"),
         task: "Listen to everything.",
         trigger: { kind: "event" as const, event: "message.posted" as const },
       },

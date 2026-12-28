@@ -45,6 +45,7 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { PROTOCOL } from "@lictory/core/contracts/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // The factory dispatcher (docs/internals/claims.md#the-dispatcher):
 // deterministic worker code, not a model. Each run, per organization under
@@ -306,7 +307,11 @@ async function settle(
     const verdict = item && claimability(item, facts.facts);
     if (!verdict?.claimable) {
       await fail(
-        `It stopped being claimable while the session started: ${verdict?.reasons.map((r) => r.message).join(" ") ?? "the item is unavailable."}`,
+        tr("It stopped being claimable while the session started: {reason}", {
+          reason:
+            verdict?.reasons.map((r) => r.message).join(" ") ??
+            tr("the item is unavailable."),
+        }),
         false,
       );
       await claimPorts().resumer.resume(tx, {
@@ -389,7 +394,12 @@ async function settle(
         });
         outcome = "started";
       } catch (error) {
-        const reason = `Work could not start: ${error instanceof Error ? error.message : "the item could not move to a started status"}`;
+        const reason = tr("Work could not start: {reason}", {
+          reason:
+            error instanceof Error
+              ? error.message
+              : tr("the item could not move to a started status"),
+        });
         await fail(reason, true);
         await claimPorts().resumer.resume(tx, {
           kind: "claim_ended",
@@ -471,7 +481,9 @@ async function launchFollowUp(
   } catch (error) {
     return {
       started: false,
-      reason: `The session could not be started: ${error instanceof Error ? error.message : String(error)}`,
+      reason: tr("The session could not be started: {reason}", {
+        reason: error instanceof Error ? error.message : String(error),
+      }),
       retryable: true,
     };
   }
@@ -578,7 +590,9 @@ export async function runDispatcher(
         } catch (error) {
           launched = {
             started: false,
-            reason: `The session could not be started: ${error instanceof Error ? error.message : String(error)}`,
+            reason: tr("The session could not be started: {reason}", {
+              reason: error instanceof Error ? error.message : String(error),
+            }),
             retryable: true,
           };
         }

@@ -16,6 +16,7 @@ import {
   ConnectorError,
   McpConnection,
 } from "@lictory/core/connectors/mcp-client";
+import { tr } from "@lictory/core/i18n/text";
 
 // The connector tools of one hosted session
 // (docs/internals/agents-at-work.md#connectors). The hosted executor (stream
@@ -140,13 +141,14 @@ export async function connectorToolsFor(
     .where(
       and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
     );
-  if (!agent) throw new DomainError("not_found", "This agent does not exist.");
+  if (!agent)
+    throw new DomainError("not_found", tr("This agent does not exist."));
   const empty: ConnectorToolSet = {
     tools: {},
     toolApproval: {},
     info: [],
     approvalRequest: () => {
-      throw new DomainError("not_found", "No such connector tool.");
+      throw new DomainError("not_found", tr("No such connector tool."));
     },
     close: () => Promise.resolve(),
   };
@@ -165,7 +167,10 @@ export async function connectorToolsFor(
         ),
       );
     if (!session)
-      throw new DomainError("not_found", "This session is not the agent's.");
+      throw new DomainError(
+        "not_found",
+        tr("This session is not the agent's."),
+      );
   }
   const connectors = (
     await db
@@ -378,7 +383,10 @@ export async function connectorToolsFor(
     approvalRequest(toolName, input, toolCallId) {
       const entry = info.find((i) => i.name === toolName);
       if (!entry)
-        throw new DomainError("not_found", `No connector tool ${toolName}.`);
+        throw new DomainError(
+          "not_found",
+          tr("No connector tool {toolName}.", { toolName }),
+        );
       const args =
         input && typeof input === "object" && !Array.isArray(input)
           ? input
@@ -388,7 +396,10 @@ export async function connectorToolsFor(
         title: `Call ${entry.tool} on ${entry.connectorName}`,
         tool: `${entry.connectorName} · ${entry.tool}`,
         input: args,
-        reason: `An administrator set ${entry.connectorName}'s “${entry.tool}” to ask a person before each call. Approve to let the agent call it once with this input.`,
+        reason: tr(
+          "An administrator set {connectorName}'s “{tool}” to ask a person before each call. Approve to let the agent call it once with this input.",
+          { connectorName: entry.connectorName, tool: entry.tool },
+        ),
       };
     },
     async close() {

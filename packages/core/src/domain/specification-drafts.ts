@@ -23,6 +23,7 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // The editor's draft model (Yjs, y-prosemirror, the Markdown schema) loads
 // with the first draft opened, re-seeded or sealed, not with every process
@@ -219,7 +220,9 @@ export async function openSpecificationDraft(
   if (!head)
     throw new DomainError(
       "not_found",
-      "This branch is unavailable. It was deleted or merged; its commits remain in history.",
+      tr(
+        "This branch is unavailable. It was deleted or merged; its commits remain in history.",
+      ),
     );
   if (existing) return startEpoch(tx, existing, head);
   const id = crypto.randomUUID();
@@ -259,7 +262,9 @@ export async function requireOpenDraft(
   if (!draft || draft.fencedAt || draft.epoch !== epoch)
     throw new DomainError(
       "conflict",
-      "This draft was closed or replaced since you opened it. Reopen the editor and save from its current draft.",
+      tr(
+        "This draft was closed or replaced since you opened it. Reopen the editor and save from its current draft.",
+      ),
     );
   return draft;
 }
@@ -377,17 +382,21 @@ export async function sealedSpecificationDraft(
   if (draft.sequence < sequence)
     throw new DomainError(
       "conflict",
-      "Some of these edits are not saved yet. Wait until the editor shows “Saved” and try again.",
+      tr(
+        "Some of these edits are not saved yet. Wait until the editor shows “Saved” and try again.",
+      ),
     );
   if (sequence < draft.committedSequence)
     throw new DomainError(
       "conflict",
-      "These edits were already saved. Save again from the current draft.",
+      tr("These edits were already saved. Save again from the current draft."),
     );
   if (draft.snapshotSequence > sequence)
     throw new DomainError(
       "conflict",
-      "The draft was compacted since you saw it. Save again from the current draft.",
+      tr(
+        "The draft was compacted since you saw it. Save again from the current draft.",
+      ),
     );
   const [updates, authors] = await Promise.all([
     tx

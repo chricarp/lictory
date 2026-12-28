@@ -24,6 +24,7 @@ import {
 import { pageSummaries } from "@lictory/core/spaces/projections";
 import { workListResolver } from "@lictory/core/spaces/work-lists";
 import { commitVersions } from "@lictory/core/knowledge/search";
+import { tr } from "@lictory/core/i18n/text";
 
 // On-demand reads of Lictory Spaces for capabilities (MCP, Litto, browser
 // routes). Browsers read the synchronized projections; these read the domain
@@ -34,9 +35,9 @@ const readOnly = {
   accessMode: "read only",
 } as const;
 const unavailableSpace = () =>
-  new DomainError("not_found", "This space is unavailable.");
+  new DomainError("not_found", tr("This space is unavailable."));
 const unavailablePage = () =>
-  new DomainError("not_found", "This page is unavailable.");
+  new DomainError("not_found", tr("This page is unavailable."));
 
 export type SpaceSummary = {
   id: string;
@@ -236,7 +237,7 @@ export async function getPage(
 }
 
 const unavailableCommit = () =>
-  new DomainError("not_found", "This version of the page is unavailable.");
+  new DomainError("not_found", tr("This version of the page is unavailable."));
 
 async function readablePageIn(
   tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
@@ -280,7 +281,7 @@ export async function listPageCommits(
       if (!branch)
         throw new DomainError(
           "not_found",
-          "This branch is unavailable on this page.",
+          tr("This branch is unavailable on this page."),
         );
       const lineage = reachable(commits, branch.headCommitId);
       selected = commits.filter((c) => lineage.has(c.id));
@@ -377,7 +378,10 @@ export async function previewPageMerge(
           ),
         );
       if (!pr || pr.deletedAt)
-        throw new DomainError("not_found", "This pull request is unavailable.");
+        throw new DomainError(
+          "not_found",
+          tr("This pull request is unavailable."),
+        );
       pageId = pr.pageId;
       ours = pr.sourceBranchId;
       theirs = pr.targetBranchId;
@@ -394,7 +398,7 @@ export async function previewPageMerge(
       if (!branch)
         throw new DomainError(
           "not_found",
-          "This branch is unavailable on this page.",
+          tr("This branch is unavailable on this page."),
         );
       pageId = branch.pageId;
       ours = input.branchId;
@@ -405,7 +409,7 @@ export async function previewPageMerge(
     } catch {
       throw new DomainError(
         "not_found",
-        "This branch or pull request is unavailable.",
+        tr("This branch or pull request is unavailable."),
       );
     }
     const state = (await pageLineStates(tx, organizationId, [pageId])).get(
@@ -418,7 +422,7 @@ export async function previewPageMerge(
     if (!line || !from)
       throw new DomainError(
         "not_found",
-        "This branch is unavailable on this page.",
+        tr("This branch is unavailable on this page."),
       );
     const pr = { sourceBranchId: line.id, targetBranchId: from.id };
     const snapshots = await commitSnapshots(

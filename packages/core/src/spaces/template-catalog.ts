@@ -2,6 +2,7 @@
 // without the document engine: the "New page" dialog shows them, and builds
 // the chosen document with `templateDocument` (./templates) on demand.
 
+import { msg, type Message } from "@lictory/core/i18n/text";
 export const pageTemplateKinds = [
   "blank",
   "product-requirements",
@@ -15,33 +16,38 @@ export type PageTemplateKind = (typeof pageTemplateKinds)[number];
 
 export const pageTemplates: Record<
   PageTemplateKind,
-  { name: string; description: string }
+  { name: Message; description: Message }
 > = {
-  blank: { name: "Blank", description: "An empty page." },
+  blank: { name: msg("Blank"), description: msg("An empty page.") },
   "product-requirements": {
-    name: "Product requirements",
-    description: "Problem, goals, scope, requirements and open questions.",
+    name: msg("Product requirements"),
+    description: msg("Problem, goals, scope, requirements and open questions."),
   },
   "design-doc": {
-    name: "Design doc",
-    description: "Context, proposal, alternatives, risks and decisions.",
+    name: msg("Design doc"),
+    description: msg("Context, proposal, alternatives, risks and decisions."),
   },
   runbook: {
-    name: "Runbook",
-    description: "When to use it, steps, verification, rollback, escalation.",
+    name: msg("Runbook"),
+    description: msg(
+      "When to use it, steps, verification, rollback, escalation.",
+    ),
   },
   "decision-record": {
-    name: "Decision record",
-    description: "Context, the decision, options considered, consequences.",
+    name: msg("Decision record"),
+    description: msg(
+      "Context, the decision, options considered, consequences.",
+    ),
   },
   retrospective: {
-    name: "Retrospective",
-    description: "What went well, what did not, and actions to take.",
+    name: msg("Retrospective"),
+    description: msg("What went well, what did not, and actions to take."),
   },
   "iteration-notes": {
-    name: "Sprint notes",
-    description:
+    name: msg("Sprint notes"),
+    description: msg(
       "Goal, the sprint's live work list, risks, notes and a short retrospective.",
+    ),
   },
 };
 

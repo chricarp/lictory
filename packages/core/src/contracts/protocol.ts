@@ -23,6 +23,7 @@ import {
   definitionOfDoneEntitySchema,
   doneEvaluationEntitySchema,
 } from "@lictory/core/claims/contracts";
+import { tr } from "@lictory/core/i18n/text";
 
 const id = z.string().min(1).max(160);
 const text = z.string().trim().min(1).max(200_000);
@@ -915,16 +916,17 @@ export type Iteration = z.infer<typeof iterationSchema>;
 // What a project calls its time-boxes: sprints are planned by hand, cycles
 // run on a schedule. In general, and in words for people, it is a sprint.
 export function iterationNoun(mode?: IterationMode) {
-  return mode === "automatic" ? "Cycle" : "Sprint";
+  return mode === "automatic" ? tr("Cycle") : tr("Sprint");
 }
 // An unnamed iteration is numbered with its project's word for it.
 export function iterationLabel(
   i: Pick<Iteration, "name" | "number">,
   mode?: IterationMode,
 ) {
-  return i.name?.trim().length
-    ? i.name.trim()
-    : `${iterationNoun(mode)} ${i.number}`;
+  if (i.name?.trim().length) return i.name.trim();
+  return mode === "automatic"
+    ? tr("Cycle {number}", { number: i.number })
+    : tr("Sprint {number}", { number: i.number });
 }
 // Estimate values offered per scale. T-shirt sizes are stored as points.
 export const estimateOptions: Record<
@@ -1094,7 +1096,7 @@ export const directorySchema = z.object({
 export type Directory = z.infer<typeof directorySchema>;
 // How history names someone who is no longer in the organization.
 export const formerMemberName = (name: string) =>
-  name.trim() ? `${name} (former member)` : "Former member";
+  name.trim() ? tr("{name} (former member)", { name }) : tr("Former member");
 // A person's name in the directory, including people who left.
 export function directoryName(
   directory: Pick<Directory, "members" | "formerMembers">,
@@ -1649,7 +1651,9 @@ const projectKey = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(projectKeyPattern, "Use 2-10 letters or digits, e.g. PAY.");
+  .regex(projectKeyPattern, {
+    error: () => tr("Use 2-10 letters or digits, e.g. PAY."),
+  });
 // Project delivery settings, shared by project setup and updateProject.
 const readinessPolicyField = z
   .enum(readinessPolicies)
@@ -1726,10 +1730,12 @@ const spaceSlug = z
   .trim()
   .toLowerCase()
   .max(60)
-  .regex(
-    /^[a-z0-9]+(-[a-z0-9]+)*$/,
-    "Use lowercase letters, digits and single hyphens, e.g. payments-handbook.",
-  );
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, {
+    error: () =>
+      tr(
+        "Use lowercase letters, digits and single hyphens, e.g. payments-handbook.",
+      ),
+  });
 // A space's home: {} is the organization, { projectId } a project and
 // { projectId, teamId } a team of that project.
 const spaceHome = z
@@ -1763,10 +1769,12 @@ const channelName = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(
-    /^[a-z0-9][a-z0-9_-]{0,79}$/,
-    "Use lowercase letters, digits, hyphens and underscores, e.g. payments-releases.",
-  );
+  .regex(/^[a-z0-9][a-z0-9_-]{0,79}$/, {
+    error: () =>
+      tr(
+        "Use lowercase letters, digits, hyphens and underscores, e.g. payments-releases.",
+      ),
+  });
 // A channel's home: { projectId } a project and { projectId, teamId } a
 // team of that project; omitted (or null) the organization.
 const channelHome = z
@@ -1778,7 +1786,7 @@ const savedViewId = id.describe("Saved view id (from saveView).");
 const savedViewName = z
   .string()
   .trim()
-  .min(1, "Name the view.")
+  .min(1, { error: () => tr("Name the view.") })
   .max(80)
   .describe("View name shown in the sidebar.");
 const savedViewQuery = z

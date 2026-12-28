@@ -46,6 +46,7 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // What agents, runners and the API read about a workspace, served from the
 // stored read projections (docs/internals/synchronization.md#projection-scopes):
@@ -149,7 +150,9 @@ const byProjectName = (a: ProjectDirectory, b: ProjectDirectory) =>
 const directoryMissing = () =>
   new DomainError(
     "unavailable",
-    "This organization's directory is not available. Retry in a moment; if it persists, an administrator can rebuild its projections.",
+    tr(
+      "This organization's directory is not available. Retry in a moment; if it persists, an administrator can rebuild its projections.",
+    ),
   );
 
 const directoryParts = `
@@ -283,9 +286,12 @@ export async function readItem(
         ]);
   const target = rows.find((r) => r.part === 9);
   if (!target && "key" in by)
-    throw new DomainError("not_found", `${by.key} does not exist.`);
+    throw new DomainError(
+      "not_found",
+      tr("{key} does not exist.", { key: by.key }),
+    );
   if (!target?.key)
-    throw new DomainError("not_found", "This work item is unavailable.");
+    throw new DomainError("not_found", tr("This work item is unavailable."));
   const directory = directoryOf(rows, organizationId);
   const entities = rows
     .filter((r) => r.part >= 1 && r.part <= 5)
@@ -301,7 +307,7 @@ export async function readItem(
       e.type === "workItem" && e.id === target.key,
   );
   if (!item)
-    throw new DomainError("not_found", "This work item is unavailable.");
+    throw new DomainError("not_found", tr("This work item is unavailable."));
   return { directory, item, entities: unique };
 }
 
@@ -350,7 +356,7 @@ export async function readProjectRows(
     projectId !== undefined &&
     !directory.projects.some((p) => p.id === projectId)
   )
-    throw new DomainError("not_found", "This item is unavailable.");
+    throw new DomainError("not_found", tr("This item is unavailable."));
   const entities = rows
     .filter((r) => r.part === 1)
     .map((r) => r.data as Entity)
@@ -525,7 +531,7 @@ export async function readItemPage(
     filters.projectId !== undefined &&
     !directory.projects.some((p) => p.id === filters.projectId)
   )
-    throw new DomainError("not_found", "This item is unavailable.");
+    throw new DomainError("not_found", tr("This item is unavailable."));
   const total = Number(rows.find((r) => r.part === 8)?.key ?? 0);
   const items = rows
     .filter((r) => r.part === 1)
@@ -691,7 +697,7 @@ export async function readClaimable(
     (p) => !p.archivedAt && (!input.projectId || p.id === input.projectId),
   );
   if (input.projectId && !roster.projects.some((p) => p.id === input.projectId))
-    throw new DomainError("not_found", "This project is unavailable.");
+    throw new DomainError("not_found", tr("This project is unavailable."));
   const entities = rows.map((r) => r.data as Entity).sort(snapshotOrder);
   const now = new Date();
   const statuses = new Map(roster.statuses.map((x) => [x.id, x]));

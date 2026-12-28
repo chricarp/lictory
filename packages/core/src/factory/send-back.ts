@@ -29,6 +29,7 @@ import {
   continuationsOf,
   type SessionRow,
 } from "@lictory/core/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // Sends an agent's work back (docs/internals/parts.md#a-task-is-a-work-item):
 // what a person says about its change, with the lines they mean, reaches the
@@ -117,7 +118,10 @@ async function implementingSessions(tx: Tx, input: SendBackInput) {
         ),
       );
     if (!pullRequest)
-      throw new DomainError("not_found", "This pull request is unavailable.");
+      throw new DomainError(
+        "not_found",
+        tr("This pull request is unavailable."),
+      );
     // The session that opened it, or, for one opened on the code host, the
     // newest that pushed its branch.
     [named] = await tx
@@ -152,12 +156,14 @@ async function implementingSessions(tx: Tx, input: SendBackInput) {
   else
     throw new DomainError(
       "validation",
-      "Say what to send back: a pull request, a work item or a session.",
+      tr("Say what to send back: a pull request, a work item or a session."),
     );
   if (!named || named.readOnly)
     throw new DomainError(
       "not_found",
-      "No agent of yours wrote this change, so there is nobody to send it back to. Start a task instead.",
+      tr(
+        "No agent of yours wrote this change, so there is nobody to send it back to. Start a task instead.",
+      ),
       undefined,
       "no_agent_session",
     );
@@ -265,7 +271,10 @@ export async function sendBackTask(
 ) {
   const { organizationId, mutationId } = input;
   if (!input.text.trim())
-    throw new DomainError("validation", "Say what the agent should change.");
+    throw new DomainError(
+      "validation",
+      tr("Say what the agent should change."),
+    );
   const text = sentBackPrompt(input.text, input.lines);
   const events: SessionThreadEvent[] = [];
   const result = await db.transaction(async (tx) => {
@@ -296,8 +305,14 @@ export async function sendBackTask(
       throw new DomainError(
         "conflict",
         pullRequest.state === "merged"
-          ? `Pull request #${pullRequest.number} is already merged. Start a new task for what is left.`
-          : `Pull request #${pullRequest.number} is closed. Reopen it, then send it back.`,
+          ? tr(
+              "Pull request #{number} is already merged. Start a new task for what is left.",
+              { number: pullRequest.number },
+            )
+          : tr(
+              "Pull request #{number} is closed. Reopen it, then send it back.",
+              { number: pullRequest.number },
+            ),
         undefined,
         "invalid_state",
       );

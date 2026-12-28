@@ -4,6 +4,7 @@ import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import { rowReadable } from "@lictory/core/domain/project-access";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Who may do what in a channel (docs/internals/channels.md#access). The same
 // rules back the synced queries (packages/zero/src/queries.ts), the
@@ -56,7 +57,7 @@ function channelAccessOf(
 }
 
 const channelNotFound = () =>
-  new DomainError("not_found", "This channel is unavailable.");
+  new DomainError("not_found", tr("This channel is unavailable."));
 
 /** Loads a channel with the person's membership, or refuses as not found. */
 export async function readChannelAccess(

@@ -17,6 +17,7 @@ import {
   type ContextTarget,
   type ContextVersionSummary,
 } from "@lictory/core/intelligence/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 type Database = PostgresJsDatabase<typeof s>;
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -51,7 +52,10 @@ async function membership(
       ),
     );
   if (!row)
-    throw new ContextError("You are not a member of this organization.", 403);
+    throw new ContextError(
+      tr("You are not a member of this organization."),
+      403,
+    );
   await assertOrganizationAccess(db, userId, organizationId);
   await requirePart(db, organizationId, "work");
   return applicationRoleOf(row.role);
@@ -127,8 +131,12 @@ async function requireManage(
   )
     throw new ContextError(
       placement.scope === "organization"
-        ? "Only organization administrators can change organization Lictory Intelligence Context."
-        : "Only this project's administrators can change its Lictory Intelligence Context.",
+        ? tr(
+            "Only organization administrators can change organization Lictory Intelligence Context.",
+          )
+        : tr(
+            "Only this project's administrators can change its Lictory Intelligence Context.",
+          ),
       403,
     );
 }
@@ -292,7 +300,7 @@ async function entryOf(
       ),
     );
   if (!entry)
-    throw new ContextError("This context entry no longer exists.", 404);
+    throw new ContextError(tr("This context entry no longer exists."), 404);
   return entry;
 }
 
@@ -316,7 +324,7 @@ async function checkTarget(
         ),
       );
     if (!p || p.archivedAt)
-      throw new ContextError("This project no longer exists.", 404);
+      throw new ContextError(tr("This project no longer exists."), 404);
   }
   if (target.scope === "team") {
     const [t] = await tx
@@ -330,7 +338,7 @@ async function checkTarget(
         ),
       );
     if (!t || t.archivedAt)
-      throw new ContextError("This team no longer exists.", 404);
+      throw new ContextError(tr("This team no longer exists."), 404);
   }
 }
 
@@ -357,7 +365,10 @@ async function requireRoom(
     );
   if ((row?.count ?? 0) >= MAX_CONTEXT_ENTRIES_PER_SCOPE)
     throw new ContextError(
-      `A scope can have at most ${MAX_CONTEXT_ENTRIES_PER_SCOPE} active entries. Archive one first.`,
+      tr(
+        "A scope can have at most {limit} active entries. Archive one first.",
+        { limit: MAX_CONTEXT_ENTRIES_PER_SCOPE },
+      ),
       409,
     );
 }
@@ -403,7 +414,7 @@ export async function createIntelligenceContext(
 ) {
   const parsed = parseInput(input);
   if (parsed.content === undefined)
-    throw new ContextError("The entry has no content.", 422);
+    throw new ContextError(tr("The entry has no content."), 422);
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
     const placement = {
@@ -433,7 +444,9 @@ export async function createIntelligenceContext(
           existing.teamId !== placement.teamId
         )
           throw new ContextError(
-            "Idempotency key was already used for a different context target.",
+            tr(
+              "Idempotency key was already used for a different context target.",
+            ),
             409,
           );
         await requireManage(tx, organizationId, userId, existing);
@@ -497,7 +510,7 @@ export async function reviseIntelligenceContext(
       if (existing) {
         if (existing.entryId !== entryId)
           throw new ContextError(
-            "Idempotency key was already used for a different entry.",
+            tr("Idempotency key was already used for a different entry."),
             409,
           );
         return {
@@ -508,10 +521,10 @@ export async function reviseIntelligenceContext(
       }
     }
     if (entry.archivedAt)
-      throw new ContextError("Restore this entry before changing it.", 409);
+      throw new ContextError(tr("Restore this entry before changing it."), 409);
     if (input.document && entry.kind !== "document")
       throw new ContextError(
-        "Only document entries can be replaced by a file.",
+        tr("Only document entries can be replaced by a file."),
         422,
       );
     const latest = (await latestVersions(tx, organizationId, [entry.id])).get(
@@ -523,7 +536,7 @@ export async function reviseIntelligenceContext(
       parsed.title === latest.title &&
       content === latest.content
     )
-      throw new ContextError("There are no changes to save.", 409);
+      throw new ContextError(tr("There are no changes to save."), 409);
     // An edited document keeps naming the file it came from.
     const source = input.document
       ? sourceOf(input.document)

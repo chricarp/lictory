@@ -6,6 +6,7 @@ import {
 } from "@lictory/core/contracts/responsibilities";
 import type { Part } from "@lictory/core/contracts/parts";
 import { handleProblem } from "@lictory/core/lib/handles";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Roles you can hire (docs/internals/agents-at-work.md#roles-you-can-hire):
 // a static catalog of the well-known jobs a small team gives its agents.
@@ -27,7 +28,7 @@ export type TemplateTrigger =
 export type RoleResponsibility = {
   // Stable within its template, for the form's keys.
   key: string;
-  title: string;
+  title: Message;
   task: string;
   trigger: TemplateTrigger;
   // "required": the task is about the channel it reports in (a scribe
@@ -39,20 +40,20 @@ export type RoleResponsibility = {
 // connector an administrator adds (never one the template brings), or a
 // place in a project's autonomy policy.
 export type RoleNeed =
-  | { kind: "connector"; what: string }
+  | { kind: "connector"; what: Message }
   | { kind: "autonomy"; as: "implementer" | "reviewer" };
 
 export type RoleTemplate = {
   id: string;
   version: number;
   // The role, as people read it beside the agent's name.
-  title: string;
-  summary: string;
+  title: Message;
+  summary: Message;
   workplace: "runner" | "hosted";
   name: string;
   handle: string;
   avatar: string;
-  description: string;
+  description: Message;
   access: "read" | "write";
   steering: string;
   responsibilities: RoleResponsibility[];
@@ -65,13 +66,13 @@ export const roleTemplates = [
   {
     id: "developer",
     version: 2,
-    title: "Developer",
-    summary: "Implements ready work on a machine and opens pull requests.",
+    title: msg("Developer"),
+    summary: msg("Implements ready work on a machine and opens pull requests."),
     workplace: "runner",
     name: "Forge",
     handle: "forge",
     avatar: "🛠️",
-    description: "Implements ready work and opens pull requests",
+    description: msg("Implements ready work and opens pull requests"),
     access: "write",
     steering: [
       "Work only on the item you were given. Read it, and everything agreed for it, before you change code.",
@@ -88,13 +89,13 @@ export const roleTemplates = [
   {
     id: "reviewer",
     version: 2,
-    title: "Reviewer",
-    summary: "Reviews pull requests against the item they deliver.",
+    title: msg("Reviewer"),
+    summary: msg("Reviews pull requests against the item they deliver."),
     workplace: "runner",
     name: "Lens",
     handle: "lens",
     avatar: "🔍",
-    description: "Reviews pull requests against what was agreed",
+    description: msg("Reviews pull requests against what was agreed"),
     access: "write",
     steering: [
       "Review against what the linked item asks for first, code quality second.",
@@ -106,7 +107,7 @@ export const roleTemplates = [
     responsibilities: [
       {
         key: "review-pull-requests",
-        title: "Review new pull requests",
+        title: msg("Review new pull requests"),
         task: "Review the pull request that was opened: read the linked item and everything agreed for it, run the tests, and record your review. If no item is linked, review the code alone and say so.",
         trigger: { kind: "event", event: "pull_request.opened" },
       },
@@ -116,13 +117,15 @@ export const roleTemplates = [
   {
     id: "triager",
     version: 1,
-    title: "Issue triager",
-    summary: "Reads every new issue and says what it is and what is missing.",
+    title: msg("Issue triager"),
+    summary: msg(
+      "Reads every new issue and says what it is and what is missing.",
+    ),
     workplace: "hosted",
     name: "Sift",
     handle: "sift",
     avatar: "🗂️",
-    description: "Triages new issues from the code host",
+    description: msg("Triages new issues from the code host"),
     access: "write",
     steering: [
       "Say whether an issue is a bug, a request or a question, and how sure you are.",
@@ -134,7 +137,7 @@ export const roleTemplates = [
     responsibilities: [
       {
         key: "triage-issues",
-        title: "Triage new issues",
+        title: msg("Triage new issues"),
         task: "Triage the issue that was opened: classify it, find duplicates and related work items, and list what is missing to act on it.",
         trigger: { kind: "event", event: "issue.opened" },
       },
@@ -144,13 +147,13 @@ export const roleTemplates = [
   {
     id: "planner",
     version: 1,
-    title: "Planner",
-    summary: "Proposes a delivery breakdown when a scope is accepted.",
+    title: msg("Planner"),
+    summary: msg("Proposes a delivery breakdown when a scope is accepted."),
     workplace: "hosted",
     name: "Atlas",
     handle: "atlas",
     avatar: "🧭",
-    description: "Proposes delivery breakdowns of accepted specifications",
+    description: msg("Proposes delivery breakdowns of accepted specifications"),
     access: "write",
     steering: [
       "Break an accepted specification into stories and tasks a person could finish in a few days each.",
@@ -161,7 +164,7 @@ export const roleTemplates = [
     responsibilities: [
       {
         key: "propose-breakdown",
-        title: "Propose a breakdown",
+        title: msg("Propose a breakdown"),
         task: "The item's delivery scope was accepted. Propose a breakdown into delivery items for people to review, with what each item delivers and its dependencies.",
         trigger: { kind: "event", event: "specification.approved" },
       },
@@ -172,13 +175,13 @@ export const roleTemplates = [
   {
     id: "on-call",
     version: 1,
-    title: "On-call",
-    summary: "Finds why checks fail and what broke.",
+    title: msg("On-call"),
+    summary: msg("Finds why checks fail and what broke."),
     workplace: "hosted",
     name: "Beacon",
     handle: "beacon",
     avatar: "🚨",
-    description: "Investigates failing checks and errors",
+    description: msg("Investigates failing checks and errors"),
     access: "write",
     steering: [
       "Find the cause before proposing a fix. Quote the failing check or error and the change that likely caused it.",
@@ -189,23 +192,23 @@ export const roleTemplates = [
     responsibilities: [
       {
         key: "failing-checks",
-        title: "Find why checks fail",
+        title: msg("Find why checks fail"),
         task: "Checks failed. Read the failing checks and the recent changes, say what broke and the smallest fix, and link or create the work item for it.",
         trigger: { kind: "event", event: "checks.failed" },
       },
     ],
-    needs: [{ kind: "connector", what: "error tracking or metrics" }],
+    needs: [{ kind: "connector", what: msg("error tracking or metrics") }],
   },
   {
     id: "analyst",
     version: 1,
-    title: "Analyst",
-    summary: "Reports what moved in the product's numbers every morning.",
+    title: msg("Analyst"),
+    summary: msg("Reports what moved in the product's numbers every morning."),
     workplace: "hosted",
     name: "Ledger",
     handle: "ledger",
     avatar: "📈",
-    description: "Reports on product analytics every morning",
+    description: msg("Reports on product analytics every morning"),
     access: "read",
     steering: [
       "Lead with what changed and by how much, against the previous period.",
@@ -216,23 +219,25 @@ export const roleTemplates = [
     responsibilities: [
       {
         key: "morning-report",
-        title: "Morning analytics report",
+        title: msg("Morning analytics report"),
         task: "Summarize yesterday's product analytics: the numbers that moved against the week before, and what might explain them.",
         trigger: { kind: "schedule", cadence: "weekdays", at: "09:00" },
       },
     ],
-    needs: [{ kind: "connector", what: "product analytics" }],
+    needs: [{ kind: "connector", what: msg("product analytics") }],
   },
   {
     id: "scribe",
     version: 1,
-    title: "Scribe",
-    summary: "Summarizes a channel's week and what should become a decision.",
+    title: msg("Scribe"),
+    summary: msg(
+      "Summarizes a channel's week and what should become a decision.",
+    ),
     workplace: "hosted",
     name: "Quill",
     handle: "quill",
     avatar: "📝",
-    description: "Summarizes the week in a channel",
+    description: msg("Summarizes the week in a channel"),
     access: "read",
     steering: [
       "Summarize what was decided, what is still open and who is waiting on whom. Link the messages.",
@@ -243,7 +248,7 @@ export const roleTemplates = [
     responsibilities: [
       {
         key: "weekly-summary",
-        title: "Weekly summary",
+        title: msg("Weekly summary"),
         task: "Summarize this week in the channel you report to: what was decided, what is still open, and which conclusions should be promoted to a decision.",
         trigger: {
           kind: "schedule",
@@ -307,13 +312,13 @@ export function roleTemplateProblems(
     const handle = handleProblem(t.handle);
     if (handle) at(`handle: ${handle}`);
     if (!Number.isInteger(t.version) || t.version < 1) at("version");
-    for (const [field, limit] of [
-      ["title", TEMPLATE_LIMITS.title],
-      ["summary", TEMPLATE_LIMITS.summary],
-      ["description", TEMPLATE_LIMITS.description],
-      ["steering", TEMPLATE_LIMITS.steering],
+    for (const [field, value, limit] of [
+      ["title", tr(t.title), TEMPLATE_LIMITS.title],
+      ["summary", tr(t.summary), TEMPLATE_LIMITS.summary],
+      ["description", tr(t.description), TEMPLATE_LIMITS.description],
+      ["steering", t.steering, TEMPLATE_LIMITS.steering],
     ] as const) {
-      const text = t[field].trim();
+      const text = value.trim();
       if (!text) at(`${field} is empty`);
       if (text.length > limit) at(`${field} is over ${limit} characters`);
     }
@@ -323,8 +328,8 @@ export function roleTemplateProblems(
       if (keys.has(r.key)) at(`duplicate responsibility ${r.key}`);
       keys.add(r.key);
       if (
-        !r.title.trim() ||
-        r.title.length > TEMPLATE_LIMITS.responsibilityTitle
+        !tr(r.title).trim() ||
+        tr(r.title).length > TEMPLATE_LIMITS.responsibilityTitle
       )
         at(`${r.key}: title`);
       if (!r.task.trim() || r.task.length > TEMPLATE_LIMITS.task)

@@ -20,6 +20,7 @@ import { exportReader } from "@lictory/core/export/hidden";
 import { signalWork } from "@lictory/core/jobs/signal";
 import { StorageConfigurationError } from "@lictory/core/storage/errors";
 import type { ObjectStorage } from "@lictory/core/storage/s3";
+import { tr } from "@lictory/core/i18n/text";
 
 // Organization data exports: requested by an administrator, built by the
 // worker, downloaded from the API. An export holds what its requester reads,
@@ -52,7 +53,9 @@ async function requireOrganizationAdmin(
   if (!row || applicationRoleOf(row.role) !== "admin")
     throw new DomainError(
       "forbidden",
-      "Only organization administrators can export the organization's data.",
+      tr(
+        "Only organization administrators can export the organization's data.",
+      ),
     );
   // The archive download route reaches this without the capability
   // registry's check; a held administrator gets nothing either way. While
@@ -189,21 +192,26 @@ export async function openOrganizationExport(
       and(own(userId, organizationId), eq(s.organizationExport.id, exportId)),
     );
   const row = found?.row;
-  if (!row) throw new DomainError("not_found", "This export does not exist.");
+  if (!row)
+    throw new DomainError("not_found", tr("This export does not exist."));
   if (
     row.status === "expired" ||
     (row.expiresAt && row.expiresAt.getTime() <= now.getTime())
   )
     throw new DomainError(
       "not_found",
-      `This export expired after ${EXPORT_RETENTION_DAYS} days. Start a new export.`,
+      tr("This export expired after {limit} days. Start a new export.", {
+        limit: EXPORT_RETENTION_DAYS,
+      }),
     );
   if (row.status !== "ready" || row.readyAttempt === null)
-    throw new DomainError("conflict", "This export is not finished yet.");
+    throw new DomainError("conflict", tr("This export is not finished yet."));
   if (!found.readable)
     throw new DomainError(
       "not_found",
-      "You can read less than when this export was made. Start a new export.",
+      tr(
+        "You can read less than when this export was made. Start a new export.",
+      ),
     );
   await recordAuditEvent(db, {
     organizationId,
@@ -279,7 +287,10 @@ export async function processOrganizationExports(
     await settle(db, job, {
       status: "failed",
       leaseUntil: null,
-      error: `The export did not finish after ${MAX_ATTEMPTS} attempts. Start a new export; if it fails again, check the worker logs.`,
+      error: tr(
+        "The export did not finish after {limit} attempts. Start a new export; if it fails again, check the worker logs.",
+        { limit: MAX_ATTEMPTS },
+      ),
       completedAt: now(),
     });
     return { claimed: 1, ready: 0, failed: 1, expired };
@@ -320,8 +331,11 @@ export async function processOrganizationExports(
         ? { status: "failed", completedAt: now(), leaseUntil: null }
         : { leaseUntil: new Date(now().getTime() + RETRY_MS) }),
       error: final
-        ? `The export failed after ${MAX_ATTEMPTS} attempts. Start a new export; if it fails again, check the worker logs.`
-        : "The last attempt failed; Lictory retries automatically.",
+        ? tr(
+            "The export failed after {limit} attempts. Start a new export; if it fails again, check the worker logs.",
+            { limit: MAX_ATTEMPTS },
+          )
+        : tr("The last attempt failed; Lictory retries automatically."),
     });
     return { claimed: 1, ready: 0, failed: final ? 1 : 0, expired };
   }
@@ -366,7 +380,7 @@ async function build(
     );
   let renewed = now().getTime();
   const heartbeat = async (force = false) => {
-    if (options.signal?.aborted) throw new Error("The worker is stopping.");
+    if (options.signal?.aborted) throw new Error(tr("The worker is stopping."));
     if (!force && now().getTime() - renewed < HEARTBEAT_MS) return;
     const held = await settle(db, job, {
       leaseUntil: new Date(now().getTime() + LEASE_MS),

@@ -40,6 +40,7 @@ import {
   agentUsesConnectors,
   connectorAdmits,
 } from "@lictory/core/connectors/rules";
+import { tr } from "@lictory/core/i18n/text";
 
 // Connectors (docs/internals/agents-at-work.md#connectors): remote MCP
 // servers an organization's administrators connect once, whose tools they
@@ -68,7 +69,6 @@ const REFRESH_LEASE_MS = 2 * 60_000;
 // ---------------------------------------------------------------- egress
 
 export const connectorPurpose: EgressPurpose = {
-  plural: "Connectors",
   singular: "connector",
   setting: "CONNECTORS_ALLOW_PRIVATE_NETWORKS",
   userAgent: "Lictory-Connectors/1",
@@ -130,7 +130,9 @@ async function assertCanStoreSecrets(tx: Tx) {
   if (!stored)
     throw new DomainError(
       "unavailable",
-      "Connector tokens cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      tr(
+        "Connector tokens cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      ),
     );
 }
 
@@ -344,7 +346,7 @@ async function connectorView(
       ),
     );
   if (!row)
-    throw new DomainError("not_found", "This connector no longer exists.");
+    throw new DomainError("not_found", tr("This connector no longer exists."));
   const [view] = await viewsOf(db, userId, organizationId, [row], true);
   return view!;
 }
@@ -360,7 +362,9 @@ async function requireAdmin(
   if (!isAdmin(membership))
     throw new DomainError(
       "forbidden",
-      "Only organization administrators connect outside systems and choose their tools.",
+      tr(
+        "Only organization administrators connect outside systems and choose their tools.",
+      ),
     );
   return membership;
 }
@@ -384,7 +388,7 @@ async function lockConnector(
     )
     .for("update");
   if (!row)
-    throw new DomainError("not_found", "This connector no longer exists.");
+    throw new DomainError("not_found", tr("This connector no longer exists."));
   return row;
 }
 
@@ -422,7 +426,7 @@ function cleanName(name: string) {
   if (!trimmed || trimmed.length > 60)
     throw new DomainError(
       "validation",
-      "Name the connector (at most 60 characters).",
+      tr("Name the connector (at most 60 characters)."),
     );
   return trimmed;
 }
@@ -453,7 +457,7 @@ async function freeKey(tx: Tx, organizationId: string, wanted: string) {
     const candidate = `${wanted.slice(0, 20)}_${n}`;
     if (!taken.has(candidate)) return candidate;
   }
-  throw new DomainError("validation", "Choose another name.");
+  throw new DomainError("validation", tr("Choose another name."));
 }
 
 function cleanSecret(secret: string | undefined) {
@@ -462,7 +466,7 @@ function cleanSecret(secret: string | undefined) {
   if (!trimmed || trimmed.length > 8192 || /[\r\n]/.test(trimmed))
     throw new DomainError(
       "validation",
-      "Paste the token on one line (at most 8192 characters).",
+      tr("Paste the token on one line (at most 8192 characters)."),
     );
   return trimmed;
 }
@@ -472,7 +476,10 @@ function cleanHeader(header: string) {
   if (!HEADER.test(trimmed) || RESERVED_HEADERS.has(trimmed.toLowerCase()))
     throw new DomainError(
       "validation",
-      `“${trimmed}” cannot carry the token. Use a header such as X-API-Key, or a bearer token.`,
+      tr(
+        "“{trimmed}” cannot carry the token. Use a header such as X-API-Key, or a bearer token.",
+        { trimmed },
+      ),
     );
   return trimmed.toLowerCase() === "authorization" ? "authorization" : trimmed;
 }
@@ -490,7 +497,7 @@ async function validProjects(
   if (projectIds.some((id) => !readable.has(id)))
     throw new DomainError(
       "validation",
-      "One of the chosen projects is unavailable.",
+      tr("One of the chosen projects is unavailable."),
     );
   return [
     ...new Set([
@@ -512,7 +519,7 @@ async function validAgents(
   if (agentIds.some((id) => !known.has(id)))
     throw new DomainError(
       "validation",
-      "One of the chosen agents is unavailable.",
+      tr("One of the chosen agents is unavailable."),
     );
   return [
     ...new Set([
@@ -546,14 +553,16 @@ export async function createConnector(
   if (input.auth.kind !== "none" && !secret)
     throw new DomainError(
       "validation",
-      "Paste the token, or choose no authentication.",
+      tr("Paste the token, or choose no authentication."),
     );
   const header =
     input.auth.kind === "header" ? cleanHeader(input.auth.header) : null;
   if (input.key !== undefined && !KEY.test(input.key))
     throw new DomainError(
       "validation",
-      "Use 2 to 24 lowercase letters, digits or _ for the key, starting with a letter.",
+      tr(
+        "Use 2 to 24 lowercase letters, digits or _ for the key, starting with a letter.",
+      ),
     );
   return db.transaction(async (tx) => {
     await lock(tx, input.organizationId);
@@ -565,7 +574,10 @@ export async function createConnector(
     if (Number(count?.n ?? 0) >= MAX_CONNECTORS)
       throw new DomainError(
         "validation",
-        `An organization has at most ${MAX_CONNECTORS} connectors. Remove one it no longer uses.`,
+        tr(
+          "An organization has at most {limit} connectors. Remove one it no longer uses.",
+          { limit: MAX_CONNECTORS },
+        ),
       );
     if (secret) await assertCanStoreSecrets(tx);
     const key = await freeKey(
@@ -662,14 +674,16 @@ export async function updateConnector(
     } else if (moved && current.secret)
       throw new DomainError(
         "validation",
-        "Enter the token again: a token is only sent to the server it was entered for.",
+        tr(
+          "Enter the token again: a token is only sent to the server it was entered for.",
+        ),
         undefined,
         "secret_required",
       );
     if (authKind !== "none" && !sealed)
       throw new DomainError(
         "validation",
-        "Paste the token, or choose no authentication.",
+        tr("Paste the token, or choose no authentication."),
       );
     const [row] = await tx
       .update(s.connector)
@@ -816,12 +830,18 @@ export async function setConnectorTool(
     if (!tool)
       throw new DomainError(
         "not_found",
-        `${connector.name} has no tool “${input.tool}”. Test the connection to refresh its tools.`,
+        tr(
+          "{connector} has no tool “{tool}”. Test the connection to refresh its tools.",
+          { connector: connector.name, tool: input.tool },
+        ),
       );
     if (input.enabled && tool.removedAt)
       throw new DomainError(
         "conflict",
-        `${connector.name} no longer offers “${tool.name}”.`,
+        tr("{connector} no longer offers “{tool}”.", {
+          connector: connector.name,
+          tool: tool.name,
+        }),
       );
     const enabled = input.enabled ?? tool.enabled;
     const asksFirst = input.asksFirst ?? tool.asksFirst;
@@ -904,7 +924,7 @@ export async function refreshConnectorTools(
       ),
     );
   if (!row)
-    throw new DomainError("not_found", "This connector no longer exists.");
+    throw new DomainError("not_found", tr("This connector no longer exists."));
   let listed: McpTool[] | undefined;
   let info: Awaited<ReturnType<McpConnection["initialize"]>> | undefined;
   let failure: ConnectorError | undefined;
@@ -942,8 +962,9 @@ export async function refreshConnectorTools(
       return {
         ok: false as const,
         failure: "stale",
-        error:
+        error: tr(
           "The connector changed while its tools were listed. Test it again.",
+        ),
       };
     if (failure || !listed) {
       await tx
@@ -957,7 +978,7 @@ export async function refreshConnectorTools(
       return {
         ok: false as const,
         failure: failure?.failure ?? "protocol",
-        error: failure?.message ?? "The server did not list its tools.",
+        error: failure?.message ?? tr("The server did not list its tools."),
       };
     }
     const known = await tx
@@ -1161,7 +1182,8 @@ async function agentRow(
         agentReadable(userId),
       ),
     );
-  if (!row) throw new DomainError("not_found", "This agent does not exist.");
+  if (!row)
+    throw new DomainError("not_found", tr("This agent does not exist."));
   return row;
 }
 
@@ -1266,17 +1288,19 @@ export async function setAgentConnectors(
     if (agent.ownerId !== userId)
       throw new DomainError(
         "forbidden",
-        "Only the agent's owner gives it connectors.",
+        tr("Only the agent's owner gives it connectors."),
       );
     if (agent.archivedAt)
       throw new DomainError(
         "conflict",
-        "Restore this agent before changing it.",
+        tr("Restore this agent before changing it."),
       );
     if (!agentUsesConnectors(agent.kind))
       throw new DomainError(
         "validation",
-        "Only agents that work in Lictory use connectors. Agents on machines and external agents configure their own MCP servers.",
+        tr(
+          "Only agents that work in Lictory use connectors. Agents on machines and external agents configure their own MCP servers.",
+        ),
       );
     const rows = wanted.length
       ? await tx
@@ -1293,7 +1317,7 @@ export async function setAgentConnectors(
     if (rows.length !== wanted.length)
       throw new DomainError(
         "validation",
-        "One of the chosen connectors is unavailable.",
+        tr("One of the chosen connectors is unavailable."),
       );
     // One the owner cannot see any more is left as it is.
     const current = await tx
@@ -1313,7 +1337,10 @@ export async function setAgentConnectors(
       if (!connectorAdmits(row, agent))
         throw new DomainError(
           "forbidden",
-          `An administrator limited ${row.name} to other agents or projects.`,
+          tr(
+            "An administrator limited {connector} to other agents or projects.",
+            { connector: row.name },
+          ),
         );
     const removing = [...had].filter((id) => !wanted.includes(id));
     if (removing.length)

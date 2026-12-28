@@ -35,7 +35,6 @@ import {
   type ProviderSettings,
 } from "@lictory/core/ai/provider-settings";
 import {
-  aiFieldLabels,
   secretFields,
   textProviderOf,
   transcriptionProviderOf,
@@ -58,6 +57,7 @@ import {
 } from "@lictory/core/domain/instance-audit";
 import { refreshAiAvailability } from "@lictory/core/domain/ai";
 import { listenForSignals } from "@lictory/core/jobs/listener";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 const ROW = "instance";
 // Bound as associated data: the ciphertext only decrypts as these settings.
@@ -84,9 +84,6 @@ type Stored = {
    */
   keyNames?: Partial<Record<Part, AiField[]>>;
 };
-
-const KEYS_UNREADABLE =
-  "The stored AI keys cannot be decrypted: DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET, when that is not set) changed after they were saved. Enter the keys again, or restore the previous key.";
 
 export async function readStoredSettings(db: Database): Promise<Stored | null> {
   const [row] = await db
@@ -130,7 +127,11 @@ export async function readStoredSettings(db: Database): Promise<Stored | null> {
 export function consoleState(stored: Stored, consoleAllowed: boolean): AiState {
   const unreadable: AiResolution = {
     state: "invalid",
-    problems: [KEYS_UNREADABLE],
+    problems: [
+      tr(
+        "The stored AI keys cannot be decrypted: DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET, when that is not set) changed after they were saved. Enter the keys again, or restore the previous key.",
+      ),
+    ],
   };
   const text = stored.keysUnreadable
     ? unreadable
@@ -252,13 +253,17 @@ function editable() {
   if (environment.source === "environment")
     throw new InstanceAdminError(
       "managed_by_environment",
-      "The server's environment configures Lictory Intelligence (LICTORY_AI_* or OPENAI_API_KEY), so it cannot be changed here. Change it on the server: sudo lictory config set …, or remove those settings to manage it here.",
+      tr(
+        "The server's environment configures Lictory Intelligence (LICTORY_AI_* or OPENAI_API_KEY), so it cannot be changed here. Change it on the server: sudo lictory config set …, or remove those settings to manage it here.",
+      ),
       409,
     );
   if (!environment.consoleAllowed)
     throw new InstanceAdminError(
       "console_disabled",
-      "The operator turned off AI configuration in the admin console (LICTORY_AI_CONSOLE=false).",
+      tr(
+        "The operator turned off AI configuration in the admin console (LICTORY_AI_CONSOLE=false).",
+      ),
       403,
     );
 }
@@ -266,10 +271,8 @@ function editable() {
 // An endpoint typed in the console must not point at instance metadata.
 function endpointProblems(settings: AiSettings) {
   const problems: string[] = [];
-  for (const [label, part] of [
-    ["Base URL", settings.text],
-    ["Dictation base URL", settings.transcription],
-  ] as const) {
+  for (const name of ["text", "transcription"] as const) {
+    const part = settings[name];
     if (!part?.baseUrl) continue;
     let host: string;
     try {
@@ -279,7 +282,13 @@ function endpointProblems(settings: AiSettings) {
     }
     if (isMetadataAddress(host))
       problems.push(
-        `${label} points at a link-local or cloud metadata address, which Lictory does not call.`,
+        name === "text"
+          ? tr(
+              "Base URL points at a link-local or cloud metadata address, which Lictory does not call.",
+            )
+          : tr(
+              "Dictation base URL points at a link-local or cloud metadata address, which Lictory does not call.",
+            ),
       );
   }
   return problems;
@@ -303,6 +312,22 @@ export async function candidateState(db: Database, input: AiSettingsInput) {
   };
 }
 
+// The keys as the console's error names them.
+const keyLabels: Record<Part, Partial<Record<AiField, Message>>> = {
+  text: {
+    apiKey: msg("language model API key"),
+    accessKeyId: msg("language model Access key ID"),
+    secretAccessKey: msg("language model Secret access key"),
+    clientSecret: msg("language model Client secret"),
+  },
+  transcription: {
+    apiKey: msg("dictation API key"),
+    accessKeyId: msg("dictation Access key ID"),
+    secretAccessKey: msg("dictation Secret access key"),
+    clientSecret: msg("dictation Client secret"),
+  },
+};
+
 /**
  * Unreadable keys of a provider the change keeps that it neither enters
  * again nor removes ("" for that key): saving would lose them without anyone
@@ -325,10 +350,7 @@ function keysLeftBehind(stored: Stored | null, input: AiSettingsInput) {
       ? (stored.keyNames[part] ?? [])
       : secretFields.filter((f) => spec?.fields[f]);
     for (const f of names)
-      if (next[f] === undefined)
-        left.push(
-          `${part === "text" ? "language model" : "dictation"} ${aiFieldLabels[f]}`,
-        );
+      if (next[f] === undefined) left.push(tr(keyLabels[part][f] ?? f));
   }
   return left;
 }
@@ -354,7 +376,10 @@ export async function saveAiSettings(
   if (keysLeftBehind.length)
     throw new InstanceAdminError(
       "keys_unreadable",
-      `${KEYS_UNREADABLE} To save, enter or remove: ${keysLeftBehind.join(", ")}.`,
+      tr(
+        "The stored AI keys cannot be decrypted: DELIVERY_CREDENTIALS_KEY (or BETTER_AUTH_SECRET, when that is not set) changed after they were saved. Enter the keys again, or restore the previous key. To save, enter or remove: {keys}.",
+        { keys: keysLeftBehind.join(", ") },
+      ),
       409,
     );
   const all = [...problems, ...problemsOf(state)];
@@ -390,7 +415,9 @@ export async function saveAiSettings(
     if (!existing?.secrets)
       throw new InstanceAdminError(
         "credentials_key_missing",
-        "Set DELIVERY_CREDENTIALS_KEY on the server before storing AI keys: they are encrypted with it. See docs/operations/configuration.md.",
+        tr(
+          "Set DELIVERY_CREDENTIALS_KEY on the server before storing AI keys: they are encrypted with it. See docs/operations/configuration.md.",
+        ),
         409,
       );
   }

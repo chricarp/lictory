@@ -26,6 +26,7 @@ import {
   createDictationSession,
   speechNames,
 } from "@lictory/core/intelligence/voice/transcription";
+import { tr } from "@lictory/core/i18n/text";
 
 export type AiCheckStep = {
   id: "structured-output" | "streamed-tool-call" | "tool-result" | "dictation";
@@ -96,7 +97,7 @@ async function step(
         error instanceof EndpointRefused ||
         error instanceof CapabilityError
           ? error.message
-          : describeProviderError(error, "Check again", config),
+          : describeProviderError(error, tr("Check again"), config),
     };
   }
 }
@@ -161,10 +162,10 @@ async function checkText(
       checks: [
         {
           id: "structured-output",
-          needs: "Every Lictory Intelligence feature",
+          needs: tr("Every Lictory Intelligence feature"),
           ok: false,
           ms: 0,
-          detail: describeProviderError(error, "Check again", config),
+          detail: describeProviderError(error, tr("Check again"), config),
         },
       ],
       ok: false,
@@ -181,7 +182,9 @@ async function checkText(
   checks.push(
     await step(
       "structured-output",
-      "item reviews, pull request reviews, proposal intake and conversation titles",
+      tr(
+        "item reviews, pull request reviews, proposal intake and conversation titles",
+      ),
       async () => {
         const output = await generateStructured(
           { model, config },
@@ -192,9 +195,12 @@ async function checkText(
             prompt: JSON.stringify({ items: [item], intelligenceContext: [] }),
           },
           { abortSignal: deadline() },
-          "Check again",
+          tr("Check again"),
         );
-        return `A valid review came back (${output.findings.length} finding${output.findings.length === 1 ? "" : "s"}).`;
+        const count = output.findings.length;
+        return count === 1
+          ? tr("A valid review came back (1 finding).")
+          : tr("A valid review came back ({count} findings).", { count });
       },
       config,
     ),
@@ -205,7 +211,7 @@ async function checkText(
   checks.push(
     await step(
       "streamed-tool-call",
-      "Litto (the assistant)",
+      tr("Litto (the assistant)"),
       async () => {
         let failure: unknown;
         const result = streamText({
@@ -229,13 +235,15 @@ async function checkText(
         if (failure instanceof Error) throw failure;
         if (failure)
           throw new CheckFailure(
-            "The AI provider's stream failed. Check again.",
+            tr("The AI provider's stream failed. Check again."),
           );
         if (!call)
           throw new CheckFailure(
-            "The model answered without calling the tool. Litto needs a model that calls tools reliably; choose one with tool support.",
+            tr(
+              "The model answered without calling the tool. Litto needs a model that calls tools reliably; choose one with tool support.",
+            ),
           );
-        return "The model requested the tool while streaming.";
+        return tr("The model requested the tool while streaming.");
       },
       config,
     ),
@@ -247,7 +255,7 @@ async function checkText(
     checks.push(
       await step(
         "tool-result",
-        "Litto (the assistant)",
+        tr("Litto (the assistant)"),
         async () => {
           const { text } = await generateText({
             model,
@@ -286,11 +294,13 @@ async function checkText(
           });
           if (!text.trim())
             throw new CheckFailure(
-              "The model returned no answer after the tool result.",
+              tr("The model returned no answer after the tool result."),
             );
           return /in review/i.test(text)
-            ? "The model used the tool result in its answer."
-            : "The model answered after the tool result, but did not repeat it.";
+            ? tr("The model used the tool result in its answer.")
+            : tr(
+                "The model answered after the tool result, but did not repeat it.",
+              );
         },
         config,
       ),
@@ -350,7 +360,7 @@ async function checkDictation(
   const named = speechNames(config);
   const check = await step(
     "dictation",
-    "dictation in the Litto composer",
+    tr("dictation in the Litto composer"),
     config.mode === "realtime"
       ? () => checkRealtime(config)
       : () => checkSegments(config, options.signal),
@@ -366,7 +376,7 @@ async function checkRealtime(config: TranscriptionConfig) {
     baseUrl: config.baseURL,
     model: config.model,
   });
-  return "The provider issued a live dictation session.";
+  return tr("The provider issued a live dictation session.");
 }
 
 async function checkSegments(
@@ -387,11 +397,15 @@ async function checkSegments(
       ]),
     });
     return result.text.trim()
-      ? "The provider transcribed a test clip."
-      : "The provider accepted a test clip (a tone, so no words came back).";
+      ? tr("The provider transcribed a test clip.")
+      : tr(
+          "The provider accepted a test clip (a tone, so no words came back).",
+        );
   } catch (error) {
     if (error instanceof Error && error.name.includes("NoTranscriptGenerated"))
-      return "The provider accepted a test clip (a tone, so no words came back).";
+      return tr(
+        "The provider accepted a test clip (a tone, so no words came back).",
+      );
     throw error;
   }
 }

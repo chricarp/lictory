@@ -18,6 +18,7 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // The parts of Lictory an organization uses (docs/internals/parts.md). No
 // row means everything: an organization exists before anyone chose.
@@ -81,7 +82,9 @@ export async function requireAgentsMayWork(tx: Tx, organizationId: string) {
   if (row?.stopped)
     throw new DomainError(
       "conflict",
-      "An administrator stopped all agents. Ask an administrator to resume them before starting work.",
+      tr(
+        "An administrator stopped all agents. Ask an administrator to resume them before starting work.",
+      ),
       undefined,
       "agents_stopped",
     );
@@ -106,13 +109,15 @@ export async function setOrganizationParts(
   pause: (tx: Tx, sessionIds: string[]) => Promise<void>,
 ) {
   if (!partIds.some((part) => parts[part]))
-    throw new DomainError("validation", "Keep at least one part on.");
+    throw new DomainError("validation", tr("Keep at least one part on."));
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
     if (!isAdmin(await authorize(tx, userId, organizationId)))
       throw new DomainError(
         "forbidden",
-        "Only organization administrators choose what the organization uses.",
+        tr(
+          "Only organization administrators choose what the organization uses.",
+        ),
       );
     const previous = await organizationParts(tx, organizationId);
     const changed = partIds.some((part) => previous[part] !== parts[part]);
@@ -123,8 +128,13 @@ export async function setOrganizationParts(
         throw new DomainError(
           "conflict",
           sessions === 1
-            ? "One agent task is still queued, working or waiting. Let it finish or cancel it, then turn the Factory off."
-            : `${sessions} agent tasks are still queued, working or waiting. Let them finish or cancel them, then turn the Factory off.`,
+            ? tr(
+                "One agent task is still queued, working or waiting. Let it finish or cancel it, then turn the Factory off.",
+              )
+            : tr(
+                "{count} agent tasks are still queued, working or waiting. Let them finish or cancel them, then turn the Factory off.",
+                { count: sessions },
+              ),
           undefined,
           "factory_in_progress",
         );

@@ -31,6 +31,7 @@ import {
   type enrollRequest,
   type enrollResponse,
 } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // Who a machine is, and what people decide about it.
 
@@ -107,11 +108,13 @@ export const changeMachine = (
       )
       .for("update");
     if (!row)
-      throw new DomainError("not_found", "This machine does not exist.");
+      throw new DomainError("not_found", tr("This machine does not exist."));
     if (!isAdmin(membership) && row.ownerId !== actor.userId)
       throw new DomainError(
         "forbidden",
-        "Only an organization administrator or the owner of a personal machine can change it.",
+        tr(
+          "Only an organization administrator or the owner of a personal machine can change it.",
+        ),
       );
     requireStep(machine, row.state, step);
     const { action, state } = did[step];

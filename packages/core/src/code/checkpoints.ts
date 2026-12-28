@@ -1,8 +1,9 @@
 import { codeHostFetch, selfManagedOrigin } from "@lictory/core/code/egress";
 import type { SessionWorkspace } from "@lictory/core/factory/ports";
+import { tr } from "@lictory/core/i18n/text";
 
 const failed = () =>
-  new Error("The code host did not confirm checkpoint removal.");
+  new Error(tr("The code host did not confirm checkpoint removal."));
 const packet = (line: string) =>
   (Buffer.byteLength(line) + 4).toString(16).padStart(4, "0") + line;
 

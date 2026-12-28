@@ -14,6 +14,7 @@ import {
   Touched,
   upsertBranch,
 } from "@lictory/core/code/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // Reconciliation repairs what webhooks missed (a host that could not reach
 // Lictory, a delivery that failed for good, a repository connected without
@@ -205,7 +206,9 @@ export function createCodeReconciler(
               lastSyncError:
                 error instanceof CodeHostError
                   ? error.message
-                  : "The repository could not be read. Lictory tries again shortly.",
+                  : tr(
+                      "The repository could not be read. Lictory tries again shortly.",
+                    ),
             })
             .where(
               and(

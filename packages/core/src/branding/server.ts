@@ -16,6 +16,7 @@ import {
   normalizeBrandColor,
 } from "@lictory/core/branding/color";
 import type { EmailBrand } from "@lictory/core/emails/components/auth-email-layout";
+import { tr } from "@lictory/core/i18n/text";
 
 type Database = PostgresJsDatabase<typeof s>;
 
@@ -43,7 +44,7 @@ async function membership(
       ),
     );
   if (!row)
-    throw new LogoError("You are not a member of this organization.", 403);
+    throw new LogoError(tr("You are not a member of this organization."), 403);
   return applicationRoleOf(row.role);
 }
 
@@ -51,13 +52,10 @@ async function requireAdmin(
   db: Database,
   organizationId: string,
   userId: string,
-  what = "the logo",
+  refusal = tr("Only organization administrators can change the logo."),
 ) {
   if ((await membership(db, organizationId, userId)) !== "admin")
-    throw new LogoError(
-      `Only organization administrators can change ${what}.`,
-      403,
-    );
+    throw new LogoError(refusal, 403);
 }
 
 // Any member can see their organization's branding.
@@ -81,7 +79,7 @@ export async function readLogo(
         eq(s.organizationLogo.kind, kind),
       ),
     );
-  if (!logo) throw new LogoError("No logo uploaded.", 404);
+  if (!logo) throw new LogoError(tr("No logo uploaded."), 404);
   return logo;
 }
 
@@ -173,7 +171,7 @@ export async function readPublicLogo(
         eq(s.organizationLogo.sha256, sha256),
       ),
     );
-  if (!logo) throw new LogoError("No logo uploaded.", 404);
+  if (!logo) throw new LogoError(tr("No logo uploaded."), 404);
   return logo;
 }
 
@@ -184,11 +182,18 @@ export async function setBrandColor(
   userId: string,
   color: string | null,
 ) {
-  await requireAdmin(db, organizationId, userId, "the brand color");
+  await requireAdmin(
+    db,
+    organizationId,
+    userId,
+    tr("Only organization administrators can change the brand color."),
+  );
   const brandColor = color === null ? null : normalizeBrandColor(color);
   if (color !== null && !brandColor)
     throw new LogoError(
-      "Enter the brand color as six hexadecimal digits, for example #1d4ed8.",
+      tr(
+        "Enter the brand color as six hexadecimal digits, for example #1d4ed8.",
+      ),
       400,
     );
   await db.transaction(async (tx) => {

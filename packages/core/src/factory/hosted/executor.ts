@@ -68,6 +68,7 @@ import {
   connectorToolsFor,
   type ConnectorToolSet,
 } from "@lictory/core/connectors/tools";
+import { tr } from "@lictory/core/i18n/text";
 
 // Executes one hosted session for as long as it has work: Lictory's worker
 // renews the lease and writes events in sequence,
@@ -116,6 +117,13 @@ const isLeaseLost = (error: unknown) =>
 
 const uncertain = (name: string) =>
   `Lictory stopped while ${name} was running, before its result was recorded. Its outcome is uncertain, so it was not run again: check the current state before doing it again.`;
+
+// The same for the people who read the session.
+const uncertainNotice = (call: string, agent: string) =>
+  tr(
+    "Lictory stopped while {call} was running, before its result was recorded. Its outcome is uncertain, so it was not run again: check the current state before doing it again. {agent} was told.",
+    { call, agent },
+  );
 
 export async function runHostedSession(
   db: Database,
@@ -277,7 +285,9 @@ export async function runHostedSession(
       if (session.status === "waiting") return await park();
       if (session.status !== "running") throw new Lost();
       if (agent.archivedAt)
-        return await fail(`${agent.name} was archived, so it stopped.`);
+        return await fail(
+          tr("{agent} was archived, so it stopped.", { agent: agent.name }),
+        );
       const capabilities = hostedCapabilities(principalFor(state));
       const run = rebuild(state);
 
@@ -297,7 +307,7 @@ export async function runHostedSession(
             type: "status",
             data: {
               phase: hostedPhases.awaitingMessage,
-              message: "Waiting for the next message.",
+              message: tr("Waiting for the next message."),
             },
           },
         ]);
@@ -305,11 +315,20 @@ export async function runHostedSession(
       }
       if (run.steps >= config.maxSteps)
         return await fail(
-          `${agent.name} used its ${config.maxSteps} steps without finishing. Read what it did, then retry it or give it a narrower task.`,
+          tr(
+            "{agent} used its {count} steps without finishing. Read what it did, then retry it or give it a narrower task.",
+            { agent: agent.name, count: config.maxSteps },
+          ),
         );
       if (Date.now() - started > config.maxWorkMs)
         return await fail(
-          `${agent.name} worked for ${Math.round(config.maxWorkMs / 60_000)} minutes without finishing. Read what it did, then retry it or give it a narrower task.`,
+          tr(
+            "{agent} worked for {count} minutes without finishing. Read what it did, then retry it or give it a narrower task.",
+            {
+              agent: agent.name,
+              count: Math.round(config.maxWorkMs / 60_000),
+            },
+          ),
         );
 
       // One model step: marked first, so people's messages that arrive
@@ -372,8 +391,10 @@ export async function runHostedSession(
         }
         return await fail(
           isProviderError(error)
-            ? describeProviderError(error, "Retry the session")
-            : `The model call failed: ${error instanceof Error ? error.message : String(error)}`,
+            ? describeProviderError(error, tr("Retry the session"))
+            : tr("The model call failed: {problem}", {
+                problem: error instanceof Error ? error.message : String(error),
+              }),
         );
       }
       const calls: ToolCall[] = [];
@@ -556,7 +577,7 @@ export async function runHostedSession(
             {
               type: "error",
               data: {
-                message: `${uncertain(call.name)} ${state.agent.name} was told.`,
+                message: uncertainNotice(call.name, state.agent.name),
               },
             },
           ]);
@@ -593,7 +614,7 @@ export async function runHostedSession(
           {
             type: "error",
             data: {
-              message: `${uncertain(call.name)} ${state.agent.name} was told.`,
+              message: uncertainNotice(call.name, state.agent.name),
             },
           },
         ]);
@@ -870,7 +891,7 @@ async function modelStep(input: {
   if (reason === "length" || reason === "content-filter" || reason === "error")
     throw new DomainError(
       "unavailable",
-      "The AI provider cut the agent's answer short. Retry the session.",
+      tr("The AI provider cut the agent's answer short. Retry the session."),
     );
   return { text, reasoning, calls };
 }

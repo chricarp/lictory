@@ -26,6 +26,7 @@ import {
   type CodingTool,
 } from "@lictory/machine-protocol/profiles";
 import type { Assignment } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 type Agent = typeof s.agent.$inferSelect;
 type Lead = Pick<
@@ -83,7 +84,10 @@ async function roster(tx: Tx, lead: Lead, crew: CrewChoice[], reader?: string) {
 }
 
 function leftOut(agent: Agent | undefined, why: string) {
-  return `${agent?.shared ? agent.name : "A crew member"} was left out. ${why}`;
+  return tr("{agent} was left out. {why}", {
+    agent: agent?.shared ? agent.name : tr("A crew member"),
+    why,
+  });
 }
 
 function problem(
@@ -94,27 +98,37 @@ function problem(
   readOnly: boolean,
 ) {
   if (!member)
-    return "Choose an agent in this organization whose owner is still a member.";
+    return tr(
+      "Choose an agent in this organization whose owner is still a member.",
+    );
   if (
     !member.shared &&
     (member.ownerId !== userId || member.ownerId !== lead.ownerId)
   )
-    return "This agent is private to its owner. Choose a shared agent.";
+    return tr("This agent is private to its owner. Choose a shared agent.");
   if (member.archivedAt || member.kind !== "runner" || !toolOf(member.harness))
-    return `${member.name} cannot run on a machine. Choose an active coding agent.`;
+    return tr(
+      "{agent} cannot run on a machine. Choose an active coding agent.",
+      { agent: member.name },
+    );
   if (
     projectId !== undefined &&
     member.projectIds &&
     (!projectId || !member.projectIds.includes(projectId))
   )
-    return `${member.name} cannot work on this project. Choose another agent.`;
+    return tr("{agent} cannot work on this project. Choose another agent.", {
+      agent: member.name,
+    });
   if (
     !readOnly &&
     (member.access === "read" ||
       (lead.runtimeMode === "full-access" &&
         member.runtimeMode !== "full-access"))
   )
-    return `${member.name} has less access than this session. Choose an agent that can work with the lead's permissions.`;
+    return tr(
+      "{agent} has less access than this session. Choose an agent that can work with the lead's permissions.",
+      { agent: member.name },
+    );
   return null;
 }
 
@@ -138,15 +152,17 @@ export async function resolveCrew<C extends CrewChoice>(
     crew.some((c) => c === lead.id)
   )
     throw invalid(
-      "Choose up to eight different crew members. Leave the lead out of the list.",
+      tr(
+        "Choose up to eight different crew members. Leave the lead out of the list.",
+      ),
     );
   if (
     (crew.length || way !== "solo") &&
     (lead.kind !== "runner" || !toolOf(lead.harness))
   )
-    throw invalid("Choose a lead that runs on a machine.");
+    throw invalid(tr("Choose a lead that runs on a machine."));
   if (projectId === undefined && crew.some((c) => typeof c !== "string"))
-    throw invalid("Choose a guest model when starting a task.");
+    throw invalid(tr("Choose a guest model when starting a task."));
   const omitted = new Map<string, string>();
   for (const { choice, agent } of await roster(tx, lead, crew, userId)) {
     if (typeof choice !== "string") continue;
@@ -264,10 +280,13 @@ export async function grantCrew(
             )
           : null;
       if (why || !agent || !harness)
-        throw new CrewWait(why ?? "Choose another coding tool.");
+        throw new CrewWait(why ?? tr("Choose another coding tool."));
       if (!by.report.harnesses.some((h) => h.id === harness))
         throw new CrewWait(
-          `${by.name} does not have ${codingTools[harness].label}.`,
+          tr("{machine} does not have {tool}.", {
+            machine: by.name,
+            tool: codingTools[harness].label,
+          }),
         );
       const granted = await tx.transaction(async (inner) => {
         const result = await grantModelAccess(inner, {
@@ -301,7 +320,12 @@ export async function grantCrew(
   }
   if (!helpers.length && needsHelp(session.way))
     throw new CrewWait(
-      `${session.way === "compare" ? "Comparing solutions" : "Review"} needs another agent. ${missing.join(" ") || "Choose a crew member."}`,
+      [
+        session.way === "compare"
+          ? tr("Comparing solutions needs another agent.")
+          : tr("Review needs another agent."),
+        ...(missing.length ? missing : [tr("Choose a crew member.")]),
+      ].join(" "),
     );
   return { access, helpers, disabled, missing };
 }

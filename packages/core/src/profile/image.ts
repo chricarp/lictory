@@ -1,6 +1,7 @@
 import { sniffLogo } from "@lictory/core/branding/logo";
 import { MAX_PROFILE_PHOTO_SIZE } from "@lictory/core/profile/photo";
 import { loadNativePackage } from "@lictory/core/lib/native-package";
+import { tr } from "@lictory/core/i18n/text";
 
 export class PhotoError extends Error {
   constructor(
@@ -12,16 +13,16 @@ export class PhotoError extends Error {
 }
 
 export async function normalizePhoto(bytes: Uint8Array) {
-  if (!bytes.length) throw new PhotoError("Choose a photo to upload.", 400);
+  if (!bytes.length) throw new PhotoError(tr("Choose a photo to upload."), 400);
   if (bytes.length > MAX_PROFILE_PHOTO_SIZE)
-    throw new PhotoError("Choose a photo smaller than 4 MB.", 413);
+    throw new PhotoError(tr("Choose a photo smaller than 4 MB."), 413);
   if (!sniffLogo(bytes))
-    throw new PhotoError("Choose a JPEG, PNG or WebP photo.", 415);
+    throw new PhotoError(tr("Choose a JPEG, PNG or WebP photo."), 415);
   // The image library and its native binary load with the first photo, not
   // with the server; a failure to load is not the photo's fault.
   const { default: sharp } = await loadNativePackage(
     "sharp",
-    "Processing profile photos",
+    tr("Processing profile photos"),
     () => import("sharp"),
   );
   try {
@@ -37,7 +38,9 @@ export async function normalizePhoto(bytes: Uint8Array) {
       .toBuffer();
   } catch {
     throw new PhotoError(
-      "This photo could not be read. Choose another image (up to 25 megapixels).",
+      tr(
+        "This photo could not be read. Choose another image (up to 25 megapixels).",
+      ),
       400,
     );
   }

@@ -34,6 +34,7 @@ import {
 import { recordUsage } from "@lictory/core/gateway/usage";
 import { priceOf } from "@lictory/machine-protocol/prices";
 import { pastGateway } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 // Budgets hold before a call is made: a call begins only while what is spent
 // and what calls in flight may still spend are below every limit that
@@ -146,14 +147,38 @@ function spentText({ budget: b, tokens }: Spending) {
     b.limitTokens !== null && tokens >= b.limitTokens
       ? `${b.limitTokens.toLocaleString("en-US")} tokens`
       : dollars(b.limitMicroUsd!);
-  const whose = b.projectId
-    ? "this project"
+  if (b.period === "day")
+    return b.projectId
+      ? tr(
+          "The daily budget of {limit} for this project is spent. Work goes on at 00:00 UTC, or when an administrator raises it.",
+          { limit },
+        )
+      : b.agentId
+        ? tr(
+            "The daily budget of {limit} for this agent is spent. Work goes on at 00:00 UTC, or when an administrator raises it.",
+            { limit },
+          )
+        : tr(
+            "The daily budget of {limit} for the organization is spent. Work goes on at 00:00 UTC, or when an administrator raises it.",
+            { limit },
+          );
+  return b.projectId
+    ? tr(
+        "The monthly budget of {limit} for this project is spent. Work goes on on the first of the month (UTC), or when an administrator raises it.",
+        { limit },
+      )
     : b.agentId
-      ? "this agent"
-      : "the organization";
-  return `The ${b.period === "day" ? "daily" : "monthly"} budget of ${limit} for ${whose} is spent. Work goes on ${b.period === "day" ? "at 00:00 UTC" : "on the first of the month (UTC)"}, or when an administrator raises it.`;
+      ? tr(
+          "The monthly budget of {limit} for this agent is spent. Work goes on on the first of the month (UTC), or when an administrator raises it.",
+          { limit },
+        )
+      : tr(
+          "The monthly budget of {limit} for the organization is spent. Work goes on on the first of the month (UTC), or when an administrator raises it.",
+          { limit },
+        );
 }
-const costLimited = (what: string) => `A cost budget applies here. ${what}`;
+const costLimited = (problem: string) =>
+  tr("A cost budget applies here. {problem}", { problem });
 
 function resetsAt(period: BudgetRow["period"], now = new Date()) {
   const [year, month, date] = [
@@ -184,10 +209,20 @@ export function priceProblem(
   model: string | null,
 ): string | null {
   if (pastGateway(connection.provider))
-    return `${agent.name} uses the plan ${connection.name}, so its cost is unknown.`;
-  return model !== null && priceOf(connection, model)
+    return tr("{agent} uses the plan {connection}, so its cost is unknown.", {
+      agent: agent.name,
+      connection: connection.name,
+    });
+  if (model === null)
+    return tr("The price of its model is unknown. Set it on {connection}.", {
+      connection: connection.name,
+    });
+  return priceOf(connection, model)
     ? null
-    : `The price of ${model ?? "its model"} is unknown. Set it on ${connection.name}.`;
+    : tr("The price of {model} is unknown. Set it on {connection}.", {
+        model,
+        connection: connection.name,
+      });
 }
 
 // Why an agent may not start under its budgets, or null. `until`: when it may.
@@ -478,13 +513,13 @@ async function requireAdmin(tx: Tx, userId: string, organizationId: string) {
   if (!isAdmin(await authorize(tx, userId, organizationId)))
     throw new DomainError(
       "forbidden",
-      "Only organization administrators decide what agents may spend.",
+      tr("Only organization administrators decide what agents may spend."),
     );
 }
 const target = (b: BudgetView) => ({
   type: "budget",
   id: b.id,
-  label: b.project?.name ?? b.agent?.name ?? "The organization",
+  label: b.project?.name ?? b.agent?.name ?? tr("The organization"),
 });
 const audited = (b: BudgetView) => ({
   period: b.period,
@@ -516,27 +551,27 @@ export async function setBudget(
   if (limitMicroUsd === null && limitTokens === null)
     throw new DomainError(
       "validation",
-      "Set a cost limit, a token limit or both.",
+      tr("Set a cost limit, a token limit or both."),
     );
   if ((limitMicroUsd ?? 1) < 1 || (limitTokens ?? 1) < 1)
     throw new DomainError(
       "validation",
-      "A limit must be more than zero. To stop an agent, archive it.",
+      tr("A limit must be more than zero. To stop an agent, archive it."),
     );
   if (projectId && agentId)
     throw new DomainError(
       "validation",
-      "A budget is for a project or for an agent, not for both.",
+      tr("A budget is for a project or for an agent, not for both."),
     );
   return factoryWrite(db, organizationId, async (tx) => {
     await requireAdmin(tx, userId, organizationId);
-    for (const [table, id, what] of [
-      [s.project, projectId, "project"],
-      [s.agent, agentId, "agent"],
+    for (const [table, id, gone] of [
+      [s.project, projectId, tr("This project no longer exists.")],
+      [s.agent, agentId, tr("This agent no longer exists.")],
     ] as const) {
       if (!id) continue;
       const readable =
-        what === "project"
+        table === s.project
           ? projectReadable(userId, organizationId, s.project.id)
           : agentReadable(userId);
       const [found] = await tx
@@ -549,8 +584,7 @@ export async function setBudget(
             readable,
           ),
         );
-      if (!found)
-        throw new DomainError("not_found", `This ${what} no longer exists.`);
+      if (!found) throw new DomainError("not_found", gone);
     }
     const [row] = await tx
       .insert(s.budget)
@@ -607,7 +641,7 @@ export function removeBudget(
       eq(s.budget.id, budgetId),
     );
     if (!view)
-      throw new DomainError("not_found", "This budget no longer exists.");
+      throw new DomainError("not_found", tr("This budget no longer exists."));
     await tx
       .delete(s.budget)
       .where(

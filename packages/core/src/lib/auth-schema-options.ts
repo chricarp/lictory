@@ -36,6 +36,11 @@ export const authSchemaOptions = {
         defaultValue: true,
         input: false,
       },
+      // The language Lictory speaks to this person ("en", "it"; see
+      // `~/i18n/text`), in the app and in email. Null until their first
+      // visit, which records their browser's. Set only through the
+      // preferences endpoint, which validates the value.
+      locale: { type: "string", required: false, input: false },
       // Instance administrator: manages accounts, organizations and access
       // policy of the installation (see `~/lib/instance-policy`). Separate
       // from organization roles. Set only by the admin console or the server

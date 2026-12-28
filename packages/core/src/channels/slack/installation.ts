@@ -25,6 +25,7 @@ import {
   SlackError,
   type SlackClient,
 } from "@lictory/core/channels/slack/api";
+import { tr } from "@lictory/core/i18n/text";
 
 // The Slack connection of an organization (docs/internals/channels.md#slack).
 // Each organization installs its own Slack app, created from a manifest
@@ -166,7 +167,7 @@ async function requireAdmin(tx: Tx, userId: string, organizationId: string) {
   if (!isAdmin(membership))
     throw new DomainError(
       "forbidden",
-      "An organization administrator must manage the Slack connection.",
+      tr("An organization administrator must manage the Slack connection."),
     );
 }
 
@@ -174,7 +175,9 @@ export function botToken(row: InstallationRow): string {
   if (row.status !== "connected" || !row.encryptedBotToken)
     throw new SlackError(
       "authentication",
-      "Slack is not connected. An organization administrator must install the Slack app.",
+      tr(
+        "Slack is not connected. An organization administrator must install the Slack app.",
+      ),
       "not_connected",
     );
   return decryptCredential<string>(row.organizationId, row.encryptedBotToken);
@@ -286,17 +289,23 @@ export async function saveSlackApp(
     if (error.code === "invalid_client_id")
       throw new DomainError(
         "validation",
-        "Slack does not know this Client ID. Copy it again from the app's Basic Information page.",
+        tr(
+          "Slack does not know this Client ID. Copy it again from the app's Basic Information page.",
+        ),
       );
     if (error.code === "bad_client_secret")
       throw new DomainError(
         "validation",
-        "Slack refused the Client Secret for this Client ID. Copy it again from the app's Basic Information page (Show, then copy).",
+        tr(
+          "Slack refused the Client Secret for this Client ID. Copy it again from the app's Basic Information page (Show, then copy).",
+        ),
       );
     if (error.kind === "transient" || error.kind === "rate_limited")
       throw new DomainError(
         "unavailable",
-        "Slack could not be reached to check the app's credentials. Nothing was saved; try again in a minute.",
+        tr(
+          "Slack could not be reached to check the app's credentials. Nothing was saved; try again in a minute.",
+        ),
       );
     throw new DomainError("validation", error.message);
   }
@@ -313,7 +322,9 @@ export async function saveSlackApp(
     )
       throw new DomainError(
         "conflict",
-        "Slack is connected with another app. Disconnect Slack first, then save the new app.",
+        tr(
+          "Slack is connected with another app. Disconnect Slack first, then save the new app.",
+        ),
         undefined,
         "invalid_state",
       );
@@ -364,7 +375,9 @@ async function requireCredentialsKey(tx: Tx, environment: Environment) {
   if (!slack)
     throw new DomainError(
       "unavailable",
-      "Slack cannot be connected: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      tr(
+        "Slack cannot be connected: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      ),
     );
 }
 
@@ -384,7 +397,7 @@ export async function startSlackInstall(
     if (!row)
       throw new DomainError(
         "conflict",
-        "Save the Slack app's credentials first.",
+        tr("Save the Slack app's credentials first."),
         undefined,
         "invalid_state",
       );
@@ -429,7 +442,9 @@ export async function completeSlackInstall(
   )
     throw new DomainError(
       "validation",
-      "This Slack authorization is no longer valid. Start the installation again from Lictory's Slack settings.",
+      tr(
+        "This Slack authorization is no longer valid. Start the installation again from Lictory's Slack settings.",
+      ),
     );
   const organizationId = row.organizationId;
   const clientSecret = decryptCredential<string>(
@@ -453,12 +468,17 @@ export async function completeSlackInstall(
   if (granted.appId && granted.appId !== row.appId)
     throw new DomainError(
       "validation",
-      `Slack installed app ${granted.appId}, but this organization saved app ${row.appId}. Save the app you installed.`,
+      tr(
+        "Slack installed app {appId}, but this organization saved app {savedAppId}. Save the app you installed.",
+        { appId: granted.appId, savedAppId: row.appId },
+      ),
     );
   if (granted.enterprise)
     throw new DomainError(
       "validation",
-      "Install the Lictory app in one Slack workspace, not organization-wide.",
+      tr(
+        "Install the Lictory app in one Slack workspace, not organization-wide.",
+      ),
     );
   await db.transaction(async (tx) => {
     await lock(tx, organizationId);
@@ -471,7 +491,7 @@ export async function completeSlackInstall(
     if (current?.oauthStateHash !== row.oauthStateHash)
       throw new DomainError(
         "conflict",
-        "Another Slack installation started meanwhile. Start it again.",
+        tr("Another Slack installation started meanwhile. Start it again."),
       );
     // Another workspace than the connected one would orphan links. Refused
     // whether or not there are any: this person may not see them all.
@@ -482,7 +502,14 @@ export async function completeSlackInstall(
     )
       throw new DomainError(
         "conflict",
-        `Lictory is connected to ${current.teamName ?? "another workspace"}. Disconnect Slack before installing in another workspace.`,
+        current.teamName
+          ? tr(
+              "Lictory is connected to {teamName}. Disconnect Slack before installing in another workspace.",
+              { teamName: current.teamName },
+            )
+          : tr(
+              "Lictory is connected to another workspace. Disconnect Slack before installing in another workspace.",
+            ),
       );
     await tx
       .update(s.slackInstallation)
@@ -540,7 +567,7 @@ async function recordInstallationError(
   const message =
     error instanceof SlackError || error instanceof DomainError
       ? error.message
-      : "Slack could not be reached.";
+      : tr("Slack could not be reached.");
   await db
     .update(s.slackInstallation)
     .set({ lastError: message, lastErrorAt: new Date() })

@@ -13,6 +13,7 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
+import { tr } from "@lictory/core/i18n/text";
 import { projectReadable } from "@lictory/core/domain/project-access";
 
 export const placementSchema = z.object({
@@ -56,7 +57,7 @@ export async function validateInvitationPlacement(
   )
     throw new DomainError(
       "validation",
-      "Choose a project and disciplines in this organization.",
+      tr("Choose a project and disciplines in this organization."),
     );
   if (
     !isAdmin(membership) ||
@@ -64,7 +65,7 @@ export async function validateInvitationPlacement(
   )
     throw new DomainError(
       "forbidden",
-      "You must be allowed to invite and administer this project.",
+      tr("You must be allowed to invite and administer this project."),
     );
 }
 
@@ -89,7 +90,10 @@ export async function storeInvitationPlacement(
         ),
       );
     if (!invitation)
-      throw new DomainError("forbidden", "This invitation cannot be changed.");
+      throw new DomainError(
+        "forbidden",
+        tr("This invitation cannot be changed."),
+      );
     if (intent.placement) {
       await validateInvitationPlacement(
         tx,
@@ -203,13 +207,13 @@ export async function applyInvitationPlacement(
         record(tx, { status: "skipped", missing: [], reason });
       if (!membership || !roster || !isAdmin(membership))
         return skipped(
-          "The person who chose the project is no longer an administrator.",
+          tr("The person who chose the project is no longer an administrator."),
         );
       if (!project)
-        return skipped("The project is archived or no longer exists.");
+        return skipped(tr("The project is archived or no longer exists."));
       if (!canManageProject(roster, actorId, isAdmin(membership), project.id))
         return skipped(
-          "The person who chose the project can no longer manage it.",
+          tr("The person who chose the project can no longer manage it."),
         );
       const actor = { userId: actorId };
       const mutate = (
@@ -241,7 +245,7 @@ export async function applyInvitationPlacement(
           (d) => d.id === disciplineId && d.projectId === project.id,
         );
         if (!discipline || discipline.archivedAt) {
-          missing.push(discipline?.name ?? "A removed discipline");
+          missing.push(discipline?.name ?? tr("A removed discipline"));
           continue;
         }
         await mutate({
@@ -256,7 +260,7 @@ export async function applyInvitationPlacement(
         status: missing.length ? "partial" : "applied",
         missing,
         ...(missing.length
-          ? { reason: "Archived since the invitation was sent." }
+          ? { reason: tr("Archived since the invitation was sent.") }
           : {}),
       });
     });

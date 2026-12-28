@@ -15,6 +15,7 @@ import {
   type ChatRunState,
   type ChatRunSummary,
 } from "@lictory/core/intelligence/chat/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export type ChatOwner = { organizationId: string; userId: string };
 export type ChatRun = typeof s.intelligenceChatRun.$inferSelect;
@@ -91,7 +92,10 @@ async function ownedChat(tx: Tx, owner: ChatOwner, chatId: string) {
     )
     .for("update");
   if (!membership || !chat)
-    throw new CapabilityError("forbidden", "This conversation is unavailable.");
+    throw new CapabilityError(
+      "forbidden",
+      tr("This conversation is unavailable."),
+    );
   return chat;
 }
 
@@ -144,7 +148,7 @@ export async function submitChatRun(
   )
     throw new CapabilityError(
       "validation",
-      "Submit one message, answer or retry.",
+      tr("Submit one message, answer or retry."),
     );
   await db.transaction(async (tx) => {
     await ownedChat(tx, owner, chatId);
@@ -161,7 +165,7 @@ export async function submitChatRun(
       if (!isDeepStrictEqual(receipt.payload, input))
         throw new CapabilityError(
           "conflict",
-          "This request ID was already used for a different message.",
+          tr("This request ID was already used for a different message."),
         );
       return;
     }
@@ -187,7 +191,9 @@ export async function submitChatRun(
       if (previous && active.includes(previous.status))
         throw new CapabilityError(
           "conflict",
-          "Litto is still working or waiting for your input. Answer or stop this turn first.",
+          tr(
+            "Litto is still working or waiting for your input. Answer or stop this turn first.",
+          ),
         );
       const [last] = await tx
         .select({ position: s.intelligenceChatMessage.position })
@@ -207,7 +213,7 @@ export async function submitChatRun(
       if (duplicate)
         throw new CapabilityError(
           "conflict",
-          "This message was already submitted.",
+          tr("This message was already submitted."),
         );
       const position = (last?.position ?? -1) + 1;
       await writeChatMessage(tx, chatId, position, input.message);
@@ -240,7 +246,7 @@ export async function submitChatRun(
         if (last?.role !== "assistant")
           throw new CapabilityError(
             "conflict",
-            "This conversation is not waiting for an answer.",
+            tr("This conversation is not waiting for an answer."),
           );
         const checkpoint = {
           id: last.id,
@@ -263,7 +269,9 @@ export async function submitChatRun(
       if (run!.status !== "waiting")
         throw new CapabilityError(
           "conflict",
-          "This question has already been answered or this turn has stopped. Refresh the conversation.",
+          tr(
+            "This question has already been answered or this turn has stopped. Refresh the conversation.",
+          ),
         );
       const message = structuredClone(run!.checkpoint) as ChatMessage;
       const part = message.parts.find(
@@ -277,14 +285,14 @@ export async function submitChatRun(
       if (!part || !waitingTool(part))
         throw new CapabilityError(
           "conflict",
-          "This question has already been answered or is unavailable.",
+          tr("This question has already been answered or is unavailable."),
         );
       let next: ChatToolPart;
       if ("approvalId" in response) {
         if (part.state !== "approval-requested")
           throw new CapabilityError(
             "validation",
-            "This action is not awaiting approval.",
+            tr("This action is not awaiting approval."),
           );
         next = {
           ...part,
@@ -307,7 +315,7 @@ export async function submitChatRun(
           )
             throw new CapabilityError(
               "validation",
-              "Answer each question once, or dismiss the questions.",
+              tr("Answer each question once, or dismiss the questions."),
             );
           for (const q of questions) {
             const answer = answers.answers.find((a) => a.id === q.id);
@@ -323,7 +331,7 @@ export async function submitChatRun(
             )
               throw new CapabilityError(
                 "validation",
-                `Check the answer to “${q.prompt}”.`,
+                tr("Check the answer to “{prompt}”.", { prompt: q.prompt }),
               );
           }
         }
@@ -345,7 +353,9 @@ export async function submitChatRun(
       if (input.runId && input.runId !== (previous?.id ?? `legacy:${chatId}`))
         throw new CapabilityError(
           "conflict",
-          "This turn has been superseded. Refresh the conversation before retrying.",
+          tr(
+            "This turn has been superseded. Refresh the conversation before retrying.",
+          ),
         );
       if (!previous) {
         const [last] = await tx
@@ -355,7 +365,10 @@ export async function submitChatRun(
           .orderBy(desc(s.intelligenceChatMessage.position))
           .limit(1);
         if (last?.role !== "user")
-          throw new CapabilityError("conflict", "This turn cannot be retried.");
+          throw new CapabilityError(
+            "conflict",
+            tr("This turn cannot be retried."),
+          );
         const checkpoint: ChatMessage = {
           id: crypto.randomUUID(),
           role: "assistant",
@@ -378,7 +391,10 @@ export async function submitChatRun(
         return;
       }
       if (!["failed", "canceled"].includes(previous.status))
-        throw new CapabilityError("conflict", "This turn cannot be retried.");
+        throw new CapabilityError(
+          "conflict",
+          tr("This turn cannot be retried."),
+        );
       const other = await tx
         .select({ id: s.intelligenceChatRun.id })
         .from(s.intelligenceChatRun)
@@ -391,7 +407,7 @@ export async function submitChatRun(
       if (other.length)
         throw new CapabilityError(
           "conflict",
-          "Another turn is already active.",
+          tr("Another turn is already active."),
         );
       await writeChatMessage(
         tx,
@@ -415,7 +431,7 @@ export async function submitChatRun(
     } else
       throw new CapabilityError(
         "validation",
-        "A message, answer or retry is required.",
+        tr("A message, answer or retry is required."),
       );
     await tx
       .insert(s.intelligenceChatRequest)
@@ -593,7 +609,9 @@ export async function claimChatRun(
           leaseToken: exhausted ? null : crypto.randomUUID(),
           leaseUntil: exhausted ? null : sql`now() + interval '60 seconds'`,
           error: exhausted
-            ? "Litto was interrupted repeatedly. Your saved progress is available; retry this turn."
+            ? tr(
+                "Litto was interrupted repeatedly. Your saved progress is available; retry this turn.",
+              )
             : null,
           updatedAt: new Date(),
         })

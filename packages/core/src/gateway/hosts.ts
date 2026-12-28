@@ -9,6 +9,7 @@ import {
   valueEnd,
   type HostRule,
 } from "@lictory/core/gateway/scan";
+import { tr } from "@lictory/core/i18n/text";
 
 // The machine's own proxy decides which hosts an agent reaches. A request to
 // a model must not carry it further: a provider fetches from its network, and
@@ -121,7 +122,10 @@ export function checkHosts(
         if (limited && stack.length === 1 && !shape.fields.has(raw))
           refuse(
             "field",
-            `Hosts are limited for this session, and "${raw.slice(0, 80)}" in a model request is not known to stay within that. Send it without.`,
+            tr(
+              'Hosts are limited for this session, and "{field}" in a model request is not known to stay within that. Send it without.',
+              { field: raw.slice(0, 80) },
+            ),
           );
         top.key = folded(raw);
         i = end;
@@ -141,7 +145,10 @@ export function checkHosts(
         )
           refuse(
             "address",
-            `Send images and documents as data, not as an address (${top.key ?? top.name}): what an agent fetches goes through its own proxy.`,
+            tr(
+              "Send images and documents as data, not as an address ({field}): what an agent fetches goes through its own proxy.",
+              { field: top.key ?? top.name },
+            ),
           );
         if (limited && top.tool && top.key === "type") {
           const type =
@@ -149,7 +156,14 @@ export function checkHosts(
           if (!shape.tool.test(type))
             refuse(
               "tool",
-              `Hosts are limited for this session, so the model provider may not run ${type.slice(0, 80) || "a tool"} for it.`,
+              type
+                ? tr(
+                    "Hosts are limited for this session, so the model provider may not run {tool} for it.",
+                    { tool: type.slice(0, 80) },
+                  )
+                : tr(
+                    "Hosts are limited for this session, so the model provider may not run a tool for it.",
+                  ),
             );
           top.typed = true;
         }
@@ -171,7 +185,9 @@ export function checkHosts(
       if (limited && top?.tool && !top.typed && !shape.untyped)
         refuse(
           "tool",
-          "Hosts are limited for this session. Say of which type each tool is.",
+          tr(
+            "Hosts are limited for this session. Say of which type each tool is.",
+          ),
         );
       stack.pop();
     } else if (c === 0x2c && top) top.key = null;

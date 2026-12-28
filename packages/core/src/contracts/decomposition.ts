@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tr } from "@lictory/core/i18n/text";
 
 // A breakdown is part of an immutable branch snapshot. Each entry is either a
 // proposed new child or a proposed change to an existing child. Nothing in it
@@ -54,12 +55,12 @@ export const proposedChildrenSchema = z
     if (new Set(entries.map(entryKey)).size !== entries.length)
       ctx.addIssue({
         code: "custom",
-        message: "Proposed child identifiers must be unique.",
+        message: tr("Proposed child identifiers must be unique."),
       });
     if (entries.filter(isNewChild).length > 100)
       ctx.addIssue({
         code: "custom",
-        message: "A breakdown can propose at most 100 new children.",
+        message: tr("A breakdown can propose at most 100 new children."),
       });
     for (const change of entries.filter(isChildChange)) {
       const changes = [
@@ -71,12 +72,14 @@ export const proposedChildrenSchema = z
       if (!changes)
         ctx.addIssue({
           code: "custom",
-          message: "A proposed change to an existing child must change it.",
+          message: tr("A proposed change to an existing child must change it."),
         });
       if (change.archive && changes > 1)
         ctx.addIssue({
           code: "custom",
-          message: "Archiving a child cannot be combined with other changes.",
+          message: tr(
+            "Archiving a child cannot be combined with other changes.",
+          ),
         });
     }
   });

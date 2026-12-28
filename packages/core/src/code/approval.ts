@@ -14,6 +14,7 @@ import type { SessionActor } from "@lictory/core/factory/sessions";
 import { assertPerson } from "@lictory/core/factory/authority";
 import { recoverSteering } from "@lictory/core/factory/store";
 import { personApprovals } from "@lictory/core/code/merge-rules";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 async function requiredIn(tx: Tx, organizationId: string) {
   const [row] = await tx
@@ -37,7 +38,7 @@ export async function configureApproval(
       )
         throw new DomainError(
           "forbidden",
-          "Only an organization administrator can manage approval rules.",
+          tr("Only an organization administrator can manage approval rules."),
         );
     };
     await check();
@@ -70,8 +71,9 @@ export async function configureApproval(
   });
 }
 
-const instruction =
-  "Anyone who started or steered the agent cannot approve or merge its work. Ask another person with review access to approve the latest commit in Lictory.";
+const instruction = msg(
+  "Anyone who started or steered the agent cannot approve or merge its work. Ask another person with review access to approve the latest commit in Lictory.",
+);
 
 export async function requireIndependentApproval(
   tx: Tx,
@@ -121,7 +123,7 @@ export async function requireIndependentApproval(
     actor.agentSessionId ||
     (actor.surface && actor.surface !== "web")
   )
-    throw new DomainError("forbidden", instruction);
+    throw new DomainError("forbidden", tr(instruction));
   if (step === "approve") return;
   const r = s.codeReview;
   const reviews = await tx
@@ -156,7 +158,7 @@ export async function requireIndependentApproval(
   )
     throw new DomainError(
       "conflict",
-      instruction,
+      tr(instruction),
       undefined,
       "awaiting_approval",
     );
@@ -178,6 +180,6 @@ export async function requireQueuedApproval(
       ),
     );
   if (!pr)
-    throw new DomainError("not_found", "This pull request is unavailable.");
+    throw new DomainError("not_found", tr("This pull request is unavailable."));
   await requireIndependentApproval(tx, pr, actor, "merge");
 }

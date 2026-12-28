@@ -65,6 +65,7 @@ import {
   type Effects,
   type Surface,
 } from "@lictory/core/capabilities/core";
+import { tr } from "@lictory/core/i18n/text";
 
 // The single write path for workspace commands from capabilities (web, MCP,
 // embedded agent): the domain service authorizes, applies, writes projections
@@ -862,7 +863,10 @@ const getWorkspace = defineCapability({
       ctx.membership,
     );
     if (projectId && !roster.projects.some((p) => p.id === projectId))
-      throw new CapabilityError("not_found", "This project is unavailable.");
+      throw new CapabilityError(
+        "not_found",
+        tr("This project is unavailable."),
+      );
     const scoped = projectId
       ? {
           ...roster,
@@ -1322,7 +1326,7 @@ const getInsights = defineCapability({
           ).directory.teams.find((t) => t.id === q.teamId)?.projectId
         : undefined;
     if (q.teamId && !q.projectId && !named)
-      throw new CapabilityError("not_found", "The team is unavailable.");
+      throw new CapabilityError("not_found", tr("The team is unavailable."));
     const { directory: scoped, entities } = await readProjectRows(
       ctx.db,
       ctx.principal.userId,
@@ -1336,15 +1340,15 @@ const getInsights = defineCapability({
       ? scoped.teams.find((t) => t.id === q.teamId)
       : undefined;
     if (q.teamId && !team)
-      throw new CapabilityError("not_found", "The team is unavailable.");
+      throw new CapabilityError("not_found", tr("The team is unavailable."));
     const projectId = q.projectId ?? team?.projectId;
     if (team && team.projectId !== projectId)
       throw new CapabilityError(
         "validation",
-        "The team belongs to another project.",
+        tr("The team belongs to another project."),
       );
     if (projectId && !scoped.projects.some((p) => p.id === projectId))
-      throw new CapabilityError("not_found", "This item is unavailable.");
+      throw new CapabilityError("not_found", tr("This item is unavailable."));
     const active =
       projectId && q.topic !== "refinement"
         ? scoped.iterations.find(

@@ -23,6 +23,7 @@ import {
   type CodeRepositoryRef,
   type CodeReviewDecision,
 } from "@lictory/core/code/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // GitHub (github.com and GitHub Enterprise Server) through its REST API.
 // Two ways to connect:
@@ -56,7 +57,7 @@ function tokenCredential(value: unknown): GitHubTokenCredential {
   if (!token)
     throw new CodeHostError(
       "authentication",
-      "The GitHub connection has no usable token. Reconnect GitHub.",
+      tr("The GitHub connection has no usable token. Reconnect GitHub."),
     );
   return { token };
 }
@@ -69,7 +70,9 @@ function appCredential(value: unknown): GitHubAppCredential {
   if (!appId || !privateKey || !installationId)
     throw new CodeHostError(
       "authentication",
-      "The GitHub App connection is incomplete. Reconnect it with the app id, private key and installation id.",
+      tr(
+        "The GitHub App connection is incomplete. Reconnect it with the app id, private key and installation id.",
+      ),
     );
   return { appId, privateKey, installationId };
 }
@@ -93,7 +96,9 @@ export function appJwt(credential: GitHubAppCredential, now = Date.now()) {
   } catch {
     throw new CodeHostError(
       "authentication",
-      "The GitHub App private key could not be read. Paste the whole .pem file GitHub generated.",
+      tr(
+        "The GitHub App private key could not be read. Paste the whole .pem file GitHub generated.",
+      ),
     );
   }
   return `${unsigned}.${signature}`;
@@ -161,7 +166,9 @@ export function createGitHubProvider(
     if (!token)
       throw new CodeHostError(
         "authentication",
-        "GitHub did not issue an installation token. Check that the app is still installed.",
+        tr(
+          "GitHub did not issue an installation token. Check that the app is still installed.",
+        ),
       );
     const minted = { token, expiresAt };
     if (!scope) installationTokens.set(key, minted);
@@ -412,7 +419,7 @@ export function createGitHubProvider(
       if (!login)
         throw new CodeHostError(
           "authentication",
-          "GitHub did not say who the token belongs to.",
+          tr("GitHub did not say who the token belongs to."),
         );
       return { accountLabel: `@${login}` };
     },
@@ -682,7 +689,10 @@ export function createGitHubProvider(
           if (existing)
             throw new CodeHostError(
               "conflict",
-              `A branch named ${name} already exists on GitHub at another commit.`,
+              tr(
+                "A branch named {name} already exists on GitHub at another commit.",
+                { name },
+              ),
             );
         }
         throw error;

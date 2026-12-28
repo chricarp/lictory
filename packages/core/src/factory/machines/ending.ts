@@ -51,6 +51,7 @@ import type {
   finishRequest,
   releaseRequest,
 } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // How an attempt ends, in its machine's words.
 
@@ -215,7 +216,10 @@ export async function finished(
             recoveries: 0,
             runnerId: null,
           },
-          { phase: "requeued", message: "Somebody wrote while it finished." },
+          {
+            phase: "requeued",
+            message: tr("Somebody wrote while it finished."),
+          },
           publish,
         );
         return;
@@ -236,7 +240,7 @@ export async function finished(
         said.resultSummary = [warning, summary].filter(Boolean).join("\n\n");
       const failure = input.error?.trim()
         ? input.error
-        : "The agent stopped with an error.";
+        : tr("The agent stopped with an error.");
       const error = completed
         ? null
         : [warning, failure].filter(Boolean).join("\n\n");

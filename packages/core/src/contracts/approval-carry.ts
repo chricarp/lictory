@@ -7,11 +7,17 @@
 //
 // Kept apart from the decomposition schemas: browser analytics reads it, and
 // importing it must not bring zod into the websites' consent script.
+import { sourceText, msg, tr } from "@lictory/core/i18n/text";
+
 const carriedPrefix = "Carried to revision ";
 export const carriedApprovalReason = (revision: number) =>
-  `${carriedPrefix}${revision}: specification text unchanged`;
-export const supersededApprovalReason =
-  "Superseded by the merged pull request's approval";
+  tr("Carried to revision {revision}: specification text unchanged", {
+    revision,
+  });
+// Stored and compared in English; trServer translates it where it is shown.
+export const supersededApprovalReason = sourceText(
+  msg("Superseded by the merged pull request's approval"),
+);
 export const isCarriedApproval = (endReason: string | null | undefined) =>
   !!endReason &&
   (endReason.startsWith(carriedPrefix) ||

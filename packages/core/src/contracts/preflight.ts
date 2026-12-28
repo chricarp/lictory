@@ -1,5 +1,6 @@
 import type { Command, Directory } from "@lictory/core/contracts/protocol";
 import type { Entities } from "@lictory/core/contracts/optimistic";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // Local feedback only. The server still validates against current readiness.
 export function statusChangeBlocker(
@@ -39,11 +40,27 @@ export function statusChangeBlocker(
     readiness?.type === "readiness"
       ? readiness.checks
           .filter((check) => !check.passed)
-          .map((check) => check.label)
+          .map((check) => trServer(check.label))
       : [];
+  const key = `${project.key}-${item.number}`;
+  if (failing.length)
+    return tr(
+      "{key} is not ready to start: Outstanding checks: {checks}. Complete the required reviews and readiness checks first.",
+      { key, checks: failing.join("; ") },
+    );
   const missing = item.readinessTotal - item.readinessPassed;
-  const detail = failing.length
-    ? `Outstanding checks: ${failing.join("; ")}`
-    : `${missing} of ${item.readinessTotal} readiness checks are still missing${item.blockingThreads ? `, ${item.blockingThreads} blocking discussion${item.blockingThreads > 1 ? "s" : ""}` : ""}`;
-  return `${project?.key ?? "Item"}-${item.number} is not ready to start: ${detail}. Complete the required reviews and readiness checks first.`;
+  const total = item.readinessTotal;
+  return item.blockingThreads
+    ? tr(
+        {
+          one: "{key} is not ready to start: {missing} of {total} readiness checks are still missing, {count} blocking discussion. Complete the required reviews and readiness checks first.",
+          other:
+            "{key} is not ready to start: {missing} of {total} readiness checks are still missing, {count} blocking discussions. Complete the required reviews and readiness checks first.",
+        },
+        { key, missing, total, count: item.blockingThreads },
+      )
+    : tr(
+        "{key} is not ready to start: {missing} of {total} readiness checks are still missing. Complete the required reviews and readiness checks first.",
+        { key, missing, total },
+      );
 }

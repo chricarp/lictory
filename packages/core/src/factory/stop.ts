@@ -30,6 +30,7 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // The emergency stop (docs/internals/factory.md#emergency-stop): nothing an
 // agent does goes on, nothing new begins, and nothing is lost. What begins
@@ -49,7 +50,9 @@ async function everything<T>(
       tx,
       actor.userId,
       organizationId,
-      "Only organization administrators stop all agents and let them work again.",
+      tr(
+        "Only organization administrators stop all agents and let them work again.",
+      ),
     );
     const [row] = await tx
       .select({ at: s.organizationParts.agentsStoppedAt })
@@ -225,7 +228,9 @@ export const stopAllAgents = (
           target: s.organizationParts.organizationId,
           set: values,
         });
-      const text = `Stopped with everything else by ${await memberName(tx, actor.userId)}.`;
+      const text = tr("Stopped with everything else by {name}.", {
+        name: await memberName(tx, actor.userId),
+      });
       const working = await tx
         .select({ id: s.agentSession.id })
         .from(s.agentSession)

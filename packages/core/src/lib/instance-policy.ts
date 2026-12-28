@@ -1,3 +1,5 @@
+import { tr } from "@lictory/core/i18n/text";
+
 // Instance policy: who may get an account on this installation and who may
 // create organizations. Set by the operator through the environment and
 // enforced by the server (Better Auth's user validation gate and the
@@ -137,8 +139,9 @@ export function accountCreationProblem(
   if (!emailDomainAllowed(policy, request.email))
     return {
       code: "signup_domain_not_allowed",
-      message:
+      message: tr(
         "Accounts on this installation are limited to your company's email domains. Use your work email, or ask your Lictory administrator for access.",
+      ),
     };
   if (request.origin === "identity-provider") return null;
   if (policy.signUpMode === "open") return null;
@@ -146,13 +149,15 @@ export function accountCreationProblem(
   return policy.signUpMode === "invite"
     ? {
         code: "signup_invitation_required",
-        message:
+        message: tr(
           "New accounts on this installation need an invitation. Ask an administrator of your organization to invite this email address, then use the link in the invitation.",
+        ),
       }
     : {
         code: "signup_closed",
-        message:
+        message: tr(
           "Accounts on this installation are created by its administrators. Ask your Lictory administrator for access.",
+        ),
       };
 }
 

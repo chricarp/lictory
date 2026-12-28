@@ -25,6 +25,7 @@ import {
   type TranscriptionConfig,
 } from "@lictory/core/ai/provider-settings";
 import { env, unsetBlankVariables } from "@lictory/core/lib/env";
+import { tr } from "@lictory/core/i18n/text";
 
 export * from "@lictory/core/ai/provider-settings";
 
@@ -205,8 +206,12 @@ export async function entraToken(
   } catch {
     throw new EntraError(
       entra.kind === "service-principal"
-        ? "This server could not reach Microsoft Entra ID to sign in to Azure. Check its network access to login.microsoftonline.com."
-        : "This server has no Azure managed identity to sign in with. Assign one to the machine, or configure a key or a service principal.",
+        ? tr(
+            "This server could not reach Microsoft Entra ID to sign in to Azure. Check its network access to login.microsoftonline.com.",
+          )
+        : tr(
+            "This server has no Azure managed identity to sign in with. Assign one to the machine, or configure a key or a service principal.",
+          ),
     );
   }
   const body = (await response.json().catch(() => null)) as {
@@ -217,8 +222,14 @@ export async function entraToken(
   if (!response.ok || !body?.access_token)
     throw new EntraError(
       entra.kind === "service-principal"
-        ? `Microsoft Entra ID refused the service principal (HTTP ${response.status}). Check the tenant ID, client ID and client secret.`
-        : `The Azure managed identity could not get a token (HTTP ${response.status}). Check that it is assigned and has access to the Azure OpenAI resource.`,
+        ? tr(
+            "Microsoft Entra ID refused the service principal (HTTP {status}). Check the tenant ID, client ID and client secret.",
+            { status: response.status },
+          )
+        : tr(
+            "The Azure managed identity could not get a token (HTTP {status}). Check that it is assigned and has access to the Azure OpenAI resource.",
+            { status: response.status },
+          ),
     );
   const expires = body.expires_on
     ? Number(body.expires_on) * 1000

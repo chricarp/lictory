@@ -26,6 +26,7 @@ import {
   aiProvider,
   dictationConfig,
 } from "@lictory/core/ai/provider-settings";
+import { tr, type Message } from "@lictory/core/i18n/text";
 
 // Commands that ask Lictory Intelligence for something. They only record
 // requests or apply results a human explicitly chose; the model never runs
@@ -169,7 +170,7 @@ async function runOf(tx: Tx, organizationId: string, runId: string) {
   if (!row)
     throw new DomainError(
       "not_found",
-      "This Lictory Intelligence run is unavailable.",
+      tr("This Lictory Intelligence run is unavailable."),
     );
   return row;
 }
@@ -238,25 +239,27 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       revision: () => {
         throw new DomainError(
           "conflict",
-          "Lictory Intelligence cannot change main.",
+          tr("Lictory Intelligence cannot change main."),
         );
       },
       materializeChildren: () => {
         throw new DomainError(
           "conflict",
-          "Lictory Intelligence cannot accept a delivery breakdown.",
+          tr("Lictory Intelligence cannot accept a delivery breakdown."),
         );
       },
       inspectChildChange: () => {
         throw new DomainError(
           "conflict",
-          "Lictory Intelligence cannot propose changes to existing children.",
+          tr(
+            "Lictory Intelligence cannot propose changes to existing children.",
+          ),
         );
       },
       applyChildChanges: () => {
         throw new DomainError(
           "conflict",
-          "Lictory Intelligence cannot accept a delivery breakdown.",
+          tr("Lictory Intelligence cannot accept a delivery breakdown."),
         );
       },
       log,
@@ -270,7 +273,9 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       )
         throw new DomainError(
           "forbidden",
-          "Your disciplines in this project cannot request reviews, including Lictory Intelligence reviews.",
+          tr(
+            "Your disciplines in this project cannot request reviews, including Lictory Intelligence reviews.",
+          ),
         );
       const [active] = await tx
         .select({ id: s.aiRun.id })
@@ -286,7 +291,9 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (active)
         throw new DomainError(
           "conflict",
-          "A Lictory Intelligence review of this item is already in progress.",
+          tr(
+            "A Lictory Intelligence review of this item is already in progress.",
+          ),
         );
       await tx.insert(s.aiRun).values({
         id: c.runId,
@@ -315,7 +322,7 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (!pr)
         throw new DomainError(
           "not_found",
-          specificationPullRequest.steps.requestAction.refused as string,
+          tr(specificationPullRequest.steps.requestAction.refused as Message),
         );
       requireStep(specificationPullRequest, pr.status, "requestAction");
       const [source] = await tx
@@ -343,22 +350,30 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (run.kind !== "item_review" || run.status !== "completed")
         throw new DomainError(
           "conflict",
-          "This Lictory Intelligence review has not completed.",
+          tr("This Lictory Intelligence review has not completed."),
         );
       if (run.staleAt)
         throw new DomainError(
           "conflict",
-          `This Lictory Intelligence review is outdated (${run.staleReason ?? "content changed"}). Run a new review first.`,
+          tr(
+            "This Lictory Intelligence review is outdated ({staleReason}). Run a new review first.",
+            { staleReason: run.staleReason ?? tr("content changed") },
+          ),
         );
       if (run.contextRevisions[workItemId] !== latest.id)
         throw new DomainError(
           "conflict",
-          `${ctx.itemKey} changed after the review. Run a new review first.`,
+          tr("{itemKey} changed after the review. Run a new review first.", {
+            itemKey: ctx.itemKey,
+          }),
         );
       if (run.correctivePullRequests[workItemId])
         throw new DomainError(
           "conflict",
-          `A corrective pull request for ${ctx.itemKey} already exists for this review.`,
+          tr(
+            "A corrective pull request for {itemKey} already exists for this review.",
+            { itemKey: ctx.itemKey },
+          ),
         );
       const chosen = c.findingIds.map((id) =>
         run.findings.find((f) => f.id === id),
@@ -366,7 +381,9 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (chosen.some((f) => f?.workItemId !== workItemId || !f.edit))
         throw new DomainError(
           "validation",
-          `Choose findings about ${ctx.itemKey} that propose a text change.`,
+          tr("Choose findings about {itemKey} that propose a text change.", {
+            itemKey: ctx.itemKey,
+          }),
         );
       let content = latest.content;
       for (const f of chosen) {
@@ -374,14 +391,17 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
         if (next === undefined)
           throw new DomainError(
             "conflict",
-            `The text quoted by “${f!.title}” is no longer in ${ctx.itemKey}, or overlaps another chosen change. Deselect it and retry.`,
+            tr(
+              "The text quoted by “{title}” is no longer in {itemKey}, or overlaps another chosen change. Deselect it and retry.",
+              { title: f!.title, itemKey: ctx.itemKey },
+            ),
           );
         content = next;
       }
       if (content === latest.content)
         throw new DomainError(
           "validation",
-          "The chosen findings change nothing.",
+          tr("The chosen findings change nothing."),
         );
       const main = await ensureMain(tx, organizationId, workItemId);
       const branchName = `ai/review-${run.id.slice(0, 8)}`;
@@ -458,17 +478,20 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (run.kind !== "pr_action" || run.workItemId !== workItemId)
         throw new DomainError(
           "not_found",
-          "This Lictory Intelligence review run is unavailable.",
+          tr("This Lictory Intelligence review run is unavailable."),
         );
       const finding = run.findings.find((f) => f.id === c.findingId);
       if (!finding)
-        throw new DomainError("not_found", "This finding is unavailable.");
+        throw new DomainError("not_found", tr("This finding is unavailable."));
       if (!finding.edit)
-        throw new DomainError("validation", "This finding proposes no change.");
+        throw new DomainError(
+          "validation",
+          tr("This finding proposes no change."),
+        );
       if (run.appliedFindingIds.includes(finding.id))
         throw new DomainError(
           "conflict",
-          "This suggestion was already committed.",
+          tr("This suggestion was already committed."),
         );
       const [pr] = await tx
         .select()
@@ -483,7 +506,7 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (!pr || pr.status === "merged")
         throw new DomainError(
           "conflict",
-          "This pull request is no longer open.",
+          tr("This pull request is no longer open."),
         );
       const [source] = await tx
         .select()
@@ -496,7 +519,10 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
           ),
         );
       if (!source)
-        throw new DomainError("not_found", "The source branch was deleted.");
+        throw new DomainError(
+          "not_found",
+          tr("The source branch was deleted."),
+        );
       const [head] = await tx
         .select()
         .from(s.specificationCommit)
@@ -510,7 +536,9 @@ export async function applyAiCommand(tx: Tx, c: Command, ctx: Context) {
       if (content === undefined)
         throw new DomainError(
           "conflict",
-          "The suggested text is no longer in the branch. Re-run the Lictory Intelligence review on the latest commit.",
+          tr(
+            "The suggested text is no longer in the branch. Re-run the Lictory Intelligence review on the latest commit.",
+          ),
         );
       // Committed by the person who accepted it, like a GitHub suggestion.
       await branch(
@@ -669,13 +697,22 @@ export async function actionCheckProblem(
     .orderBy(desc(s.aiRun.createdAt))
     .limit(1);
   if (!latest)
-    return "The Lictory Intelligence review has not reviewed this pull request. Run it before merging.";
+    return tr(
+      "The Lictory Intelligence review has not reviewed this pull request. Run it before merging.",
+    );
   if (latest.status === "queued" || latest.status === "running")
-    return "The Lictory Intelligence review is still reviewing the latest commit.";
+    return tr(
+      "The Lictory Intelligence review is still reviewing the latest commit.",
+    );
   if (latest.status === "failed")
-    return `The Lictory Intelligence review failed: ${latest.error ?? "unknown error"} Run it again before merging.`;
+    return tr(
+      "The Lictory Intelligence review failed: {error} Run it again before merging.",
+      { error: latest.error ?? tr("unknown error") },
+    );
   if (latest.headCommitId !== sourceHeadId)
-    return "The Lictory Intelligence review has not reviewed the latest commit. Run it again.";
+    return tr(
+      "The Lictory Intelligence review has not reviewed the latest commit. Run it again.",
+    );
   return undefined;
 }
 

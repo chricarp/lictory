@@ -33,6 +33,7 @@ import {
   type TranscriptionMode,
   type TranscriptionProviderId,
 } from "@lictory/core/contracts/ai-provider";
+import { tr, type Message } from "@lictory/core/i18n/text";
 
 export { aiProviderKinds, type AiProviderKind };
 
@@ -111,10 +112,11 @@ function named(
 ) {
   const variable = envNames[part][field];
   if (source === "environment" && variable) return variable;
-  const label = field === "provider" ? "Provider" : aiFieldLabels[field];
+  const label =
+    field === "provider" ? tr("Provider") : tr(aiFieldLabels[field]);
   // "Dictation model", "Dictation base URL", "Dictation API key".
-  const lower = label.replace(/^[A-Z][a-z]/, (c) => c.toLowerCase());
-  return part === "text" ? label : `Dictation ${lower}`;
+  const setting = label.replace(/^[A-Z][a-z]/, (c) => c.toLowerCase());
+  return part === "text" ? label : tr("Dictation {setting}", { setting });
 }
 
 /** Every variable this module reads, to tell whether the environment manages AI. */
@@ -190,7 +192,15 @@ export function settingsFromEnvironment(source: Environment = process.env): {
     const stray = explicitSettings.filter((name) => env(name, source));
     if (stray.length)
       problems.push(
-        `${stray.join(" and ")} ${stray.length === 1 ? "is" : "are"} set but LICTORY_AI_PROVIDER is not. Choose the provider explicitly (lictory ai providers lists them).`,
+        stray.length === 1
+          ? tr(
+              "{setting} is set but LICTORY_AI_PROVIDER is not. Choose the provider explicitly (lictory ai providers lists them).",
+              { setting: stray[0]! },
+            )
+          : tr(
+              "{settings} are set but LICTORY_AI_PROVIDER is not. Choose the provider explicitly (lictory ai providers lists them).",
+              { settings: stray.join(" and ") },
+            ),
       );
     // Existing installations: OPENAI_API_KEY and the SDK's OPENAI_BASE_URL.
     const legacyKey = env("OPENAI_API_KEY", source);
@@ -247,7 +257,10 @@ export function settingsFromEnvironment(source: Environment = process.env): {
     const n = Number(timeout);
     if (!/^\d+$/.test(timeout) || n < minimum || n > maximum)
       problems.push(
-        `LICTORY_AI_TIMEOUT_SECONDS must be a whole number from ${minimum} to ${maximum}, got "${timeout}".`,
+        tr(
+          'LICTORY_AI_TIMEOUT_SECONDS must be a whole number from {minimum} to {maximum}, got "{timeout}".',
+          { minimum, maximum, timeout },
+        ),
       );
     else timeoutSeconds = n;
   }
@@ -325,7 +338,7 @@ export function baseUrlProblem(
   name: string,
   value: string,
   https: boolean,
-  keyName = "the API key setting",
+  keyName = tr("the API key setting"),
 ) {
   let url: URL | undefined;
   try {
@@ -334,14 +347,25 @@ export function baseUrlProblem(
     // Reported below.
   }
   if (url && (url.username || url.password))
-    return `${name} must not contain credentials. Put the key in ${keyName}.`;
+    return tr(
+      "{setting} must not contain credentials. Put the key in {keySetting}.",
+      { setting: name, keySetting: keyName },
+    );
   if (
     !url ||
     !(https ? ["https:"] : ["http:", "https:"]).includes(url.protocol) ||
     url.search ||
     url.hash
   )
-    return `${name} must be an ${https ? "https" : "http(s)"} URL without credentials, query or fragment, such as ${https ? "https://<resource>.openai.azure.com/openai/v1" : "http://inference.internal:11434/v1"}.`;
+    return https
+      ? tr(
+          "{setting} must be an https URL without credentials, query or fragment, such as https://<resource>.openai.azure.com/openai/v1.",
+          { setting: name },
+        )
+      : tr(
+          "{setting} must be an http(s) URL without credentials, query or fragment, such as http://inference.internal:11434/v1.",
+          { setting: name },
+        );
   return undefined;
 }
 const trimSlash = (url: string) => url.replace(/\/+$/, "");
@@ -364,7 +388,7 @@ function googleKey(value: string | undefined) {
 }
 
 type Spec = {
-  label: string;
+  label: string | Message;
   vendor: string;
   fields: Partial<Record<AiField, "required" | "optional">>;
   defaultBaseUrl?: string;
@@ -390,14 +414,25 @@ function checkFields(
     if (value === undefined || value === "") continue;
     if (!spec.fields[field] && source === "environment")
       problems.push(
-        `${name(field)} does not apply to ${spec.label} (${name("provider")}=${id}). Remove it.`,
+        tr(
+          "{setting} does not apply to {provider} ({providerSetting}={id}). Remove it.",
+          {
+            setting: name(field),
+            provider: tr(spec.label),
+            providerSetting: name("provider"),
+            id,
+          },
+        ),
       );
   }
   const google = spec.vendor === "google-cloud";
   const credentials = google ? googleKey(settings.apiKey) : undefined;
   if (credentials === null)
     problems.push(
-      `${name("apiKey")} looks like a service account key but is not a valid one (it needs client_email and private_key).`,
+      tr(
+        "{setting} looks like a service account key but is not a valid one (it needs client_email and private_key).",
+        { setting: name("apiKey") },
+      ),
     );
   const expressKey = google && settings.apiKey && credentials === undefined;
   const project =
@@ -413,22 +448,47 @@ function checkFields(
     if (field === "baseUrl" && spec.defaultBaseUrl) continue;
     problems.push(
       field === "model" && id === "azure"
-        ? `${name("model")} is required for Azure OpenAI: the name of your model deployment.`
+        ? tr(
+            "{setting} is required for Azure OpenAI: the name of your model deployment.",
+            { setting: name("model") },
+          )
         : field === "baseUrl" && id === "azure"
-          ? `${name("baseUrl")} is required for Azure OpenAI, such as https://<resource>.openai.azure.com/openai/v1.`
-          : `${name(field)} is required for ${spec.label}.`,
+          ? tr(
+              "{setting} is required for Azure OpenAI, such as https://<resource>.openai.azure.com/openai/v1.",
+              { setting: name("baseUrl") },
+            )
+          : tr("{setting} is required for {provider}.", {
+              setting: name(field),
+              provider: tr(spec.label),
+            }),
     );
   }
   if (google && !expressKey) {
     // Speech takes no API key, so only text mentions it.
-    const orKey = part === "text" ? " unless the key is an API key" : "";
+    const provider = tr(spec.label);
     if (!project)
       problems.push(
-        `${name("project")} is required for ${spec.label}${part === "text" ? " unless the key is an API key or a service account key naming its project" : " unless the key is a service account key naming its project"}.`,
+        part === "text"
+          ? tr(
+              "{setting} is required for {provider} unless the key is an API key or a service account key naming its project.",
+              { setting: name("project"), provider },
+            )
+          : tr(
+              "{setting} is required for {provider} unless the key is a service account key naming its project.",
+              { setting: name("project"), provider },
+            ),
       );
     if (!settings.location)
       problems.push(
-        `${name("location")} is required for ${spec.label}${orKey} (for example us-central1 or global).`,
+        part === "text"
+          ? tr(
+              "{setting} is required for {provider} unless the key is an API key (for example us-central1 or global).",
+              { setting: name("location"), provider },
+            )
+          : tr(
+              "{setting} is required for {provider} (for example us-central1 or global).",
+              { setting: name("location"), provider },
+            ),
       );
   }
   if (
@@ -436,26 +496,51 @@ function checkFields(
     !settings.accessKeyId !== !settings.secretAccessKey
   )
     problems.push(
-      `${name("accessKeyId")} and ${name("secretAccessKey")} go together: set both, or neither to use a Bedrock API key or the server's own AWS identity.`,
+      tr(
+        "{setting} and {otherSetting} go together: set both, or neither to use a Bedrock API key or the server's own AWS identity.",
+        {
+          setting: name("accessKeyId"),
+          otherSetting: name("secretAccessKey"),
+        },
+      ),
     );
   if (spec.vendor === "azure") {
     const entra = [settings.tenantId, settings.clientId, settings.clientSecret];
     if (settings.clientSecret && !(settings.tenantId && settings.clientId))
       problems.push(
-        `${name("clientSecret")} needs ${name("tenantId")} and ${name("clientId")}: a Microsoft Entra service principal is all three.`,
+        tr(
+          "{secretSetting} needs {tenantSetting} and {clientSetting}: a Microsoft Entra service principal is all three.",
+          {
+            secretSetting: name("clientSecret"),
+            tenantSetting: name("tenantId"),
+            clientSetting: name("clientId"),
+          },
+        ),
       );
     if (settings.tenantId && !settings.clientSecret)
       problems.push(
-        `${name("tenantId")} is for a Microsoft Entra service principal: set ${name("clientId")} and ${name("clientSecret")} too, or leave it empty to use a key or the server's managed identity.`,
+        tr(
+          "{tenantSetting} is for a Microsoft Entra service principal: set {clientSetting} and {secretSetting} too, or leave it empty to use a key or the server's managed identity.",
+          {
+            tenantSetting: name("tenantId"),
+            clientSetting: name("clientId"),
+            secretSetting: name("clientSecret"),
+          },
+        ),
       );
     if (settings.apiKey && entra.some(Boolean))
       problems.push(
-        `Use either ${name("apiKey")} or Microsoft Entra ID, not both.`,
+        tr("Use either {setting} or Microsoft Entra ID, not both.", {
+          setting: name("apiKey"),
+        }),
       );
   }
   if (spec.vendor === "aws" && settings.apiKey && settings.accessKeyId)
     problems.push(
-      `Use either ${name("apiKey")} (a Bedrock API key) or an access key pair, not both.`,
+      tr(
+        "Use either {setting} (a Bedrock API key) or an access key pair, not both.",
+        { setting: name("apiKey") },
+      ),
     );
   if (settings.baseUrl) {
     const problem = baseUrlProblem(
@@ -502,7 +587,11 @@ export function resolveText(
     return {
       state: "invalid",
       problems: [
-        `${name("provider")} must be one of ${textProviderIds.join(", ")}, got "${text.provider}".`,
+        tr('{setting} must be one of {choices}, got "{given}".', {
+          setting: name("provider"),
+          choices: textProviderIds.join(", "),
+          given: text.provider,
+        }),
       ],
     };
   const id = text.provider as TextProviderId;
@@ -523,11 +612,21 @@ export function resolveText(
     if (spec.structuredOutput !== "configurable") {
       if (source === "environment")
         problems.push(
-          `${name("structuredOutput")} applies only to self-hosted and OpenAI-compatible endpoints; ${spec.label} always uses its own structured output. Remove it.`,
+          tr(
+            "{setting} applies only to self-hosted and OpenAI-compatible endpoints; {provider} always uses its own structured output. Remove it.",
+            {
+              setting: name("structuredOutput"),
+              provider: tr(spec.label),
+            },
+          ),
         );
     } else if (!(structuredOutputModes as readonly string[]).includes(mode))
       problems.push(
-        `${name("structuredOutput")} must be one of ${structuredOutputModes.join(", ")}, got "${mode}".`,
+        tr('{setting} must be one of {choices}, got "{given}".', {
+          setting: name("structuredOutput"),
+          choices: structuredOutputModes.join(", "),
+          given: mode,
+        }),
       );
     else structuredOutput = mode as StructuredOutputMode;
   }
@@ -546,7 +645,7 @@ export function resolveText(
           : text.clientSecret
             ? name("clientSecret")
             : spec.vendor === "azure"
-              ? "the server's managed identity"
+              ? tr("the server's managed identity")
               : undefined,
       region: text.region,
       accessKeyId: text.accessKeyId,
@@ -630,7 +729,11 @@ export function resolveTranscriptionSettings(
     return {
       state: "invalid",
       problems: [
-        `${name("provider")} must be one of ${[...transcriptionProviderIds, "none"].join(", ")}, got "${chosen.provider}".`,
+        tr('{setting} must be one of {choices}, got "{given}".', {
+          setting: name("provider"),
+          choices: [...transcriptionProviderIds, "none"].join(", "),
+          given: chosen.provider,
+        }),
       ],
     };
   const id = chosen.provider as TranscriptionProviderId;
@@ -680,7 +783,10 @@ export function resolveTranscriptionSettings(
     googleKey(merged.apiKey) === undefined
   )
     problems.push(
-      `${name("apiKey")}: Google Cloud Speech does not accept express-mode API keys. Use a service account key (its JSON) or the server's own Google Cloud identity, with project and location.`,
+      tr(
+        "{setting}: Google Cloud Speech does not accept express-mode API keys. Use a service account key (its JSON) or the server's own Google Cloud identity, with project and location.",
+        { setting: name("apiKey") },
+      ),
     );
   const checked = checkFields(
     "transcription",
@@ -713,7 +819,7 @@ export function resolveTranscriptionSettings(
           : merged.clientSecret
             ? (keySetting ?? name("clientSecret"))
             : spec.vendor === "azure"
-              ? "the server's managed identity"
+              ? tr("the server's managed identity")
               : undefined,
       entra: entraOf(spec.vendor, merged),
       timeoutMs: clipTimeoutMs(settings),
@@ -805,8 +911,12 @@ export function requireModel() {
   throw new DomainError(
     "unavailable",
     resolution.state === "disabled"
-      ? "Lictory has no AI model connected. An instance administrator connects one at /admin/ai."
-      : "Lictory's AI model settings cannot be used. An instance administrator fixes them at /admin/ai.",
+      ? tr(
+          "Lictory has no AI model connected. An instance administrator connects one at /admin/ai.",
+        )
+      : tr(
+          "Lictory's AI model settings cannot be used. An instance administrator fixes them at /admin/ai.",
+        ),
     undefined,
     AI_UNAVAILABLE,
   );
@@ -925,11 +1035,17 @@ function urlWarnings(
   const warnings: string[] = [];
   if (isLoopbackUrl(baseURL))
     warnings.push(
-      `${name} points at ${url.hostname}. Inside a container that is the container itself, not the server: use host.docker.internal for a service on the same machine, or the service's private address. Ignore this when the API and worker run directly on the host.`,
+      tr(
+        "{setting} points at {host}. Inside a container that is the container itself, not the server: use host.docker.internal for a service on the same machine, or the service's private address. Ignore this when the API and worker run directly on the host.",
+        { setting: name, host: url.hostname },
+      ),
     );
   if (production && url.protocol === "http:" && !isPrivateHost(url.hostname))
     warnings.push(
-      `${name} uses plain http to ${url.hostname}, which looks like a public address: content would cross the network unencrypted. Use https, or a private address.`,
+      tr(
+        "{setting} uses plain http to {host}, which looks like a public address: content would cross the network unencrypted. Use https, or a private address.",
+        { setting: name, host: url.hostname },
+      ),
     );
   return warnings;
 }

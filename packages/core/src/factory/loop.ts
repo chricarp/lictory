@@ -87,6 +87,7 @@ import {
 import { stableId } from "@lictory/core/factory/thread-ids";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import { paths } from "@lictory/core/lib/paths";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // The factory loop, joined up (docs/internals/factory.md#the-factory-loop):
 // the Factory installs the implementations of the boundaries Claims and
@@ -342,8 +343,9 @@ const launcher = (db: Database): AgentSessionLauncher => ({
     if (!policy || policy.level === "assist")
       return {
         started: false,
-        reason:
+        reason: tr(
           "The project is on Assist now, so agents start only when a person asks.",
+        ),
         retryable: false,
       };
     const { work } = await organizationParts(db, request.organizationId);
@@ -436,8 +438,9 @@ const launcher = (db: Database): AgentSessionLauncher => ({
       if (error.kind === "already_continued")
         return {
           started: false,
-          reason:
+          reason: tr(
             "a person continued the agent's session on this branch first; the follow-up waits until that session ends.",
+          ),
           retryable: true,
         };
       // Retrying fixes a missing runner or a busy moment, not a refusal of
@@ -544,14 +547,16 @@ async function discussionAnswers(
   return { text, people: replies.map((r) => r.authorId) };
 }
 
-const endReasons: Record<string, string> = {
-  person: "a person released it",
-  expired: "its lease expired",
-  item_moved: "the item left progress",
-  item_canceled: "the item was canceled",
-  item_archived: "the item was archived",
-  launch_failed: "the item stopped being claimable while the session started",
-  definition_of_done: "its Definition of Done passed",
+const endReasons: Record<string, Message> = {
+  person: msg("a person released it"),
+  expired: msg("its lease expired"),
+  item_moved: msg("the item left progress"),
+  item_canceled: msg("the item was canceled"),
+  item_archived: msg("the item was archived"),
+  launch_failed: msg(
+    "the item stopped being claimable while the session started",
+  ),
+  definition_of_done: msg("its Definition of Done passed"),
 };
 
 const hostNames = {
@@ -621,14 +626,21 @@ async function deliveredNotice(tx: Tx, session: SessionRow, claimId: string) {
     }
   }
   return [
-    `${item ? `${item.key}-${item.number}` : "The item"} is Done: its Definition of Done passed.`,
-    pull ? `Pull request #${pull.number} was merged${pull.by}.` : null,
-    revision ? `Delivered revision ${revision.number}.` : null,
+    item
+      ? tr("{item} is Done: its Definition of Done passed.", {
+          item: `${item.key}-${item.number}`,
+        })
+      : tr("The item is Done: its Definition of Done passed."),
+    pull ?? null,
+    revision
+      ? tr("Delivered revision {number}.", { number: revision.number })
+      : null,
   ]
     .filter(Boolean)
     .join(" ");
 }
 
+// "Pull request #3 was merged by Bo Lind.", or nothing when it was not.
 async function mergedPull(
   tx: Tx,
   organizationId: string,
@@ -666,6 +678,7 @@ async function mergedPull(
       ),
     );
   if (pull?.state !== "merged") return undefined;
+  const { number } = pull;
   // The host can report the merge before Lictory records the answer to
   // its own merge request: that request is the merge's provenance too.
   const [sent] = pull.mergeRequestedById
@@ -687,17 +700,23 @@ async function mergedPull(
         .orderBy(desc(s.codeWrite.createdAt))
         .limit(1);
   if (sent?.via?.startsWith("Autopilot"))
-    return { number: pull.number, by: ` by ${sent.via}` };
+    return tr("Pull request #{number} was merged by {name}.", {
+      number,
+      name: sent.via,
+    });
   if (sent) {
     const names = await memberNames(tx, [sent.requestedById]);
-    const name = names.get(sent.requestedById) ?? "a person";
-    return {
-      number: pull.number,
-      by: ` by ${name}${sent.via ? ` via ${sent.via}` : ""}`,
-    };
+    const name = names.get(sent.requestedById) ?? tr("a person");
+    return sent.via
+      ? tr("Pull request #{number} was merged by {name} via {client}.", {
+          number,
+          name,
+          client: sent.via,
+        })
+      : tr("Pull request #{number} was merged by {name}.", { number, name });
   }
   if (!pull.mergedByLogin || !pull.connectionId)
-    return { number: pull.number, by: "" };
+    return tr("Pull request #{number} was merged.", { number });
   const [linked] = await tx
     .select({ name: s.user.name })
     .from(s.codeHostIdentity)
@@ -710,12 +729,11 @@ async function mergedPull(
       ),
     )
     .limit(1);
-  return {
-    number: pull.number,
-    by: linked
-      ? ` by ${linked.name} on ${hostNames[pull.provider]}`
-      : ` by ${pull.mergedByLogin} on ${hostNames[pull.provider]}`,
-  };
+  return tr("Pull request #{number} was merged by {name} on {host}.", {
+    number,
+    name: linked?.name ?? pull.mergedByLogin,
+    host: hostNames[pull.provider],
+  });
 }
 
 // The session a claim event is for: the claim's, or the session continuing
@@ -742,7 +760,10 @@ const resumer = (): SessionResumer => ({
             data: {
               phase: "question_asked",
               status: session.status,
-              message: `Asked about ${event.questionItemKey}: ${event.question}`,
+              message: tr("Asked about {item}: {question}", {
+                item: event.questionItemKey,
+                question: event.question,
+              }),
               threadId: event.threadId,
               workItemId: event.questionItemId,
             },
@@ -786,7 +807,7 @@ const resumer = (): SessionResumer => ({
         memberNames(tx, [event.resolvedById]),
         discussionAnswers(tx, event.organizationId, event.threadId),
       ]);
-      const by = names.get(event.resolvedById) ?? "A person";
+      const by = names.get(event.resolvedById) ?? tr("A person");
       const text = [
         `${by} resolved your question (discussion ${event.threadId}).${event.resumed ? " Every question of your claim is answered: continue the work." : " Other questions of your claim are still open."}`,
         answers.text
@@ -798,7 +819,10 @@ const resumer = (): SessionResumer => ({
         session,
         `question:${event.threadId}`,
         text,
-        { phase: "question_resolved", message: `${by} resolved the question.` },
+        {
+          phase: "question_resolved",
+          message: tr("{by} resolved the question.", { by }),
+        },
         event.resolvedById,
         answers.people,
       );
@@ -817,7 +841,8 @@ const resumer = (): SessionResumer => ({
         await deliveredNotice(tx, session, event.claimId),
         { besideCard: true },
       );
-    const why = endReasons[event.reason] ?? event.reason.replaceAll("_", " ");
+    const known = endReasons[event.reason];
+    const why = known ? tr(known) : event.reason.replaceAll("_", " ");
     if (session.status === "queued") {
       // Nothing started yet: the session would work on unclaimed work.
       requireStep(agentSession, session.status, "cancel");
@@ -827,7 +852,10 @@ const resumer = (): SessionResumer => ({
           data: {
             phase: "canceled",
             status: "canceled",
-            message: `Its claim ended before a machine started it (${why}).`,
+            message: tr(
+              "Its claim ended before a machine started it ({why}).",
+              { why },
+            ),
           },
         },
       ]);
@@ -859,8 +887,8 @@ const resumer = (): SessionResumer => ({
         phase: "claim_ended",
         message:
           event.state === "completed"
-            ? "The claim completed."
-            : `The claim was released (${why}).`,
+            ? tr("The claim completed.")
+            : tr("The claim was released ({why}).", { why }),
       },
       null,
     );
@@ -1075,11 +1103,20 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
   // Text is information, never permission: only a person writing in their
   // own words starts a session.
   if (event.authorKind !== "user" || event.via) {
+    const handles = agents.map((a) => `@${a.handle}`).join(", ");
     await politeReply(
       tx,
       where,
       event.mentionedById,
-      `asked ${agents.map((a) => `@${a.handle}`).join(", ")} through ${event.authorKind === "agent" ? "an agent" : (event.via ?? "an integration")}. Agents start work only when a person asks in their own message, so no session started.`,
+      event.authorKind === "agent"
+        ? tr(
+            "asked {agents} through an agent. Agents start work only when a person asks in their own message, so no session started.",
+            { agents: handles },
+          )
+        : tr(
+            "asked {agents} through {client}. Agents start work only when a person asks in their own message, so no session started.",
+            { agents: handles, client: event.via ?? tr("an integration") },
+          ),
     );
     return;
   }
@@ -1104,7 +1141,15 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
           tx,
           where,
           event.mentionedById,
-          `mentioned @${agent.handle}, who is already working in this thread. Only ${running.session.projectId ? "members of its project" : `the person who started it and ${agent.name}'s owner`} steer it; your message stays part of the conversation.`,
+          running.session.projectId
+            ? tr(
+                "mentioned @{handle}, who is already working in this thread. Only members of its project steer it; your message stays part of the conversation.",
+                { handle: agent.handle },
+              )
+            : tr(
+                "mentioned @{handle}, who is already working in this thread. Only the person who started it and {agent}'s owner steer it; your message stays part of the conversation.",
+                { handle: agent.handle, agent: agent.name },
+              ),
         );
       continue;
     }
@@ -1216,7 +1261,10 @@ async function mentioned(tx: Tx, event: AgentMentionEvent) {
         tx,
         where,
         event.mentionedById,
-        `asked @${agent.handle}, who cannot start: ${error.message}`,
+        tr("asked @{handle}, who cannot start: {reason}", {
+          handle: agent.handle,
+          reason: error.message,
+        }),
       );
     }
   }

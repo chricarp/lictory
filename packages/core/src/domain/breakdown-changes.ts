@@ -8,6 +8,7 @@ import type {
 import type { Tx } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
 import { indexSpecificationRevisions } from "@lictory/core/spaces/knowledge";
+import { tr } from "@lictory/core/i18n/text";
 
 // Proposed changes to existing children of a reviewed breakdown.
 //
@@ -63,19 +64,26 @@ export async function inspectChildChange(
   if (!child)
     throw new DomainError(
       "not_found",
-      "A child named in this breakdown is no longer available in this project.",
+      tr(
+        "A child named in this breakdown is no longer available in this project.",
+      ),
     );
   const label = `${scope.projectKey}-${child.number}`;
   const type = roster.types.find((t) => t.id === child.typeId);
   if (child.archivedAt)
     throw new DomainError(
       "conflict",
-      `${label} is archived. Restore it or drop its proposed change.`,
+      tr("{label} is archived. Restore it or drop its proposed change.", {
+        label,
+      }),
     );
   if (child.parentId !== scope.parentId)
     throw new DomainError(
       "conflict",
-      `${label} is no longer a child of this item. Drop its proposed change or propose it on its current parent.`,
+      tr(
+        "{label} is no longer a child of this item. Drop its proposed change or propose it on its current parent.",
+        { label },
+      ),
     );
   const status = roster.statuses.find((x) => x.id === child.statusId);
   if (
@@ -85,7 +93,10 @@ export async function inspectChildChange(
   )
     throw new DomainError(
       "conflict",
-      `${label} is already accepted or underway. Change it on the item itself.`,
+      tr(
+        "{label} is already accepted or underway. Change it on the item itself.",
+        { label },
+      ),
     );
   if (
     (change.title !== undefined || change.description !== undefined) &&
@@ -93,13 +104,18 @@ export async function inspectChildChange(
   )
     throw new DomainError(
       "validation",
-      `${label} has its own specification. Propose its text changes there.`,
+      tr("{label} has its own specification. Propose its text changes there.", {
+        label,
+      }),
     );
   const latest = await latestRevision(tx, organizationId, child.id);
   if (latest?.id !== change.base.revisionId)
     throw new DomainError(
       "conflict",
-      `${label} changed since this change was proposed (now revision ${latest?.number ?? 0}). Review it and propose the change again.`,
+      tr(
+        "{label} changed since this change was proposed (now revision {revision}). Review it and propose the change again.",
+        { label, revision: latest?.number ?? 0 },
+      ),
     );
   if (change.parentId !== undefined && change.parentId !== null) {
     const level = (typeId: string) =>
@@ -111,12 +127,14 @@ export async function inspectChildChange(
     if (!proposed && !target)
       throw new DomainError(
         "validation",
-        `The new parent for ${label} is unavailable in this project.`,
+        tr("The new parent for {label} is unavailable in this project.", {
+          label,
+        }),
       );
     if (change.parentId === child.parentId)
       throw new DomainError(
         "validation",
-        `${label} is already under that parent.`,
+        tr("{label} is already under that parent.", { label }),
       );
     // Moving under one of its own descendants would create a cycle.
     for (
@@ -127,12 +145,19 @@ export async function inspectChildChange(
       if (cursor.id === child.id)
         throw new DomainError(
           "validation",
-          `${label} cannot be moved under its own descendant.`,
+          tr("{label} cannot be moved under its own descendant.", { label }),
         );
     if (level((proposed ?? target)!.typeId) <= level(child.typeId))
       throw new DomainError(
         "validation",
-        `${label} needs a parent above ${type?.name ?? "its type"} in the hierarchy.`,
+        type
+          ? tr("{label} needs a parent above {type} in the hierarchy.", {
+              label,
+              type: type.name,
+            })
+          : tr("{label} needs a parent above its type in the hierarchy.", {
+              label,
+            }),
       );
   }
   if (
@@ -141,7 +166,7 @@ export async function inspectChildChange(
   )
     throw new DomainError(
       "conflict",
-      `${label} has active children. Archive or move them first.`,
+      tr("{label} has active children. Archive or move them first.", { label }),
     );
   return { child, latest, label };
 }

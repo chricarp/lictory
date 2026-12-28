@@ -40,6 +40,7 @@ import {
   type SlackPerson,
 } from "@lictory/core/channels/slack/people";
 import { verifySlackSignature } from "@lictory/core/channels/slack/signature";
+import { tr } from "@lictory/core/i18n/text";
 
 // Inbound Slack (docs/internals/channels.md#inbound). The Events API
 // endpoint verifies the request's signature with the organization's signing
@@ -291,7 +292,7 @@ async function failure(
     reason:
       error instanceof Error
         ? error.message.slice(0, 500)
-        : "Processing failed.",
+        : tr("Processing failed."),
   };
 }
 
@@ -369,7 +370,9 @@ async function handleEvent(
         markInstallationInvalid(
           tx,
           installation.id,
-          "The Lictory app was uninstalled from Slack. An organization administrator must install it again.",
+          tr(
+            "The Lictory app was uninstalled from Slack. An organization administrator must install it again.",
+          ),
         ),
       );
       return { outcome: "installation invalid" };
@@ -384,7 +387,9 @@ async function handleEvent(
         markInstallationInvalid(
           tx,
           installation.id,
-          "Slack revoked Lictory's token. An organization administrator must install the app again.",
+          tr(
+            "Slack revoked Lictory's token. An organization administrator must install the app again.",
+          ),
         ),
       );
       return { outcome: "installation invalid" };
@@ -456,8 +461,11 @@ async function lostChannel(
     db,
     link.id,
     type === "member_left_channel"
-      ? `The Lictory app was removed from #${link.externalName} in Slack. Invite it again (/invite @Lictory).`
-      : `#${link.externalName} was archived in Slack.`,
+      ? tr(
+          "The Lictory app was removed from #{name} in Slack. Invite it again (/invite @Lictory).",
+          { name: link.externalName },
+        )
+      : tr("#{name} was archived in Slack.", { name: link.externalName }),
   );
   return { outcome: "link failing" };
 }
@@ -632,7 +640,7 @@ function unknownOrDone(
   )
     return {
       retryAfterMs: 5_000 * row.attempts,
-      reason: "Waiting for the message it changes.",
+      reason: tr("Waiting for the message it changes."),
     };
   return {
     outcome: "skipped" in result ? `skipped: ${result.skipped}` : "applied",
@@ -803,7 +811,7 @@ export async function processSlackBackfills(
       const message =
         error instanceof SlackError
           ? error.message
-          : "Importing earlier Slack messages failed.";
+          : tr("Importing earlier Slack messages failed.");
       // Not retried in a loop: the link says why and can be relinked.
       await db
         .update(s.channelExternalLink)

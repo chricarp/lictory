@@ -44,6 +44,7 @@ import {
 import { workspaceClient } from "@lictory/core/factory/workspaces/client";
 import { requireOwnCredential } from "@lictory/core/gateway/connections";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
+import { tr } from "@lictory/core/i18n/text";
 
 export type Installation = { db: Database; platform: string };
 export const installation = (db: Database): Installation => ({
@@ -57,7 +58,7 @@ export type Person = {
 };
 export type Target = Person & { sessionId: string };
 export const refused = () =>
-  new DomainError("forbidden", "You can no longer open this workspace.");
+  new DomainError("forbidden", tr("You can no longer open this workspace."));
 const now = sql`clock_timestamp()`;
 
 export function person(principal: Principal, organizationId: string): Person {
@@ -113,13 +114,17 @@ export async function live(tx: Tx, target: Target) {
     throw new DomainError(
       "forbidden",
       session.projectId
-        ? "Only the members of this session’s project can open its workspace."
-        : "Only the person who started the session or the agent’s owner can open its workspace.",
+        ? tr(
+            "Only the members of this session’s project can open its workspace.",
+          )
+        : tr(
+            "Only the person who started the session or the agent’s owner can open its workspace.",
+          ),
     );
   if (session.readOnly)
     throw new DomainError(
       "forbidden",
-      "Review sessions have no live workspace.",
+      tr("Review sessions have no live workspace."),
     );
   await requireOwnCredential(tx, session, userId);
   const [held] = await tx
@@ -147,7 +152,7 @@ export async function live(tx: Tx, target: Target) {
   if (!held)
     throw new DomainError(
       "conflict",
-      "Open the workspace while the session is running on a machine.",
+      tr("Open the workspace while the session is running on a machine."),
     );
   const { report, ...attempt } = held;
   const mine = await projectMembership(tx, session, userId);
@@ -166,12 +171,14 @@ export function requireClient(engineVersion: string | null) {
   if (!client)
     throw new DomainError(
       "unavailable",
-      "This installation was built without the workspace. Install a released version of Lictory.",
+      tr(
+        "This installation was built without the workspace. Install a released version of Lictory.",
+      ),
     );
   if (client.version !== engineVersion)
     throw new DomainError(
       "conflict",
-      "Update this machine to open the workspace.",
+      tr("Update this machine to open the workspace."),
     );
   return client;
 }
@@ -226,8 +233,10 @@ export function keepOpen(hub: Installation, target: Target, open: boolean) {
           phase: "workspace",
           authorId: target.userId,
           message: open
-            ? "Keep the workspace open for an hour after the agent finishes."
-            : "Save and close when the agent finishes.",
+            ? tr(
+                "Keep the workspace open for an hour after the agent finishes.",
+              )
+            : tr("Save and close when the agent finishes."),
         },
       },
     ]);

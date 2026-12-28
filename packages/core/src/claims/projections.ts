@@ -27,6 +27,7 @@ import {
 } from "@lictory/core/domain/scope-reads";
 import { compiledRead, typedSql } from "@lictory/core/db/compiled-reads";
 import { anyOf } from "@lictory/core/db/any-of";
+import { tr } from "@lictory/core/i18n/text";
 
 // Read projections of the claims module (docs/internals/claims.md). They
 // are part of every snapshot, so `applyMutation`, `rebuildProjections` and
@@ -514,12 +515,12 @@ export async function evaluateDone(
           id: policy.reviewerAgentId,
           name:
             agentNameIn(agents, policy.reviewerAgentId, subject.projectId) ??
-            "The reviewer agent",
+            tr("The reviewer agent"),
         }
       : null;
     const code: CodeEvidence = evidence.get(subject.id) ?? {
       connected: false,
-      explanation: "No code evidence is available for this item.",
+      explanation: tr("No code evidence is available for this item."),
     };
     const checks = evaluateDefinitionOfDone({
       checks: applicableDoneChecks(definitionOf.get(subject.projectId), code),
@@ -547,11 +548,17 @@ export async function evaluateDone(
     const held = !passed
       ? null
       : item?.hasSpecification && !subject.committedRevisionId
-        ? "Every check passes, but no revision is accepted for delivery. A person accepts the scope or moves the item to Done."
+        ? tr(
+            "Every check passes, but no revision is accepted for delivery. A person accepts the scope or moves the item to Done.",
+          )
         : !candidate
-          ? "Every check passes, but the item was assigned to nobody. Someone moves it to Done."
+          ? tr(
+              "Every check passes, but the item was assigned to nobody. Someone moves it to Done.",
+            )
           : !accountableId
-            ? "Every check passes, but the accountable person cannot change properties in this project. Someone who can moves it to Done."
+            ? tr(
+                "Every check passes, but the accountable person cannot change properties in this project. Someone who can moves it to Done.",
+              )
             : null;
     results.set(subject.id, {
       entity: {

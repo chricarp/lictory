@@ -47,6 +47,7 @@ import {
   signingKey,
   webhookHeaders,
 } from "@lictory/core/agent-events/signing";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where a person's agent events go (docs/internals/agent-events.md):
 // webhooks people register in Account settings, and MCP Events webhook
@@ -111,10 +112,13 @@ function normalizeHosts(hosts: readonly string[]) {
     if (!HOST.test(host) && !/^[0-9a-f:.]+$/.test(host))
       throw new DomainError(
         "validation",
-        `“${host}” is not a host name. Enter names like hooks.example.com or *.example.com.`,
+        tr(
+          "“{host}” is not a host name. Enter names like hooks.example.com or *.example.com.",
+          { host },
+        ),
       );
   if (normalized.length > 50)
-    throw new DomainError("validation", "List at most 50 hosts.");
+    throw new DomainError("validation", tr("List at most 50 hosts."));
   return normalized;
 }
 
@@ -135,8 +139,17 @@ function policyRefusal(organizationName: string, policy: AgentEventPolicy) {
   return new DomainError(
     "forbidden",
     policy.webhooksAllowed
-      ? `${organizationName} only allows webhooks to ${policy.allowedHosts?.join(", ")}. An administrator can change this in Organization settings → Security.`
-      : `${organizationName} does not allow its events to be sent to webhooks. An administrator can change this in Organization settings → Security.`,
+      ? tr(
+          "{organization} only allows webhooks to {hosts}. An administrator can change this in Organization settings → Security.",
+          {
+            organization: organizationName,
+            hosts: policy.allowedHosts?.join(", ") ?? "",
+          },
+        )
+      : tr(
+          "{organization} does not allow its events to be sent to webhooks. An administrator can change this in Organization settings → Security.",
+          { organization: organizationName },
+        ),
     undefined,
     "webhook_policy",
   );
@@ -161,7 +174,9 @@ export async function setAgentEventPolicy(
     if (applicationRoleOf(member.role) !== "admin")
       throw new DomainError(
         "forbidden",
-        "Only organization administrators decide where the organization's events may be sent.",
+        tr(
+          "Only organization administrators decide where the organization's events may be sent.",
+        ),
       );
     const current = await agentEventPolicyOf(tx, input.organizationId);
     if (
@@ -170,7 +185,9 @@ export async function setAgentEventPolicy(
     )
       throw new DomainError(
         "conflict",
-        "The webhook policy changed since you opened it. Review the current policy before saving.",
+        tr(
+          "The webhook policy changed since you opened it. Review the current policy before saving.",
+        ),
       );
     const values = {
       webhooksAllowed: input.webhooksAllowed,
@@ -226,7 +243,9 @@ async function assertCanStoreSecrets(tx: Tx) {
   if (!stored)
     throw new DomainError(
       "unavailable",
-      "Webhooks cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      tr(
+        "Webhooks cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      ),
     );
 }
 
@@ -396,7 +415,7 @@ async function ownRow(tx: Database | Tx, userId: string, id: string) {
   if (!row)
     throw new DomainError(
       "not_found",
-      "This webhook or subscription no longer exists.",
+      tr("This webhook or subscription no longer exists."),
     );
   return row;
 }
@@ -486,7 +505,7 @@ async function checkOrganizations(
   if (organizationId && !memberships.length)
     throw new DomainError(
       "not_found",
-      "Organization not found among your memberships.",
+      tr("Organization not found among your memberships."),
     );
   const refusals: DomainError[] = [];
   for (const m of memberships) {
@@ -507,13 +526,13 @@ export async function createWebhook(
   if (!name || name.length > 80)
     throw new DomainError(
       "validation",
-      "Name the webhook (at most 80 characters).",
+      tr("Name the webhook (at most 80 characters)."),
     );
   const secret = input.secret.trim();
   if (!secret || secret.length > 4096)
     throw new DomainError(
       "validation",
-      "Paste the receiver's bearer secret (at most 4096 characters).",
+      tr("Paste the receiver's bearer secret (at most 4096 characters)."),
     );
   const url = destination(input.url);
   const eventTypes = validTypes(input.eventTypes);
@@ -522,11 +541,14 @@ export async function createWebhook(
     if (input.agentId) {
       const agent = await agentScopeOf(tx, input.agentId, userId);
       if (!agent)
-        throw new DomainError("not_found", "That agent is not one of yours.");
+        throw new DomainError(
+          "not_found",
+          tr("That agent is not one of yours."),
+        );
       if (organizationId && organizationId !== agent.organizationId)
         throw new DomainError(
           "validation",
-          "The agent belongs to another organization.",
+          tr("The agent belongs to another organization."),
         );
       organizationId = agent.organizationId;
     }
@@ -545,7 +567,10 @@ export async function createWebhook(
     if ((count?.n ?? 0) >= MAX_WEBHOOKS)
       throw new DomainError(
         "validation",
-        `You can have at most ${MAX_WEBHOOKS} webhooks. Remove one you no longer use.`,
+        tr(
+          "You can have at most {limit} webhooks. Remove one you no longer use.",
+          { limit: MAX_WEBHOOKS },
+        ),
       );
     const id = `whk_${randomBytes(12).toString("base64url")}`;
     const start = await latestCursor(tx, userId);
@@ -617,7 +642,7 @@ export async function updateWebhook(
       if (!name || name.length > 80)
         throw new DomainError(
           "validation",
-          "Name the webhook (at most 80 characters).",
+          tr("Name the webhook (at most 80 characters)."),
         );
       values.name = name;
     }
@@ -625,7 +650,7 @@ export async function updateWebhook(
       if (row.kind === "mcp")
         throw new DomainError(
           "validation",
-          "An MCP subscription's event type is chosen by its client.",
+          tr("An MCP subscription's event type is chosen by its client."),
         );
       values.eventTypes = validTypes(input.eventTypes);
     }
@@ -633,13 +658,13 @@ export async function updateWebhook(
       if (row.kind === "mcp")
         throw new DomainError(
           "validation",
-          "An MCP subscription's signing secret belongs to its client.",
+          tr("An MCP subscription's signing secret belongs to its client."),
         );
       const secret = input.secret.trim();
       if (!secret || secret.length > 4096)
         throw new DomainError(
           "validation",
-          "Paste the receiver's bearer secret.",
+          tr("Paste the receiver's bearer secret."),
         );
       values.secret = sealSecret(row.id, secret);
     }
@@ -667,7 +692,7 @@ export async function setSubscriptionState(
       .update(s.agentEventSubscription)
       .set(
         step === "pause"
-          ? { status: "paused", statusReason: "Paused by its person." }
+          ? { status: "paused", statusReason: tr("Paused by its person.") }
           : {
               status: "active",
               statusReason: null,
@@ -740,7 +765,9 @@ export async function testWebhook(
   if (row.kind !== "webhook")
     throw new DomainError(
       "validation",
-      "MCP subscriptions are tested by their client's verification handshake.",
+      tr(
+        "MCP subscriptions are tested by their client's verification handshake.",
+      ),
     );
   const occurredAt = new Date().toISOString();
   const eventId = `evt_test_${randomBytes(8).toString("hex")}`;
@@ -799,7 +826,13 @@ export async function post(
       ok: false,
       status: response.status,
       reason: response.status >= 500 ? "http_5xx" : "http_4xx",
-      detail: `The receiver answered ${response.status}${response.status >= 300 && response.status < 400 ? " (a redirect, which is not followed)" : ""}.`,
+      detail:
+        response.status >= 300 && response.status < 400
+          ? tr(
+              "The receiver answered {status} (a redirect, which is not followed).",
+              { status: response.status },
+            )
+          : tr("The receiver answered {status}.", { status: response.status }),
     };
   } catch (error) {
     if (error instanceof EgressError)
@@ -816,7 +849,7 @@ export async function post(
       detail:
         error instanceof Error
           ? error.message.slice(0, 300)
-          : "Request failed.",
+          : tr("Request failed."),
     };
   }
 }
@@ -1319,7 +1352,7 @@ export async function expireSubscriptions(db: Database, now = new Date()) {
     .update(s.agentEventSubscription)
     .set({
       status: "expired",
-      statusReason: "Its MCP client did not renew it in time.",
+      statusReason: tr("Its MCP client did not renew it in time."),
       leaseUntil: null,
     })
     .where(

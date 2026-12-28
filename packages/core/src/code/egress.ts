@@ -5,6 +5,7 @@ import {
   isPrivateHost,
 } from "@lictory/core/ai/provider-settings";
 import { CodeHostError } from "@lictory/core/code/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // Which addresses code host requests may reach. Organization administrators
 // enter self-managed host URLs (GitHub Enterprise Server, GitLab), and the
@@ -46,7 +47,10 @@ const loopback = (host: string) =>
 function refused(host: string) {
   return new CodeHostError(
     "validation",
-    `${host} is a private or internal address. An operator must list it in CODE_HOST_PRIVATE_HOSTS before Lictory connects to a code host there.`,
+    tr(
+      "{host} is a private or internal address. An operator must list it in CODE_HOST_PRIVATE_HOSTS before Lictory connects to a code host there.",
+      { host },
+    ),
   );
 }
 
@@ -56,7 +60,10 @@ export function assertReachableHost(hostname: string) {
   if (isMetadataAddress(host))
     throw new CodeHostError(
       "validation",
-      `${host} is a link-local or cloud metadata address, which Lictory never calls.`,
+      tr(
+        "{host} is a link-local or cloud metadata address, which Lictory never calls.",
+        { host },
+      ),
     );
   if (allowlist().has(host)) return;
   if (!production() && loopback(host)) return;
@@ -73,13 +80,19 @@ export function selfManagedOrigin(input: string, product: string): string {
   } catch {
     throw new CodeHostError(
       "validation",
-      `Enter the address of your ${product}, for example https://code.example.com.`,
+      tr(
+        "Enter the address of your {product}, for example https://code.example.com.",
+        { product },
+      ),
     );
   }
   if (url.username || url.password || url.search || url.hash)
     throw new CodeHostError(
       "validation",
-      `Enter the ${product} address without credentials, query or fragment.`,
+      tr(
+        "Enter the {product} address without credentials, query or fragment.",
+        { product },
+      ),
     );
   const host = url.hostname.toLowerCase();
   const plainAllowed =
@@ -88,7 +101,7 @@ export function selfManagedOrigin(input: string, product: string): string {
   if (url.protocol !== "https:" && !plainAllowed)
     throw new CodeHostError(
       "validation",
-      `${product} addresses must use https.`,
+      tr("{product} addresses must use https.", { product }),
     );
   assertReachableHost(host);
   const path = url.pathname.replace(/\/+$/, "");
@@ -108,7 +121,10 @@ const guardedConnections: Agent.Options = {
             return callback(
               new CodeHostError(
                 "validation",
-                `${hostname} resolves to a link-local or cloud metadata address, which Lictory never calls.`,
+                tr(
+                  "{hostname} resolves to a link-local or cloud metadata address, which Lictory never calls.",
+                  { hostname },
+                ),
               ),
               "",
               4,

@@ -62,6 +62,7 @@ import {
   type ModelWire,
 } from "@lictory/machine-protocol/profiles";
 import type { SignInState } from "@lictory/machine-protocol/sign-ins";
+import { tr } from "@lictory/core/i18n/text";
 
 // Whose models an organization's agents use. Administrators connect the
 // organization's; anyone may connect their own, which serves only work they
@@ -73,13 +74,13 @@ const invalid = (problem: string | null) => {
   if (problem) throw new DomainError("validation", problem);
 };
 const notFound = () =>
-  new DomainError("not_found", "This model connection no longer exists.");
+  new DomainError("not_found", tr("This model connection no longer exists."));
 const nameTaken = (error: unknown): never => {
   const cause = (error as { cause?: { code?: string } }).cause ?? error;
   if ((cause as { code?: string }).code === "23505")
     throw new DomainError(
       "conflict",
-      "Another model connection uses this name. Choose another.",
+      tr("Another model connection uses this name. Choose another."),
     );
   throw error;
 };
@@ -255,7 +256,7 @@ async function viewsOf(
       id: row.id,
       name: row.name,
       owner: row.ownerId
-        ? { id: row.ownerId, name: owner ?? "Former member" }
+        ? { id: row.ownerId, name: owner ?? tr("Former member") }
         : null,
       enabled: row.enabled,
       problem: row.problem ?? (breaker?.until ? breaker.text : null),
@@ -271,7 +272,7 @@ async function viewsOf(
       providerLabel: theirs
         ? null
         : isInstallation(row) && config
-          ? textProviders[config.provider].label
+          ? tr(textProviders[config.provider].label)
           : row.provider === "plan" && row.codingTool
             ? (codingTools[row.codingTool].plan?.label ?? facts.label)
             : facts.label,
@@ -425,7 +426,9 @@ function requireKind(who: Viewer, ownerId: string | null) {
   if (ownerId === null && !who.admin)
     throw new DomainError(
       "forbidden",
-      "Only organization administrators connect models for the organization. You can connect your own.",
+      tr(
+        "Only organization administrators connect models for the organization. You can connect your own.",
+      ),
     );
 }
 
@@ -435,37 +438,50 @@ function checked(input: Definition): Definition {
   const facts = providerFacts[provider];
   const name = input.name.trim();
   if (!name || name.length > 80)
-    invalid("Name the connection (at most 80 characters).");
+    invalid(tr("Name the connection (at most 80 characters)."));
   if (new Set(input.models.map((m) => m.id)).size < input.models.length)
-    invalid("A model is listed twice. Remove one of them.");
+    invalid(tr("A model is listed twice. Remove one of them."));
   if (provider === "tool-token")
     invalid(
-      "A coding tool's own token would be readable by the agent. Use an API key, or sign in to a plan on a machine.",
+      tr(
+        "A coding tool's own token would be readable by the agent. Use an API key, or sign in to a plan on a machine.",
+      ),
     );
   if (provider === "plan") {
     if (!input.codingTool)
       throw new DomainError(
         "validation",
-        "Choose the coding agent this plan is for.",
+        tr("Choose the coding agent this plan is for."),
       );
     const { label, plan } = codingTools[input.codingTool];
     if (!plan)
       throw new DomainError(
         "validation",
-        `${label} has no plan to sign in to. Use an API key.`,
+        tr("{tool} has no plan to sign in to. Use an API key.", {
+          tool: label,
+        }),
       );
     if (!plan.shared && input.ownerId === null)
       invalid(
-        `A ${plan.label} belongs to one person. Connect it as your own, or use an API key for shared work.`,
+        tr(
+          "A {plan} belongs to one person. Connect it as your own, or use an API key for shared work.",
+          { plan: plan.label },
+        ),
       );
     return { ...input, name, wires: [], baseUrl: null, models: [] };
   }
-  if (input.codingTool) invalid("Only a plan belongs to one coding agent.");
+  if (input.codingTool) invalid(tr("Only a plan belongs to one coding agent."));
   const baseUrl = present(input.baseUrl);
   if (baseUrl) invalid(urlProblem(baseUrl, networkOf(input.ownerId !== null)));
   invalid(hostProblem(provider, baseUrl));
   const other = input.wires.find((w) => !facts.wires.includes(w));
-  if (other) invalid(`${facts.label} does not speak ${other}.`);
+  if (other)
+    invalid(
+      tr("{provider} does not speak {protocol}.", {
+        provider: facts.label,
+        protocol: other,
+      }),
+    );
   const known = provider === "self-hosted" ? [] : [...facts.wires];
   return {
     ...input,
@@ -477,9 +493,10 @@ function checked(input: Definition): Definition {
 function cleanKey(provider: ModelProvider, key: string | undefined) {
   const trimmed = key?.trim();
   if (!trimmed) return undefined;
-  if (trimmed.length > 8192) invalid("This key is too long. Copy it again.");
+  if (trimmed.length > 8192)
+    invalid(tr("This key is too long. Copy it again."));
   if (provider === "plan")
-    invalid("A plan has no key to enter. Sign in on a machine.");
+    invalid(tr("A plan has no key to enter. Sign in on a machine."));
   invalid(secretProblem(provider, trimmed));
   return trimmed;
 }
@@ -494,13 +511,18 @@ async function assertCanStoreSecrets(db: Database | Tx) {
   if (!stored)
     throw new DomainError(
       "unavailable",
-      "Model keys cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      tr(
+        "Model keys cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      ),
     );
 }
 const refusedBy = (row: Definition, problem: string) =>
   new DomainError(
     "validation",
-    `${providerFacts[row.provider].label} cannot be used like this. ${problem}`,
+    tr("{provider} cannot be used like this. {problem}", {
+      provider: providerFacts[row.provider].label,
+      problem,
+    }),
     undefined,
     "provider_refused",
   );
@@ -554,7 +576,11 @@ export async function connectModel(
   });
   const key = cleanKey(provider, input.key);
   if (!key && providerFacts[provider].secret === "required")
-    invalid(`Enter the ${providerFacts[provider].secretHint}.`);
+    invalid(
+      tr("Enter the {secretHint}.", {
+        secretHint: providerFacts[provider].secretHint,
+      }),
+    );
   if (key) await assertCanStoreSecrets(db);
   const id = crypto.randomUUID();
   const now = new Date();
@@ -596,7 +622,10 @@ export async function connectModel(
     if (n >= MAX_CONNECTIONS)
       throw new DomainError(
         "conflict",
-        `An organization has at most ${MAX_CONNECTIONS} model connections. Remove one first.`,
+        tr(
+          "An organization has at most {limit} model connections. Remove one first.",
+          { limit: MAX_CONNECTIONS },
+        ),
       );
     await tx.insert(s.modelConnection).values(row);
     await audit(tx, userId, "model_connection.added", row, audited(row));
@@ -656,16 +685,18 @@ function requireStep(
   if (row.ownerId === null && !who.admin)
     throw new DomainError(
       "forbidden",
-      "Only organization administrators change the organization's model connections.",
+      tr(
+        "Only organization administrators change the organization's model connections.",
+      ),
     );
   throw step === "check"
     ? new DomainError(
         "validation",
-        "Only the machine it is signed in on can check a plan.",
+        tr("Only the machine it is signed in on can check a plan."),
       )
     : new DomainError(
         "forbidden",
-        "Only its owner can do this. You can remove it.",
+        tr("Only its owner can do this. You can remove it."),
       );
 }
 
@@ -724,7 +755,7 @@ export async function updateModelConnection(
   // Otherwise whoever may edit the address could have the stored key sent to
   // their own server.
   if (moved && before.secret && !key)
-    invalid("The address changed. Enter the key again.");
+    invalid(tr("The address changed. Enter the key again."));
   if (key) await assertCanStoreSecrets(db);
   const next: ConnectionRow = {
     ...before,
@@ -753,7 +784,9 @@ export async function updateModelConnection(
     if (row.updatedAt.getTime() !== before.updatedAt.getTime())
       throw new DomainError(
         "conflict",
-        "Somebody else changed this connection just now. Look at it again first.",
+        tr(
+          "Somebody else changed this connection just now. Look at it again first.",
+        ),
       );
     if (
       row.workModel &&
@@ -762,14 +795,17 @@ export async function updateModelConnection(
         moved ||
         !next.wires.includes(row.wires[0]!))
     )
-      invalid("Choose another model for Litto and Work & Spaces first.");
+      invalid(tr("Choose another model for Litto and Work & Spaces first."));
     if (next.enabled)
       for (const agent of await agentsNaming(tx, userId, row)) {
         const broken = fitProblem(agent, next);
         if (broken && !fitProblem(agent, { ...row, enabled: true }))
           throw new DomainError(
             "conflict",
-            `${agent.name} would stop working. ${broken}`,
+            tr("{agent} would stop working. {broken}", {
+              agent: agent.name,
+              broken,
+            }),
           );
       }
     const { name, wires, baseUrl, models, secret, enabled } = next;
@@ -869,7 +905,7 @@ export function removeModelConnection(
     const row = await readRow(tx, organizationId, connectionId, true);
     requireStep(who, row, "remove");
     if (row.workModel)
-      invalid("Choose another model for Litto and Work & Spaces first.");
+      invalid(tr("Choose another model for Litto and Work & Spaces first."));
     // An administrator who ends a colleague's own one cannot change that
     // person's agents first.
     const theirs = row.ownerId !== null && row.ownerId !== userId;
@@ -877,7 +913,13 @@ export function removeModelConnection(
     if (used.length)
       throw new DomainError(
         "conflict",
-        `${used.map((a) => a.name).join(", ")} ${used.length === 1 ? "uses" : "use"} this connection. Choose another for ${used.length === 1 ? "it" : "them"} first.`,
+        used.length === 1
+          ? tr("{agent} uses this connection. Choose another for it first.", {
+              agent: used[0]!.name,
+            })
+          : tr("{agents} use this connection. Choose another for them first.", {
+              agents: used.map((a) => a.name).join(", "),
+            }),
       );
     await forget(tx, userId, row);
     return { removed: true as const };
@@ -988,7 +1030,7 @@ export async function chooseWorkModel(
     )
       throw new DomainError(
         "validation",
-        "Choose the installation model or a shared connection.",
+        tr("Choose the installation model or a shared connection."),
       );
     await tx
       .update(s.modelConnection)
@@ -1056,22 +1098,22 @@ export function setAgentModel(
       )
       .for("update");
     if (!agent)
-      throw new DomainError("not_found", "This agent no longer exists.");
+      throw new DomainError("not_found", tr("This agent no longer exists."));
     if (agent.ownerId !== userId)
       throw new DomainError(
         "forbidden",
-        "Only the agent's owner can choose its model.",
+        tr("Only the agent's owner can choose its model."),
       );
     if (agent.archivedAt)
       throw new DomainError(
         "conflict",
-        "Restore this agent before changing it.",
+        tr("Restore this agent before changing it."),
       );
     const next: AgentRow = { ...agent, model, modelConnectionId: connectionId };
     if (row) {
       invalid(fitProblem(next, row));
     } else if (!toolOf(agent.harness) && model !== null)
-      invalid(`${agent.name} takes no model connection.`);
+      invalid(tr("{agent} takes no model connection.", { agent: agent.name }));
     const [saved] = await tx
       .update(s.agent)
       .set({ model, modelConnectionId: connectionId, updatedAt: new Date() })

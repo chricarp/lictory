@@ -37,6 +37,7 @@ import {
   boundEvent,
   type SessionEventType,
 } from "@lictory/core/factory/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // The Factory's write path (docs/internals/factory.md#writes). Factory
 // writes are frequent (event batches, heartbeats) and touch only Factory
@@ -224,7 +225,10 @@ export async function requireKnownCrew(tx: Tx, lead: AgentRow) {
   if (apart)
     throw new DomainError(
       "validation",
-      `${apart.name} works only in members-only projects, and ${lead.name} is not for those alone. Choose another agent.`,
+      tr(
+        "{agent} works only in members-only projects, and {lead} is not for those alone. Choose another agent.",
+        { agent: apart.name, lead: lead.name },
+      ),
     );
 }
 

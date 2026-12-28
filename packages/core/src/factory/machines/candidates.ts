@@ -10,6 +10,7 @@ import {
   sendSessionMessage,
 } from "@lictory/core/factory/sessions";
 import { continuationOf } from "@lictory/core/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 type Actor = Parameters<typeof readable>[1];
 type Candidate = {
@@ -82,7 +83,7 @@ async function candidate(db: Database, actor: Actor, input: Candidate) {
   if (!row || !member)
     throw new DomainError(
       "not_found",
-      "This agent has no saved change for this attempt.",
+      tr("This agent has no saved change for this attempt."),
     );
   return { session, change: { ...row, member } };
 }

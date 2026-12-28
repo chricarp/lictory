@@ -16,6 +16,7 @@ import {
 } from "@lictory/core/domain/project-access";
 import { pageAccess } from "@lictory/core/spaces/access";
 import { knowledgeRows } from "@lictory/core/spaces/projections";
+import { tr } from "@lictory/core/i18n/text";
 
 // On-demand reads of knowledge links (docs/internals/knowledge-links.md)
 // for capabilities (MCP, Litto, browser routes). They compute the same rows
@@ -236,7 +237,7 @@ export async function getWorkItemKnowledge(
       workItemId,
     );
     if (!item)
-      throw new DomainError("not_found", "This work item is unavailable.");
+      throw new DomainError("not_found", tr("This work item is unavailable."));
     const [referenced, cited, attached, source, origins] = await Promise.all([
       tx
         .selectDistinct({ pageId: s.pageReference.pageId })
@@ -396,7 +397,7 @@ export async function listPageWork(
     const reader = { organizationId, userId };
     const found = await pageAccess(tx, reader, pageId);
     if (!found?.level)
-      throw new DomainError("not_found", "This page is unavailable.");
+      throw new DomainError("not_found", tr("This page is unavailable."));
     const rows = await knowledgeRows(tx, organizationId, [pageId]);
     const items = await itemSummaries(
       tx,
@@ -544,7 +545,7 @@ export async function listContextPages(
         ),
       );
     if (!projectRow)
-      throw new DomainError("not_found", "This project is unavailable.");
+      throw new DomainError("not_found", tr("This project is unavailable."));
     const links = await tx
       .select()
       .from(s.pageContextLink)
@@ -612,10 +613,13 @@ export async function listReferencesTo(
     if (target.kind === "page") {
       const found = await pageAccess(tx, reader, target.id);
       if (!found?.level)
-        throw new DomainError("not_found", "This page is unavailable.");
+        throw new DomainError("not_found", tr("This page is unavailable."));
     } else if (target.kind === "item") {
       if (!(await itemSummaries(tx, reader, [target.id])).size)
-        throw new DomainError("not_found", "This work item is unavailable.");
+        throw new DomainError(
+          "not_found",
+          tr("This work item is unavailable."),
+        );
     } else {
       const [decision] = await tx
         .select({ id: s.decision.id })
@@ -628,7 +632,7 @@ export async function listReferencesTo(
           ),
         );
       if (!decision)
-        throw new DomainError("not_found", "This decision is unavailable.");
+        throw new DomainError("not_found", tr("This decision is unavailable."));
     }
     const [pageRows, specificationRows] = await Promise.all([
       tx

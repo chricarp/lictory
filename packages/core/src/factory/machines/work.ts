@@ -71,6 +71,7 @@ import type {
   sessionRequest,
   workRequest,
 } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // What an agent made and what it knows, kept with Lictory: the change people
 // read, the commits a code host does not take, the files it hands over, and
@@ -492,7 +493,9 @@ export const publishSessionAgain = (
     if (!(await mayPublish(tx, session)))
       throw new DomainError(
         "conflict",
-        "This session was already published or continued. Check the latest session.",
+        tr(
+          "This session was already published or continued. Check the latest session.",
+        ),
         undefined,
         "invalid_state",
       );
@@ -510,7 +513,7 @@ export const publishSessionAgain = (
       },
       {
         phase: "queued",
-        message: `${name} has the saved work published again.`,
+        message: tr("{name} has the saved work published again.", { name }),
       },
       publish,
     );
@@ -804,7 +807,7 @@ export const keepFile = (
         memberId: lead?.memberId,
         data: {
           phase: "file",
-          message: `The agent handed over ${name}.`,
+          message: tr("The agent handed over {name}.", { name }),
           fileId: id,
           name,
           size: content.length,

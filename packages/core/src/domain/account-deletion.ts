@@ -10,6 +10,7 @@ import {
 import { lock, type Database, type Tx } from "@lictory/core/domain/service";
 import { refreshSpaceAccess } from "@lictory/core/spaces/access";
 import { writeSpaceProjections } from "@lictory/core/spaces/projections";
+import { tr } from "@lictory/core/i18n/text";
 
 // Deleting an account anonymizes it rather than removing the row: revisions,
 // reviews, approvals, threads and audit entries keep referring to the person,
@@ -86,7 +87,10 @@ async function assertDeletable(tx: Tx, user: typeof s.user.$inferSelect) {
   if (sole.length)
     throw new AccountDeletionError(
       "sole_owner",
-      `You are the only owner of ${formatList(sole)}. Make another member an owner, or delete the organization in Organization settings → Delete organization, then delete your account.`,
+      tr(
+        "You are the only owner of {organizations}. Make another member an owner, or delete the organization in Organization settings → Delete organization, then delete your account.",
+        { organizations: formatList(sole) },
+      ),
     );
   if (user.instanceAdmin && !user.deactivatedAt) {
     const [other] = await tx
@@ -103,7 +107,9 @@ async function assertDeletable(tx: Tx, user: typeof s.user.$inferSelect) {
     if (!other)
       throw new AccountDeletionError(
         "last_administrator",
-        "You are this installation's only active administrator. Make someone else an administrator first, then delete your account.",
+        tr(
+          "You are this installation's only active administrator. Make someone else an administrator first, then delete your account.",
+        ),
       );
   }
 }

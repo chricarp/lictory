@@ -1,5 +1,6 @@
 import { codeHostFetch } from "@lictory/core/code/egress";
 import { CodeHostError } from "@lictory/core/code/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // The HTTP client the code host adapters share: bounded retries honouring
 // Retry-After, a timeout per request, no redirects, and host errors mapped
@@ -83,7 +84,7 @@ export function createCodeHttp(
         }
         throw new CodeHostError(
           "unavailable",
-          `${product} could not be reached. Try again later.`,
+          tr("{product} could not be reached. Try again later.", { product }),
           undefined,
           true,
         );
@@ -94,7 +95,10 @@ export function createCodeHttp(
       )
         throw new CodeHostError(
           "validation",
-          `${product} redirected the request instead of answering it. If the host moved, reconnect it with its new address.`,
+          tr(
+            "{product} redirected the request instead of answering it. If the host moved, reconnect it with its new address.",
+            { product },
+          ),
         );
       if (response.ok) {
         const text = await response.text();
@@ -106,7 +110,10 @@ export function createCodeHttp(
           } catch {
             throw new CodeHostError(
               "unavailable",
-              `${product} answered with something other than JSON. Check the connection's address.`,
+              tr(
+                "{product} answered with something other than JSON. Check the connection's address.",
+                { product },
+              ),
             );
           }
         return { data: data as T, headers: response.headers, status: 200 };
@@ -164,47 +171,67 @@ function toError(
   rateLimited: boolean,
   retryAfter: number | undefined,
 ) {
-  const detail = reason ? ` ${reason}` : "";
   if (rateLimited)
     return new CodeHostError(
       "rate_limited",
-      `${product} is rate limiting requests. Lictory retries automatically.`,
+      tr(
+        "{product} is rate limiting requests. Lictory retries automatically.",
+        { product },
+      ),
       retryAfter,
     );
   switch (status) {
     case 401:
       return new CodeHostError(
         "authentication",
-        `${product} rejected the connection's credential. An organization administrator must reconnect it.`,
+        tr(
+          "{product} rejected the connection's credential. An organization administrator must reconnect it.",
+          { product },
+        ),
       );
     case 403:
       return new CodeHostError(
         "permission",
-        `The connection's account lacks permission for this on ${product}.${detail}`,
+        reason
+          ? tr(
+              "The connection's account lacks permission for this on {product}. {reason}",
+              { product, reason },
+            )
+          : tr(
+              "The connection's account lacks permission for this on {product}.",
+              { product },
+            ),
       );
     case 404:
       return new CodeHostError(
         "not_found",
         (reason ?? "") ||
-          `${product} has no such repository, branch or pull request, or the connection cannot see it.`,
+          tr(
+            "{product} has no such repository, branch or pull request, or the connection cannot see it.",
+            { product },
+          ),
       );
     case 405:
     case 409:
       return new CodeHostError(
         "conflict",
-        (reason ?? "") || `${product} refused the change in its current state.`,
+        (reason ?? "") ||
+          tr("{product} refused the change in its current state.", { product }),
       );
     default:
       if (status >= 500)
         return new CodeHostError(
           "unavailable",
-          `${product} returned an error (${status}). Try again later.`,
+          tr("{product} returned an error ({status}). Try again later.", {
+            product,
+            status,
+          }),
         );
       return new CodeHostError(
         "validation",
         reason
-          ? `${product} refused the request:${detail}`
-          : `${product} refused the request.`,
+          ? tr("{product} refused the request: {reason}", { product, reason })
+          : tr("{product} refused the request.", { product }),
       );
   }
 }

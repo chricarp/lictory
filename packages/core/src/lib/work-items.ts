@@ -13,17 +13,18 @@ import type {
   WorkItemPriority,
   WorkItemType,
 } from "@lictory/core/contracts/protocol";
+import { intlLocale, msg, tr, type Message } from "@lictory/core/i18n/text";
 
 export type Project = EntityOf<"project">;
 export type Relation = EntityOf<"relation">;
 
 // Refinement is the specification's own lifecycle; `ready` is derived from
 // readiness checks by the server and never chosen by hand.
-export const refinementMeta: Record<RefinementState, { label: string }> = {
-  draft: { label: "Draft" },
-  refinement: { label: "In refinement" },
-  in_review: { label: "In review" },
-  ready: { label: "Ready" },
+export const refinementMeta: Record<RefinementState, { label: Message }> = {
+  draft: { label: msg("Draft") },
+  refinement: { label: msg("In refinement") },
+  in_review: { label: msg("In review") },
+  ready: { label: msg("Ready") },
 };
 export const refinementOrder: RefinementState[] = [
   "draft",
@@ -31,12 +32,12 @@ export const refinementOrder: RefinementState[] = [
   "in_review",
   "ready",
 ];
-export const categoryMeta: Record<StatusCategory, { label: string }> = {
-  backlog: { label: "Backlog" },
-  unstarted: { label: "Unstarted" },
-  started: { label: "Started" },
-  done: { label: "Done" },
-  canceled: { label: "Canceled" },
+export const categoryMeta: Record<StatusCategory, { label: Message }> = {
+  backlog: { label: msg("Backlog") },
+  unstarted: { label: msg("Unstarted") },
+  started: { label: msg("Started") },
+  done: { label: msg("Done") },
+  canceled: { label: msg("Canceled") },
 };
 export const categoryOrder: StatusCategory[] = [
   "backlog",
@@ -138,13 +139,13 @@ export function canParent(parent: WorkItemType, child: WorkItemType) {
 }
 export const priorityMeta: Record<
   WorkItemPriority,
-  { label: string; rank: number }
+  { label: Message; rank: number }
 > = {
-  urgent: { label: "Urgent", rank: 0 },
-  high: { label: "High", rank: 1 },
-  medium: { label: "Medium", rank: 2 },
-  low: { label: "Low", rank: 3 },
-  none: { label: "No priority", rank: 4 },
+  urgent: { label: msg("Urgent"), rank: 0 },
+  high: { label: msg("High"), rank: 1 },
+  medium: { label: msg("Medium"), rank: 2 },
+  low: { label: msg("Low"), rank: 3 },
+  none: { label: msg("No priority"), rank: 4 },
 };
 export const priorityOrder: WorkItemPriority[] = [
   "urgent",
@@ -231,38 +232,40 @@ export type ViewId =
   | "ready"
   | "drafts"
   | "updated";
-export const views: { id: ViewId; label: string; description?: string }[] = [
+export const views: { id: ViewId; label: Message; description?: Message }[] = [
   {
     id: "all",
-    label: "Refinement",
+    label: msg("Refinement"),
   },
   {
     id: "needs-my-review",
-    label: "Needs my review",
-    description: "Reviews and suggestions waiting on you or your disciplines.",
+    label: msg("Needs my review"),
+    description: msg(
+      "Reviews and suggestions waiting on you or your disciplines.",
+    ),
   },
   {
     id: "needs-review",
-    label: "Needs review",
+    label: msg("Needs review"),
   },
   {
     id: "blocked",
-    label: "Blocked",
-    description: "With an open blocking discussion.",
+    label: msg("Blocked"),
+    description: msg("With an open blocking discussion."),
   },
   {
     id: "ready",
-    label: "Ready for delivery",
-    description: "Checks pass; not yet accepted for delivery.",
+    label: msg("Ready for delivery"),
+    description: msg("Checks pass; not yet accepted for delivery."),
   },
   {
     id: "drafts",
-    label: "Proposals",
+    label: msg("Proposals"),
   },
   {
     id: "updated",
-    label: "Recently updated",
-    description: "Changed in the last two days.",
+    label: msg("Recently updated"),
+    description: msg("Changed in the last two days."),
   },
 ];
 export function matchesView(
@@ -416,16 +419,16 @@ let absoluteFormat: Intl.DateTimeFormat | undefined;
 let dateFormat: Intl.DateTimeFormat | undefined;
 export function relativeTime(iso: string, now = Date.now()) {
   const time = new Date(iso).getTime();
-  if (Number.isNaN(time)) return "just now";
+  if (Number.isNaN(time)) return tr("just now");
   const seconds = Math.round((now - time) / 1000);
-  if (seconds < 45) return "just now";
+  if (seconds < 45) return tr("just now");
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return tr("{minutes}m ago", { minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return tr("{hours}h ago", { hours });
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  return (shortDayFormat ??= new Intl.DateTimeFormat(undefined, {
+  if (days < 30) return tr("{days}d ago", { days });
+  return (shortDayFormat ??= new Intl.DateTimeFormat(intlLocale(), {
     month: "short",
     day: "numeric",
   })).format(new Date(iso));
@@ -437,7 +440,7 @@ export function absoluteTime(iso: string | number | Date) {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? ""
-    : (absoluteFormat ??= new Intl.DateTimeFormat(undefined, {
+    : (absoluteFormat ??= new Intl.DateTimeFormat(intlLocale(), {
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -518,18 +521,18 @@ export const labelColorClasses: Record<
     chip: "bg-teal-500/12 text-teal-700 dark:text-teal-300",
   },
 };
-export const milestoneStatusMeta: Record<MilestoneStatus, string> = {
-  planned: "Planned",
-  active: "Active",
-  completed: "Completed",
-  cancelled: "Cancelled",
+export const milestoneStatusMeta: Record<MilestoneStatus, Message> = {
+  planned: msg("Planned"),
+  active: msg("Active"),
+  completed: msg("Completed"),
+  cancelled: msg("Cancelled"),
 };
 export function formatDate(iso: string | number | Date | null) {
   if (!iso) return "";
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? ""
-    : (dateFormat ??= new Intl.DateTimeFormat(undefined, {
+    : (dateFormat ??= new Intl.DateTimeFormat(intlLocale(), {
         month: "short",
         day: "numeric",
         year: "numeric",

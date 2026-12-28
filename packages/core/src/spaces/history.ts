@@ -75,6 +75,7 @@ import {
 } from "@lictory/core/spaces/knowledge";
 import { writeSpaceProjections } from "@lictory/core/spaces/projections";
 import { signalSpaceAccess } from "@lictory/core/spaces/signals";
+import { tr } from "@lictory/core/i18n/text";
 
 // Page history commands (docs/internals/spaces.md#history-commits-branches-and-pull-requests),
 // applied by `applySpaceCommand` inside `applyMutation`'s transaction, which
@@ -103,11 +104,11 @@ const fail = (
   throw new DomainError(category, message, undefined, kind);
 };
 const unavailablePage = () =>
-  new DomainError("not_found", "This page is unavailable.");
+  new DomainError("not_found", tr("This page is unavailable."));
 const unavailableBranch = () =>
-  new DomainError("not_found", "This branch is unavailable on this page.");
+  new DomainError("not_found", tr("This branch is unavailable on this page."));
 const unavailablePullRequest = () =>
-  new DomainError("not_found", "This pull request is unavailable.");
+  new DomainError("not_found", tr("This pull request is unavailable."));
 const short = (id: string) => id.slice(0, 8);
 
 // ------------------------------------------------------------------ access
@@ -126,17 +127,25 @@ function requireActive(row: {
 }) {
   if (row.space.archivedAt)
     fail(
-      `${row.space.name} is archived. Restore it before changing its pages.`,
+      tr("{name} is archived. Restore it before changing its pages.", {
+        name: row.space.name,
+      }),
       "conflict",
     );
   if (row.page.archivedAt)
-    fail("This page is archived. Restore it before changing it.", "conflict");
+    fail(
+      tr("This page is archived. Restore it before changing it."),
+      "conflict",
+    );
 }
 
 function requireEditor(row: { level: string; space: { name: string } }) {
   if (!spaceLevelAtLeast(row.level as "view", "edit"))
     fail(
-      `You can view ${row.space.name} but not edit it. Ask one of its administrators for edit access.`,
+      tr(
+        "You can view {name} but not edit it. Ask one of its administrators for edit access.",
+        { name: row.space.name },
+      ),
       "forbidden",
     );
 }
@@ -155,12 +164,18 @@ async function requireLineWriter(
   requireEditor(row);
   if (branch.isMain && row.space.publishing === "reviewed")
     fail(
-      `Main is protected in ${row.space.name}: changes arrive through reviewed pull requests. Make the change on a branch and open a pull request.`,
+      tr(
+        "Main is protected in {name}: changes arrive through reviewed pull requests. Make the change on a branch and open a pull request.",
+        { name: row.space.name },
+      ),
       "forbidden",
     );
   if (!(await canEditDraft(tx, actor, branch.id)))
     fail(
-      `Only the author of ${branch.name} and the collaborators they invite can change it.`,
+      tr(
+        "Only the author of {branch} and the collaborators they invite can change it.",
+        { branch: branch.name },
+      ),
       "forbidden",
     );
 }
@@ -202,7 +217,9 @@ async function liveBranch(
   if (branch?.pageId !== pageId) throw unavailableBranch();
   if (branch.deletedAt)
     fail(
-      `${branch.name} was deleted. Its commits are kept in the page's history.`,
+      tr("{branch} was deleted. Its commits are kept in the page's history.", {
+        branch: branch.name,
+      }),
       "conflict",
     );
   return branch;
@@ -224,30 +241,46 @@ async function draftOf(tx: Tx, organizationId: string, branchId: string) {
 const openDraft = (draft: DraftRow | undefined) =>
   draft && !draft.fencedAt ? draft : undefined;
 
-const UNCOMMITTED_HINTS = {
-  merge:
-    ", so a merge never includes or leaves out text people are still writing.",
-  sync: ", so updating the branch never replaces text people are still writing.",
-  restore:
-    ", or restore with discardDraftChanges to replace them (they stay recoverable).",
-};
+function uncommittedRefusal(
+  { isMain, name: branch }: BranchRow,
+  action: "merge" | "sync" | "restore",
+) {
+  if (action === "merge")
+    return isMain
+      ? tr(
+          "Main has unpublished changes in its live draft. Publish them first, so a merge never includes or leaves out text people are still writing.",
+        )
+      : tr(
+          "{branch} has uncommitted changes in its live draft. Commit them first, so a merge never includes or leaves out text people are still writing.",
+          { branch },
+        );
+  if (action === "sync")
+    return isMain
+      ? tr(
+          "Main has unpublished changes in its live draft. Publish them first, so updating the branch never replaces text people are still writing.",
+        )
+      : tr(
+          "{branch} has uncommitted changes in its live draft. Commit them first, so updating the branch never replaces text people are still writing.",
+          { branch },
+        );
+  return isMain
+    ? tr(
+        "Main has unpublished changes in its live draft. Publish them first, or restore with discardDraftChanges to replace them (they stay recoverable).",
+      )
+    : tr(
+        "{branch} has uncommitted changes in its live draft. Commit them first, or restore with discardDraftChanges to replace them (they stay recoverable).",
+        { branch },
+      );
+}
 
 function requireNoUncommitted(
   draft: DraftRow | undefined,
   branch: BranchRow,
-  action: keyof typeof UNCOMMITTED_HINTS,
+  action: Parameters<typeof uncommittedRefusal>[1],
 ) {
   const open = openDraft(draft);
   if (open && draftHasChanges(open))
-    fail(
-      `${
-        branch.isMain
-          ? "Main has unpublished changes in its live draft. Publish them first"
-          : `${branch.name} has uncommitted changes in its live draft. Commit them first`
-      }${UNCOMMITTED_HINTS[action]}`,
-      "conflict",
-      "uncommitted_changes",
-    );
+    fail(uncommittedRefusal(branch, action), "conflict", "uncommitted_changes");
 }
 
 async function commitMeta(
@@ -262,7 +295,7 @@ async function commitMeta(
   if (!commit)
     throw new DomainError(
       "not_found",
-      "This version of the page is unavailable.",
+      tr("This version of the page is unavailable."),
     );
   return commit;
 }
@@ -274,7 +307,7 @@ async function snapshotOf(tx: Tx, organizationId: string, commitId: string) {
   if (!snapshot)
     throw new DomainError(
       "not_found",
-      "This version of the page is unavailable.",
+      tr("This version of the page is unavailable."),
     );
   return snapshot;
 }
@@ -282,7 +315,10 @@ async function snapshotOf(tx: Tx, organizationId: string, commitId: string) {
 function requireHead(branch: BranchRow, expected: string) {
   if (branch.headCommitId !== expected)
     fail(
-      `${branch.name} changed since you looked at it. Review its latest commit and try again.`,
+      tr(
+        "{branch} changed since you looked at it. Review its latest commit and try again.",
+        { branch: branch.name },
+      ),
       "conflict",
     );
 }
@@ -304,7 +340,9 @@ async function requireNewId(
           .where(eq(s.pagePullRequest.id, id));
   if (existing)
     fail(
-      `This ${table === "branch" ? "branch" : "pull request"} id is already used. Retry with a new id.`,
+      table === "branch"
+        ? tr("This branch id is already used. Retry with a new id.")
+        : tr("This pull request id is already used. Retry with a new id."),
       "conflict",
     );
 }
@@ -462,7 +500,10 @@ function sealedTitle(doc: Y.Doc, requested: string | undefined, head: string) {
   const own = doc.getText("title").toJSON().trim();
   if (own.length > PAGE_TITLE_MAX)
     fail(
-      `The page title is longer than ${PAGE_TITLE_MAX} characters. Shorten it and commit again.`,
+      tr(
+        "The page title is longer than {limit} characters. Shorten it and commit again.",
+        { limit: PAGE_TITLE_MAX },
+      ),
     );
   if (own) return own;
   const asked = requested?.trim();
@@ -691,7 +732,9 @@ async function recordBranchOrigin(
   )
     throw new DomainError(
       "not_found",
-      "The work item revision this branch proposes to document is unavailable.",
+      tr(
+        "The work item revision this branch proposes to document is unavailable.",
+      ),
     );
   // Trimmed and non-empty by the command's schema.
   const title = origin.title ?? null;
@@ -710,12 +753,15 @@ async function recordBranchOrigin(
   };
 }
 
-function validDocument<T>(run: () => T, what: string): T {
+function validDocument<T>(
+  run: () => T,
+  refusal: (message: string) => string,
+): T {
   try {
     return run();
   } catch (error) {
     if (error instanceof PageDocumentError)
-      fail(`${what}: ${error.message}`, "validation", "invalid_page_content");
+      fail(refusal(error.message), "validation", "invalid_page_content");
     throw error;
   }
 }
@@ -756,9 +802,18 @@ async function invalidateStaleReviews(tx: Tx, ctx: Ctx, pageId: string) {
           ? merged.target.name
           : null,
       ].filter((x): x is string => x !== null);
-      const reason = changed.length
-        ? `${changed.join(" and ")} changed after this review; the merge result is different.`
-        : "The merge result changed after this review.";
+      const [first, second] = changed;
+      const reason = !first
+        ? tr("The merge result changed after this review.")
+        : second
+          ? tr(
+              "{source} and {target} changed after this review; the merge result is different.",
+              { source: first, target: second },
+            )
+          : tr(
+              "{branch} changed after this review; the merge result is different.",
+              { branch: first },
+            );
       await tx
         .update(s.pagePullRequestReview)
         .set({ staleAt: now, staleReason: reason })
@@ -819,7 +874,9 @@ async function requirePullRequestManager(
   if (pr.authorId === actor.userId) return;
   if (await canEditDraft(tx, actor, pr.sourceBranchId)) return;
   fail(
-    "Only the pull request's author and the collaborators of its source branch can change it.",
+    tr(
+      "Only the pull request's author and the collaborators of its source branch can change it.",
+    ),
     "forbidden",
   );
 }
@@ -858,7 +915,9 @@ function requireInspectedHeads(
     evaluation.target.headCommitId !== targetHead
   )
     fail(
-      "A branch of this pull request changed. Inspect the updated merge result before continuing.",
+      tr(
+        "A branch of this pull request changed. Inspect the updated merge result before continuing.",
+      ),
       "conflict",
     );
 }
@@ -876,13 +935,19 @@ function requireConfirmedRemoval(
   if (expected === undefined) {
     if (!total) return;
     fail(
-      `This permanently deletes ${describeDiscussions(counts)}. Confirm the deletion first: reload to see the warning, or pass discussionsToRemove: ${total}.`,
+      tr(
+        "This permanently deletes {counts}. Confirm the deletion first: reload to see the warning, or pass discussionsToRemove: {total}.",
+        { counts: describeDiscussions(counts), total },
+      ),
       "conflict",
       "discussions_unconfirmed",
     );
   }
   fail(
-    `The discussions this removes changed since you confirmed: it now removes ${describeDiscussions(counts)}. Review the warning and confirm again.`,
+    tr(
+      "The discussions this removes changed since you confirmed: it now removes {counts}. Review the warning and confirm again.",
+      { counts: describeDiscussions(counts) },
+    ),
     "conflict",
     "discussions_changed",
   );
@@ -890,7 +955,15 @@ function requireConfirmedRemoval(
 
 function conflictRefusal(count: number, source: string, target: string): never {
   return fail(
-    `${count === 1 ? "One conflict" : `${count} conflicts`} between ${source} and ${target} must be resolved first: sync ${target} into ${source} with a resolution for each (previewPageMerge lists them).`,
+    count === 1
+      ? tr(
+          "One conflict between {source} and {target} must be resolved first: sync {target} into {source} with a resolution for each (previewPageMerge lists them).",
+          { source, target },
+        )
+      : tr(
+          "{count} conflicts between {source} and {target} must be resolved first: sync {target} into {source} with a resolution for each (previewPageMerge lists them).",
+          { count, source, target },
+        ),
     "conflict",
     "page_merge_conflicts",
   );
@@ -905,7 +978,10 @@ function resolve(
   const unknown = Object.keys(resolutions).filter((id) => !known.has(id));
   if (unknown.length)
     fail(
-      `These conflicts no longer exist: ${unknown.join(", ")}. Review the current conflicts and resolve them again.`,
+      tr(
+        "These conflicts no longer exist: {conflicts}. Review the current conflicts and resolve them again.",
+        { conflicts: unknown.join(", ") },
+      ),
       "conflict",
       "page_merge_conflicts",
     );
@@ -913,7 +989,8 @@ function resolve(
   if (merge.titleConflict) {
     const choice = resolutions[TITLE_CONFLICT_ID];
     const titles = merge.conflicts.find((c) => c.kind === "title")!;
-    if (!choice) fail("Choose a title for the page: both lines changed it.");
+    if (!choice)
+      fail(tr("Choose a title for the page: both lines changed it."));
     if (choice === "both" || (typeof choice === "object" && "manual" in choice))
       fail('Resolve the title conflict with "ours", "theirs" or { title }.');
     title =
@@ -938,7 +1015,7 @@ function resolve(
   }
   const content = validDocument(
     () => resolveMerge(merge.content, choices),
-    "The resolved page is invalid",
+    (message) => tr("The resolved page is invalid: {message}", { message }),
   );
   return { title, content };
 }
@@ -987,23 +1064,31 @@ export async function applyPageHistoryCommand(
       const draft = openDraft(await draftOf(tx, organizationId, branch.id));
       if (draft?.id !== c.draftId || draft.epoch !== c.epoch)
         fail(
-          "This draft was closed or replaced since you opened it. Reopen the page and commit from its current draft.",
+          tr(
+            "This draft was closed or replaced since you opened it. Reopen the page and commit from its current draft.",
+          ),
           "conflict",
           "draft_replaced",
         );
       if (draft!.sequence < c.expectedSequence)
         fail(
-          "Some of these edits are not saved yet. Wait until the editor shows “Saved” and commit again.",
+          tr(
+            "Some of these edits are not saved yet. Wait until the editor shows “Saved” and commit again.",
+          ),
           "conflict",
         );
       if (c.expectedSequence < draft!.committedSequence)
         fail(
-          "These edits were already committed. Commit again from the current draft.",
+          tr(
+            "These edits were already committed. Commit again from the current draft.",
+          ),
           "conflict",
         );
       if (draft!.snapshotSequence > c.expectedSequence)
         fail(
-          "The draft was compacted since you saw it. Commit again from the current draft.",
+          tr(
+            "The draft was compacted since you saw it. Commit again from the current draft.",
+          ),
           "conflict",
         );
       const sealed = await sealedDraftState(tx, draft!, c.expectedSequence);
@@ -1022,7 +1107,8 @@ export async function applyPageHistoryCommand(
         const content: PageNode = doc.getXmlFragment("default").length
           ? validDocument(
               () => draftStateToDocument(sealed.state),
-              "This draft cannot be committed",
+              (message) =>
+                tr("This draft cannot be committed: {message}", { message }),
             )
           : documentToMarkdown(headSnapshot.content) === ""
             ? headSnapshot.content
@@ -1039,7 +1125,9 @@ export async function applyPageHistoryCommand(
         if (documentHash(title, content) === head.hash) {
           if (c.expectedSequence === draft!.committedSequence)
             fail(
-              "Nothing to commit: the title and content equal the latest commit.",
+              tr(
+                "Nothing to commit: the title and content equal the latest commit.",
+              ),
             );
           // Edits that cancel out: the draft matches the head again, so the
           // cut is recorded as committed without a new commit.
@@ -1133,7 +1221,7 @@ export async function applyPageHistoryCommand(
         branch.headCommitId,
       );
       if (restored.hash === head.hash)
-        fail("Nothing to restore: this version equals the latest commit.");
+        fail(tr("Nothing to restore: this version equals the latest commit."));
       const snapshot = await snapshotOf(tx, organizationId, restored.id);
       const commit = await insertCommit(tx, ctx, {
         pageId: c.pageId,
@@ -1173,7 +1261,7 @@ export async function applyPageHistoryCommand(
       requireActive(row);
       requireEditor(row);
       const problem = branchNameProblem(c.name);
-      if (problem) fail(`Branch name: ${problem}`);
+      if (problem) fail(tr("Branch name: {problem}", { problem }));
       await requireNewId(tx, "branch", c.branchId);
       const branches = await tx
         .select()
@@ -1186,7 +1274,10 @@ export async function applyPageHistoryCommand(
           ),
         );
       if (branches.some((b) => b.name.toLowerCase() === c.name.toLowerCase()))
-        fail("That branch name is already in use on this page.", "conflict");
+        fail(
+          tr("That branch name is already in use on this page."),
+          "conflict",
+        );
       const main = branches.find((b) => b.isMain)!;
       const from = c.fromCommitId
         ? (await commitMeta(tx, organizationId, c.pageId, c.fromCommitId)).id
@@ -1227,19 +1318,22 @@ export async function applyPageHistoryCommand(
 
     case "setPageBranchCollaborator": {
       const { branch, row } = await readableBranch(tx, actor, c.branchId);
-      if (branch.deletedAt) fail(`${branch.name} was deleted.`, "conflict");
+      if (branch.deletedAt)
+        fail(tr("{branch} was deleted.", { branch: branch.name }), "conflict");
       requireActive(row);
       if (branch.isMain)
         fail(
-          "Main has no collaborators: everyone who edits the space edits it.",
+          tr(
+            "Main has no collaborators: everyone who edits the space edits it.",
+          ),
         );
       if (branch.authorId !== userId)
         fail(
-          "Only the branch author can invite or remove collaborators.",
+          tr("Only the branch author can invite or remove collaborators."),
           "forbidden",
         );
       if (c.userId === branch.authorId)
-        fail("The branch author always edits the branch.");
+        fail(tr("The branch author always edits the branch."));
       if (c.collaborator) {
         const target = await pageAccess(
           tx,
@@ -1248,7 +1342,10 @@ export async function applyPageHistoryCommand(
         );
         if (!spaceLevelAtLeast(target?.level ?? null, "edit"))
           fail(
-            `That person cannot edit ${row.space.name}. Ask an administrator to give them edit access first.`,
+            tr(
+              "That person cannot edit {name}. Ask an administrator to give them edit access first.",
+              { name: row.space.name },
+            ),
             "forbidden",
           );
         const inserted = await tx
@@ -1285,7 +1382,7 @@ export async function applyPageHistoryCommand(
       const { branch, row } = await readableBranch(tx, actor, c.branchId);
       if (branch.deletedAt) return undefined;
       requireActive(row);
-      if (branch.isMain) fail("Main cannot be deleted.");
+      if (branch.isMain) fail(tr("Main cannot be deleted."));
       if (branch.authorId !== userId) requireEditor(row);
       const active = await tx
         .select({ id: s.pagePullRequest.id })
@@ -1301,7 +1398,10 @@ export async function applyPageHistoryCommand(
         );
       if (active.length)
         fail(
-          `${branch.name} has an unmerged pull request. Merge or delete it before deleting the branch.`,
+          tr(
+            "{branch} has an unmerged pull request. Merge or delete it before deleting the branch.",
+            { branch: branch.name },
+          ),
           "conflict",
         );
       // Its discussions go with it, open or resolved, blocking or not.
@@ -1344,10 +1444,13 @@ export async function applyPageHistoryCommand(
 
     case "syncPageBranch": {
       const { branch, row } = await readableBranch(tx, actor, c.branchId);
-      if (branch.deletedAt) fail(`${branch.name} was deleted.`, "conflict");
+      if (branch.deletedAt)
+        fail(tr("{branch} was deleted.", { branch: branch.name }), "conflict");
       if (branch.isMain)
         fail(
-          "Main changes through pull requests. Sync main into a branch instead.",
+          tr(
+            "Main changes through pull requests. Sync main into a branch instead.",
+          ),
         );
       await requireLineWriter(tx, actor, row, branch);
       const state = await lineState(tx, organizationId, branch.pageId);
@@ -1356,7 +1459,7 @@ export async function applyPageHistoryCommand(
         : state.branches.find((b) => b.isMain);
       if (!from) throw unavailableBranch();
       if (from.id === branch.id)
-        fail("Choose another line to bring changes from.");
+        fail(tr("Choose another line to bring changes from."));
       requireHead(branch, c.expectedHead);
       requireHead(from, c.expectedTargetHead);
       requireNoUncommitted(
@@ -1423,7 +1526,7 @@ export async function applyPageHistoryCommand(
         c.sourceBranchId,
       );
       if (source.isMain)
-        fail("Open a pull request from a branch, not from main.");
+        fail(tr("Open a pull request from a branch, not from main."));
       await requireLineWriter(tx, actor, row, source);
       await requireNewId(tx, "pullRequest", c.pullRequestId);
       const target = c.targetBranchId
@@ -1441,9 +1544,9 @@ export async function applyPageHistoryCommand(
               )
           )[0]!;
       if (target.id === source.id)
-        fail("A pull request must target another line.");
+        fail(tr("A pull request must target another line."));
       if (source.headCommitId === target.headCommitId)
-        fail("Commit changes to the branch before opening a pull request.");
+        fail(tr("Commit changes to the branch before opening a pull request."));
       const [existing] = await tx
         .select({ id: s.pagePullRequest.id })
         .from(s.pagePullRequest)
@@ -1457,7 +1560,10 @@ export async function applyPageHistoryCommand(
           ),
         );
       if (existing)
-        fail("A pull request between these lines is already open.", "conflict");
+        fail(
+          tr("A pull request between these lines is already open."),
+          "conflict",
+        );
       await tx.insert(s.pagePullRequest).values({
         id: c.pullRequestId,
         organizationId,
@@ -1582,7 +1688,10 @@ export async function applyPageHistoryCommand(
         ))
       )
         fail(
-          `That person cannot comment on ${row.space.name}, so they cannot review it. Give them comment or edit access first.`,
+          tr(
+            "That person cannot comment on {name}, so they cannot review it. Give them comment or edit access first.",
+            { name: row.space.name },
+          ),
           "forbidden",
         );
       const state = await lineState(tx, organizationId, pr.pageId);
@@ -1598,13 +1707,15 @@ export async function applyPageHistoryCommand(
         ).includes(c.userId)
       )
         fail(
-          "That person contributed to this change and cannot approve it. Ask someone else to review.",
+          tr(
+            "That person contributed to this change and cannot approve it. Ask someone else to review.",
+          ),
         );
       const [existing] = state.reviewers.filter(
         (r) => r.pullRequestId === pr.id && r.userId === c.userId,
       );
       if (existing?.required === c.required)
-        fail("This review is already requested.", "conflict");
+        fail(tr("This review is already requested."), "conflict");
       if (existing)
         await tx
           .update(s.pagePullRequestReviewer)
@@ -1676,7 +1787,10 @@ export async function applyPageHistoryCommand(
       requireStep(pagePullRequest, pr.status, "review");
       if (!(await canReviewPageChange(tx, actor, pr.pageId)))
         fail(
-          `You can view ${row.space.name} but not review its changes. Reviewers need comment or edit access.`,
+          tr(
+            "You can view {name} but not review its changes. Reviewers need comment or edit access.",
+            { name: row.space.name },
+          ),
           "forbidden",
         );
       const state = await lineState(tx, organizationId, pr.pageId);
@@ -1695,7 +1809,7 @@ export async function applyPageHistoryCommand(
       const now = new Date();
       if (c.decision === "revoke") {
         if (!mine.length)
-          fail("You have no current decision on this pull request.");
+          fail(tr("You have no current decision on this pull request."));
       } else {
         if (
           c.decision === "approve" &&
@@ -1707,7 +1821,9 @@ export async function applyPageHistoryCommand(
           ))
         )
           fail(
-            "You contributed to this change, so you cannot approve it. Ask someone else to review.",
+            tr(
+              "You contributed to this change, so you cannot approve it. Ask someone else to review.",
+            ),
             "forbidden",
           );
         if (evaluation.merge?.conflicts.length)
@@ -1718,7 +1834,9 @@ export async function applyPageHistoryCommand(
           );
         if (!evaluation.resultHash)
           fail(
-            "These lines have no single common version. Sync the target into the source branch first.",
+            tr(
+              "These lines have no single common version. Sync the target into the source branch first.",
+            ),
             "conflict",
           );
       }
@@ -1781,14 +1899,19 @@ export async function applyPageHistoryCommand(
       if (target.isMain) requireEditor(row);
       else if (!(await canEditDraft(tx, actor, target.id)))
         fail(
-          `Only the author of ${target.name} and its collaborators can merge into it.`,
+          tr(
+            "Only the author of {target} and its collaborators can merge into it.",
+            { target: target.name },
+          ),
           "forbidden",
         );
       requireNoUncommitted(evaluation.sourceDraft, source, "merge");
       requireNoUncommitted(evaluation.targetDraft, target, "merge");
       if (!evaluation.base)
         fail(
-          "These lines have no single common version. Sync the target into the source branch first.",
+          tr(
+            "These lines have no single common version. Sync the target into the source branch first.",
+          ),
           "conflict",
         );
       if (evaluation.merge!.conflicts.length)
@@ -1798,19 +1921,38 @@ export async function applyPageHistoryCommand(
           target.name,
         );
       if (evaluation.noChanges)
-        fail("The pull request has no remaining changes to merge.");
+        fail(tr("The pull request has no remaining changes to merge."));
       // Open blockers on a line that still exists hold the merge, including
       // the source's: merging removes them, so they are resolved first.
       const blocking = evaluation.blockingThreads;
       if (blocking)
         fail(
-          `${blocking === 1 ? "A blocking discussion is" : `${blocking} blocking discussions are`} still open${target.isMain ? " on this page" : ` on this pull request or ${source.name}`}. Resolve them before merging.`,
+          target.isMain
+            ? blocking === 1
+              ? tr(
+                  "A blocking discussion is still open on this page. Resolve them before merging.",
+                )
+              : tr(
+                  "{count} blocking discussions are still open on this page. Resolve them before merging.",
+                  { count: blocking },
+                )
+            : blocking === 1
+              ? tr(
+                  "A blocking discussion is still open on this pull request or {branch}. Resolve them before merging.",
+                  { branch: source.name },
+                )
+              : tr(
+                  "{count} blocking discussions are still open on this pull request or {branch}. Resolve them before merging.",
+                  { count: blocking, branch: source.name },
+                ),
           "conflict",
           "blocking_threads",
         );
       if (evaluation.changesRequested.length)
         fail(
-          "A reviewer requested changes to this result. Address them and ask for a new review.",
+          tr(
+            "A reviewer requested changes to this result. Address them and ask for a new review.",
+          ),
           "conflict",
           "changes_requested",
         );
@@ -1832,7 +1974,10 @@ export async function applyPageHistoryCommand(
         !evaluation.required.length
       )
         fail(
-          `${row.space.name} requires reviews: request at least one required review before merging into main.`,
+          tr(
+            "{name} requires reviews: request at least one required review before merging into main.",
+            { name: row.space.name },
+          ),
           "conflict",
           "review_required",
         );
@@ -1841,7 +1986,14 @@ export async function applyPageHistoryCommand(
       );
       if (pending.length)
         fail(
-          `${pending.length === 1 ? "A required reviewer has" : `${pending.length} required reviewers have`} not approved the current result. Every required review must approve exactly what will be merged.`,
+          pending.length === 1
+            ? tr(
+                "A required reviewer has not approved the current result. Every required review must approve exactly what will be merged.",
+              )
+            : tr(
+                "{count} required reviewers have not approved the current result. Every required review must approve exactly what will be merged.",
+                { count: pending.length },
+              ),
           "conflict",
           "review_pending",
         );
@@ -1855,7 +2007,15 @@ export async function applyPageHistoryCommand(
         c.deletesSourceBranch !== removedOnMerge.sourceRetired
       )
         fail(
-          `Merging now ${removedOnMerge.sourceRetired ? "deletes" : "keeps"} branch ${source.name}, unlike what you confirmed. Review the warning and confirm again.`,
+          removedOnMerge.sourceRetired
+            ? tr(
+                "Merging now deletes branch {branch}, unlike what you confirmed. Review the warning and confirm again.",
+                { branch: source.name },
+              )
+            : tr(
+                "Merging now keeps branch {branch}, unlike what you confirmed. Review the warning and confirm again.",
+                { branch: source.name },
+              ),
           "conflict",
           "source_branch_changed",
         );
@@ -1953,7 +2113,7 @@ export async function applyPageHistoryCommand(
           c.markdown !== undefined
             ? markdownToDocument(c.markdown)
             : canonicalizeDocument(c.content),
-        "The proposed page is invalid",
+        (message) => tr("The proposed page is invalid: {message}", { message }),
       );
       const [main] = await tx
         .select()
@@ -1973,11 +2133,13 @@ export async function applyPageHistoryCommand(
       );
       if (documentHash(c.title, content) === head.hash)
         fail(
-          "Nothing to propose: the title and content equal the published page.",
+          tr(
+            "Nothing to propose: the title and content equal the published page.",
+          ),
         );
       const name = c.branchName ?? `proposal-${short(c.branchId)}`;
       const problem = branchNameProblem(name);
-      if (problem) fail(`Branch name: ${problem}`);
+      if (problem) fail(tr("Branch name: {problem}", { problem }));
       const [taken] = await tx
         .select({ id: s.pageBranch.id })
         .from(s.pageBranch)
@@ -1990,7 +2152,10 @@ export async function applyPageHistoryCommand(
           ),
         );
       if (taken)
-        fail("That branch name is already in use on this page.", "conflict");
+        fail(
+          tr("That branch name is already in use on this page."),
+          "conflict",
+        );
       await tx.insert(s.pageBranch).values({
         id: c.branchId,
         organizationId,
@@ -2064,7 +2229,9 @@ async function mergeLines(
   const base = mergeBase(commits, line.headCommitId, from.headCommitId);
   if (!base)
     fail(
-      "These lines have more than one or no common version. Restore the version you want on the branch and open a pull request from it.",
+      tr(
+        "These lines have more than one or no common version. Restore the version you want on the branch and open a pull request from it.",
+      ),
       "conflict",
     );
   const snapshots = await commitSnapshots(tx, organizationId, [

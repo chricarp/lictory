@@ -29,6 +29,7 @@ import {
   HOSTED_RUNNER_NAME,
   hostedConfig,
 } from "@lictory/core/factory/hosted/config";
+import { tr } from "@lictory/core/i18n/text";
 
 // Runners: machines that execute agent sessions
 // (docs/internals/factory.md#machines). A registration token is created by a
@@ -63,7 +64,9 @@ export async function createRunnerRegistration(
     if (!input.personal && !isAdmin(membership))
       throw new DomainError(
         "forbidden",
-        "Only an organization administrator can connect an organization machine. Connect a personal machine to run your own agents.",
+        tr(
+          "Only an organization administrator can connect an organization machine. Connect a personal machine to run your own agents.",
+        ),
       );
     const token = secretFor(REGISTRATION_TOKEN_PREFIX);
     const [row] = await tx
@@ -313,11 +316,14 @@ export async function revokeRunner(
       )
       .for("update");
     if (!current)
-      throw new DomainError("not_found", "This machine does not exist.");
+      throw new DomainError("not_found", tr("This machine does not exist."));
     if (current.hosted)
       throw new DomainError(
         "validation",
-        `${current.name} is Lictory itself: it runs hosted agents and cannot be revoked. Archive a hosted agent to stop it.`,
+        tr(
+          "{machine} is Lictory itself: it runs hosted agents and cannot be revoked. Archive a hosted agent to stop it.",
+          { machine: current.name },
+        ),
       );
     const allowed = current.ownerId
       ? current.ownerId === userId || isAdmin(membership)
@@ -326,8 +332,12 @@ export async function revokeRunner(
       throw new DomainError(
         "forbidden",
         current.ownerId
-          ? "Only the machine's owner or an organization administrator can revoke it."
-          : "Only an organization administrator can revoke an organization machine.",
+          ? tr(
+              "Only the machine's owner or an organization administrator can revoke it.",
+            )
+          : tr(
+              "Only an organization administrator can revoke an organization machine.",
+            ),
       );
     return runnerEntity(await endRunner(tx, current, userId, now));
   });

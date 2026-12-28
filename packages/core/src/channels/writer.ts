@@ -29,6 +29,7 @@ import {
 } from "@lictory/core/channels/shared";
 import { queueChannelNotifications } from "@lictory/core/channels/notifications";
 import { queueMirror } from "@lictory/core/channels/mirror";
+import { tr } from "@lictory/core/i18n/text";
 
 // The conversation writer (docs/internals/channels.md#write-path): the one
 // writer of channel messages, reactions, read cursors and thread
@@ -133,14 +134,16 @@ function requirePost(access: ChannelAccess) {
   if (access.channel.archivedAt)
     throw new DomainError(
       "conflict",
-      "This channel is archived. Restore it to post again.",
+      tr("This channel is archived. Restore it to post again."),
       undefined,
       "invalid_state",
     );
   if (!access.member)
     throw new DomainError(
       "forbidden",
-      `Join #${access.channel.name ?? "this channel"} to post in it.`,
+      tr("Join #{name} to post in it.", {
+        name: access.channel.name ?? "channel",
+      }),
       undefined,
       "not_member",
     );
@@ -163,7 +166,7 @@ async function messageIn(
       ),
     );
   if (!message)
-    throw new DomainError("not_found", "This message is unavailable.");
+    throw new DomainError("not_found", tr("This message is unavailable."));
   return message;
 }
 
@@ -171,10 +174,16 @@ function validateBody(body: string, attachments: number) {
   if (body.length > CHANNEL_MESSAGE_MAX)
     throw new DomainError(
       "validation",
-      `Messages are at most ${CHANNEL_MESSAGE_MAX.toLocaleString("en-US")} characters. Put longer text in a page or a specification and link it.`,
+      tr(
+        "Messages are at most {limit} characters. Put longer text in a page or a specification and link it.",
+        { limit: CHANNEL_MESSAGE_MAX.toLocaleString("en-US") },
+      ),
     );
   if (!body.trim() && !attachments)
-    throw new DomainError("validation", "Write a message or attach a file.");
+    throw new DomainError(
+      "validation",
+      tr("Write a message or attach a file."),
+    );
 }
 
 // Mentioned people who are organization members and may read the channel,
@@ -309,7 +318,7 @@ export async function postMessage(
     if (!isAuthor(existing, author) || existing.channelId !== channelId)
       throw new DomainError(
         "conflict",
-        "This message id is already used by another message.",
+        tr("This message id is already used by another message."),
       );
     return { message: existing, replayed: true };
   }
@@ -318,7 +327,9 @@ export async function postMessage(
   if (attachmentIds.length > CHANNEL_ATTACHMENTS_MAX)
     throw new DomainError(
       "validation",
-      `Attach at most ${CHANNEL_ATTACHMENTS_MAX} files to one message.`,
+      tr("Attach at most {limit} files to one message.", {
+        limit: CHANNEL_ATTACHMENTS_MAX,
+      }),
     );
   validateBody(input.body, attachmentIds.length);
   let root: MessageRow | undefined;
@@ -327,7 +338,7 @@ export async function postMessage(
     if (root.threadRootId)
       throw new DomainError(
         "validation",
-        "Threads are one level deep: reply to the thread's first message.",
+        tr("Threads are one level deep: reply to the thread's first message."),
       );
   }
   const attachments = await channelFiles(
@@ -494,12 +505,12 @@ async function channelFiles(
     if (!file || file.removedAt || file.createdById !== userId)
       throw new DomainError(
         "validation",
-        "Attach files uploaded to this channel. Upload the file again.",
+        tr("Attach files uploaded to this channel. Upload the file again."),
       );
     if (!file.readyAt)
       throw new DomainError(
         "conflict",
-        "A file is still uploading. Send the message when it has finished.",
+        tr("A file is still uploading. Send the message when it has finished."),
       );
     return {
       id: file.id,
@@ -597,16 +608,19 @@ export async function editMessage(
   if (message.deletedAt)
     throw new DomainError(
       "conflict",
-      "This message was deleted.",
+      tr("This message was deleted."),
       undefined,
       "invalid_state",
     );
   if (!isAuthor(message, author) || message.kind !== "message")
-    throw new DomainError("forbidden", "You can only edit your own messages.");
+    throw new DomainError(
+      "forbidden",
+      tr("You can only edit your own messages."),
+    );
   if (access.channel.archivedAt)
     throw new DomainError(
       "conflict",
-      "This channel is archived. Restore it to edit messages.",
+      tr("This channel is archived. Restore it to edit messages."),
       undefined,
       "invalid_state",
     );
@@ -672,7 +686,9 @@ export async function deleteMessage(
   if (!own && !access.admin)
     throw new DomainError(
       "forbidden",
-      "You can only delete your own messages. Organization administrators can remove others' messages.",
+      tr(
+        "You can only delete your own messages. Organization administrators can remove others' messages.",
+      ),
     );
   if (message.body)
     await tx.insert(s.channelMessageRevision).values({
@@ -701,7 +717,10 @@ function ownedHere(message: MessageRow) {
   if (message.externalSource)
     throw new DomainError(
       "conflict",
-      `This message was written in ${message.externalSource} and can only be changed there.`,
+      tr(
+        "This message was written in {source} and can only be changed there.",
+        { source: message.externalSource },
+      ),
       undefined,
       "external_owner",
     );
@@ -720,12 +739,12 @@ export async function reactToMessage(
   },
 ): Promise<{ changed: boolean }> {
   if (!validEmoji(input.emoji))
-    throw new DomainError("validation", "React with one emoji.");
+    throw new DomainError("validation", tr("React with one emoji."));
   const access = await open(tx, actor, input.organizationId, input.channelId);
   if (!access.canReact)
     throw new DomainError(
       "conflict",
-      "This channel is archived.",
+      tr("This channel is archived."),
       undefined,
       "invalid_state",
     );
@@ -758,7 +777,7 @@ export async function reactToMessage(
   if (message.deletedAt)
     throw new DomainError(
       "conflict",
-      "This message was deleted.",
+      tr("This message was deleted."),
       undefined,
       "invalid_state",
     );
@@ -771,7 +790,7 @@ export async function reactToMessage(
   if (count >= 50)
     throw new DomainError(
       "validation",
-      "This message has the most reactions it can hold.",
+      tr("This message has the most reactions it can hold."),
     );
   const inserted = await tx
     .insert(s.channelReaction)
@@ -894,7 +913,7 @@ export async function updateThreadParticipation(
     input.rootMessageId,
   );
   if (root.threadRootId)
-    throw new DomainError("validation", "Name the thread's first message.");
+    throw new DomainError("validation", tr("Name the thread's first message."));
   const set: Partial<typeof s.channelThreadParticipant.$inferInsert> = {};
   if (input.read) set.readReplyCount = root.replyCount;
   if (input.following !== undefined) set.following = input.following;

@@ -2,6 +2,7 @@ import { lookup as dnsLookup } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
+import { tr } from "@lictory/core/i18n/text";
 import { envBoolean, type Environment } from "@lictory/core/lib/env";
 
 // Outbound requests to destinations people enter (webhooks of agent
@@ -176,18 +177,16 @@ function privateName(hostname: string) {
   );
 }
 
-// What the requests are for, in the words of their messages: the
-// destinations ("Webhooks"), one of them ("webhook"), the operator's
-// setting that admits private networks, and the user agent.
+// What the requests are for: the kind of destination, which chooses the
+// words of their messages, the operator's setting that admits private
+// networks, and the user agent.
 export type EgressPurpose = {
-  plural: string;
-  singular: string;
+  singular: "webhook" | "connector";
   setting: string;
   userAgent: string;
 };
 
 const webhooks: EgressPurpose = {
-  plural: "Webhooks",
   singular: "webhook",
   setting: "AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS",
   userAgent: "Lictory-Webhooks/1",
@@ -208,13 +207,30 @@ export function allowPrivateNetworksFromEnv(
   );
 }
 
-const refusedAddress = (what: string, policy: EgressPolicy) => {
-  const purpose = policy.purpose ?? webhooks;
+const refusedAddress = (address: string, policy: EgressPolicy) => {
+  const { singular, setting } = policy.purpose ?? webhooks;
+  const connector = singular === "connector";
   return new EgressError(
     "blocked_address",
     policy.allowPrivateNetworks
-      ? `${what} is a link-local, metadata or reserved address, which ${purpose.plural.toLowerCase()} never reach.`
-      : `${what} is not a public internet address. ${purpose.plural} reach public hosts only, unless the operator allows private networks (${purpose.setting}).`,
+      ? connector
+        ? tr(
+            "{address} is a link-local, metadata or reserved address, which connectors never reach.",
+            { address },
+          )
+        : tr(
+            "{address} is a link-local, metadata or reserved address, which webhooks never reach.",
+            { address },
+          )
+      : connector
+        ? tr(
+            "{address} is not a public internet address. Connectors reach public hosts only, unless the operator allows private networks ({setting}).",
+            { address, setting },
+          )
+        : tr(
+            "{address} is not a public internet address. Webhooks reach public hosts only, unless the operator allows private networks ({setting}).",
+            { address, setting },
+          ),
   );
 };
 
@@ -231,27 +247,37 @@ function judge(address: string, what: string, policy: EgressPolicy) {
 // Checks a destination URL before it is stored and again before every
 // request. Returns the normalized URL.
 export function checkDestinationUrl(raw: string, policy: EgressPolicy = {}) {
-  const noun = `${capitalize((policy.purpose ?? webhooks).singular)} URLs`;
+  const connector = policy.purpose?.singular === "connector";
   let url: URL;
   try {
     url = new URL(raw.trim());
   } catch {
     throw new EgressError(
       "invalid_url",
-      "Enter a full URL, starting with https://.",
+      tr("Enter a full URL, starting with https://."),
     );
   }
   if (url.protocol !== "https:" && url.protocol !== "http:")
-    throw new EgressError("invalid_url", `${noun} use https.`);
+    throw new EgressError(
+      "invalid_url",
+      connector
+        ? tr("Connector URLs use https.")
+        : tr("Webhook URLs use https."),
+    );
   if (url.username || url.password)
     throw new EgressError(
       "invalid_url",
-      "Put credentials in the secret, not in the URL.",
+      tr("Put credentials in the secret, not in the URL."),
     );
   if (url.hash)
-    throw new EgressError("invalid_url", `${noun} have no #fragment.`);
+    throw new EgressError(
+      "invalid_url",
+      connector
+        ? tr("Connector URLs have no #fragment.")
+        : tr("Webhook URLs have no #fragment."),
+    );
   if (url.href.length > 2048)
-    throw new EgressError("invalid_url", "This URL is too long.");
+    throw new EgressError("invalid_url", tr("This URL is too long."));
   const host = url.hostname.replace(/^\[|\]$/g, "");
   const literal = isIP(host) !== 0;
   if (literal) judge(host, host, policy);
@@ -266,7 +292,13 @@ export function checkDestinationUrl(raw: string, policy: EgressPolicy = {}) {
   )
     throw new EgressError(
       "invalid_url",
-      `${noun} use https. Plain http is accepted only for private-network destinations the operator allows.`,
+      connector
+        ? tr(
+            "Connector URLs use https. Plain http is accepted only for private-network destinations the operator allows.",
+          )
+        : tr(
+            "Webhook URLs use https. Plain http is accepted only for private-network destinations the operator allows.",
+          ),
     );
   return url;
 }
@@ -313,8 +345,13 @@ const headersOf = (res: http.IncomingMessage) =>
 const DEFAULT_TIMEOUT_MS = 10_000;
 const DEFAULT_MAX_RESPONSE = 64 * 1024;
 
-const capitalize = (word: string) =>
-  word.charAt(0).toUpperCase() + word.slice(1);
+const unresolved = (purpose: EgressPurpose) =>
+  new EgressError(
+    "dns",
+    purpose.singular === "connector"
+      ? tr("The connector's host name does not resolve.")
+      : tr("The webhook's host name does not resolve."),
+  );
 
 function classifyError(error: unknown, purpose: EgressPurpose): EgressError {
   if (error instanceof EgressError) return error;
@@ -323,20 +360,20 @@ function classifyError(error: unknown, purpose: EgressPurpose): EgressError {
   if (code === "ECONNREFUSED" || code === "ECONNRESET")
     return new EgressError(
       "connection_refused",
-      "The receiver refused the connection.",
+      tr("The receiver refused the connection."),
     );
   if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EAI_NONAME")
-    return new EgressError(
-      "dns",
-      `The ${purpose.singular}'s host name does not resolve.`,
-    );
+    return unresolved(purpose);
   if (
     /^(ERR_TLS|ERR_SSL|CERT_|UNABLE_TO|DEPTH_ZERO|SELF_SIGNED|ERR_OSSL)/.test(
       code,
     ) ||
     /certificate|tls|ssl/i.test(message)
   )
-    return new EgressError("tls_error", `TLS failed: ${message.slice(0, 200)}`);
+    return new EgressError(
+      "tls_error",
+      tr("TLS failed: {message}", { message: message.slice(0, 200) }),
+    );
   return new EgressError("network", message.slice(0, 300));
 }
 
@@ -376,7 +413,9 @@ export function egressRequest(
       done(
         new EgressError(
           "timeout",
-          `No answer within ${Math.round(timeoutMs / 1000)} seconds.`,
+          tr("No answer within {limit} seconds.", {
+            limit: Math.round(timeoutMs / 1000),
+          }),
         ),
       );
     }, timeoutMs);
@@ -390,11 +429,7 @@ export function egressRequest(
       resolve(name).then(
         (addresses) => {
           try {
-            if (!addresses.length)
-              throw new EgressError(
-                "dns",
-                `The ${purpose.singular}'s host name does not resolve.`,
-              );
+            if (!addresses.length) throw unresolved(purpose);
             for (const a of addresses) judge(a.address, name, policy);
             if (options?.all) callback(null, addresses);
             else callback(null, addresses[0]!.address, addresses[0]!.family);

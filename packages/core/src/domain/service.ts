@@ -216,13 +216,14 @@ import {
   automaticProjects,
   iterationReportRows,
 } from "@lictory/core/domain/delivery";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 export { DomainError };
 // A missing entity is not_found (404). That is distinct from forbidden, so a
 // stale link never looks like a revoked membership, and from unavailable,
 // which means a service is not configured. Organization access stays forbidden.
 function requireValue<T>(
   v: T | undefined,
-  message = "This item is unavailable.",
+  message = tr("This item is unavailable."),
   category: "forbidden" | "unavailable" | "not_found" = "not_found",
 ): T {
   if (!v) throw new DomainError(category, message);
@@ -323,7 +324,7 @@ export async function writerPreamble(
 function admitted(rows: (typeof membershipRead)["row"][]) {
   const row = requireValue(
     rows[0],
-    "You are not a member of this organization.",
+    tr("You are not a member of this organization."),
     "forbidden",
   );
   if (isTwoFactorHeld(row.requireTwoFactor, row.twoFactorEnabled))
@@ -393,7 +394,7 @@ export async function directory(
     };
   requireValue(
     organizations.find((o) => o.id === organizationId),
-    "You are not a member of this organization.",
+    tr("You are not a member of this organization."),
     "forbidden",
   );
   if (!options.accessChecked)
@@ -918,8 +919,17 @@ function require(
 ) {
   if (!allowed) throw new DomainError(category, message);
 }
-function article(name: string) {
-  return /^[aeiou]/i.test(name.trim()) ? "An" : "A";
+const vowel = (name: string) => /^[aeiou]/i.test(name.trim());
+// "A Story cannot be placed under an Epic."
+function misplaced(child: string, parent: string) {
+  const types = { child, parent };
+  return vowel(child)
+    ? vowel(parent)
+      ? tr("An {child} cannot be placed under an {parent}.", types)
+      : tr("An {child} cannot be placed under a {parent}.", types)
+    : vowel(parent)
+      ? tr("A {child} cannot be placed under an {parent}.", types)
+      : tr("A {child} cannot be placed under a {parent}.", types);
 }
 function rejectEstimate(
   scale: keyof typeof estimateOptions,
@@ -937,25 +947,31 @@ function rejectEstimate(
     .join(", ");
   throw new DomainError(
     "validation",
-    `Estimate ${value} is not on the ${scale} scale. Allowed values: ${list}.`,
+    tr(
+      "Estimate {value} is not on the {scale} scale. Allowed values: {list}.",
+      { value, scale, list },
+    ),
   );
 }
 // Capability failures name the missing capability so a project administrator
 // knows which discipline to adjust, rather than a generic "not allowed".
-const capabilityMessages: Record<keyof Capabilities, string> = {
-  editSpecifications:
+const capabilityMessages: Record<keyof Capabilities, Message> = {
+  editSpecifications: msg(
     "Your disciplines in this project cannot edit specifications directly. Create a branch and pull request instead.",
-  changeProperties:
+  ),
+  changeProperties: msg(
     "Your disciplines in this project cannot change item properties such as status, priority, owner, labels or milestones.",
-  requestReviews:
+  ),
+  requestReviews: msg(
     "Your disciplines in this project cannot request or cancel reviews.",
-  review: "Your disciplines in this project cannot be asked to review.",
+  ),
+  review: msg("Your disciplines in this project cannot be asked to review."),
 };
 function requireCapability(
   capabilities: Capabilities,
   key: keyof Capabilities,
 ) {
-  require(capabilities[key], capabilityMessages[key]);
+  require(capabilities[key], tr(capabilityMessages[key]));
 }
 export async function searchMembers(
   db: Database | Tx,
@@ -978,7 +994,7 @@ export async function searchMembers(
     .where(eq(s.organization.id, organizationId));
   requireValue(
     organizations[0],
-    "You are not a member of this organization.",
+    tr("You are not a member of this organization."),
     "forbidden",
   );
   const raw = query.trim();
@@ -1042,7 +1058,7 @@ export async function searchEpics(
     );
   requireValue(
     membership[0],
-    "You are not a member of this organization.",
+    tr("You are not a member of this organization."),
     "forbidden",
   );
   requireValue(
@@ -3383,7 +3399,7 @@ export type MutationEffects = { applied?(outcome: MutationOutcome): void };
 // A key Lictory keeps for itself, or a project the person cannot see: the
 // answer is the same, so it tells nobody that such a project exists.
 const unusableKey = (key: string) =>
-  `The key ${key} can't be used. Choose another key.`;
+  tr("The key {key} can't be used. Choose another key.", { key });
 
 const receiptRead = compiledRead("receipt", (q, p) =>
   q
@@ -3579,7 +3595,7 @@ export async function applyMutation(
       if (previous.userId !== userId || previous.fingerprint !== fingerprint)
         throw new DomainError(
           "conflict",
-          "Mutation ID was already used for a different command.",
+          tr("Mutation ID was already used for a different command."),
         );
       return {
         protocol: PROTOCOL,
@@ -3699,7 +3715,7 @@ export async function applyMutation(
       const scope = { organizationId, projectId: c.projectId };
       requireValue(
         roster.projects.find((p) => p.id === c.projectId),
-        "This project is unavailable.",
+        tr("This project is unavailable."),
       );
       // Configuration (workflow categories, disciplines, readiness checks)
       // feeds every item's readiness, which lives in each item's scope: read
@@ -3844,7 +3860,7 @@ export async function applyMutation(
       if (item.archivedAt && c.type !== "archiveWorkItem")
         throw new DomainError(
           "conflict",
-          "Restore this item before changing it.",
+          tr("Restore this item before changing it."),
         );
       projectId = item.projectId;
       const itemType = roster.types.find((t) => t.id === item!.typeId);
@@ -3856,7 +3872,14 @@ export async function applyMutation(
       )
         throw new DomainError(
           "validation",
-          `${itemType?.name ?? "This type"} items have no specification to review. Change the type to one with a specification first.`,
+          itemType
+            ? tr(
+                "{type} items have no specification to review. Change the type to one with a specification first.",
+                { type: itemType.name },
+              )
+            : tr(
+                "This type items have no specification to review. Change the type to one with a specification first.",
+              ),
         );
     }
     assertAgentProject(
@@ -3883,7 +3906,7 @@ export async function applyMutation(
     const project = () =>
       requireValue(
         roster.projects.find((p) => p.id === projectId),
-        "This project is unavailable.",
+        tr("This project is unavailable."),
       );
     const projectStatuses = () =>
       roster.statuses.filter((x) => x.projectId === projectId);
@@ -4001,7 +4024,9 @@ export async function applyMutation(
     )
       throw new DomainError(
         "conflict",
-        "The specification changed. Compare your draft with the latest revision before resubmitting.",
+        tr(
+          "The specification changed. Compare your draft with the latest revision before resubmitting.",
+        ),
         latest?.id,
       );
     const now = new Date();
@@ -4086,7 +4111,10 @@ export async function applyMutation(
         tx,
         organizationId,
         workItemId!,
-        `${projectRow?.key ?? "Item"}-${item?.number ?? ""} changed to revision ${number}`,
+        tr("{item} changed to revision {revision}", {
+          item: `${projectRow?.key ?? "Item"}-${item?.number ?? ""}`,
+          revision: number,
+        }),
       ))
         if (run.workItemId !== workItemId) touchedRuns.add(run.id);
       if (previous) {
@@ -4133,7 +4161,9 @@ export async function applyMutation(
             endedById: userId,
             endReason: textUnchanged
               ? carriedApprovalReason(number)
-              : `Specification revised (revision ${number})`,
+              : tr("Specification revised (revision {revision})", {
+                  revision: number,
+                }),
           })
           .where(
             and(
@@ -4227,7 +4257,7 @@ export async function applyMutation(
     const typeOf = (typeId: string) =>
       requireValue(
         roster.types.find((t) => t.id === typeId),
-        "The work item type is unavailable.",
+        tr("The work item type is unavailable."),
       );
     // Hierarchy follows type levels: a parent sits strictly above its
     // children (Epic > Story > Task/Bug > Subtask; a Task or Bug may also
@@ -4249,18 +4279,18 @@ export async function applyMutation(
               ),
             )
         )[0],
-        "The parent item is unavailable in this project.",
+        tr("The parent item is unavailable in this project."),
       );
       if (parent.id === workItemId)
         throw new DomainError(
           "validation",
-          "An item cannot be its own parent.",
+          tr("An item cannot be its own parent."),
         );
       const parentType = typeOf(parent.typeId);
       if (parentType.level <= child.level)
         throw new DomainError(
           "validation",
-          `${article(child.name)} ${child.name} cannot be placed under ${article(parentType.name).toLowerCase()} ${parentType.name}.`,
+          misplaced(child.name, parentType.name),
         );
       return parent;
     };
@@ -4269,7 +4299,7 @@ export async function applyMutation(
         roster.teams.find(
           (t) => t.id === teamId && !t.archivedAt && t.projectId === projectId,
         ),
-        "The team is unavailable in this project.",
+        tr("The team is unavailable in this project."),
       );
     const iterationEvent = async (
       iterationId: string | null,
@@ -4296,7 +4326,7 @@ export async function applyMutation(
         roster.iterations.find(
           (i) => i.id === iterationId && i.projectId === projectId,
         ),
-        "The sprint is unavailable in this project.",
+        tr("The sprint is unavailable in this project."),
       );
       requireStep(iterationMachine, found.state, "plan", "validation");
       return found;
@@ -4315,7 +4345,9 @@ export async function applyMutation(
       )
         throw new DomainError(
           "validation",
-          "Starting or completing this specification would accept its delivery scope. Ask the person to accept the current revision with acceptDeliveryScope first.",
+          tr(
+            "Starting or completing this specification would accept its delivery scope. Ask the person to accept the current revision with acceptDeliveryScope first.",
+          ),
         );
     };
     const deliveryScopeChecks = async (
@@ -4356,19 +4388,31 @@ export async function applyMutation(
       );
       const failing = ancestor
         ? [
-            `Parent specification ${projectRow!.key}-${ancestor.number} is not ready (${ancestor.readinessPassed}/${ancestor.readinessTotal} checks pass)`,
+            tr(
+              "Parent specification {item} is not ready ({passed}/{total} checks pass)",
+              {
+                item: `${projectRow!.key}-${ancestor.number}`,
+                passed: ancestor.readinessPassed,
+                total: ancestor.readinessTotal,
+              },
+            ),
           ]
         : evidence?.type === "readiness"
           ? evidence.checks
               .filter((check) => !check.passed)
               .map((check) => check.label)
-          : ["The specification has not passed its readiness checks"];
+          : [tr("The specification has not passed its readiness checks")];
       if (failing.length === 0)
-        failing.push("The specification has no applicable readiness evidence");
+        failing.push(
+          tr("The specification has no applicable readiness evidence"),
+        );
       if (projectRow!.readinessPolicy === "block")
         throw new DomainError(
           "validation",
-          `${projectRow!.key}-${item?.number ?? "new"} is not ready to commit to delivery: ${failing.join("; ")}.`,
+          tr("{item} is not ready to commit to delivery: {checks}.", {
+            item: `${projectRow!.key}-${item?.number ?? "new"}`,
+            checks: failing.join("; "),
+          }),
         );
       return failing;
     };
@@ -4424,7 +4468,9 @@ export async function applyMutation(
           if (!status)
             throw new DomainError(
               "validation",
-              "The project needs an active workflow status before a breakdown can be accepted.",
+              tr(
+                "The project needs an active workflow status before a breakdown can be accepted.",
+              ),
             );
           const [tail] = await tx
             .select({
@@ -4456,7 +4502,9 @@ export async function applyMutation(
             )
               throw new DomainError(
                 "validation",
-                `“${child.title}” needs an enabled child type below the parent.`,
+                tr("“{child}” needs an enabled child type below the parent.", {
+                  child: child.title,
+                }),
               );
             return childType;
           });
@@ -4658,7 +4706,9 @@ export async function applyMutation(
       });
     switch (c.type) {
       case "createProject": {
-        require(admin, "An organization administrator must create projects.");
+        require(admin, tr(
+          "An organization administrator must create projects.",
+        ));
         // Keys become URL segments beside fixed workspace routes.
         if (reservedProjectKeys.has(c.key))
           throw new DomainError("validation", unusableKey(c.key));
@@ -4677,13 +4727,16 @@ export async function applyMutation(
           throw new DomainError(
             "validation",
             mine.has(taken.id)
-              ? `The key ${c.key} is already used by another project.`
+              ? tr("The key {key} is already used by another project.", {
+                  key: c.key,
+                })
               : unusableKey(c.key),
           );
         // An administrator who reads no project sets one up like the first.
         if (c.setup)
-          require(!roster.projects
-            .length, "Initial setup has already been completed. Use settings to change configuration.", "conflict");
+          require(!roster.projects.length, tr(
+            "Initial setup has already been completed. Use settings to change configuration.",
+          ), "conflict");
         await tx.insert(s.project).values({
           id: projectId,
           organizationId,
@@ -4736,7 +4789,9 @@ export async function applyMutation(
         if (type.archivedAt)
           throw new DomainError(
             "validation",
-            `${type.name} is archived. Restore it or choose another type.`,
+            tr("{type} is archived. Restore it or choose another type.", {
+              type: type.name,
+            }),
           );
         if (
           !roster.projectTypes.some(
@@ -4745,7 +4800,10 @@ export async function applyMutation(
         )
           throw new DomainError(
             "validation",
-            `${projectRow!.name} does not use ${type.name} items. Enable the type in project settings.`,
+            tr(
+              "{project} does not use {type} items. Enable the type in project settings.",
+              { project: projectRow!.name, type: type.name },
+            ),
           );
         const teamId = c.teamId ? teamOf(c.teamId).id : null;
         const parent = await validateParent(c.parentId, c.typeId);
@@ -4753,7 +4811,7 @@ export async function applyMutation(
         const status = c.statusId
           ? requireValue(
               statuses.find((x) => x.id === c.statusId),
-              "The status is unavailable in this project.",
+              tr("The status is unavailable in this project."),
             )
           : (statuses.find((x) => x.category === "backlog") ??
             statuses.find((x) => x.category === "unstarted") ??
@@ -4761,13 +4819,15 @@ export async function applyMutation(
         if (!status)
           throw new DomainError(
             "validation",
-            `${projectRow!.name} has no workflow statuses.`,
+            tr("{project} has no workflow statuses.", {
+              project: projectRow!.name,
+            }),
           );
         if (c.iterationId) openIteration(c.iterationId);
         if (c.assigneeId)
           requireValue(
             people.find((m) => m.id === c.assigneeId),
-            "The assignee cannot see this project. Add them to it first.",
+            tr("The assignee cannot see this project. Add them to it first."),
           );
         const [{ next }] = (await tx
           .select({
@@ -4902,7 +4962,10 @@ export async function applyMutation(
           const to = typeOf(c.typeId);
           const from = typeOf(item!.typeId);
           if (to.archivedAt)
-            throw new DomainError("validation", `${to.name} is archived.`);
+            throw new DomainError(
+              "validation",
+              tr("{name} is archived.", { name: to.name }),
+            );
           if (
             !roster.projectTypes.some(
               (x) => x.projectId === projectId && x.typeId === to.id,
@@ -4910,7 +4973,10 @@ export async function applyMutation(
           )
             throw new DomainError(
               "validation",
-              `${projectRow!.name} does not use ${to.name} items.`,
+              tr("{project} does not use {name} items.", {
+                project: projectRow!.name,
+                name: to.name,
+              }),
             );
           if (to.hasSpecification && !uses.work) throw partOffError("work");
           await validateParent(item!.parentId, to.id);
@@ -4928,7 +4994,9 @@ export async function applyMutation(
           if (children.some((ch) => typeOf(ch.typeId).level >= to.level))
             throw new DomainError(
               "validation",
-              `This item has children that cannot sit under a ${to.name}.`,
+              tr("This item has children that cannot sit under a {name}.", {
+                name: to.name,
+              }),
             );
           typeId = to.id;
           patch.typeId = to.id;
@@ -4956,7 +5024,7 @@ export async function applyMutation(
         if (c.statusId !== undefined && c.statusId !== statusId) {
           const to = requireValue(
             statuses.find((x) => x.id === c.statusId && !x.archivedAt),
-            "The status is unavailable in this project.",
+            tr("The status is unavailable in this project."),
           );
           const from = statuses.find((x) => x.id === statusId);
           // Readiness gates starting spec-backed work, per project
@@ -4990,10 +5058,16 @@ export async function applyMutation(
             projectRow!.readinessPolicy !== "off"
           ) {
             const failing = failingChecks().map((k) => k.label);
+            const key = `${projectRow!.key}-${item!.number}`;
             if (projectRow!.readinessPolicy === "block")
               throw new DomainError(
                 "validation",
-                `${projectRow!.key}-${item!.number} is not ready to start${failing.length ? `: outstanding checks: ${failing.join("; ")}` : ""}.`,
+                failing.length
+                  ? tr(
+                      "{item} is not ready to start: outstanding checks: {checks}.",
+                      { item: key, checks: failing.join("; ") },
+                    )
+                  : tr("{item} is not ready to start.", { item: key }),
               );
             override = failing;
           }
@@ -5065,7 +5139,7 @@ export async function applyMutation(
           if (item!.refinementState === null)
             throw new DomainError(
               "validation",
-              "This item has no specification to refine.",
+              tr("This item has no specification to refine."),
             );
           patch.refinementState = c.refinementState;
           log("refinement_changed", {
@@ -5099,7 +5173,9 @@ export async function applyMutation(
           if (projectRow!.estimateScale === "none")
             throw new DomainError(
               "validation",
-              `${projectRow!.name} does not estimate work in Lictory.`,
+              tr("{project} does not estimate work in Lictory.", {
+                project: projectRow!.name,
+              }),
             );
           rejectEstimate(projectRow!.estimateScale, c.estimate);
           if (iterationId && !movedIteration)
@@ -5119,7 +5195,7 @@ export async function applyMutation(
           if (c.assigneeId) {
             requireValue(
               people.find((m) => m.id === c.assigneeId),
-              "The assignee cannot see this project. Add them to it first.",
+              tr("The assignee cannot see this project. Add them to it first."),
             );
           }
           patch.assigneeId = c.assigneeId;
@@ -5146,7 +5222,7 @@ export async function applyMutation(
                   e.projectId === projectId &&
                   !e.archivedAt,
               ),
-              "The milestone is unavailable in this project.",
+              tr("The milestone is unavailable in this project."),
             );
           patch.milestoneId = c.milestoneId;
           log("milestone_changed", {
@@ -5165,7 +5241,7 @@ export async function applyMutation(
                   e.projectId === projectId &&
                   !e.archivedAt,
               ),
-              "A label is unavailable in this project.",
+              tr("A label is unavailable in this project."),
             );
           const current = before.find(
             (e) => e.type === "workItem" && e.id === workItemId,
@@ -5216,7 +5292,7 @@ export async function applyMutation(
         if (category === "done" || category === "canceled")
           throw new DomainError(
             "conflict",
-            "Reopen this item before accepting a new delivery scope.",
+            tr("Reopen this item before accepting a new delivery scope."),
           );
         if (item!.committedRevisionId === latest!.id) break;
         const failingChecks = await deliveryScopeChecks(
@@ -5289,7 +5365,7 @@ export async function applyMutation(
         if (c.beforeId && index === -1)
           throw new DomainError(
             "validation",
-            "The target item is not a sibling.",
+            tr("The target item is not a sibling."),
           );
         const prev = siblings[index - 1]?.position ?? 0;
         const next = siblings[index]?.position;
@@ -5331,7 +5407,7 @@ export async function applyMutation(
         if (c.afterId === workItemId || c.beforeId === workItemId)
           throw new DomainError(
             "validation",
-            "An item cannot be its own rank neighbour.",
+            tr("An item cannot be its own rank neighbour."),
           );
         const others = and(
           eq(s.workItem.organizationId, organizationId),
@@ -5352,14 +5428,14 @@ export async function applyMutation(
             ? null
             : requireValue(
                 neighbours.find((row) => row.id === id),
-                "The neighbouring item is unavailable.",
+                tr("The neighbouring item is unavailable."),
               ).rank;
         let low = neighbour(c.afterId);
         const high = neighbour(c.beforeId);
         if (low !== null && high !== null && low >= high)
           throw new DomainError(
             "validation",
-            "Place the item between neighbours that are already in order.",
+            tr("Place the item between neighbours that are already in order."),
           );
         // Ranks order as plain bytes, here as in every list.
         if (low === null && high === null)
@@ -5410,7 +5486,7 @@ export async function applyMutation(
         if (c.toId === workItemId)
           throw new DomainError(
             "validation",
-            "An item cannot relate to itself.",
+            tr("An item cannot relate to itself."),
           );
         // Relations may cross projects and teams, never organizations.
         const target = requireValue(
@@ -5426,7 +5502,7 @@ export async function applyMutation(
                 ),
               )
           )[0],
-          "The related item is unavailable.",
+          tr("The related item is unavailable."),
         );
         const existing = await tx
           .select({ id: s.workItemRelation.id })
@@ -5452,7 +5528,7 @@ export async function applyMutation(
         if (existing[0])
           throw new DomainError(
             "conflict",
-            `This relation already exists (${existing[0].id}).`,
+            tr("This relation already exists ({id}).", { id: existing[0].id }),
           );
         if (c.kind === "blocks") {
           const reverse = await tx
@@ -5469,7 +5545,7 @@ export async function applyMutation(
           if (reverse.length)
             throw new DomainError(
               "validation",
-              "These items already block each other the other way round.",
+              tr("These items already block each other the other way round."),
             );
         }
         await tx.insert(s.workItemRelation).values({
@@ -5507,7 +5583,7 @@ export async function applyMutation(
                 ),
               )
           )[0],
-          "The relation is unavailable.",
+          tr("The relation is unavailable."),
         );
         const [other] = await tx
           .select({ projectId: s.workItem.projectId })
@@ -5526,7 +5602,7 @@ export async function applyMutation(
           );
         const otherProjectId = requireValue(
           other,
-          "The relation is unavailable.",
+          tr("The relation is unavailable."),
         ).projectId;
         await tx
           .delete(s.workItemRelation)
@@ -5560,7 +5636,7 @@ export async function applyMutation(
           if (taken)
             throw new DomainError(
               "validation",
-              `A label named “${c.name}” already exists.`,
+              tr("A label named “{name}” already exists.", { name: c.name }),
             );
           await tx.insert(s.label).values({
             id: c.labelId,
@@ -5612,7 +5688,9 @@ export async function applyMutation(
           if (taken)
             throw new DomainError(
               "validation",
-              `A milestone named “${c.name}” already exists.`,
+              tr("A milestone named “{name}” already exists.", {
+                name: c.name,
+              }),
             );
           await tx.insert(s.milestone).values({
             id: c.milestoneId,
@@ -5717,7 +5795,9 @@ export async function applyMutation(
         if (item!.mainProtected)
           throw new DomainError(
             "conflict",
-            "This specification is ready. Use a branch and pull request to change main.",
+            tr(
+              "This specification is ready. Use a branch and pull request to change main.",
+            ),
           );
         await revision(c.title, c.content, c.summary);
         break;
@@ -5740,18 +5820,20 @@ export async function applyMutation(
           if (!branch || branch.name === "main")
             throw new DomainError(
               "not_found",
-              "This proposed change or its review is unavailable.",
+              tr("This proposed change or its review is unavailable."),
             );
           require(branch.authorId === userId ||
-            branch.collaboratorIds.includes(
-              userId,
-            ), "Only invited collaborators can edit this branch.");
+            branch.collaboratorIds.includes(userId), tr(
+            "Only invited collaborators can edit this branch.",
+          ));
         } else {
           requireCapability(capabilities, "editSpecifications");
           if (item!.mainProtected)
             throw new DomainError(
               "conflict",
-              "This specification is ready. Use a branch and pull request to change main.",
+              tr(
+                "This specification is ready. Use a branch and pull request to change main.",
+              ),
             );
         }
         await openSpecificationDraft(
@@ -5782,7 +5864,9 @@ export async function applyMutation(
         if (item!.mainProtected)
           throw new DomainError(
             "conflict",
-            "This specification is ready. Use a branch and pull request to change main.",
+            tr(
+              "This specification is ready. Use a branch and pull request to change main.",
+            ),
           );
         const cut = await sealedSpecificationDraft(
           tx,
@@ -5794,7 +5878,9 @@ export async function applyMutation(
           if (c.expectedSequence === draft.committedSequence)
             throw new DomainError(
               "validation",
-              `Nothing to save: the draft equals revision ${latest!.number}.`,
+              tr("Nothing to save: the draft equals revision {revision}.", {
+                revision: latest!.number,
+              }),
             );
           // Edits that cancel out: the cut is saved without a revision.
           await markSealed(tx, draft, {
@@ -5822,7 +5908,7 @@ export async function applyMutation(
         if (!typeOf(item!.typeId).hasSpecification && c.blocking)
           throw new DomainError(
             "validation",
-            "Plain work item comments cannot block readiness.",
+            tr("Plain work item comments cannot block readiness."),
           );
         let suggestionId: string | null = null;
         if (c.suggestionId) {
@@ -5830,12 +5916,12 @@ export async function applyMutation(
             before.find(
               (e) => e.type === "suggestion" && e.id === c.suggestionId,
             ),
-            "This suggestion is unavailable.",
+            tr("This suggestion is unavailable."),
           );
           if (target.type !== "suggestion")
             throw new DomainError(
               "conflict",
-              suggestionMachine.steps.discuss.refused as string,
+              tr(suggestionMachine.steps.discuss.refused as Message),
             );
           requireStep(suggestionMachine, target.status, "discuss");
           suggestionId = target.id;
@@ -5847,7 +5933,7 @@ export async function applyMutation(
           if (pr?.type !== "pullRequest")
             throw new DomainError(
               "forbidden",
-              specificationPullRequest.steps.discuss.refused as string,
+              tr(specificationPullRequest.steps.discuss.refused as Message),
             );
           requireStep(
             specificationPullRequest,
@@ -5855,11 +5941,11 @@ export async function applyMutation(
             "discuss",
             "forbidden",
           );
-          require(!c.suggestionId, "Choose one discussion context.");
+          require(!c.suggestionId, tr("Choose one discussion context."));
           require(Boolean(c.commitId) &&
             before.some(
               (e) => e.type === "specCommit" && e.id === c.commitId,
-            ), "Choose the commit this discussion concerns.", "validation");
+            ), tr("Choose the commit this discussion concerns."), "validation");
         }
         if (c.section.trim()) {
           let content = latest?.type === "revision" ? latest.content : "";
@@ -5878,7 +5964,9 @@ export async function applyMutation(
           if (sectionContent(content, c.section) === undefined)
             throw new DomainError(
               "validation",
-              `The section “${c.section}” is not in this text.`,
+              tr("The section “{section}” is not in this text.", {
+                section: c.section,
+              }),
             );
         }
         await tx.insert(s.thread).values({
@@ -5936,7 +6024,7 @@ export async function applyMutation(
           )
             throw new DomainError(
               "validation",
-              "Plain work item comments cannot block readiness.",
+              tr("Plain work item comments cannot block readiness."),
             );
           await tx
             .update(s.thread)
@@ -5978,7 +6066,7 @@ export async function applyMutation(
         if (c.replacement === latest?.content)
           throw new DomainError(
             "validation",
-            "This suggestion makes no content change.",
+            tr("This suggestion makes no content change."),
           );
         await tx.insert(s.suggestion).values({
           id: c.suggestionId,
@@ -6004,7 +6092,7 @@ export async function applyMutation(
           before.find(
             (e) => e.type === "suggestion" && e.id === c.suggestionId,
           ),
-          "This suggestion is unavailable.",
+          tr("This suggestion is unavailable."),
         );
         if (suggestion.type !== "suggestion") break;
         const isAuthor = suggestion.authorId === userId;
@@ -6050,12 +6138,12 @@ export async function applyMutation(
         };
         switch (c.type) {
           case "updateSuggestion": {
-            require(isAuthor, "Only the author can update a suggestion.");
+            require(isAuthor, tr("Only the author can update a suggestion."));
             requireStep(suggestionMachine, suggestion.status, "update");
             if (c.replacement === latest?.content)
               throw new DomainError(
                 "validation",
-                "This suggestion makes no content change.",
+                tr("This suggestion makes no content change."),
               );
             const rebased = suggestion.revisionId !== latest!.id;
             const changed = c.replacement !== suggestion.replacement;
@@ -6073,7 +6161,9 @@ export async function applyMutation(
               version,
             });
             if (changed && decisions.length)
-              await supersede(`Suggestion updated (version ${version})`);
+              await supersede(
+                tr("Suggestion updated (version {version})", { version }),
+              );
             if (changed || rebased || detailsChanged)
               log("suggestion_updated", {
                 suggestionId: suggestion.id,
@@ -6095,10 +6185,13 @@ export async function applyMutation(
                   : "returnToDraft",
             );
             if (c.status === "closed")
-              require(isAuthor ||
-                capabilities.editSpecifications, "Only the author or someone who can edit specifications can close a suggestion.");
+              require(isAuthor || capabilities.editSpecifications, tr(
+                "Only the author or someone who can edit specifications can close a suggestion.",
+              ));
             else
-              require(isAuthor, "Only the author can open or draft a suggestion.");
+              require(isAuthor, tr(
+                "Only the author can open or draft a suggestion.",
+              ));
             await patch({
               status: c.status,
               ...(c.status === "open" && !suggestion.openedAt
@@ -6127,14 +6220,13 @@ export async function applyMutation(
             // asked to accept would otherwise wait on its author: someone
             // who can accept it may take it themselves.
             require(isAuthor ||
-              (c.assigned &&
-                c.userId === userId &&
-                reviewers.length ===
-                  0), "Only the author can choose reviewers for a suggestion. Someone who can accept it may take one nobody is asked to accept yet.");
+              (c.assigned && c.userId === userId && reviewers.length === 0), tr(
+              "Only the author can choose reviewers for a suggestion. Someone who can accept it may take one nobody is asked to accept yet.",
+            ));
             requireStep(suggestionMachine, suggestion.status, "setReviewer");
             requireValue(
               people.find((m) => m.id === c.userId),
-              "That person cannot see this project.",
+              tr("That person cannot see this project."),
             );
             const existing = reviewers.find((r) => r.userId === c.userId);
             if (c.assigned) {
@@ -6142,11 +6234,14 @@ export async function applyMutation(
                 roster.disciplines,
                 c.userId,
                 projectId,
-              ), "Suggestion reviewers need a discipline in this project that can both edit specifications and be asked to review.", "validation");
+              ), tr(
+                "Suggestion reviewers need a discipline in this project that can both edit specifications and be asked to review.",
+              ), "validation");
               require(!isAuthor ||
                 c.userId !== userId ||
-                people.length ===
-                  1, "You cannot review your own suggestion.", "validation");
+                people.length === 1, tr(
+                "You cannot review your own suggestion.",
+              ), "validation");
               if (existing) break;
               await tx.insert(s.suggestionReviewer).values({
                 organizationId,
@@ -6178,19 +6273,25 @@ export async function applyMutation(
             break;
           }
           case "decideSuggestion": {
-            require(isReviewer, "Only an assigned reviewer can decide this suggestion.");
-            require(!isAuthor ||
-              people.length === 1, "You cannot review your own suggestion.");
+            require(isReviewer, tr(
+              "Only an assigned reviewer can decide this suggestion.",
+            ));
+            require(!isAuthor || people.length === 1, tr(
+              "You cannot review your own suggestion.",
+            ));
             requireStep(suggestionMachine, suggestion.status, "review");
             if (c.version !== suggestion.version)
               throw new DomainError(
                 "conflict",
-                `The suggestion changed (version ${suggestion.version}). Review the latest version.`,
+                tr(
+                  "The suggestion changed (version {version}). Review the latest version.",
+                  { version: suggestion.version },
+                ),
               );
             const mine = decisions.find((d) => d.reviewerId === userId);
             if (c.decision === "revoke") {
               if (!mine) break;
-              await supersede("Reviewer revoked their decision", userId);
+              await supersede(tr("Reviewer revoked their decision"), userId);
               log("suggestion_decision_revoked", {
                 suggestionId: suggestion.id,
                 version: suggestion.version,
@@ -6201,7 +6302,7 @@ export async function applyMutation(
               c.decision === "approve" ? "approved" : "changes_requested";
             if (mine?.decision === decision && mine.version === c.version)
               break;
-            if (mine) await supersede("Reviewer decision changed", userId);
+            if (mine) await supersede(tr("Reviewer decision changed"), userId);
             await tx.insert(s.suggestionDecision).values({
               organizationId,
               workItemId: workItemId!,
@@ -6223,9 +6324,12 @@ export async function applyMutation(
             break;
           }
           case "mergeSuggestion": {
-            require(isReviewer, "Only an assigned reviewer can merge this suggestion.");
-            require(!isAuthor ||
-              people.length === 1, "You cannot merge your own suggestion.");
+            require(isReviewer, tr(
+              "Only an assigned reviewer can merge this suggestion.",
+            ));
+            require(!isAuthor || people.length === 1, tr(
+              "You cannot merge your own suggestion.",
+            ));
             // Merging writes the mainline: the reviewer must still hold
             // the editing capability they were chosen for.
             requireCapability(capabilities, "editSpecifications");
@@ -6235,12 +6339,17 @@ export async function applyMutation(
             if (item!.mainProtected)
               throw new DomainError(
                 "conflict",
-                "This specification is ready. Use a branch and pull request to change main.",
+                tr(
+                  "This specification is ready. Use a branch and pull request to change main.",
+                ),
               );
             if (suggestion.revisionId !== latest?.id)
               throw new DomainError(
                 "conflict",
-                `The specification moved to revision ${latest?.number}. The author must update the suggestion before it can be merged.`,
+                tr(
+                  "The specification moved to revision {revision}. The author must update the suggestion before it can be merged.",
+                  { revision: latest?.number ?? 0 },
+                ),
                 latest?.id,
               );
             const approved = decisions.filter(
@@ -6250,8 +6359,10 @@ export async function applyMutation(
                 reviewers.some((r) => r.userId === d.reviewerId) &&
                 (d.reviewerId !== suggestion.authorId || people.length === 1),
             );
-            require(approved.length >
-              0, `Version ${suggestion.version} needs at least one reviewer approval before merging.`, "validation");
+            require(approved.length > 0, tr(
+              "Version {version} needs at least one reviewer approval before merging.",
+              { version: suggestion.version },
+            ), "validation");
             const blocking = before.filter(
               (e) =>
                 e.type === "thread" &&
@@ -6259,12 +6370,18 @@ export async function applyMutation(
                 e.status === "open" &&
                 e.blocking,
             );
-            require(blocking.length ===
-              0, `${blocking.length} blocking ${blocking.length === 1 ? "discussion" : "discussions"} on this suggestion must be resolved before merging.`, "validation");
+            require(blocking.length === 0, blocking.length === 1
+              ? tr(
+                  "1 blocking discussion on this suggestion must be resolved before merging.",
+                )
+              : tr(
+                  "{count} blocking discussions on this suggestion must be resolved before merging.",
+                  { count: blocking.length },
+                ), "validation");
             if (suggestion.replacement === latest.content)
               throw new DomainError(
                 "validation",
-                "This suggestion makes no content change.",
+                tr("This suggestion makes no content change."),
               );
             const mergedRevisionId = await revision(
               latest.title,
@@ -6297,14 +6414,17 @@ export async function applyMutation(
               d.projectId === projectId &&
               !d.archivedAt,
           ),
-          "The reviewing discipline is unavailable in this project.",
+          tr("The reviewing discipline is unavailable in this project."),
         );
-        require(discipline.capabilities
-          .review, `${discipline.name} cannot be asked to review. A project administrator can change the discipline's capabilities.`, "validation");
+        require(discipline.capabilities.review, tr(
+          "{discipline} cannot be asked to review. A project administrator can change the discipline's capabilities.",
+          { discipline: discipline.name },
+        ), "validation");
         if (c.userId)
-          require(discipline.userIds.includes(
-            c.userId,
-          ), `The chosen reviewer is not a member of ${discipline.name}.`, "validation");
+          require(discipline.userIds.includes(c.userId), tr(
+            "The chosen reviewer is not a member of {discipline}.",
+            { discipline: discipline.name },
+          ), "validation");
         // Asking the same target twice on one revision adds no reviewer: one
         // person would satisfy both requests. Naming another member of the
         // discipline does add one (two reviews, two approvals).
@@ -6325,8 +6445,20 @@ export async function applyMutation(
             ),
         );
         require(!asked, c.userId
-          ? `${people.find((m) => m.id === c.userId)?.name ?? "This person"} is already asked to review revision ${latest!.number} for ${discipline.name}.`
-          : `Anyone in ${discipline.name} is already asked to review revision ${latest!.number}. To add a reviewer, name a member of ${discipline.name}.`, "conflict");
+          ? tr(
+              "{name} is already asked to review revision {revision} for {discipline}.",
+              {
+                name:
+                  people.find((m) => m.id === c.userId)?.name ??
+                  tr("This person"),
+                revision: latest!.number,
+                discipline: discipline.name,
+              },
+            )
+          : tr(
+              "Anyone in {discipline} is already asked to review revision {revision}. To add a reviewer, name a member of {discipline}.",
+              { discipline: discipline.name, revision: latest!.number },
+            ), "conflict");
         await tx.insert(s.review).values({
           id: c.reviewId,
           ...context,
@@ -6363,7 +6495,7 @@ export async function applyMutation(
         if (review.type !== "review")
           throw new DomainError(
             "conflict",
-            reviewMachine.steps.cancel.refused as string,
+            tr(reviewMachine.steps.cancel.refused as Message),
           );
         requireStep(reviewMachine, review.status as ReviewStatus, "cancel");
         await tx
@@ -6388,7 +6520,7 @@ export async function applyMutation(
         if (review.type !== "review" || review.revisionId !== latest?.id)
           throw new DomainError(
             "conflict",
-            "Request a review of the current revision.",
+            tr("Request a review of the current revision."),
             latest?.id,
           );
         const decision =
@@ -6414,7 +6546,7 @@ export async function applyMutation(
         if (!canReviewSpecification)
           throw new DomainError(
             "forbidden",
-            "Only an assigned reviewer can decide this review.",
+            tr("Only an assigned reviewer can decide this review."),
           );
         await tx
           .update(s.approval)
@@ -6422,7 +6554,7 @@ export async function applyMutation(
             status: "revoked",
             endedAt: now,
             endedById: userId,
-            endReason: "Reviewer decision changed",
+            endReason: tr("Reviewer decision changed"),
           })
           .where(
             and(
@@ -6473,9 +6605,16 @@ export async function applyMutation(
         if (!check?.signOff)
           throw new DomainError(
             "validation",
-            "This item has no such sign-off. Its readiness checks may have changed; reload it and try again.",
+            tr(
+              "This item has no such sign-off. Its readiness checks may have changed; reload it and try again.",
+            ),
           );
         const eligible = check.signOff.disciplineIds;
+        const names = eligible.map(
+          (id) =>
+            roster.disciplines.find((d) => d.id === id)?.name ??
+            tr("a former discipline"),
+        );
         require(roster.disciplines.some(
           (d) =>
             d.projectId === projectId &&
@@ -6483,14 +6622,20 @@ export async function applyMutation(
             d.userIds.includes(userId) &&
             (eligible.length === 0 || eligible.includes(d.id)),
         ), eligible.length
-          ? `Only members of ${eligible
-              .map(
-                (id) =>
-                  roster.disciplines.find((d) => d.id === id)?.name ??
-                  "a former discipline",
-              )
-              .join(" or ")} can sign off “${check.label}”.`
-          : `Only people holding a discipline in this project can sign off “${check.label}”.`);
+          ? names.length > 1
+            ? tr("Only members of {names} or {last} can sign off “{check}”.", {
+                names: names.slice(0, -1).join(" or "),
+                last: names.at(-1)!,
+                check: check.label,
+              })
+            : tr("Only members of {discipline} can sign off “{check}”.", {
+                discipline: names.join(""),
+                check: check.label,
+              })
+          : tr(
+              "Only people holding a discipline in this project can sign off “{check}”.",
+              { check: check.label },
+            ));
         const [existing] = await tx
           .select()
           .from(s.readinessSignOff)
@@ -6515,7 +6660,10 @@ export async function applyMutation(
           if (existing)
             throw new DomainError(
               "conflict",
-              `“${check.label}” is already signed off for revision ${latest!.number}.`,
+              tr("“{check}” is already signed off for revision {revision}.", {
+                check: check.label,
+                revision: latest!.number,
+              }),
             );
           await tx.insert(s.readinessSignOff).values({
             organizationId,
@@ -6529,7 +6677,10 @@ export async function applyMutation(
           if (!existing)
             throw new DomainError(
               "conflict",
-              `“${check.label}” has no sign-off to withdraw for revision ${latest!.number}.`,
+              tr(
+                "“{check}” has no sign-off to withdraw for revision {revision}.",
+                { check: check.label, revision: latest!.number },
+              ),
             );
           await tx
             .update(s.readinessSignOff)
@@ -6724,7 +6875,9 @@ export async function applyMutation(
         if (next === "ready") requireStep(refinementMachine, "ready", "move");
         throw new DomainError(
           "conflict",
-          "This item does not meet its readiness checks, so it cannot stay ready.",
+          tr(
+            "This item does not meet its readiness checks, so it cannot stay ready.",
+          ),
         );
       }
       if (next) {
@@ -6986,7 +7139,7 @@ export async function itemSummaries(
           ),
         )
     )[0],
-    "This project is unavailable.",
+    tr("This project is unavailable."),
   );
   return (
     await readScope(tx, { organizationId, projectId }, [], {
@@ -7040,7 +7193,9 @@ export async function scopeChanges(
           eq(s.project.id, projectId),
         ),
       )
-      .then((rows) => requireValue(rows[0], "This project is unavailable.")),
+      .then((rows) =>
+        requireValue(rows[0], tr("This project is unavailable.")),
+      ),
     tx
       .select({ parentId: s.workItem.parentId })
       .from(s.workItem)
@@ -7275,7 +7430,7 @@ export async function readinessHistory(
             ),
           )
       )[0],
-      "This project is unavailable.",
+      tr("This project is unavailable."),
     );
     const rows = await tx
       .select()
@@ -7310,7 +7465,7 @@ export async function readinessPreview(
       const roster = await directory(tx, userId, organizationId);
       const project = requireValue(
         roster.projects.find((p) => p.id === projectId),
-        "This project is unavailable.",
+        tr("This project is unavailable."),
       );
       const draft = normalizeReadinessRules(roster, projectId, input);
       const rows = await tx
@@ -7412,7 +7567,7 @@ export async function iterationReport(
             ),
           )
       )[0],
-      "The sprint is unavailable.",
+      tr("The sprint is unavailable."),
     );
     const { series, totals } = await iterationReportRows(
       tx,

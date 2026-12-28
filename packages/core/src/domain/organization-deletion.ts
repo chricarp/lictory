@@ -13,6 +13,7 @@ import { assertTwoFactorSatisfied } from "@lictory/core/domain/two-factor-policy
 import { queueNotifications } from "@lictory/core/notifications/events";
 import { StorageConfigurationError } from "@lictory/core/storage/errors";
 import type { ObjectStorage } from "@lictory/core/storage/s3";
+import { tr } from "@lictory/core/i18n/text";
 
 // Organization deletion. An owner schedules it; the organization is locked
 // for a grace period (owners can still export its data and cancel); then the
@@ -70,12 +71,14 @@ async function requireOwner(tx: Tx, userId: string, organizationId: string) {
   if (!row)
     throw new DomainError(
       "forbidden",
-      "You are not a member of this organization.",
+      tr("You are not a member of this organization."),
     );
   if (!isOwnerRole(row.role))
     throw new DomainError(
       "forbidden",
-      "Only an owner of the organization can delete it or cancel its deletion.",
+      tr(
+        "Only an owner of the organization can delete it or cancel its deletion.",
+      ),
     );
   await assertTwoFactorSatisfied(tx, userId, organizationId);
   return row;
@@ -110,7 +113,10 @@ export async function scheduleOrganizationDeletion(
     if (input.confirmation.trim().toLowerCase() !== owner.slug.toLowerCase())
       throw new DomainError(
         "validation",
-        `Type the organization's handle, ${owner.slug}, to confirm the deletion.`,
+        tr(
+          "Type the organization's handle, {handle}, to confirm the deletion.",
+          { handle: owner.slug },
+        ),
       );
     const now = input.now ?? new Date();
     const deleteAfter = new Date(now.getTime() + input.graceDays * DAY_MS);
@@ -186,7 +192,7 @@ export async function cancelOrganizationDeletion(
     if (row.status !== "scheduled")
       throw new DomainError(
         "conflict",
-        "The deletion has started and can no longer be cancelled.",
+        tr("The deletion has started and can no longer be cancelled."),
       );
     await tx
       .delete(s.organizationDeletion)
@@ -428,7 +434,10 @@ export async function processOrganizationDeletions(
       leaseUntil: new Date(now().getTime() + RETRY_MS),
       error: (error instanceof DeletionBlocked
         ? message
-        : `The last attempt failed (${message}). Lictory retries automatically; the worker log has the details (organization_deletion.failed).`
+        : tr(
+            "The last attempt failed ({error}). Lictory retries automatically; the worker log has the details (organization_deletion.failed).",
+            { error: message },
+          )
       ).slice(0, 1000),
     });
     return { claimed: 1, deleted: 0, failed: 1 };
@@ -494,7 +503,10 @@ async function deleteFiles(
         .from(s.fileObject)
         .where(eq(s.fileObject.organizationId, job.organizationId));
       throw new DeletionBlocked(
-        `The organization has ${Number(count?.total ?? page.length)} stored files, but the worker has no file storage configured, so they cannot be deleted. Give the worker the same S3_* or R2_* settings as the API; the deletion retries automatically.`,
+        tr(
+          "The organization has {count} stored files, but the worker has no file storage configured, so they cannot be deleted. Give the worker the same S3_* or R2_* settings as the API; the deletion retries automatically.",
+          { count: Number(count?.total ?? page.length) },
+        ),
       );
     }
     for (const file of page) {

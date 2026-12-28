@@ -26,6 +26,7 @@ import { derivedId, startSessionIn } from "@lictory/core/factory/sessions";
 import { firstLine } from "@lictory/core/factory/title";
 import type { ModelChoice } from "@lictory/machine-protocol/events";
 import { typeLevels } from "@lictory/core/lib/work-items";
+import { tr } from "@lictory/core/i18n/text";
 
 // A Factory task (docs/internals/parts.md#a-task-is-a-work-item): one plain
 // work item and the agent session that works on it, created together. The
@@ -74,7 +75,7 @@ export async function startTask(
   const { organizationId, mutationId } = input;
   const prompt = input.prompt.trim();
   if (!prompt)
-    throw new DomainError("validation", "Tell the agent what to do.");
+    throw new DomainError("validation", tr("Tell the agent what to do."));
   const events: SessionThreadEvent[] = [];
   const result = await db.transaction(async (tx) => {
     assertAgentOrganization(actor.agentScope, organizationId);
@@ -114,7 +115,7 @@ export async function startTask(
           again.prompt !== prompt ||
           again.workItemId !== mutationId)
       )
-        throw new DomainError("conflict", "This task id is already used.");
+        throw new DomainError("conflict", tr("This task id is already used."));
       if (!again) await checkRoom(tx, tree);
       const [agent] = await tx
         .select()
@@ -123,7 +124,7 @@ export async function startTask(
       if (agent?.kind !== "runner" || !toolOf(agent.harness))
         throw new DomainError(
           "validation",
-          "Choose an agent that runs on a machine.",
+          tr("Choose an agent that runs on a machine."),
         );
     }
     const { typeId, statusId, parentId } = await taskPlace(
@@ -244,10 +245,14 @@ async function taskProject(
   throw new DomainError(
     "validation",
     candidates.length
-      ? `Choose the project this task belongs to: ${candidates.map((p) => p.name).join(", ")}.`
+      ? tr("Choose the project this task belongs to: {projects}.", {
+          projects: candidates.map((p) => p.name).join(", "),
+        })
       : served
-        ? "Connect this repository to a project first, in the project's settings."
-        : "Create a project first.",
+        ? tr(
+            "Connect this repository to a project first, in the project's settings.",
+          )
+        : tr("Create a project first."),
     undefined,
     "choose_project",
   );
@@ -312,7 +317,7 @@ export async function taskPlace(
   if (parents.length && !parentId)
     throw new DomainError(
       "validation",
-      "Enable a plain type below the lead's work item, such as Subtask.",
+      tr("Enable a plain type below the lead's work item, such as Subtask."),
     );
   const plain = types
     .filter((t) => t.level < ceiling && !t.hasSpecification && !t.archivedAt)
@@ -324,7 +329,9 @@ export async function taskPlace(
   if (!plain)
     throw new DomainError(
       "validation",
-      "This project has no plain work item type for agent tasks. Turn on Task in the project's settings → Types.",
+      tr(
+        "This project has no plain work item type for agent tasks. Turn on Task in the project's settings → Types.",
+      ),
     );
   const [status] = await tx
     .select({ id: s.workflowStatus.id })
@@ -342,7 +349,9 @@ export async function taskPlace(
   if (!status)
     throw new DomainError(
       "validation",
-      "This project has no in-progress status. Add one in the project's settings → Workflow.",
+      tr(
+        "This project has no in-progress status. Add one in the project's settings → Workflow.",
+      ),
     );
   return { typeId: plain.id, statusId: status.id, parentId };
 }

@@ -32,6 +32,7 @@ import type {
   ItemReviewContext,
   PullRequestContext,
 } from "@lictory/core/ai/context";
+import { tr } from "@lictory/core/i18n/text";
 
 // What the model may return. Every field is required (nullable instead of
 // optional) so providers with strict structured output accept the schema. The
@@ -204,7 +205,7 @@ export async function generateStructured<T>(
     prompt: string;
   },
   call: AnalyzerCall = {},
-  again = "Run the review again",
+  again = tr("Run the review again"),
 ): Promise<T> {
   try {
     const { output } = await generateText({
@@ -236,7 +237,7 @@ const mentions = (text: string, ...patterns: RegExp[]) =>
 
 // Actionable, secret-free messages; raw provider bodies never reach users
 // (they are only matched against known failure shapes). `again` names the
-// person's next step ("Retry", "Run the review again").
+// person's next step ("Try again", "Run the review again"), written with `tr`.
 export function describeProviderError(
   error: unknown,
   again: string,
@@ -248,7 +249,7 @@ export function describeProviderError(
     service?: string;
   } = aiProvider() ?? substituted,
 ) {
-  const service = config.service ?? "AI provider";
+  const service = config.service ?? tr("AI provider");
   const model = config.modelSetting ?? "LICTORY_AI_MODEL";
   const url = config.urlSetting ?? "LICTORY_AI_BASE_URL";
   // Our own explanations (Microsoft Entra sign-in, refused endpoints) are
@@ -272,13 +273,30 @@ export function describeProviderError(
   const keySetting = config.keySetting ?? "LICTORY_AI_API_KEY";
   const body = `${e?.message ?? ""} ${e?.responseBody ?? ""}`;
   if (e?.statusCode === 401 || e?.statusCode === 403)
-    return `The ${service} rejected the configured credentials. Ask an administrator to check ${keySetting}.`;
+    return tr(
+      "The {service} rejected the configured credentials. Ask an administrator to check {setting}.",
+      { service, setting: keySetting },
+    );
   if (e?.statusCode === 404)
     return config.provider === "azure"
-      ? `The configured Azure deployment is unavailable. Ask an administrator to check ${model} (the deployment name) and ${url}.`
-      : `The configured model is unavailable. Ask an administrator to check ${model}${explicit && config.provider !== "openai" ? ` and ${url}` : ""}.`;
+      ? tr(
+          "The configured Azure deployment is unavailable. Ask an administrator to check {modelSetting} (the deployment name) and {urlSetting}.",
+          { modelSetting: model, urlSetting: url },
+        )
+      : explicit && config.provider !== "openai"
+        ? tr(
+            "The configured model is unavailable. Ask an administrator to check {modelSetting} and {urlSetting}.",
+            { modelSetting: model, urlSetting: url },
+          )
+        : tr(
+            "The configured model is unavailable. Ask an administrator to check {modelSetting}.",
+            { modelSetting: model },
+          );
   if (e?.statusCode === 429)
-    return `The ${service} is rate limiting requests. ${again} in a few minutes.`;
+    return tr(
+      "The {service} is rate limiting requests. {again} in a few minutes.",
+      { service, again },
+    );
   if (e?.statusCode === 400 || e?.statusCode === 422) {
     if (
       mentions(
@@ -287,7 +305,9 @@ export function describeProviderError(
         /not support|unsupported|not allowed/i,
       )
     )
-      return "The configured AI model does not support tool calls, which Litto needs. Ask an administrator to choose a model with tool support (sudo lictory ai check, or Check connection in the admin console, tests it).";
+      return tr(
+        "The configured AI model does not support tool calls, which Litto needs. Ask an administrator to choose a model with tool support (sudo lictory ai check, or Check connection in the admin console, tests it).",
+      );
     if (
       mentions(
         body,
@@ -296,27 +316,54 @@ export function describeProviderError(
       )
     )
       return config.provider === "openai-compatible"
-        ? "The AI endpoint does not accept JSON schema output. Ask an administrator to set LICTORY_AI_STRUCTURED_OUTPUT=json-object or choose a model that supports it."
-        : "The configured AI model does not support structured output. Ask an administrator to choose a model that does.";
+        ? tr(
+            "The AI endpoint does not accept JSON schema output. Ask an administrator to set LICTORY_AI_STRUCTURED_OUTPUT=json-object or choose a model that supports it.",
+          )
+        : tr(
+            "The configured AI model does not support structured output. Ask an administrator to choose a model that does.",
+          );
     if (
       mentions(
         body,
         /context|too long|too many tokens|maximum.*(?:length|tokens)|num_ctx/i,
       )
     )
-      return `The request is longer than the AI model accepts. ${again} with less content, or ask an administrator to raise the model's context length.`;
+      return tr(
+        "The request is longer than the AI model accepts. {again} with less content, or ask an administrator to raise the model's context length.",
+        { again },
+      );
   }
   if (e?.name?.includes("NoObjectGenerated") || e?.name?.includes("NoOutput"))
-    return `The model did not return a valid result. ${again}.`;
+    return tr("The model did not return a valid result. {again}.", { again });
   if (e?.name?.includes("Timeout") || e?.name === "AbortError")
-    return `The ${service} did not answer in time. ${again}.`;
+    return tr("The {service} did not answer in time. {again}.", {
+      service,
+      again,
+    });
   // No response at all: the server could not connect to the provider.
   if (APICallError.isInstance(last) && last.statusCode === undefined)
     return /\/\/host\.docker\.internal[:/]/.test(config.baseURL) &&
       !hostModelServer()
-      ? `This server could not reach the ${service} on this machine. ${again} later, or ask an administrator to set LICTORY_HOST_MODEL_SERVER=true on the server (sudo lictory config set LICTORY_HOST_MODEL_SERVER=true) and check that the model server listens on 0.0.0.0.`
+      ? tr(
+          "This server could not reach the {service} on this machine. {again} later, or ask an administrator to set LICTORY_HOST_MODEL_SERVER=true on the server (sudo lictory config set LICTORY_HOST_MODEL_SERVER=true) and check that the model server listens on 0.0.0.0.",
+          { service, again },
+        )
       : isLoopbackUrl(config.baseURL)
-        ? `This server could not reach the ${service}. ${again} later, or ask an administrator to check ${url}: it points at localhost, which inside a container is the container itself, not the server.`
-        : `This server could not reach the ${service}. ${again} later, or ask an administrator to check the server's network access to the provider${explicit ? ` (${url})` : ""}.`;
-  return `The ${service} could not complete the request. ${again} shortly.`;
+        ? tr(
+            "This server could not reach the {service}. {again} later, or ask an administrator to check {urlSetting}: it points at localhost, which inside a container is the container itself, not the server.",
+            { service, again, urlSetting: url },
+          )
+        : explicit
+          ? tr(
+              "This server could not reach the {service}. {again} later, or ask an administrator to check the server's network access to the provider ({urlSetting}).",
+              { service, again, urlSetting: url },
+            )
+          : tr(
+              "This server could not reach the {service}. {again} later, or ask an administrator to check the server's network access to the provider.",
+              { service, again },
+            );
+  return tr("The {service} could not complete the request. {again} shortly.", {
+    service,
+    again,
+  });
 }

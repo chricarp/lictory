@@ -5,6 +5,7 @@ import type { Tx } from "@lictory/core/domain/service";
 import { memberEntity } from "@lictory/core/factory/entities";
 import { upsertEntity, type SessionRow } from "@lictory/core/factory/store";
 import type { SessionAgent } from "@lictory/machine-protocol/events";
+import { tr } from "@lictory/core/i18n/text";
 
 const table = s.sessionMember;
 const current = (session: SessionRow) =>
@@ -27,20 +28,22 @@ export async function targetMember(
   if (!row)
     throw new DomainError(
       "not_found",
-      "This agent is no longer in the session. Choose a current agent.",
+      tr("This agent is no longer in the session. Choose a current agent."),
     );
   const member = row.data;
   if (action === "message" && member.kind === "subagent")
     throw new DomainError(
       "validation",
-      "The coding tool controls this subagent. Send your message to its parent instead.",
+      tr(
+        "The coding tool controls this subagent. Send your message to its parent instead.",
+      ),
     );
   if (!(action === "message" ? member.canMessage : member.canStop))
     throw new DomainError(
       "conflict",
       action === "message"
-        ? "This agent cannot receive a message now."
-        : "This agent cannot be stopped separately now.",
+        ? tr("This agent cannot receive a message now.")
+        : tr("This agent cannot be stopped separately now."),
     );
   return member;
 }

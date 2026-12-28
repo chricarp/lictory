@@ -137,6 +137,7 @@ import {
   leadOf,
 } from "@lictory/core/factory/task-tree";
 import { queueNotifications } from "@lictory/core/notifications/events";
+import { tr } from "@lictory/core/i18n/text";
 
 // Agent sessions (docs/internals/factory.md#sessions): one run of an agent on
 // one task. People start and steer them through capabilities; runners claim
@@ -157,7 +158,7 @@ const MAX_PROMPT = 20_000;
 const MAX_MESSAGE = 8_000;
 
 const notFound = () =>
-  new DomainError("not_found", "This agent session does not exist.");
+  new DomainError("not_found", tr("This agent session does not exist."));
 
 // --------------------------------------------------------------- helpers
 
@@ -291,8 +292,11 @@ export async function steerable(
     throw new DomainError(
       "forbidden",
       only || !session.projectId
-        ? `Only the person who started this session or ${agent.name}'s owner can do this.`
-        : "Only the members of this session's project can steer it.",
+        ? tr(
+            "Only the person who started this session or {agent}'s owner can do this.",
+            { agent: agent.name },
+          )
+        : tr("Only the members of this session's project can steer it."),
     );
   return { session, agent, membership };
 }
@@ -483,6 +487,21 @@ async function workingSessions(
   return row?.count ?? 0;
 }
 
+// Who started a session, or continued an earlier one, as its log says it.
+function startedText(
+  by:
+    { starter: "person"; name: string } | { starter: "policy"; policy: string },
+  continues: boolean,
+) {
+  if (by.starter === "policy")
+    return continues
+      ? tr("The {policy} continued an earlier session.", { policy: by.policy })
+      : tr("The {policy} started the session.", { policy: by.policy });
+  return continues
+    ? tr("{name} continued an earlier session.", { name: by.name })
+    : tr("{name} started the session.", { name: by.name });
+}
+
 // Checks that `userId` may start a session with this agent now.
 async function assertCanStart(
   tx: Tx,
@@ -493,7 +512,9 @@ async function assertCanStart(
   if (agent.archivedAt)
     throw new DomainError(
       "conflict",
-      `${agent.name} is archived. Restore it to start sessions.`,
+      tr("{agent} is archived. Restore it to start sessions.", {
+        agent: agent.name,
+      }),
       undefined,
       "invalid_state",
     );
@@ -503,13 +524,21 @@ async function assertCanStart(
     throw new DomainError(
       "validation",
       agent.kind === "external"
-        ? `${agent.name} is an external agent: it connects through its own MCP client and runs no sessions here.`
-        : "Lictory Intelligence runs its reviews itself; it has no sessions.",
+        ? tr(
+            "{agent} is an external agent: it connects through its own MCP client and runs no sessions here.",
+            { agent: agent.name },
+          )
+        : tr(
+            "Lictory Intelligence runs its reviews itself; it has no sessions.",
+          ),
     );
   if (agent.ownerId !== userId && !agent.shared)
     throw new DomainError(
       "forbidden",
-      `${agent.name} is private to its owner. Ask them to share it with the organization or start the session for you.`,
+      tr(
+        "{agent} is private to its owner. Ask them to share it with the organization or start the session for you.",
+        { agent: agent.name },
+      ),
     );
   // The agent acts as its owner, who must still belong to the organization.
   const owner = await authorize(tx, agent.ownerId, agent.organizationId).catch(
@@ -518,7 +547,10 @@ async function assertCanStart(
   if (!owner)
     throw new DomainError(
       "conflict",
-      `${agent.name}'s owner is no longer a member of this organization, so it cannot act. Archive it or create a new agent.`,
+      tr(
+        "{agent}'s owner is no longer a member of this organization, so it cannot act. Archive it or create a new agent.",
+        { agent: agent.name },
+      ),
     );
   await requireAgentsMayWork(tx, agent.organizationId);
   // A hosted agent's model is Lictory Intelligence's: without it the
@@ -535,7 +567,10 @@ function takesFiles(agent: typeof s.agent.$inferSelect) {
   if (agent.kind === "hosted")
     throw new DomainError(
       "validation",
-      `${agent.name} works in Lictory and cannot open files. Remove them, or choose an agent that works on a machine.`,
+      tr(
+        "{agent} works in Lictory and cannot open files. Remove them, or choose an agent that works on a machine.",
+        { agent: agent.name },
+      ),
     );
 }
 
@@ -630,7 +665,10 @@ export async function startSessionIn(
         existing.requestedById !== actor.userId ||
         existing.startedBySessionId !== (task?.lead.id ?? null)
       )
-        throw new DomainError("conflict", "This session id is already used.");
+        throw new DomainError(
+          "conflict",
+          tr("This session id is already used."),
+        );
       return sessionEntity(existing, []);
     }
     const [agent] = await tx
@@ -643,7 +681,7 @@ export async function startSessionIn(
         ),
       );
     if (!agent)
-      throw new DomainError("not_found", "This agent does not exist.");
+      throw new DomainError("not_found", tr("This agent does not exist."));
     const chosenModel = input.model
       ? await resolveModel(tx, agent, actor.userId, input.model)
       : input.model === undefined
@@ -652,11 +690,14 @@ export async function startSessionIn(
     await assertCanStart(tx, actor.userId, agent, chosenModel);
     const words = input.prompt.trim();
     if (!words && !(options.onItem && input.workItemId))
-      throw new DomainError("validation", "Tell the agent what to do.");
+      throw new DomainError("validation", tr("Tell the agent what to do."));
     if (words.length > MAX_PROMPT)
       throw new DomainError(
         "validation",
-        `Keep the instructions under ${MAX_PROMPT.toLocaleString("en")} characters; link to the work item or a page for the rest.`,
+        tr(
+          "Keep the instructions under {limit} characters; link to the work item or a page for the rest.",
+          { limit: MAX_PROMPT.toLocaleString("en") },
+        ),
       );
     let item:
       | {
@@ -687,7 +728,10 @@ export async function startSessionIn(
           ),
         );
       if (!found)
-        throw new DomainError("not_found", "This work item is unavailable.");
+        throw new DomainError(
+          "not_found",
+          tr("This work item is unavailable."),
+        );
       item = { ...found, key: `${found.key}-${found.number}` };
       // Within the agent's scope, and the calling agent's.
       assertAgentProject(
@@ -734,12 +778,17 @@ export async function startSessionIn(
     )
       throw new DomainError(
         "validation",
-        `${agent.name} works in Lictory and has no repository; use an agent that works on a machine to change code.`,
+        tr(
+          "{agent} works in Lictory and has no repository; use an agent that works on a machine to change code.",
+          { agent: agent.name },
+        ),
       );
     if (hosted && input.runnerId)
       throw new DomainError(
         "validation",
-        `${agent.name} works in Lictory, not on a machine.`,
+        tr("{agent} works in Lictory, not on a machine.", {
+          agent: agent.name,
+        }),
       );
     if (repositoryUrl) {
       const problem = repositoryProblem(repositoryUrl);
@@ -751,12 +800,12 @@ export async function startSessionIn(
       : (present(input.branch) ??
         defaultBranch(agent, sessionId, item ?? null));
     if (branch !== null && !branchShape.test(branch))
-      throw new DomainError("validation", "That branch name is not valid.");
+      throw new DomainError("validation", tr("That branch name is not valid."));
     const baseBranch = present(input.baseBranch);
     if (baseBranch && !branchShape.test(baseBranch))
       throw new DomainError(
         "validation",
-        "That base branch name is not valid.",
+        tr("That base branch name is not valid."),
       );
     // No channel to report to while Work & Spaces is off.
     let channelId = parts.work ? present(input.channelId) : null;
@@ -780,7 +829,9 @@ export async function startSessionIn(
       if (!options.trustedChannel)
         throw new DomainError(
           "validation",
-          "Work in a members-only project is reported in the project's own channels. Choose one of them.",
+          tr(
+            "Work in a members-only project is reported in the project's own channels. Choose one of them.",
+          ),
         );
       channelId = null;
     }
@@ -799,7 +850,9 @@ export async function startSessionIn(
         if (!access.canPost)
           throw new DomainError(
             "forbidden",
-            "Join the channel (and make sure it is not archived) to start a session in its thread.",
+            tr(
+              "Join the channel (and make sure it is not archived) to start a session in its thread.",
+            ),
           );
       }
       if (threadRootMessageId) {
@@ -814,7 +867,10 @@ export async function startSessionIn(
             ),
           );
         if (!root)
-          throw new DomainError("not_found", "This message is unavailable.");
+          throw new DomainError(
+            "not_found",
+            tr("This message is unavailable."),
+          );
         threadRootMessageId = root.threadRootId ?? threadRootMessageId;
       } else threadRootMessageId = sessionCardId(sessionId);
     } else threadRootMessageId = null;
@@ -834,11 +890,14 @@ export async function startSessionIn(
           ),
         );
       if (!runner || runner.hosted)
-        throw new DomainError("validation", "That machine is unavailable.");
+        throw new DomainError("validation", tr("That machine is unavailable."));
       if (runner.ownerId && runner.ownerId !== agent.ownerId)
         throw new DomainError(
           "forbidden",
-          `${runner.name} is a personal machine; it only runs its owner's agents.`,
+          tr(
+            "{machine} is a personal machine; it only runs its owner's agents.",
+            { machine: runner.name },
+          ),
         );
     }
     // Refuses a repository its project may not use before anything is queued.
@@ -974,11 +1033,6 @@ export async function startSessionIn(
     const requester = await memberName(tx, actor.userId);
     const policy = input.startedByPolicy ?? null;
     const duty = input.startedByResponsibility ?? null;
-    const starter = policy
-      ? `The ${policyStarter(policy, await memberName(tx, policy.setById))}`
-      : duty
-        ? responsibilityStarter(duty, await memberName(tx, duty.setById))
-        : requester;
     // The task is a person's message only when a person wrote it now; what
     // Lictory adds (where it was asked, a policy's instructions, the task a
     // responsibility holds and what fired it, the briefing) is its own event,
@@ -987,10 +1041,27 @@ export async function startSessionIn(
     // log is every member's to read, memory is not).
     const told = briefing.substantive ? { briefing: briefing.record } : {};
     const started = task
-      ? `Started by the lead of “${task.lead.title}”.`
-      : input.parentSessionId
-        ? `${starter} continued an earlier session.`
-        : `${starter} started the session.`;
+      ? tr("Started by the lead of “{title}”.", { title: task.lead.title })
+      : startedText(
+          policy
+            ? {
+                starter: "policy",
+                policy: policyStarter(
+                  policy,
+                  await memberName(tx, policy.setById),
+                ),
+              }
+            : {
+                starter: "person",
+                name: duty
+                  ? responsibilityStarter(
+                      duty,
+                      await memberName(tx, duty.setById),
+                    )
+                  : requester,
+              },
+          Boolean(input.parentSessionId),
+        );
     // Held by its agent's limit of sessions at once
     // (docs/internals/factory.md#limits): it says why it waits, unless that
     // tells of a session in a members-only project.
@@ -1007,8 +1078,16 @@ export async function startSessionIn(
               summary: task
                 ? started
                 : policy
-                  ? `${starter} dispatched this task.`
-                  : `Responsibility: ${starter}.`,
+                  ? tr("The {policy} dispatched this task.", {
+                      policy: policyStarter(
+                        policy,
+                        await memberName(tx, policy.setById),
+                      ),
+                    })
+                  : tr("Responsibility: {title} · set by {name}.", {
+                      title: duty!.title,
+                      name: await memberName(tx, duty!.setById),
+                    }),
               text: [prompt, ...(context ? ["", context] : [])].join("\n"),
               ...told,
             },
@@ -1044,7 +1123,18 @@ export async function startSessionIn(
           phase: "queued",
           status: "queued",
           message: atLimit
-            ? `${started} ${agent.name} works at most ${agent.maxConcurrentSessions} ${agent.maxConcurrentSessions === 1 ? "session" : "sessions"} at once and is at that limit, so this one starts when one of them ends.`
+            ? [
+                started,
+                agent.maxConcurrentSessions === 1
+                  ? tr(
+                      "{agent} works at most 1 session at once and is at that limit, so this one starts when one of them ends.",
+                      { agent: agent.name },
+                    )
+                  : tr(
+                      "{agent} works at most {count} sessions at once and is at that limit, so this one starts when one of them ends.",
+                      { agent: agent.name, count: agent.maxConcurrentSessions },
+                    ),
+              ].join(" ")
             : started,
           ...(task
             ? { startedBySessionId: task.lead.id }
@@ -1113,11 +1203,13 @@ export async function sendSessionMessageIn(
 ) {
   const words = input.text.trim();
   if (!words && !input.files?.length)
-    throw new DomainError("validation", "Write a message.");
+    throw new DomainError("validation", tr("Write a message."));
   if (words.length > MAX_MESSAGE)
     throw new DomainError(
       "validation",
-      `Keep messages under ${MAX_MESSAGE.toLocaleString("en")} characters.`,
+      tr("Keep messages under {limit} characters.", {
+        limit: MAX_MESSAGE.toLocaleString("en"),
+      }),
     );
   {
     const { session } = await steerable(
@@ -1210,8 +1302,14 @@ export async function interruptSession(
           phase: "interrupt_requested",
           status: session.status,
           message: target
-            ? `${name} asked ${target.name} to stop.`
-            : `${name} interrupted the agent: it stops its current turn and waits for the next message.`,
+            ? tr("{name} asked {target} to stop.", {
+                name,
+                target: target.name,
+              })
+            : tr(
+                "{name} interrupted the agent: it stops its current turn and waits for the next message.",
+                { name },
+              ),
           byId: actor.userId,
         },
       },
@@ -1287,7 +1385,7 @@ async function cancelOne(
       data: {
         phase: "canceled",
         status: "canceled",
-        message: `${name} canceled the session.`,
+        message: tr("{name} canceled the session.", { name }),
         byId: actor.userId,
       },
     },
@@ -1355,7 +1453,13 @@ export async function retrySession(
     if (await workedUnderClaim(tx, session))
       throw new DomainError(
         "conflict",
-        `The ${session.startedByPolicy?.level === "autopilot" ? "Autopilot" : "Build"} policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.`,
+        session.startedByPolicy?.level === "autopilot"
+          ? tr(
+              "The Autopilot policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.",
+            )
+          : tr(
+              "The Build policy dispatched this session. Retry it in the project's Factory queue to dispatch the item again.",
+            ),
       );
     await assertCanStart(tx, actor.userId, agent, session.chosenModel);
     // A continuation that failed or was canceled while the session it
@@ -1369,7 +1473,9 @@ export async function retrySession(
       if (sibling && sibling !== session.id)
         throw new DomainError(
           "conflict",
-          "The earlier session was continued again since. Continue the newer session instead.",
+          tr(
+            "The earlier session was continued again since. Continue the newer session instead.",
+          ),
           undefined,
           "already_continued",
         );
@@ -1417,14 +1523,34 @@ export async function retrySession(
         return `“${text.length > 80 ? `${text.slice(0, 79)}…` : text}”`;
       })
       .join(", ");
-    const more = messages.length > 3 ? ` and ${messages.length - 3} more` : "";
-    const carried =
+    const who = { name, agent: agent.name };
+    const more = messages.length - 3;
+    const startsOver = [
       messages.length === 0
-        ? ""
+        ? tr(
+            "{name} retried the session: {agent} starts over from the task.",
+            who,
+          )
         : messages.length === 1
-          ? " with the message sent to it before"
-          : ` with the ${messages.length} messages sent to it before`;
-    const resent = messages.length ? ` Sent again: ${quoted}${more}` : "";
+          ? tr(
+              "{name} retried the session: {agent} starts over from the task with the message sent to it before.",
+              who,
+            )
+          : tr(
+              "{name} retried the session: {agent} starts over from the task with the {count} messages sent to it before.",
+              { ...who, count: messages.length },
+            ),
+      ...(messages.length
+        ? [
+            more > 0
+              ? tr("Sent again: {messages} and {count} more", {
+                  messages: quoted,
+                  count: more,
+                })
+              : tr("Sent again: {messages}", { messages: quoted }),
+          ]
+        : []),
+    ].join(" ");
     const eventSequence = await appendEvents(tx, session, [
       {
         type: "status",
@@ -1432,8 +1558,11 @@ export async function retrySession(
           phase: "queued",
           status: "queued",
           message: resumes
-            ? `${name} retried the session: ${agent.name} goes on from what it saved.`
-            : `${name} retried the session: ${agent.name} starts over from the task${carried}.${resent}`,
+            ? tr(
+                "{name} retried the session: {agent} goes on from what it saved.",
+                who,
+              )
+            : startsOver,
           byId: actor.userId,
         },
       },
@@ -1706,7 +1835,13 @@ export async function continueSessionIn(
   )
     throw new DomainError(
       "conflict",
-      `This continuation was ${parent.status}. Retry it, or continue the earlier session with a new instruction.`,
+      parent.status === "failed"
+        ? tr(
+            "This continuation was failed. Retry it, or continue the earlier session with a new instruction.",
+          )
+        : tr(
+            "This continuation was canceled. Retry it, or continue the earlier session with a new instruction.",
+          ),
       undefined,
       "invalid_state",
     );
@@ -1714,7 +1849,9 @@ export async function continueSessionIn(
   if (await continuationOf(tx, parent))
     throw new DomainError(
       "conflict",
-      "This session was already continued. Continue the newer session instead.",
+      tr(
+        "This session was already continued. Continue the newer session instead.",
+      ),
       undefined,
       "already_continued",
     );
@@ -1830,7 +1967,7 @@ export async function answerApproval(
     if (!approval)
       throw new DomainError(
         "not_found",
-        "This approval request does not exist.",
+        tr("This approval request does not exist."),
       );
     requireStep(agentApproval, approval.status, "answer");
     requireStep(agentSession, session.status, "answerApproval");
@@ -1855,7 +1992,7 @@ export async function answerApproval(
     )
       throw new DomainError(
         "conflict",
-        "This request belongs to an earlier attempt.",
+        tr("This request belongs to an earlier attempt."),
       );
     await requireOwnCredential(tx, session, actor.userId);
     // A permission is approved or denied; a question (a request that names
@@ -1864,15 +2001,22 @@ export async function answerApproval(
     if (input.decision === "approve" && !permission)
       throw new DomainError(
         "validation",
-        "This request names no command or file, so there is nothing to approve. Answer it in words or deny it.",
+        tr(
+          "This request names no command or file, so there is nothing to approve. Answer it in words or deny it.",
+        ),
       );
     if (input.decision === "answer" && permission)
       throw new DomainError(
         "validation",
-        "This request asks to run a command or use a tool: approve or deny it (a denial can carry a message).",
+        tr(
+          "This request asks to run a command or use a tool: approve or deny it (a denial can carry a message).",
+        ),
       );
     if (input.decision === "answer" && !note)
-      throw new DomainError("validation", "Write the answer for the agent.");
+      throw new DomainError(
+        "validation",
+        tr("Write the answer for the agent."),
+      );
     const status =
       input.decision === "approve"
         ? "approved"
@@ -1917,7 +2061,7 @@ export async function answerApproval(
     if (lost && next.status === "queued")
       next.waitingFor = {
         on: "node",
-        text: "Waiting for a machine to resume the session.",
+        text: tr("Waiting for a machine to resume the session."),
         runnerId: lost.runnerId,
         at: new Date().toISOString(),
         until: null,
@@ -1937,8 +2081,9 @@ export async function answerApproval(
               type: "status" as const,
               data: {
                 phase: "approval",
-                message:
+                message: tr(
                   "The machine is away. If another attempt starts, the agent must ask again for permission.",
+                ),
               },
             },
           ]
@@ -2288,7 +2433,13 @@ export async function ownerRemains(
   if (onMachine(session)) await expireApprovals(tx, session.id);
   const error = [
     await unfinishedTasks(tx, session),
-    `${agent.name}'s owner is no longer a member of the ${owner ? "project" : "organization"}.`,
+    owner
+      ? tr("{agent}'s owner is no longer a member of the project.", {
+          agent: agent.name,
+        })
+      : tr("{agent}'s owner is no longer a member of the organization.", {
+          agent: agent.name,
+        }),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -2412,7 +2563,19 @@ export async function claimHostedSession(
             data: {
               phase: "assigned",
               status: "assigned",
-              message: `${runner.name} claimed the session${attemptNumber > 1 ? ` (attempt ${attemptNumber} of ${session.maxAttempts})` : ""}.`,
+              message:
+                attemptNumber > 1
+                  ? tr(
+                      "{machine} claimed the session (attempt {attempt} of {total}).",
+                      {
+                        machine: runner.name,
+                        attempt: attemptNumber,
+                        total: session.maxAttempts,
+                      },
+                    )
+                  : tr("{machine} claimed the session.", {
+                      machine: runner.name,
+                    }),
               runnerId: runner.id,
               runnerName: runner.name,
               attempt: attemptNumber,
@@ -2772,7 +2935,7 @@ export async function completeHostedRun(
       body.summary?.slice(0, limits.text) ?? session.resultSummary;
     const error =
       body.outcome === "failed"
-        ? (body.error?.slice(0, 4000) ?? "The agent stopped with an error.")
+        ? (body.error?.slice(0, 4000) ?? tr("The agent stopped with an error."))
         : null;
     const eventSequence = await appendEvents(tx, session, [
       ...(body.summary && body.summary !== session.resultSummary
@@ -2871,7 +3034,10 @@ async function publicationFailed(
       {
         type: "error",
         data: {
-          message: `The branch ${completion.branch} is pushed, but Lictory could not open its pull request ${failures} times. It keeps trying; check the code connection in the organization's settings.`,
+          message: tr(
+            "The branch {branch} is pushed, but Lictory could not open its pull request {failures} times. It keeps trying; check the code connection in the organization's settings.",
+            { branch: completion.branch, failures },
+          ),
           retryable: true,
         },
       },
@@ -2948,7 +3114,10 @@ export async function recordSessionPullRequestRefused(
         ),
       );
     if (seen) return null;
-    const message = `Lictory could not open a pull request for ${session.branch ?? "the session's branch"}: ${reason} The branch is pushed; open the pull request on the code host, or fix access and retry the session.`;
+    const message = tr(
+      "Lictory could not open a pull request for {branch}: {reason} The branch is pushed; open the pull request on the code host, or fix access and retry the session.",
+      { branch: session.branch ?? tr("the session's branch"), reason },
+    );
     const sequence = await appendEvents(tx, session, [
       { type: "error", data: { message, key } },
     ]);
@@ -3004,7 +3173,10 @@ export async function recordContinuedPullRequest(
         data: {
           phase: "pull_request",
           status: session.status,
-          message: `Pushed to pull request #${pullRequest.number}: ${pullRequest.title}`,
+          message: tr("Pushed to pull request #{number}: {title}", {
+            number: pullRequest.number,
+            title: pullRequest.title,
+          }),
           url: pullRequest.url,
           pullRequestId: pullRequest.id,
         },
@@ -3070,15 +3242,17 @@ export async function recordSessionPullRequest(
           ),
         )
     : [];
-  const verb =
-    continued?.pullRequestId === input.pullRequestId ? "Updated" : "Opened";
+  const { number, title } = input;
   const eventSequence = await appendEvents(tx, session, [
     {
       type: "status",
       data: {
         phase: "pull_request",
         status: session.status,
-        message: `${verb} pull request #${input.number}: ${input.title}`,
+        message:
+          continued?.pullRequestId === input.pullRequestId
+            ? tr("Updated pull request #{number}: {title}", { number, title })
+            : tr("Opened pull request #{number}: {title}", { number, title }),
         url: input.url,
         pullRequestId: input.pullRequestId,
       },
@@ -3140,8 +3314,14 @@ export async function recoverExpiredSessions(
       requireStep(agentSession, session.status, "requeue");
       const exhausted = session.attempts >= session.maxAttempts;
       const message = exhausted
-        ? `Lictory's worker stopped ${session.attempts} times while running this session; it failed. Retry it.`
-        : `Lictory's worker stopped while running this session; it continues from its log (attempt ${session.attempts} of ${session.maxAttempts} used).`;
+        ? tr(
+            "Lictory's worker stopped {count} times while running this session; it failed. Retry it.",
+            { count: session.attempts },
+          )
+        : tr(
+            "Lictory's worker stopped while running this session; it continues from its log (attempt {attempt} of {total} used).",
+            { attempt: session.attempts, total: session.maxAttempts },
+          );
       const eventSequence = await appendEvents(tx, session, [
         {
           type: "status",

@@ -6,6 +6,7 @@ import {
 } from "./canonical";
 import { pageSchema } from "./schema";
 import { fragmentMarkdown } from "./markdown";
+import { tr } from "@lictory/core/i18n/text";
 
 export type ConflictFragment = { json: PageNode[]; markdown: string };
 export type Conflict = {
@@ -444,7 +445,7 @@ export function resolveMerge(
     const choice = choices[c.id];
     if (!choice)
       throw new PageDocumentError(
-        "Choose a resolution for every page conflict.",
+        tr("Choose a resolution for every page conflict."),
       );
     const replacement =
       typeof choice === "object"
@@ -459,7 +460,7 @@ export function resolveMerge(
               ? c.theirs.json
               : null;
     if (!replacement)
-      throw new PageDocumentError("Unknown page conflict resolution.");
+      throw new PageDocumentError(tr("Unknown page conflict resolution."));
     if (!c.path.length) document.content = structuredClone(replacement);
     else {
       let parent = document;

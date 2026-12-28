@@ -16,6 +16,7 @@ import {
 } from "@lictory/core/capabilities/core";
 import { recordAccountAuditEvent } from "@lictory/core/domain/audit";
 import { projectScope, type AgentScope } from "@lictory/core/factory/authority";
+import { tr } from "@lictory/core/i18n/text";
 
 // Personal access tokens: a script or tool (an MCP client) acting as the
 // person, in every organization they belong to. A token's name and id
@@ -195,7 +196,11 @@ const createAccessToken = defineCapability({
     where: "Account settings → Access tokens",
   },
   input: z.object({
-    name: z.string().trim().min(1, "Name the token.").max(80),
+    name: z
+      .string()
+      .trim()
+      .min(1, { error: () => tr("Name the token.") })
+      .max(80),
     access: z.enum(tokenAccess),
     expiresInDays: z
       .union([z.literal(7), z.literal(30), z.literal(90), z.literal(365)])
@@ -232,12 +237,18 @@ const createAccessToken = defineCapability({
     if (duplicate)
       throw new CapabilityError(
         "validation",
-        `An active token is already named “${input.name}”. Give each agent its own name so its work can be told apart.`,
+        tr(
+          "An active token is already named “{name}”. Give each agent its own name so its work can be told apart.",
+          { name: input.name },
+        ),
       );
     if ((count?.active ?? 0) >= MAX_ACTIVE_TOKENS)
       throw new CapabilityError(
         "validation",
-        `You can have at most ${MAX_ACTIVE_TOKENS} active tokens. Revoke one you no longer use.`,
+        tr(
+          "You can have at most {limit} active tokens. Revoke one you no longer use.",
+          { limit: MAX_ACTIVE_TOKENS },
+        ),
       );
     const secret = PREFIX + randomBytes(32).toString("base64url");
     // A token can act in every organization its owner belongs to, so each of
@@ -310,7 +321,7 @@ const revokeAccessToken = defineCapability({
       return revoked;
     });
     if (!row)
-      throw new CapabilityError("not_found", "This token does not exist.");
+      throw new CapabilityError("not_found", tr("This token does not exist."));
     ctx.effects.track("access_token_revoked", {});
     return { token: summary(row) };
   },

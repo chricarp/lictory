@@ -80,6 +80,7 @@ import {
   writerPreamble,
 } from "@lictory/core/domain/service";
 import { signalWork } from "@lictory/core/jobs/signal";
+import { tr } from "@lictory/core/i18n/text";
 
 // Claims, agent questions, the autonomy policy and the Definition of Done
 // (docs/internals/claims.md). Every writer here takes the organization lock,
@@ -129,7 +130,7 @@ async function write<T extends Record<string, unknown>>(
       )
         throw new DomainError(
           "conflict",
-          "Mutation ID was already used for a different command.",
+          tr("Mutation ID was already used for a different command."),
         );
       return {
         ...((previous.summary ?? {}) as T),
@@ -221,10 +222,12 @@ async function claimById(tx: Tx, organizationId: string, claimId: string) {
         eq(s.workItemClaim.id, claimId),
       ),
     );
-  if (!row) throw new DomainError("not_found", "This claim is unavailable.");
+  if (!row)
+    throw new DomainError("not_found", tr("This claim is unavailable."));
   return row;
 }
 
+// Only agents hold claims, so what refuses them answers an agent: English.
 function requireHolder(actor: Actor, claim: ClaimRow, doing: string) {
   if (!holds(actor, claim))
     throw new DomainError(
@@ -326,7 +329,7 @@ export async function projectFacts(
     (e): e is EntityOf<"project"> => e.type === "project" && e.id === projectId,
   );
   if (!project)
-    throw new DomainError("not_found", "This project is unavailable.");
+    throw new DomainError("not_found", tr("This project is unavailable."));
   const items = entities.filter(
     (e): e is EntityOf<"workItem"> => e.type === "workItem",
   );
@@ -673,8 +676,10 @@ export async function returnItem(
     return {
       returnedTo: null,
       note: !from
-        ? "Its status before the claim no longer exists; it stays where it is."
-        : "It was moved since the claim started, so it stays where it is.",
+        ? tr(
+            "Its status before the claim no longer exists; it stays where it is.",
+          )
+        : tr("It was moved since the claim started, so it stays where it is."),
     };
   try {
     await tx.transaction((inner) =>
@@ -688,7 +693,12 @@ export async function returnItem(
   } catch (error) {
     return {
       returnedTo: null,
-      note: `It stays where it is: ${error instanceof Error ? error.message : "the status could not change"}`,
+      note: tr("It stays where it is: {reason}", {
+        reason:
+          error instanceof Error
+            ? error.message
+            : tr("the status could not change"),
+      }),
     };
   }
 }
@@ -851,7 +861,9 @@ function startedStatus(roster: Roster, projectId: string) {
   if (!started)
     throw new DomainError(
       "validation",
-      "The workflow has no active started status to move claimed work into.",
+      tr(
+        "The workflow has no active started status to move claimed work into.",
+      ),
     );
   return started;
 }
@@ -896,7 +908,8 @@ export async function claimItem(
             eq(s.workItem.id, input.workItemId),
           ),
         );
-      if (!row) throw new DomainError("not_found", "This item is unavailable.");
+      if (!row)
+        throw new DomainError("not_found", tr("This item is unavailable."));
       // A claim whose lease ran out no longer holds the item; one whose
       // session still waits for a runner keeps it.
       await renewQueuedSessionClaims(tx, organizationId, now);
@@ -1082,7 +1095,10 @@ export async function releaseClaim(
         )
           throw new DomainError(
             "forbidden",
-            `Only ${claim.agentName}, its owner, project administrators and people who change properties here can release this claim.`,
+            tr(
+              "Only {agent}, its owner, project administrators and people who change properties here can release this claim.",
+              { agent: claim.agentName },
+            ),
           );
       }
       const before = await claimOrganizationEntities(
@@ -1109,14 +1125,20 @@ export async function releaseClaim(
       // an agent's own release counts as a failed attempt.
       if (claim.source === "dispatcher") {
         const name =
-          roster.members.find((m) => m.id === actor.userId)?.name ?? "a person";
+          roster.members.find((m) => m.id === actor.userId)?.name ??
+          tr("a person");
         await recordDispatchFailure(
           tx,
           input.organizationId,
           claim.workItemId,
           holder
-            ? `${claim.agentName} released it${input.note?.trim() ? `: ${input.note.trim()}` : "."}`
-            : `Released by ${name}. Retry to dispatch it again.`,
+            ? input.note?.trim()
+              ? tr("{agent} released it: {note}", {
+                  agent: claim.agentName,
+                  note: input.note.trim(),
+                })
+              : tr("{agent} released it.", { agent: claim.agentName })
+            : tr("Released by {name}. Retry to dispatch it again.", { name }),
           now,
           { hold: !holder },
         );
@@ -1456,7 +1478,7 @@ export async function retryDispatch(
           ),
         );
       if (!item)
-        throw new DomainError("not_found", "This item is unavailable.");
+        throw new DomainError("not_found", tr("This item is unavailable."));
       if (
         !capabilitiesOf(roster, actor.userId, item.projectId)
           .changeProperties &&
@@ -1464,7 +1486,9 @@ export async function retryDispatch(
       )
         throw new DomainError(
           "forbidden",
-          "Project administrators and people who change properties in this project can retry dispatching it.",
+          tr(
+            "Project administrators and people who change properties in this project can retry dispatching it.",
+          ),
         );
       const removed = await tx
         .delete(s.dispatchBackoff)
@@ -1498,15 +1522,12 @@ function requireManager(
   userId: string,
   admin: boolean,
   projectId: string,
-  what: string,
+  refusal: string,
 ) {
   if (!roster.projects.some((p) => p.id === projectId))
-    throw new DomainError("not_found", "This project is unavailable.");
+    throw new DomainError("not_found", tr("This project is unavailable."));
   if (!canManageProject(roster, userId, admin, projectId))
-    throw new DomainError(
-      "forbidden",
-      `Only project administrators and organization administrators set ${what}.`,
-    );
+    throw new DomainError("forbidden", refusal);
 }
 
 export async function setAutonomyPolicy(
@@ -1535,7 +1556,9 @@ export async function setAutonomyPolicy(
         actor.userId,
         admin,
         projectId,
-        "the autonomy policy",
+        tr(
+          "Only project administrators and organization administrators set the autonomy policy.",
+        ),
       );
       if (
         policy.level !== "assist" &&
@@ -1547,7 +1570,7 @@ export async function setAutonomyPolicy(
       )
         throw new DomainError(
           "validation",
-          "Only a person can start a task in the sample project.",
+          tr("Only a person can start a task in the sample project."),
         );
       const project = roster.projects.find((p) => p.id === projectId)!;
       const agents = await knownAgents(tx, actor.userId, organizationId);
@@ -1556,22 +1579,40 @@ export async function setAutonomyPolicy(
         if (!agent)
           throw new DomainError(
             "validation",
-            `Agent ${agentId} is not available in this organization. Choose an agent that works on machines in Agents.`,
+            tr(
+              "Agent {id} is not available in this organization. Choose an agent that works on machines in Agents.",
+              { id: agentId },
+            ),
           );
         if (!agent.dispatchable)
           throw new DomainError(
             "validation",
-            `${agent.name} does not work on a machine; the dispatcher can only start sessions of agents that do.`,
+            tr(
+              "{agent} does not work on a machine; the dispatcher can only start sessions of agents that do.",
+              { agent: agent.name },
+            ),
           );
         if (agent.projectIds && !agent.projectIds.includes(projectId))
           throw new DomainError(
             "validation",
-            `${agent.name}'s scope does not include ${project.key}.`,
+            tr("{agent}'s scope does not include {project}.", {
+              agent: agent.name,
+              project: project.key,
+            }),
           );
         if (!capabilitiesOf(roster, agent.ownerId, projectId).changeProperties)
           throw new DomainError(
             "validation",
-            `${agent.name} acts for ${roster.members.find((m) => m.id === agent.ownerId)?.name ?? "its owner"}, who cannot change properties in ${project.key}, so it cannot start work there.`,
+            tr(
+              "{agent} acts for {name}, who cannot change properties in {project}, so it cannot start work there.",
+              {
+                agent: agent.name,
+                name:
+                  roster.members.find((m) => m.id === agent.ownerId)?.name ??
+                  tr("its owner"),
+                project: project.key,
+              },
+            ),
           );
       }
       if (
@@ -1588,7 +1629,7 @@ export async function setAutonomyPolicy(
       )
         throw new DomainError(
           "validation",
-          "The reviewer agent is not available in this organization.",
+          tr("The reviewer agent is not available in this organization."),
         );
       if (
         policy.level === "autopilot" &&
@@ -1597,7 +1638,9 @@ export async function setAutonomyPolicy(
       )
         throw new DomainError(
           "validation",
-          "Autopilot requires the reviewer agent's approval: choose a reviewer agent.",
+          tr(
+            "Autopilot requires the reviewer agent's approval: choose a reviewer agent.",
+          ),
         );
       const [current] = await tx
         .select()
@@ -1627,7 +1670,10 @@ export async function setAutonomyPolicy(
       )
         throw new DomainError(
           "conflict",
-          `The autonomy policy changed (version ${version}) since you opened it. Review the current policy before saving.`,
+          tr(
+            "The autonomy policy changed (version {version}) since you opened it. Review the current policy before saving.",
+            { version },
+          ),
         );
       const before = await claimOrganizationEntities(
         tx,
@@ -1722,17 +1768,24 @@ async function requireReportingChannel(
   if (!channel || !member || channel.kind === "direct")
     throw new DomainError(
       "validation",
-      "Choose a public channel, or a private channel you are a member of, to report to.",
+      tr(
+        "Choose a public channel, or a private channel you are a member of, to report to.",
+      ),
     );
   if (channel.archivedAt)
     throw new DomainError(
       "validation",
-      `#${channel.name} is archived. Restore it or choose another channel to report to.`,
+      tr(
+        "#{channel} is archived. Restore it or choose another channel to report to.",
+        { channel: channel.name ?? "" },
+      ),
     );
   if (!(await channelHearsProject(tx, organizationId, channelId, projectId)))
     throw new DomainError(
       "validation",
-      "Work in a members-only project is reported in the project's own channels. Choose one of them.",
+      tr(
+        "Work in a members-only project is reported in the project's own channels. Choose one of them.",
+      ),
     );
 }
 
@@ -1931,7 +1984,9 @@ export async function setDefinitionOfDone(
         actor.userId,
         admin,
         projectId,
-        "the Definition of Done",
+        tr(
+          "Only project administrators and organization administrators set the Definition of Done.",
+        ),
       );
       for (const check of checks)
         if (check.kind === "acceptance_verified")
@@ -1943,7 +1998,10 @@ export async function setDefinitionOfDone(
             )
               throw new DomainError(
                 "validation",
-                `“${check.label}” names a discipline that is not part of this project.`,
+                tr(
+                  "“{check}” names a discipline that is not part of this project.",
+                  { check: check.label },
+                ),
               );
       const [current] = await tx
         .select()
@@ -1961,7 +2019,10 @@ export async function setDefinitionOfDone(
       )
         throw new DomainError(
           "conflict",
-          `The Definition of Done changed (version ${version}) since you opened it. Review the current definition before saving.`,
+          tr(
+            "The Definition of Done changed (version {version}) since you opened it. Review the current definition before saving.",
+            { version },
+          ),
         );
       const before = await claimOrganizationEntities(
         tx,
@@ -2090,14 +2151,16 @@ async function recordDoneDecision(
         decision.workItemId,
       ]);
       if (!subject)
-        throw new DomainError("not_found", "This item is unavailable.");
+        throw new DomainError("not_found", tr("This item is unavailable."));
       const evaluation = (
         await evaluateDone(tx, organizationId, [subject])
       ).get(subject.id);
       if (!evaluation)
         throw new DomainError(
           "validation",
-          "The Definition of Done applies to work in progress in projects that deliver in Lictory. Start the item first.",
+          tr(
+            "The Definition of Done applies to work in progress in projects that deliver in Lictory. Start the item first.",
+          ),
         );
       const check = evaluation.entity.checks.find(
         (k) => k.key === decision.checkId,
@@ -2105,11 +2168,16 @@ async function recordDoneDecision(
       if (!check)
         throw new DomainError(
           "validation",
-          "This item has no such check. Its Definition of Done may have changed; reload it and try again.",
+          tr(
+            "This item has no such check. Its Definition of Done may have changed; reload it and try again.",
+          ),
         );
       const revisionId = evaluation.entity.revisionId;
       if (!revisionId)
-        throw new DomainError("validation", "This item has no revision yet.");
+        throw new DomainError(
+          "validation",
+          tr("This item has no revision yet."),
+        );
       const projectId = subject.projectId;
       const mine = roster.disciplines.filter(
         (d) =>
@@ -2121,28 +2189,39 @@ async function recordDoneDecision(
         if (check.kind !== "acceptance_verified")
           throw new DomainError(
             "validation",
-            `“${check.label}” is checked from evidence. Override it instead if it cannot pass.`,
+            tr(
+              "“{check}” is checked from evidence. Override it instead if it cannot pass.",
+              { check: check.label },
+            ),
           );
         const eligible = check.signOff?.disciplineIds ?? [];
         if (!mine.some((d) => eligible.length === 0 || eligible.includes(d.id)))
           throw new DomainError(
             "forbidden",
             eligible.length
-              ? `Only members of ${eligible
-                  .map(
-                    (id) =>
-                      roster.disciplines.find((d) => d.id === id)?.name ??
-                      "a former discipline",
-                  )
-                  .join(" or ")} can sign off “${check.label}”.`
-              : `Only people holding a discipline in this project can sign off “${check.label}”.`,
+              ? tr("Only members of {value} can sign off “{checkLabel}”.", {
+                  value: eligible
+                    .map(
+                      (id) =>
+                        roster.disciplines.find((d) => d.id === id)?.name ??
+                        tr("a former discipline"),
+                    )
+                    .join(" or "),
+                  checkLabel: check.label,
+                })
+              : tr(
+                  "Only people holding a discipline in this project can sign off “{checkLabel}”.",
+                  { checkLabel: check.label },
+                ),
           );
       } else if (
         !canOverrideDoneCheck(capabilitiesOf(roster, actor.userId, projectId))
       )
         throw new DomainError(
           "forbidden",
-          "Only people who change properties in this project can override a Definition of Done check.",
+          tr(
+            "Only people who change properties in this project can override a Definition of Done check.",
+          ),
         );
       const [existing] = await tx
         .select()
@@ -2175,14 +2254,22 @@ async function recordDoneDecision(
           throw new DomainError(
             "conflict",
             existing.kind === "override"
-              ? `“${check.label}” is already overridden for revision ${detail.revision}.`
-              : `“${check.label}” is already signed off for revision ${detail.revision}.`,
+              ? tr("“{check}” is already overridden for revision {revision}.", {
+                  check: check.label,
+                  revision: detail.revision ?? "–",
+                })
+              : tr("“{check}” is already signed off for revision {revision}.", {
+                  check: check.label,
+                  revision: detail.revision ?? "–",
+                }),
           );
         const reason = decision.reason?.trim();
         if (decision.kind === "override" && !reason)
           throw new DomainError(
             "validation",
-            "Say why this check is passed by hand; the reason is kept with the item's history.",
+            tr(
+              "Say why this check is passed by hand; the reason is kept with the item's history.",
+            ),
           );
         await tx.insert(s.doneSignOff).values({
           organizationId,
@@ -2199,8 +2286,12 @@ async function recordDoneDecision(
           throw new DomainError(
             "conflict",
             decision.kind === "override"
-              ? `“${check.label}” has no override to withdraw.`
-              : `“${check.label}” has no sign-off to withdraw.`,
+              ? tr("“{check}” has no override to withdraw.", {
+                  check: check.label,
+                })
+              : tr("“{check}” has no sign-off to withdraw.", {
+                  check: check.label,
+                }),
           );
         await tx
           .update(s.doneSignOff)
@@ -2446,7 +2537,7 @@ async function requestAutopilotMerge(
         id: effective.reviewerAgentId,
         name:
           agentNameIn(agents, effective.reviewerAgentId, entity.projectId) ??
-          "The reviewer agent",
+          tr("The reviewer agent"),
       }
     : null;
   const candidate = autopilotMergeCandidate(
@@ -2492,8 +2583,9 @@ async function requestAutopilotMerge(
       })
     : {
         requested: false as const,
-        reason:
+        reason: tr(
           "The administrator who set Autopilot no longer administers this project. A project administrator saves the autonomy policy again to confirm it.",
+        ),
       };
   // An approval may still arrive for this commit. A recorded refusal would
   // prevent Autopilot from reconsidering it until the next push.
@@ -2562,7 +2654,7 @@ export async function definitionOfDoneOf(
           input.workItemId,
         ]);
         if (subjects[0]?.projectId !== input.projectId)
-          throw new DomainError("not_found", "This item is unavailable.");
+          throw new DomainError("not_found", tr("This item is unavailable."));
         evaluation =
           (await evaluateDone(tx, input.organizationId, subjects)).get(
             input.workItemId,
@@ -2633,7 +2725,7 @@ export async function listClaimable(
           (p) => p.id === input.projectId && readable.has(p.id),
         )
       )
-        throw new DomainError("not_found", "This project is unavailable.");
+        throw new DomainError("not_found", tr("This project is unavailable."));
       const now = new Date();
       const entries: ClaimableEntry[] = [];
       const backoffs = await tx

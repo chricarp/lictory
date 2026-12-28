@@ -5,6 +5,7 @@ import type { Tx } from "@lictory/core/domain/service";
 import { harnessOf } from "@lictory/core/factory/protocol";
 import { chooseConnection, connectionsOf } from "@lictory/core/gateway/choice";
 import type { ModelChoice } from "@lictory/machine-protocol/events";
+import { tr } from "@lictory/core/i18n/text";
 
 // The model a person chose for one task. The agent stays who it is: only its
 // model changes, and the coding tool when the model needs another one.
@@ -56,7 +57,10 @@ export async function resolveModel(
   if (agent.kind !== "runner")
     throw new DomainError(
       "validation",
-      `${agent.name} works in Lictory with the organization's own model. Choose a model for an agent that works on a machine.`,
+      tr(
+        "{agent} works in Lictory with the organization's own model. Choose a model for an agent that works on a machine.",
+        { agent: agent.name },
+      ),
     );
   const connections = await connectionsOf(tx, agent.organizationId);
   const named = connections.find((c) => c.id === choice.connectionId);
@@ -64,7 +68,7 @@ export async function resolveModel(
   if (choice.connectionId && (!named || (named.ownerId ?? userId) !== userId))
     throw new DomainError(
       "validation",
-      "This model is no longer available to you. Choose another.",
+      tr("This model is no longer available to you. Choose another."),
     );
   const found = chooseConnection(
     { ...asChosen(agent, { chosenModel: choice }), chosen: undefined },

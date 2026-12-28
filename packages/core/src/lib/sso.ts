@@ -1,6 +1,7 @@
 import type { BetterAuthOptions } from "better-auth";
 import { genericOAuth, type GenericOAuthUserInfo } from "better-auth/plugins";
 import { APIError, getOAuthState } from "better-auth/api";
+import { tr } from "@lictory/core/i18n/text";
 
 // Instance-level single sign-on through a company OpenID Connect identity
 // provider (Okta, Entra ID, Keycloak, Authentik, Google Workspace, Dex…), and
@@ -182,8 +183,9 @@ export function passwordFlowClosed(path: string, passwordLogin: boolean) {
   if (passwordLogin || !PASSWORD_PATHS.has(path)) return;
   throw new APIError("BAD_REQUEST", {
     code: "PASSWORD_LOGIN_DISABLED",
-    message:
+    message: tr(
       "Password sign-in is turned off on this installation. Sign in with your company account.",
+    ),
   });
 }
 
