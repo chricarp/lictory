@@ -65,7 +65,7 @@
     "drizzle-orm": "^0.45.4",
     "esbuild": "0.28.2",
     "eslint": "^9",
-    "eslint-config-next": "16.5.1",
+    "eslint-config-next": "16.5.3",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "http-proxy-3": "2.0.2",
     "knip": "^6.56.0",
