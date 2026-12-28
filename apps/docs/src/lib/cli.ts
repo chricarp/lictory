@@ -1,9 +1,8 @@
 // The `lictory` command-line interface for self-hosted installations
 // (deploy/bin/lictory; the full reference is docs/operations/self-hosting.md).
 //
-// This is the single place the documentation names its commands: every page
-// renders them through <Cli> and <CliReference>. Keep it in step with
-// `lictory help`.
+// Shared snippets for <Cli> and <CliReference>. The complete option tables
+// in self-hosting/commands.mdx are checked against the installed help.
 
 /** Downloads and installs the `lictory` command on the server. */
 export const bootstrap =
@@ -14,6 +13,11 @@ export const commands = {
     usage: "sudo lictory install",
     summary:
       "Install Lictory, step by step: checks the host, asks for the address, services and access policy (or takes flags with --yes), starts the first release and creates the first administrator. Re-running it changes only what you change.",
+  },
+  "install-plan": {
+    usage: "sudo lictory install --plan --json",
+    summary:
+      "Check unattended settings and host requirements without installing. Report missing values and changed setting names.",
   },
   "ai-setup": {
     usage: "sudo lictory ai setup",
@@ -117,12 +121,12 @@ export const commands = {
   "support-bundle": {
     usage: "sudo lictory support-bundle [--since 24h]",
     summary:
-      "One archive for a bug report: versions, status, doctor, settings and recent logs, without secrets, email addresses and tokens.",
+      "Collect a redacted diagnostic archive. Inspect logs for private data before sharing.",
   },
   uninstall: {
     usage: "sudo lictory uninstall [--purge]",
     summary:
-      "Stop an environment and remove its containers and timers, keeping data and settings; --purge deletes it for good after a final off-server backup and a typed confirmation.",
+      "Stop services and timers. Use --purge only to delete local data and settings permanently.",
   },
   "registry-login": {
     usage: "sudo lictory registry-login --username <user>",

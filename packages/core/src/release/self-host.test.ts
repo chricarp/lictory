@@ -2711,3 +2711,115 @@ void test("the external database override removes the bundled postgres and encry
   assert.equal(config.services.ops!.environment.PGHOST, "db.example.test");
   assert.equal(config.services.ops!.environment.LICTORY_DATABASE, "external");
 });
+
+void test(
+  "install plan collects missing inputs without deploying or disclosing values",
+  slow,
+  (t) => {
+    const f = bootstrapped(t);
+    const home = join(f.root, "production");
+    const result = f.lictory(
+      [
+        "install",
+        "--plan",
+        "--json",
+        "--oidc",
+        "yes",
+        "--email",
+        "smtp",
+        "--ignore-requirements",
+      ],
+      { LICTORY_OIDC_CLIENT_SECRET: "private-test-value" },
+    );
+    assert.equal(result.status, 64, result.stderr);
+    const plan = JSON.parse(result.stdout);
+    assert.equal(plan.ready, false);
+    assert.deepEqual(plan.missing, [
+      "host",
+      "acme-email",
+      "smtp-host",
+      "oidc-issuer",
+      "oidc-client-id",
+    ]);
+    assert.doesNotMatch(result.stdout + result.stderr, /private-test-value/);
+    assert.ok(
+      result.calls.every(
+        ({ name, args }) =>
+          name === "docker" &&
+          ["version", "compose", "info"].includes(args[0]!),
+      ),
+    );
+    assert.equal(existsSync(join(home, ".env")), false);
+    const complete = f.lictory([...acmeInstall, "--plan", "--json"]);
+    assert.equal(complete.status, 0, complete.stderr);
+    assert.equal(JSON.parse(complete.stdout).ready, true);
+    assert.equal(existsSync(join(home, ".env")), false);
+    assert.equal(f.lictory([...acmeInstall, "--json"]).status, 64);
+    assert.equal(existsSync(join(home, ".env")), false);
+
+    const installed = f.lictory(acmeInstall);
+    assert.equal(installed.status, 0, installed.stderr);
+    const file = join(home, ".env");
+    const before = readFileSync(file, "utf8");
+    const files = readdirSync(home);
+    const changes = f.lictory([
+      "install",
+      "--plan",
+      "--json",
+      "--ignore-requirements",
+      "--signup-mode",
+      "closed",
+    ]);
+    assert.equal(changes.status, 0, changes.stderr);
+    assert.ok(
+      JSON.parse(changes.stdout).changedKeys.includes("LICTORY_SIGNUP_MODE"),
+    );
+    assert.equal(readFileSync(file, "utf8"), before);
+    assert.deepEqual(readdirSync(home), files);
+  },
+);
+
+void test(
+  "CLI reference and operator skill use options exposed by installed help",
+  slow,
+  (t) => {
+    const f = bootstrapped(t);
+    const options = (text: string) =>
+      [...new Set(text.match(/--[a-z][a-z0-9-]*/g) ?? [])].sort();
+    const result = f.lictory(["help", "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    const { commands, exitCodes } = JSON.parse(result.stdout) as {
+      commands: { name: string; options: string[] }[];
+      exitCodes: Record<string, string>;
+    };
+    const reference = readFileSync(
+      join(repository, "apps/docs/content/docs/self-hosting/commands.mdx"),
+      "utf8",
+    );
+    const all = new Set<string>();
+    for (const command of commands) {
+      const help = f.lictory([...command.name.split(" "), "--help"]);
+      assert.equal(help.status, 0, command.name + ": " + help.stderr);
+      assert.deepEqual(command.options, options(help.stdout), command.name);
+      for (const option of command.options) all.add(option);
+    }
+    assert.deepEqual(options(reference), [...all].sort());
+    for (const code of Object.keys(exitCodes))
+      assert.ok(reference.includes("| `" + code + "`"), code);
+    const skill = join(repository, "skills/lictory");
+    for (const file of [
+      "SKILL.md",
+      ...readdirSync(join(skill, "references")).map(
+        (name) => "references/" + name,
+      ),
+    ]) {
+      // MCP client setup commands belong to Claude Code and Codex.
+      const markdown = readFileSync(join(skill, file), "utf8").replace(
+        /^(?:claude|codex) mcp .*$/gm,
+        "",
+      );
+      for (const option of options(markdown))
+        assert.ok(all.has(option), file + ": " + option);
+    }
+  },
+);
