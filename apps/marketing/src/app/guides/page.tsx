@@ -1,7 +1,8 @@
+import Link from "next/link";
+
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import {
   Breadcrumbs,
-  LinkCard,
   MarketingPage,
   PageHeading,
   TryLictory,
@@ -13,6 +14,7 @@ import {
   publicPageStructuredData,
   webPageId,
 } from "@lictory/marketing/lib/structured-data";
+import { Scene } from "@lictory/ui/scenes/scene";
 
 export const metadata = publicPageMetadata("/guides");
 
@@ -24,12 +26,16 @@ export default function GuidesPage() {
         items={[{ name: "Lictory", href: "/" }, { name: "Guides" }]}
       />
       <PageHeading title={title} lead={description} />
-      <ul className="mt-12 grid gap-3">
+      <ul className="page-cards page-guides">
         {guides.map((guide) => (
           <li key={guide.slug}>
-            <LinkCard href={`/guides/${guide.slug}`} title={guide.headline}>
-              {guide.description}
-            </LinkCard>
+            <Link href={`/guides/${guide.slug}`}>
+              <div className="page-picture">
+                <Scene name={guide.scene} field="light" />
+              </div>
+              <h2>{guide.headline}</h2>
+              <p>{guide.description}</p>
+            </Link>
           </li>
         ))}
       </ul>

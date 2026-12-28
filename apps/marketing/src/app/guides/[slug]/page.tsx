@@ -2,8 +2,10 @@ import { notFound } from "next/navigation";
 
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import {
+  Article,
   Breadcrumbs,
-  LinkCard,
+  LinkList,
+  markdownContents,
   MarketingPage,
   PageHeading,
   Prose,
@@ -18,6 +20,7 @@ import {
   schemaIds,
   webPageId,
 } from "@lictory/marketing/lib/structured-data";
+import { Scene } from "@lictory/ui/scenes/scene";
 
 export const dynamicParams = false;
 
@@ -52,27 +55,29 @@ export default async function GuidePage({
           { name: guide.headline },
         ]}
       />
-      <article>
-        <PageHeading title={guide.headline} lead={guide.description}>
+      <div className="page-guide-head">
+        <PageHeading title={guide.headline} lead={guide.answer}>
           <Updated date={guide.updated} />
         </PageHeading>
+        <div className="page-picture">
+          <Scene name={guide.scene} title field="light" />
+        </div>
+      </div>
+      <Article
+        label={`${guide.headline} contents`}
+        contents={markdownContents(guide.body)}
+      >
         <Prose>{guide.body}</Prose>
-      </article>
+      </Article>
       <TryLictory page="guide" />
-      <section aria-labelledby="related-title" className="mt-16">
-        <h2 id="related-title" className="text-lg font-medium">
-          More guides
-        </h2>
-        <ul className="mt-4 grid gap-3">
-          {related.map((other) => (
-            <li key={other.slug}>
-              <LinkCard href={`/guides/${other.slug}`} title={other.headline}>
-                {other.description}
-              </LinkCard>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <nav aria-label="More guides">
+        <LinkList
+          links={related.map((other) => ({
+            href: `/guides/${other.slug}`,
+            title: other.headline,
+          }))}
+        />
+      </nav>
       <JsonLd
         data={publicPageStructuredData(path, {
           nodes: [
