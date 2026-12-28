@@ -308,6 +308,8 @@ export const comparisons: readonly Comparison[] = [
   {
     slug: "linear",
     competitor: "Linear",
+    product: "linear",
+    documented: true,
     title: "Lictory vs Linear: an agreed specification before the issue",
     description:
       "Lictory compared with Linear for specification review, approvals, readiness, delivery and coding agents, and when to use each.",
@@ -332,37 +334,27 @@ export const comparisons: readonly Comparison[] = [
       {
         feature: "Approvals bound to a specific revision",
         lictory: "yes",
-        competitor: "no",
+        competitor: "undocumented",
       },
       {
         feature: "Accept or reject suggested changes",
         lictory: "yes",
-        competitor: "no",
-      },
-      {
-        feature: "Specification revisions with diffs",
-        lictory: "yes",
-        competitor: "no",
+        competitor: "undocumented",
       },
       {
         feature: "Readiness as evidence-based checks",
         lictory: "yes",
-        competitor: "no",
-      },
-      {
-        feature: "Threads anchored to text ranges",
-        lictory: "yes",
-        competitor: "partial",
-      },
-      {
-        feature: "Coding agents on machines you connect, each with an owner",
-        lictory: "yes",
         competitor: "undocumented",
+      },
+      {
+        feature: "Coding agents on machines you connect",
+        lictory: "yes",
+        competitor: ["partial", "Your own computer, in beta"],
       },
       {
         feature: "Team chat with agents as members",
         lictory: "yes",
-        competitor: "no",
+        competitor: ["partial", "Through Slack and Teams"],
       },
       {
         feature: "Open source",
@@ -372,11 +364,21 @@ export const comparisons: readonly Comparison[] = [
       {
         feature: "Run it on your own server",
         lictory: "yes",
-        competitor: "no",
+        competitor: "undocumented",
       },
       {
         feature: "Hosted for you by the vendor",
         lictory: "no",
+        competitor: "yes",
+      },
+      {
+        feature: "Version history of the text",
+        lictory: "yes",
+        competitor: "yes",
+      },
+      {
+        feature: "Threads anchored to text ranges",
+        lictory: "yes",
         competitor: "yes",
       },
       {
@@ -385,7 +387,7 @@ export const comparisons: readonly Comparison[] = [
         competitor: "yes",
       },
       {
-        feature: "Estimates, burndown and velocity",
+        feature: "Estimates, velocity and progress charts",
         lictory: "yes",
         competitor: "yes",
       },
@@ -404,21 +406,16 @@ export const comparisons: readonly Comparison[] = [
       {
         scene: "crew",
         title: "Agents run on your machines",
-        body: "One agent or a crew takes a ready item, with its owner’s permissions. The team watches live and reviews the pull request. Linear has agent features of its own: check where those run and which keys they hold.",
+        body: "One agent or a crew takes a ready item, with its owner’s permissions. The team watches live and reviews the pull request. Linear’s own coding agent runs in its cloud; its Workbench beta runs Codex or Claude Code on your computer.",
       },
     ],
     betterFit:
-      "If your requirements are short, owned by engineers and rarely disputed, reviews and approvals may be more structure than you need. Linear is fast, built for the keyboard and hosted for you. Lictory needs a server that you run.",
+      "If your requirements are short, owned by engineers and rarely disputed, reviews and approvals may be more structure than you need. Linear is fast, hosted for you, and has phone apps and security certifications such as SOC 2. Lictory needs a server that you run.",
     faqs: [
       {
         question: "Can we refine in Lictory and deliver in Linear?",
         answer:
           "No. Lictory runs delivery itself and does not connect to Linear. You can plan in Linear and use only Lictory’s Factory for coding agents.",
-      },
-      {
-        question: "Is Lictory as simple as Linear?",
-        answer:
-          "That is the goal for delivery: strong defaults, few concepts, and nothing to configure before you start.",
       },
       {
         question: "Does Lictory replace product requirement documents?",

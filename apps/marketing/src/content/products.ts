@@ -10,6 +10,7 @@
 export type ProductId =
   | "lictory"
   | "jira"
+  | "linear"
   | "plane"
   | "openproject"
   | "taiga"
@@ -119,6 +120,35 @@ export const products: Record<ProductId, ProductProfile> = {
       },
     ],
     reviewed: "2026-11-08",
+  },
+  linear: {
+    id: "linear",
+    name: "Linear",
+    website: "https://linear.app",
+    license: "Commercial, under Linear’s Terms of Service.",
+    licenseShort: "Commercial",
+    hosting: "Hosted by Linear, with a choice of data region.",
+    hostingShort: "Cloud",
+    pricing:
+      "Free for 2 teams and 250 issues; Basic, Business and Enterprise are priced per user. Its cloud coding agent is charged by usage.",
+    pricingShort: "Free tier, then per user",
+    sources: [
+      { label: "Pricing", url: "https://linear.app/pricing" },
+      { label: "Documents", url: "https://linear.app/docs/documents" },
+      {
+        label: "Issue comments",
+        url: "https://linear.app/docs/comment-on-issues",
+      },
+      { label: "Code reviews", url: "https://linear.app/docs/reviews" },
+      {
+        label: "Cloud coding agent",
+        url: "https://linear.app/docs/linear-cloud-coding-agent",
+      },
+      { label: "Workbench", url: "https://linear.app/docs/workbench" },
+      { label: "Cycles", url: "https://linear.app/docs/use-cycles" },
+      { label: "Insights", url: "https://linear.app/docs/insights" },
+    ],
+    reviewed: "2026-12-28",
   },
   plane: {
     id: "plane",
