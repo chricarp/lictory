@@ -38,6 +38,14 @@ void describe("drawDiagram", () => {
     assert.equal(chain(8).narrow, undefined);
   });
 
+  void test("turns a flowchart that fans out sideways where a phone is too narrow", () => {
+    const { width, narrow } = draw(
+      "flowchart TD\n  A[API and worker] --> D[Database]\n  B[Live editing] --> D\n  C[Migrations] --> D\n  E[Sync engine] --> D",
+    );
+    assert.ok(narrow!.width < width);
+    assert.ok(narrow!.width <= 318);
+  });
+
   void test("keeps the arrowheads of several diagrams apart", () => {
     const { svg } = draw("flowchart LR\n  A --> B");
     assert.ok(svg.includes('id="diagram-1-arrowhead"'));

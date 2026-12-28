@@ -93,3 +93,26 @@ test("a page can be copied as Markdown or opened in an assistant", async ({
   await page.getByRole("link", { name: "View as Markdown" }).click();
   await expect(page).toHaveURL(/\/factory\/machines\.md$/);
 });
+
+test("a table of three columns fits a phone and stays a table", async ({
+  page,
+}) => {
+  const { path } = pages.find(({ source }) =>
+    /^\|([^|\n]+\|){3,}\n\|[ :-]+\|/m.test(source),
+  )!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  const table = page
+    .getByRole("table")
+    .filter({ has: page.getByRole("columnheader").nth(2) })
+    .first();
+  const cell = table.getByRole("cell").nth(2);
+  await cell.scrollIntoViewIfNeeded();
+  const box = (await cell.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  const name = await cell.getAttribute("data-column");
+  expect(name).toBeTruthy();
+  await expect(
+    table.getByRole("columnheader", { name: name!, exact: true }),
+  ).toHaveCount(1);
+});

@@ -1,9 +1,4 @@
 {
   "title": "Organization",
-  "pages": [
-    "index",
-    "projects",
-    "security",
-    "instance"
-  ]
+  "pages": ["index", "projects", "security", "instance"]
 }

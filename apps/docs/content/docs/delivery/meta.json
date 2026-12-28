@@ -1,8 +1,4 @@
 {
   "title": "Delivery",
-  "pages": [
-    "index",
-    "breakdown",
-    "iterations"
-  ]
+  "pages": ["index", "breakdown", "iterations"]
 }

@@ -1,7 +1,4 @@
 {
   "title": "Litto",
-  "pages": [
-    "litto",
-    "reviews"
-  ]
+  "pages": ["litto", "reviews"]
 }

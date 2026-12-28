@@ -29,13 +29,10 @@ Your open reviews are in **Inbox → Waiting on you**, and in **My reviews** of 
 A new title or text makes every approval outdated, and Lictory asks the same reviewers again. Changing the status, assignee, sprint or other properties does not. Applying a reviewed change brings the approvals of that change with it.
 
 ```mermaid
-flowchart TD
-  A{{Approval of revision 1}} --> T[Text changes]
-  A --> P[Properties change]
-  A --> C[Reviewed change applied]
-  T --> O[Outdated, asked again]
-  P --> V[Still counts]
-  C --> N[Its approvals carry over]
+flowchart LR
+  A{{Approved}} -->|Text changes| O[Asked again]
+  A -->|Properties change| V[Still counts]
+  A -->|Reviewed change| N[Carries over]
 ```
 
 To re-review quickly, open **What changed since** your last approval beside the decision.

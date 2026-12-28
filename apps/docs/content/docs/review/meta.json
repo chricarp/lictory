@@ -1,7 +1,4 @@
 {
   "title": "Review",
-  "pages": [
-    "approvals",
-    "readiness"
-  ]
+  "pages": ["approvals", "readiness"]
 }

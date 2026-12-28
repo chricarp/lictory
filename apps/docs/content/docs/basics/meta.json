@@ -1,9 +1,4 @@
 {
   "title": "Your account",
-  "pages": [
-    "navigation",
-    "desktop",
-    "shortcuts",
-    "glossary"
-  ]
+  "pages": ["navigation", "desktop", "shortcuts", "glossary"]
 }

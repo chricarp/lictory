@@ -12,20 +12,20 @@ export type Diagram = {
 
 /** Pixels a page's column and a phone have for a drawing. */
 const COLUMN = 700;
-const PHONE = 380;
+const PHONE = 318;
 
 /** Structure rather than content: removing one of these breaks the others. */
 const structural =
   /^(subgraph\b|end\b|direction\b|%%|[{}]|$|(participant|actor) \w+( as \S.*)?$)/;
 
-const render = (source: string) =>
+const render = (source: string, tight = false) =>
   renderMermaidSVG(source, {
     bg: "",
     fg: "",
     transparent: true,
     padding: 2,
-    nodeSpacing: 28,
-    layerSpacing: 44,
+    nodeSpacing: tight ? 14 : 28,
+    layerSpacing: tight ? 30 : 44,
   });
 
 /** Identifiers joined by arrows or `&`, once labels are out of the way. */
@@ -234,8 +234,9 @@ function shapeNodes(svg: string) {
 
 /**
  * Draws one Mermaid fence. Throws when the source cannot be drawn in full.
- * A flowchart that runs sideways is drawn downwards where it does not fit:
- * on a phone (`narrow`), or everywhere if it is wider than the column.
+ * A flowchart that does not fit a phone gets a second, tighter drawing for it
+ * (`narrow`), in whichever direction is narrower. One that runs sideways past
+ * the column is drawn downwards everywhere.
  */
 export function drawDiagram(
   source: string,
@@ -244,22 +245,30 @@ export function drawDiagram(
   const text = source.trim();
   assertEveryLineIsDrawn(text);
   const drawing = draw(text, { id, label });
-  const sideways = /^((?:graph|flowchart)\s+)(?:LR|RL)\b/;
-  if (drawing.width <= PHONE || !sideways.test(text)) return drawing;
-  const down = draw(text.replace(sideways, "$1TD"), {
-    id: `${id}-narrow`,
-    label,
-  });
-  if (down.width >= drawing.width) return drawing;
-  return drawing.width > COLUMN ? down : { ...drawing, narrow: down };
+  const direction = /^((?:graph|flowchart)\s+)(LR|RL|TD|TB|BT)\b/;
+  const sideways = /R/.test(direction.exec(text)?.[2] ?? "");
+  const turned = (to: "TD" | "LR", tight: boolean) =>
+    draw(text.replace(direction, `$1${to}`), {
+      id: tight ? `${id}-narrow` : id,
+      label,
+      tight,
+    });
+  const down =
+    sideways && drawing.width > COLUMN ? turned("TD", false) : drawing;
+  const wide = down.width < drawing.width ? down : drawing;
+  if (wide.width <= PHONE || !direction.test(text)) return wide;
+  const narrow = [turned("TD", true), turned("LR", true)].sort(
+    (one, other) => one.width - other.width,
+  )[0]!;
+  return narrow.width < wide.width ? { ...wide, narrow } : wide;
 }
 
 /** `id` keeps the arrowheads of several drawings on one page apart. */
 function draw(
   source: string,
-  { id, label }: { id: string; label: string },
+  { id, label, tight }: { id: string; label: string; tight?: boolean },
 ): Diagram {
-  const drawing = render(source);
+  const drawing = render(source, tight);
   const size = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(drawing);
   if (!size || !/<(?:g|line|rect|polyline)\b/.test(drawing))
     throw new Error("nothing to draw");

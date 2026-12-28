@@ -1,9 +1,4 @@
 {
   "title": "Specifications",
-  "pages": [
-    "index",
-    "editor",
-    "discussions",
-    "branches"
-  ]
+  "pages": ["index", "editor", "discussions", "branches"]
 }

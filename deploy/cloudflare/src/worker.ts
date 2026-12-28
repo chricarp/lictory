@@ -259,8 +259,9 @@ export default {
       // those pages instead of advertising a nonexistent representation.
       if (
         env.SITE_KIND === "docs" ||
-        path === "/agents" ||
-        path === "/guides" ||
+        /^\/(agents|guides|compare|self-hosted-jira-alternative|best-requirements-management-tools)$/.test(
+          path,
+        ) ||
         /^\/(guides|compare|alternatives)\//.test(path)
       )
         headers.append(

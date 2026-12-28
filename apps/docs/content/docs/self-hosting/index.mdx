@@ -7,14 +7,10 @@ Caddy routes HTTPS from browsers and machines to the API, sync and live editing 
 
 ```mermaid
 flowchart TD
-  B(Browser) --> P[Caddy 80/443]
+  B(Browser) --> P[Caddy]
   M[Machine] --> P
-  P --> A[API 3002]
-  P --> Z[zero-cache 4848]
-  P --> C[Collaboration 3004]
-  A --> D[PostgreSQL 5432]
-  Z --> D
-  C --> D
+  P --> S[API, zero-cache, collaboration]
+  S --> D[PostgreSQL]
   W[Worker] --> D
 ```
 

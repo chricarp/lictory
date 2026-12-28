@@ -6,16 +6,10 @@ description: Give Claude Code, Codex or another MCP client scoped access to your
 Your client sends an agent token with each request. Lictory checks your current access and the agent's scope before returning data.
 
 ```mermaid
-sequenceDiagram
-    actor You
-    participant Client
-    participant Lictory
-    You->>Lictory: Create scoped agent
-    Lictory-->>You: Show token once
-    You->>Client: Store token privately
-    Client->>Lictory: Request workspace
-    Lictory->>Lictory: Check permissions
-    Lictory-->>Client: Visible projects
+flowchart LR
+  Y(You) -->|Scoped token| C[Your client]
+  C -->|Request| L[Lictory]
+  L -->|Checks permissions| P[Allowed projects]
 ```
 
 Your client uses its own model. Check which company data you may send to that provider.

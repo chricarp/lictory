@@ -476,9 +476,42 @@ body {
     white-space: nowrap;
   }
 }
-/* Three columns need room; on a phone the table scrolls instead. */
-.docs-body :where(table:has(th:nth-child(3))) {
-  min-width: 34rem;
+/* Three columns do not fit a phone: each row stacks, every value under its
+   column's name (lib/mdx/rehype-tables.ts). */
+@media (max-width: 639px) {
+  .docs-body table[data-stacks],
+  .docs-body table[data-stacks] :is(tbody, tr, td) {
+    display: block;
+  }
+  .docs-body table[data-stacks] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .docs-body table[data-stacks] tr {
+    padding-block: 0.875rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .docs-body table[data-stacks] td {
+    border: 0;
+    padding: 0;
+  }
+  .docs-body table[data-stacks] td + td {
+    margin-top: 0.5rem;
+  }
+  .docs-body table[data-stacks] td:empty {
+    display: none;
+  }
+  .docs-body table[data-stacks] td[data-column]::before {
+    content: attr(data-column);
+    content: attr(data-column) / "";
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
 }
 
 /* ---- Commands and code ---- */

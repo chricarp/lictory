@@ -16,10 +16,9 @@ Litto reads saved specifications and published pages. It answers with sources, a
 ```mermaid
 flowchart TD
   Q(Your question) --> L[Litto]
-  S[Specifications and decisions] --> L
-  P[Published pages] --> L
+  S[Specs, decisions, pages] --> L
   L --> A[Answer with sources]
-  L --> D[Draft or pull request]
+  L --> D[Draft]
   D --> H{{A person accepts}}
   H --> C[Agreed change]
 ```

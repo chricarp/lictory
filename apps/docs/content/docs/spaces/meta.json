@@ -1,8 +1,4 @@
 {
   "title": "Spaces",
-  "pages": [
-    "index",
-    "editing",
-    "branches"
-  ]
+  "pages": ["index", "editing", "branches"]
 }

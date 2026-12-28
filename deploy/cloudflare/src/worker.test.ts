@@ -506,6 +506,24 @@ void test("explicit Markdown preferences honor quality and keep HTML as the defa
   const fallback = await worker.fetch(request("/download"), assets);
   assert.equal(await fallback.text(), "/download");
   assert.match(fallback.headers.get("Link")!, /llms\.txt/);
+  // Every kind of page that has a Markdown version announces it.
+  for (const path of [
+    "/compare",
+    "/compare/jira",
+    "/guides",
+    "/alternatives/jira",
+    "/self-hosted-jira-alternative",
+    "/best-requirements-management-tools",
+  ]) {
+    const page = await worker.fetch(
+      new Request(`https://lictory.com${path}`),
+      assets,
+    );
+    assert.equal(
+      page.headers.get("Link"),
+      `<https://lictory.com${path}.md>; rel="alternate"; type="text/markdown"`,
+    );
+  }
   const home = await worker.fetch(request("/"), {
     ...assets,
     SITE_KIND: "docs",

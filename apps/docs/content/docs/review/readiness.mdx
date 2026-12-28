@@ -12,10 +12,10 @@ By default, a specification is ready when it has text, no open blocking discussi
 ```mermaid
 flowchart TD
   T[Has text] --> Y[Ready]
-  B[No open blockers] --> Y
-  R{{Reviews approved}} --> Y
+  B[No blockers] --> Y
+  R{{Approvals}} --> Y
   C[Children ready] --> Y
-  Y --> A{{Accept for delivery}}
+  Y --> A{{Accept}}
 ```
 
 ## Choose what ready means

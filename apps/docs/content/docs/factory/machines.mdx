@@ -8,9 +8,9 @@ each attempt in its own container and pushes the branch itself.
 
 ```mermaid
 flowchart TD
-  M[Your machine] -->|HTTPS, outbound| L[Lictory]
-  M -->|Pushes the branch| H[Code host]
-  M -->|Starts| C[Container for one attempt]
+  M[Your machine] -->|HTTPS| L[Lictory]
+  M -->|Pushes| H[Code host]
+  M -->|Starts| C[Container]
   C -->|Filtered| I[Internet]
 ```
 
