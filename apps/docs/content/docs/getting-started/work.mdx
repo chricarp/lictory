@@ -1,72 +1,48 @@
 ---
-title: Only Work & Spaces
-description: Write a proposal, have your team review it, plan the work and keep what you learned in a space.
+title: Your first specification
+description: Write down what to build, have your team approve it and accept it for delivery.
 ---
 
-Use this path when your team wants to agree on what to build before building
-it, and to keep what it knows in one place. In setup, choose **Work & Spaces**
-and leave the **Factory** off. You need no agent, machine or code host.
+![A specification in review: the next step on top, the text with a discussed sentence, and the readiness checks on the right](/screenshots/detail-specification-review.webp)
 
-<Steps>
-<Step>
+You need a project in an organization with **Work & Spaces** turned on. The
+person who creates a project belongs to its Product discipline, which writes
+specifications.
 
-### Write a proposal
+1. **Write it.** Open **Proposals** in your project and choose **New proposal**.
+   Give it a title and describe the problem, the behavior you expect and the
+   acceptance criteria. Choose **Create & open**. This is revision 1:
 
-Open the project's **Proposals** and choose **New proposal**: `Add CSV export to
-Payments`. Write down the problem, what should happen, the _Acceptance criteria_
-and what happens when it fails. A few lines are enough to start. Teammates edit
-the [live draft](/specifications/live-drafts) with you; **Save revision** keeps
-a version to review ([proposals](/specifications/proposals)).
+   > **Retry failed card payments.** A payment that fails with a temporary error
+   > is retried up to four times. Acceptance: a payment that times out once
+   > succeeds on retry, without a duplicate charge.
 
-</Step>
-<Step>
+2. **Ask for reviews.** Choose **Request reviews**, then **Request Engineering
+   and QA reviews**. Anyone in those disciplines can answer. Alone? Choose
+   **Product** and approve it yourself.
 
-### Have it reviewed
+3. **Discuss it.** Reviewers select a sentence to start a discussion and can mark
+   it as blocking. They choose **Approve revision 1** or **Request changes**.
+4. **Improve it.** Choose **Edit**, change the text together and choose **Save
+   revision 2**. An approval belongs to its revision, so Lictory asks the
+   reviewers again.
+5. **Accept it.** When every check under **Readiness** passes, the item is
+   **Ready**. Choose **Accept revision 2 for delivery**. This is what the team
+   has agreed to build.
 
-Choose **Request review** and ask **Engineering** and **QA**. They discuss the
-exact sentence, mark what blocks, and **Approve** or **Request changes**. An
-approval belongs to the revision it reviewed: when the text changes, it is
-asked again ([reviews](/review/requests)).
+   ![An item accepted for delivery: 4 of 4 checks, 2 of 2 approvals, and Start agent](/screenshots/detail-accepted-scope.webp)
 
-</Step>
-<Step>
+6. **Plan it.** Choose **Propose breakdown** to split it into tasks, or **Add
+   task** to write them yourself. Rank them in **Backlog** and move them on
+   **Board**.
 
-### Agree on it
+An agent can build it from here: turn on the **Factory** and choose **Start
+agent** on the item ([use both together](/getting-started#use-both-together)).
 
-When every [readiness check](/review/readiness) passes, the proposal is
-**Ready**. Choose **Accept revision 1 for delivery**: that is what the team
-agreed to build.
+| You see                                                                  | Do this                                                                                                                    |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| No **Request Engineering and QA reviews**                                | Nobody else holds those disciplines. [Invite people](/organization), or set disciplines in **Project settings → Members**. |
+| **Readiness checks are incomplete: accepting now records an exception.** | You can accept early. The history keeps the exception. A project can [forbid this](/review/readiness).                     |
 
-</Step>
-<Step>
-
-### Plan and build it
-
-[Break it down](/delivery/breakdown) into smaller items and rank them in the
-**Backlog**. Move them across the **Board** as people build, with sprints or
-cycles if you plan that way ([deliver](/delivery)).
-
-</Step>
-<Step>
-
-### Keep what you learned
-
-Write the runbook or the architecture note as a page in a [space](/spaces) and
-[link it to the work](/knowledge/in-work). Talk in [channels](/channels), and
-turn a conclusion into a proposal or a decision from the message itself.
-
-</Step>
-</Steps>
-
-## What you see
-
-**Home**, **Inbox**, **Litto**, the project with **Proposals**, **Refinement**,
-**Board** and **Backlog**, then **Spaces**, **Channels** and **Direct
-messages**. Ask [Litto](/ai/litto) about any of it; it answers with links to the
-exact version it read.
-
-## Next
-
-- Bring in more people: [roll out to a team](/organization/rollout).
-- Let agents build what you agreed on: turn on the **Factory** and continue
-  with [both](/getting-started/both).
+Learn more about [specifications](/specifications), [reviews](/review/approvals)
+and [planning](/delivery). Keep what you learn in a [space](/spaces).

@@ -1,110 +1,85 @@
 ---
 title: Configuration
-description: Domain and TLS, language model, email, file storage, single sign-on, legal notices and analytics for self-hosted Lictory.
+description: Change server settings, control who can sign in and connect email, attachment storage and signup webhooks.
 ---
 
-Settings live in the environment's `.env` file, by default
-`/srv/lictory/production/.env` (mode `0600`, owned by the deploy user). Empty
-values count as unset. Images carry no domain or analytics settings; they
-read everything here at runtime.
+Inspect the current settings as root or the deploy user. By default, `config show` masks secrets and omits empty values.
 
-Change settings with `lictory config`. It shows the change (secrets masked),
-keeps a copy of the previous file and restarts the services; if they do not
-start, it restores the previous settings:
-
-```sh
-sudo lictory config show
-sudo lictory config set SMTP_HOST=smtp.example.com SMTP_PORT=587
-sudo lictory config edit
+```text
+$ sudo NO_COLOR=1 lictory config show
+/srv/lictory/production/.env (secrets masked)
+LICTORY_ENVIRONMENT=production
+LICTORY_HOME=/srv/lictory/production
+APP_HOST=lictory.example.com
 ```
 
-It refuses keys the release does not read (typos) and generated secrets such
-as database passwords and `DELIVERY_CREDENTIALS_KEY`, whose change breaks the
-installation. Apply a hand edit of `.env` with `sudo lictory config apply`.
+| Task                     | Command                                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------- |
+| Change settings together | `sudo lictory config set SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_FROM=no-reply@example.com` |
+| Edit privately           | `sudo lictory config edit`. Single-quote values containing `$` or ` #` in the file.               |
+| Remove a setting         | `sudo lictory config unset SMTP_USER SMTP_PASSWORD`. Empty values count as unset.                 |
+| Apply a hand edit        | `sudo lictory config apply`. Keep your own copy before editing.                                   |
+| Read secrets             | `sudo lictory config show --reveal` prints unmasked values. Keep them out of logs.                |
+
+The deploy user owns `/srv/lictory/production/.env` (mode `0600`). CLI edits show a masked diff, keep a backup and restart affected services. If startup fails, the CLI tries the previous settings unless someone edited the file meanwhile.
 
 ## Rotate a secret
-
-Replace a leaked generated secret (a copy of `.env` in the wrong place, a
-departing administrator) with a new random one:
 
 ```sh
 sudo lictory config rotate LICTORY_APP_PASSWORD
 ```
 
-For a database password, PostgreSQL restarts and applies the new value to its
-role before the services restart: expect about a minute of errors. If
-PostgreSQL does not take it, the previous value stays. `BETTER_AUTH_SECRET`
-signs everyone out (and needs `DELIVERY_CREDENTIALS_KEY` set first).
-`DELIVERY_CREDENTIALS_KEY` cannot be rotated yet: stored credentials (code
-hosts, Slack, AI providers, agent event webhooks) would need re-encrypting.
+| Secret                            | Effect                                                                                                                                                                        |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bundled PostgreSQL role passwords | PostgreSQL restarts and changes the role password. Expect about a minute of errors. If PostgreSQL rejects it, the CLI tries to restore the previous password.                 |
+| `BETTER_AUTH_SECRET`              | Signs everyone out. Set `DELIVERY_CREDENTIALS_KEY` first.                                                                                                                     |
+| `DELIVERY_CREDENTIALS_KEY`        | No automatic rotation. Forced replacement makes stored credentials unreadable. Reenter code host credentials, connector and Slack secrets, agent webhook secrets and AI keys. |
 
-On an [external database](/self-hosting/database), `rotate` does not change
-role passwords (Lictory holds no administrator connection). Set the new value
-without applying it, let `database setup` change the role, then apply:
+For an [external database](/self-hosting/database), apply the password through a fresh administrator connection. Lictory keeps no administrator URL.
 
 ```sh
-sudo lictory config set --force --no-apply LICTORY_APP_PASSWORD=$(openssl rand -hex 32)
+sudo lictory config set --force --no-apply LICTORY_APP_PASSWORD="$(openssl rand -hex 32)"
 sudo lictory database setup
 sudo lictory config apply
 ```
 
 ## Domain and TLS
 
-| Setting                | Meaning                                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `APP_HOST`             | The host Lictory is served on, such as `lictory.example.com`                                 |
-| `ACME_EMAIL`           | Contact address for certificate issuance                                                     |
-| `SITE_HOST`            | Your public website, where the logo links (optional; without it, the app itself)             |
-| `PLATFORM_URL`         | The origin users open, when it is not `https://APP_HOST` (another proxy, port or plain HTTP) |
-| `CADDY_GLOBAL_OPTIONS` | Gateway options, for example an internal ACME CA (`acme_ca https://…`) or `local_certs`      |
-
-The gateway obtains and renews certificates from Let's Encrypt by default.
-`PLATFORM_URL` must be an origin: lowercase, no path, no trailing slash. For
-an internal CA, existing certificate files or a reverse proxy in front, see
-[reverse proxy and TLS](/self-hosting/reverse-proxy).
+| Setting                | Value                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------- |
+| `APP_HOST`             | Dedicated host name, such as `lictory.example.com`                                       |
+| `ACME_EMAIL`           | Certificate contact                                                                      |
+| `SITE_HOST`            | Logo destination. Defaults to the app.                                                   |
+| `PLATFORM_URL`         | Public origin. Defaults to `https://APP_HOST`. Use lowercase, no path or trailing slash. |
+| `CADDY_GLOBAL_OPTIONS` | [Internal CA or local certificates](/self-hosting/reverse-proxy#internal-ca)             |
 
 ## Email
 
-Lictory sends verification, password reset, invitation and notification
-email through **Resend** when `RESEND_API_KEY` is set, otherwise through your
-**SMTP** server.
+Resend takes precedence over SMTP. Without either, the API and worker warn at startup. Password signup stalls at verification. Administrator-created accounts and SSO with verified email still work.
 
-| Setting                               | Meaning                                                  |
-| ------------------------------------- | -------------------------------------------------------- |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Resend, with the sender address                          |
-| `SMTP_HOST`, `SMTP_PORT`              | Your SMTP server: 587 (STARTTLS), 465 (TLS) or 25        |
-| `SMTP_SECURE`                         | TLS from the first byte; `true` by default on port 465   |
-| `SMTP_REQUIRE_TLS`                    | `true` refuses to send unless STARTTLS succeeds          |
-| `SMTP_USER`, `SMTP_PASSWORD`          | Credentials, when the server requires them               |
-| `SMTP_FROM`                           | Sender address, such as `Lictory <no-reply@example.com>` |
-
-A transport needs its sender: a partial setting stops the API and worker with
-the problem listed. Without any transport they start, log a warning and send
-no email, so password sign-up cannot complete (single sign-on still works).
+| Setting                               | Value                                                                  |
+| ------------------------------------- | ---------------------------------------------------------------------- |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API key and sender on a verified domain                                |
+| `SMTP_HOST`, `SMTP_PORT`              | Server and port. Default 587 (STARTTLS), alternatives 465 (TLS) or 25. |
+| `SMTP_SECURE`                         | TLS from connection start. Defaults to `true` on 465 only.             |
+| `SMTP_REQUIRE_TLS`                    | Set `true` to require STARTTLS. Default `false`.                       |
+| `SMTP_USER`, `SMTP_PASSWORD`          | Supply both for authentication.                                        |
+| `SMTP_FROM`                           | Required sender, such as `Lictory <no-reply@example.com>`              |
 
 ## File storage
 
-Attachments are off until you configure a bucket (`lictory install` defaults
-to `--storage none`); Lictory keeps no files on the server's disk. Without a
-bucket the editors offer no upload, and say who can turn attachments on and
-that people can link to files meanwhile. To turn them on, set the variables
-below with `lictory config set`. Configure **one** of two sets, never both:
-any S3-compatible service (AWS S3, MinIO, Garage, Ceph, Hetzner…) or the
-Cloudflare R2 preset.
+The installer disables uploads by default (`--storage none`). People can link to files meanwhile. Configure one private bucket with credentials scoped to its objects.
 
-| S3-compatible                 | Cloudflare R2                                     |
-| ----------------------------- | ------------------------------------------------- |
-| `S3_ENDPOINT` (empty for AWS) | `R2_ACCOUNT_ID`                                   |
-| `S3_REGION`                   | `R2_ACCESS_KEY_ID`                                |
-| `S3_BUCKET`                   | `R2_SECRET_ACCESS_KEY`                            |
-| `S3_ACCESS_KEY_ID`            | `R2_BUCKET_NAME`                                  |
-| `S3_SECRET_ACCESS_KEY`        | `R2_S3_ENDPOINT` (optional jurisdiction endpoint) |
-| `S3_FORCE_PATH_STYLE`         |                                                   |
+| S3-compatible                                                                  | Cloudflare R2 preset                              |
+| ------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `S3_ENDPOINT` (empty for AWS)                                                  | `R2_ACCOUNT_ID`                                   |
+| `S3_REGION` (required for AWS, otherwise `us-east-1`)                          | `R2_S3_ENDPOINT` (optional jurisdiction endpoint) |
+| `S3_BUCKET`                                                                    | `R2_BUCKET_NAME`                                  |
+| `S3_ACCESS_KEY_ID`                                                             | `R2_ACCESS_KEY_ID`                                |
+| `S3_SECRET_ACCESS_KEY`                                                         | `R2_SECRET_ACCESS_KEY`                            |
+| `S3_FORCE_PATH_STYLE` (defaults to `true` with an endpoint, otherwise `false`) |                                                   |
 
-Keep the bucket private, with credentials scoped to it. Browsers upload and
-download directly with signed URLs, so the endpoint must be reachable from
-them, and the bucket needs a CORS rule allowing `PUT` from your
-`PLATFORM_URL`:
+Browsers transfer files directly through signed URLs. Make the endpoint reachable and allow `PUT` from your public origin in the bucket's CORS rules.
 
 ```json
 [
@@ -117,135 +92,130 @@ them, and the bucket needs a CORS rule allowing `PUT` from your
 ]
 ```
 
-A partial or contradictory configuration stops the API at start-up with the
-names of the settings to fix.
+## Private networks
+
+Lictory refuses private addresses unless you allow them. Cloud metadata addresses stay refused.
+
+| Setting                               | Allows                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `CODE_HOST_PRIVATE_HOSTS`             | Your own GitLab or GitHub, by host name, such as `gitlab.internal`. Separate several with commas. |
+| `MODELS_ALLOW_PRIVATE_NETWORKS`       | `true` lets shared model connections reach a model server on your network.                        |
+| `CONNECTORS_ALLOW_PRIVATE_NETWORKS`   | `true` lets agent connectors reach internal systems.                                              |
+| `AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS` | `true` lets event webhooks go to internal addresses.                                              |
 
 ## Access policy
 
-Nobody creates an account or an organization on their own unless you allow
-it. Instance administrators always can, in the admin console
-(`https://<your host>/admin`) or with `lictory admin` on the server.
-`lictory install` asks for these settings (`--signup-mode`,
-`--allowed-email-domains`, `--organization-creation`).
+[Instance administrators](/organization/instance) can always create accounts and organizations in `/admin` or with `sudo lictory admin`. Organization administrators manage their own organization.
 
-| Setting                                    | Meaning                                                                                                                                                       |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LICTORY_SIGNUP_MODE`                      | `invite` (default): a new account needs a pending invitation. `closed`: only instance administrators create accounts. `open`: anyone who can reach the server |
-| `LICTORY_ALLOWED_EMAIL_DOMAINS`            | Comma-separated email domains for self-service accounts, single sign-on included (empty: any)                                                                 |
-| `LICTORY_ORGANIZATION_CREATION`            | `administrators` (default) or `everyone`                                                                                                                      |
-| `LICTORY_ORGANIZATION_DELETION_GRACE_DAYS` | Days between an owner scheduling an organization's deletion and the deletion (1 to 365, default 30). Applies to deletions scheduled after the change          |
-
-The rules apply to password sign-up, Google and Microsoft alike. Your company
-identity provider is the directory: with `OIDC_AUTO_CREATE_USERS` it creates
-accounts for the people it admits in every mode, limited to the allowed
-domains.
-
-Instance administrators manage accounts, organizations and other instance
-administrators; organization owners and admins manage their own organization
-([instance administration](/organization/instance)). From the server,
-`sudo lictory admin grant <email>` appoints one and
-`sudo lictory admin set-password <email>` recovers a lost password.
+| Setting                                                     | Rule                                                                                                                                                                                  |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LICTORY_SIGNUP_MODE` (`--signup-mode`)                     | Password, Google and Microsoft signup require a pending invitation (`invite`, default). `closed` reserves creation for administrators. `open` admits anyone who can reach the server. |
+| `LICTORY_ALLOWED_EMAIL_DOMAINS` (`--allowed-email-domains`) | Comma-separated domains for new self-service accounts, including company SSO. Empty allows all.                                                                                       |
+| `LICTORY_ORGANIZATION_CREATION` (`--organization-creation`) | `administrators` (default) or `everyone` signed in                                                                                                                                    |
+| `LICTORY_ORGANIZATION_DELETION_GRACE_DAYS`                  | 1–365 days, default 30. Applies to deletions an owner schedules after the change.                                                                                                     |
 
 ## Sign-in and single sign-on
 
-Password sign-in works out of the box. Each provider below appears on the
-sign-in page once configured:
+Register the matching callback under `https://lictory.example.com/api/auth/callback/` at your provider. [Single sign-on](https://github.com/chricarp/lictory/blob/main/docs/operations/sso.md) grants no organization membership. Automatic account linking requires a verified local address and a trusted `email_verified` claim.
 
-- **Google**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, redirect URI
-  `https://<your host>/api/auth/callback/google`.
-- **Microsoft**: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and
-  optionally `MICROSOFT_TENANT_ID` (default `common`), redirect URI
-  `https://<your host>/api/auth/callback/microsoft`.
-- **Company single sign-on** over OpenID Connect (Okta, Microsoft Entra ID,
-  Keycloak, Authentik, Google Workspace, Dex…):
-
-| Setting                  | Meaning                                                                                     |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `OIDC_ISSUER`            | Issuer URL; Lictory reads its `/.well-known/openid-configuration` (HTTPS)                   |
-| `OIDC_CLIENT_ID`         | Client ID registered at the provider                                                        |
-| `OIDC_CLIENT_SECRET`     | Its secret                                                                                  |
-| `OIDC_SCOPES`            | Extra scopes (default `profile`; `openid` and `email` are always requested)                 |
-| `OIDC_DISPLAY_NAME`      | Button label, for example `Acme SSO` (default `SSO`)                                        |
-| `OIDC_AUTO_CREATE_USERS` | `true` (default) creates an account on first sign-in; `false` admits only existing accounts |
-| `PASSWORD_LOGIN_ENABLED` | `false` makes the installation SSO-only                                                     |
-
-Set Google or Microsoft sign-in with `lictory config` (company single sign-on
-is also an installer step, `--oidc yes`):
+| Callback suffix | Settings                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `google`        | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                                                                  |
+| `microsoft`     | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, optional `MICROSOFT_TENANT_ID` (default `common`)                                         |
+| `oidc`          | `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and HTTPS `OIDC_ISSUER` with `/.well-known/openid-configuration`. The installer offers `--oidc yes`. |
 
 ```sh
-sudo lictory config set GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=…
+sudo lictory config set GOOGLE_CLIENT_ID="$client_id" GOOGLE_CLIENT_SECRET="$client_secret"
 ```
 
-Register the redirect URI `https://<your host>/api/auth/callback/oidc` at
-the provider. Single sign-on decides who can authenticate and grants nothing
-inside Lictory: organization membership comes from invitations, and an
-existing account is linked automatically only when the provider asserts
-`email_verified`. Provider-specific steps:
-[single sign-on runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/sso.md).
+| Setting                  | Default                                                                                                                                       |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OIDC_SCOPES`            | `profile` plus mandatory `openid` and `email`                                                                                                 |
+| `OIDC_DISPLAY_NAME`      | `SSO` on the sign-in button                                                                                                                   |
+| `OIDC_AUTO_CREATE_USERS` | `true` creates accounts on first company sign-in in **every signup mode**, subject to allowed domains. `false` admits existing accounts only. |
+| `PASSWORD_LOGIN_ENABLED` | `true`. Test SSO before setting `false`. This disables password flows and passkeys. The API requires a configured identity provider.          |
+
+## Signup webhook
+
+To receive JSON by HTTP POST, set an HTTP or HTTPS URL (empty disables delivery). Set a secret of at least 32 bytes at the same time to sign every delivery. Without it, events arrive unsigned.
+
+```sh
+sudo lictory config set LICTORY_SIGNUP_WEBHOOK_URL=https://hooks.example.com/lictory \
+  LICTORY_SIGNUP_WEBHOOK_SECRET="$(openssl rand -hex 32)"
+```
+
+| Event               | Data                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| `user.created`      | `user_id` for a new account, including invitations, SSO and administrator creation |
+| `workspace.created` | `workspace_id` for a new organization and the creator's `user_id` when available   |
+
+```json
+{
+  "id": "evt_3f1c9a52-6a7e-4c1e-9b8e-2f0d1c4b5a6e",
+  "type": "workspace.created",
+  "created_at": "2026-12-01T09:31:12.000Z",
+  "data": { "workspace_id": "Lp4e...", "user_id": "aN0x7cQ2..." }
+}
+```
+
+| Delivery | Behavior                                                                                                            |
+| -------- | ------------------------------------------------------------------------------------------------------------------- |
+| Payload  | Identifiers only. Ignore duplicate event IDs after verification.                                                    |
+| Timing   | Signup completes independently. Return `2xx` within 5 seconds.                                                      |
+| Retries  | Network errors, timeouts, `429` and `5xx` trigger two retries after 1 and 5 seconds. No redirects or other retries. |
+| Restart  | Pending deliveries disappear. Failure logs identify only the destination host.                                      |
+
+### Verify the signature
+
+Retrieve the secret privately with `sudo lictory config get LICTORY_SIGNUP_WEBHOOK_SECRET` and give it to the receiver. Verify `Lictory-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256>` on the raw body before parsing JSON. Reject timestamps over five minutes away and compare signatures in constant time.
+
+```js
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+const TOLERANCE_SECONDS = 5 * 60;
+
+export function verifyLictorySignature(secret, header, rawBody) {
+  const parts = Object.fromEntries(
+    (header ?? "").split(",").map((part) => part.trim().split("=", 2)),
+  );
+  const timestamp = Number(parts.t);
+  if (!Number.isInteger(timestamp) || !parts.v1) return false;
+  if (Math.abs(Date.now() / 1000 - timestamp) > TOLERANCE_SECONDS) return false;
+  const expected = createHmac("sha256", secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest("hex");
+  const given = Buffer.from(parts.v1, "utf8");
+  const wanted = Buffer.from(expected, "utf8");
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+```
+
+With Express use `express.raw({ type: "application/json" })`, `req.get("lictory-signature")` and `req.body.toString("utf8")`.
 
 ## Lictory Intelligence
 
-Set up AI providers in the admin console (**Admin console → AI providers**)
-or in the terminal:
-
-```sh
-sudo lictory ai setup     # choose providers, models and keys; test; save
-sudo lictory ai check     # check what is saved
-```
-
-Supported: cloud providers (OpenAI, Anthropic, Google Gemini and Vertex AI,
-Azure OpenAI, Amazon Bedrock, Mistral, xAI, Groq, DeepSeek, OpenRouter) and
-open-weight models on your own hardware (Ollama, vLLM, LM Studio, llama.cpp,
-Whisper servers for dictation). [AI providers](/self-hosting/ai-providers)
-covers each one, self-hosted models, dictation and the environment variables
-(`LICTORY_AI_*`), which take precedence when set.
-
-An organization that uses Work & Spaces needs a language model before its
-members can open it; the Factory alone does not ([AI
-providers](/self-hosting/ai-providers)). Content sent to Lictory Intelligence
-goes only to the provider configured for the installation; uploaded documents
-are converted to text on your server first.
+Connect [AI providers](/self-hosting/ai-providers) with `sudo lictory ai setup`. Run `sudo lictory ai check` to test the saved settings.
 
 ## Live editing
 
-Live editing of [pages in Spaces](/spaces/editing) and
-[specification drafts](/specifications/live-drafts) needs no setup: the
-`collaboration` service shares the database, sign-in and address, and the
-gateway routes `/collaboration` to it. Behind your own proxy, pass that
-path's WebSocket upgrades ([reverse proxy and TLS](/self-hosting/reverse-proxy)).
-
-| Setting                   | Meaning                                                    |
-| ------------------------- | ---------------------------------------------------------- |
-| `COLLABORATION_MEM_LIMIT` | Memory limit of the collaboration service (default `384m`) |
-| `COLLABORATION_HEAP_MB`   | Its JavaScript heap, below the limit (default `256`)       |
-
-Run exactly one collaboration service per database (editors must share one
-to see each other); a second copy refuses to start.
+Run one `collaboration` service per database. Forward [WebSocket upgrades](/self-hosting/reverse-proxy) on `/collaboration` for pages and specification drafts. Keep `COLLABORATION_HEAP_MB` (256) below `COLLABORATION_MEM_LIMIT` (`384m`).
 
 ## Legal notices
 
-| Setting             | Meaning                                         |
-| ------------------- | ----------------------------------------------- |
-| `LEGAL_TERMS_URL`   | Your terms of service (an absolute `https` URL) |
-| `LEGAL_PRIVACY_URL` | Your privacy notice (an absolute `https` URL)   |
-
-As the operator, you are responsible for your installation's terms and
-privacy notice; Lictory ships none. With either setting, the sign-up and
-sign-in pages say that creating an account accepts your terms or acknowledges
-your notice, and the consent banner links to your notice. Without them, the
-app shows no acceptance notice and no legal links.
+Set `LEGAL_TERMS_URL` and `LEGAL_PRIVACY_URL` to your own absolute HTTPS URLs. Sign-in and signup show acceptance or acknowledgment text for the links you supply. The consent banner links to your privacy notice.
 
 ## Analytics
 
-Product analytics are **off** by default: without `POSTHOG_PROJECT_TOKEN`
-and `POSTHOG_HOST`, no analytics code loads and no consent banner shows. With
-both set, browsers reach PostHog only through your own `/relay` route, and
-`ANALYTICS_CONSENT` sets how analytics follow each visitor's choice:
+| Settings                                        | Effect                                                                                                                 |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Default                                         | No analytics script or banner                                                                                          |
+| Both `POSTHOG_PROJECT_TOKEN` and `POSTHOG_HOST` | Browser traffic uses `/relay`, anonymous and cookieless until consent. Server events run regardless of browser choice. |
+| Add `ANALYTICS_CONSENT=strict`                  | Browser analytics wait for consent. Server events require a consenting browser request.                                |
 
-- unset: PostHog loads before a choice in cookieless, anonymous mode and
-  switches to full tracking after consent; server events are sent regardless
-  of the browser choice;
-- `strict`: nothing loads until the visitor grants analytics consent, and
-  server events are sent only for requests from a browser that granted it.
+## Rejected settings
 
-Which mode you need depends on your privacy policy.
+| You see                       | Do this                                                                                                                                                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SSO needs verification        | Configure outbound email. Without `email_verified`, existing users must first link the provider in **Account settings → Connected accounts**.                                             |
+| Unknown or protected key      | Check the [variable reference](https://github.com/chricarp/lictory/blob/main/docs/operations/configuration.md). Use `config rotate` for generated secrets. `--force` bypasses safeguards. |
+| API or worker refuses startup | Run `sudo lictory logs api`. Supply the email sender, complete the bucket settings or remove the conflicting storage preset.                                                              |

@@ -1,186 +1,58 @@
 ---
 title: Troubleshooting
-description: What the most common installation and operating problems look like, why they happen and the command that fixes each one.
+description: Find the failing service, restore access and recover interrupted installations.
 ---
 
-<CliNotice />
-
-Start with `lictory doctor`. It checks the host, the settings, DNS,
-certificates, every service, replication, backups, access and the timers;
-each failure line names its fix. `lictory status` shows the state at a
-glance.
-
-<Cli command={["doctor", "status"]} />
-
-## Installation
-
-### "Docker Engine is missing" or "too old"
-
-Lictory needs Docker Engine 25 or newer with the Compose v2 plugin (2.24 or
-newer). Install it from [Docker's packages](https://docs.docker.com/engine/install/)
-rather than your distribution's (often older) ones, then run the bootstrap
-again.
-
-### "Port 80 is in use by another program"
-
-Another web server listens on the host. Stop it, or put Lictory behind it:
-`sudo lictory install --tls proxy` makes the gateway listen on a local port
-for your proxy instead
-([reverse proxy and TLS](/self-hosting/reverse-proxy)).
-
-### "The registry refused to pull"
-
-The release images are private (for example in a fork). Log in with a token
-that can read packages, then run the command again:
-
-<Cli command="registry-login" />
-
-Before the bootstrap, `docker login ghcr.io` as root does the same.
-
-### "… is a nightly release; environment production follows stable releases"
-
-Each environment follows one release channel. Install a version of that
-channel, or switch the channel with `sudo lictory install --channel nightly`
-(or `stable`). See [release channels](/self-hosting/upgrades#release-channels).
-
-### "Another deployment of production is running"
-
-Each environment allows one deployment at a time. Wait for the other (an
-upgrade, or a pre-deploy backup) to finish; `lictory logs` and
-`/srv/lictory/<env>/deploy.log` show its progress.
-
-## Address and certificates
-
-### "/readyz is not reachable, but the gateway answers locally"
-
-Lictory runs, but browsers cannot reach it. Check that DNS points at this
-server, that the firewall allows ports 80 and 443 and, behind a proxy, the
-proxy's configuration.
-
-### No certificate yet
-
-Let's Encrypt issues a certificate only once DNS points at the server and
-port 80 is reachable from the internet. `lictory logs proxy` shows why it
-failed: DNS, a rate limit, or a `CAA` record that does not allow
-`letsencrypt.org`.
-
-### Pages load, but nothing updates live
-
-The realtime connection is a WebSocket under `/zero/`. A proxy in front of
-Lictory must pass WebSocket upgrades with the browser's `Origin` unchanged
-([reverse proxy and TLS](/self-hosting/reverse-proxy)).
-
-### "Live editing unavailable" on pages in Spaces
-
-Reading pages, their history and comments works, but the editor cannot
-connect. Live editing is a WebSocket under `/collaboration`, served by the
-`collaboration` service, which also runs specification live drafts (their
-editors show the same message). Check that the service runs and why it
-stopped:
+Run on the server. Add `--env production` if it hosts several environments.
 
 ```sh
-lictory status
-lictory logs collaboration --tail 100
+sudo lictory status
+sudo lictory doctor
+sudo lictory logs --tail 100
 ```
 
-- Behind your own proxy, pass WebSocket upgrades for `/collaboration` exactly
-  as for `/zero/` ([reverse proxy and TLS](/self-hosting/reverse-proxy)).
-- `collaboration.owner_busy` in the log means another copy of the service
-  holds the installation's editing lock: only one may run per database
-  (another environment pointed at the same database, or a container started
-  by hand). Stop the other copy; this one restarts on its own.
-- After a restart, editors reconnect by themselves. Edits shown as **Saved**
-  are stored; unsaved ones are sent again from the open tab.
+This warning means the services can run but nobody receives password reset links.
 
-### Everyone shares one sign-in rate limit
+```text
+warn  No outbound email: verification, invitations and password reset are not delivered (sudo lictory install --email smtp).
+```
 
-Behind a proxy, every request seems to come from the proxy's address. Tell
-the gateway which addresses are your proxies (`lictory doctor` prints the
-address a proxy on the same host connects from):
+## Live editing unavailable on pages in Spaces
+
+Keep affected tabs open. Pages, history and comments remain readable during a collaboration outage. Editors reconnect and resend unsaved changes from the open tab.
+
+PostgreSQL already holds changes marked **Saved**.
 
 ```sh
-sudo lictory install --trusted-proxies 172.18.0.1
+sudo lictory logs collaboration --tail 100
 ```
 
-## Accounts and email
+## Collect evidence
 
-### Invitation or password reset email never arrives
+Run `sudo lictory support-bundle --since 24h`. The archive masks known secrets, email addresses and tokens. Review logs for organization content before sharing relevant lines in an [issue](https://github.com/chricarp/lictory/issues/new/choose).
 
-Either no email service is configured (`doctor` warns "No outbound email")
-or the SMTP settings are wrong. Configure it, then look for the delivery
-error in the worker's log:
+Report [security problems privately](https://github.com/chricarp/lictory/security/policy).
 
-```sh
-sudo lictory install --email smtp
-lictory logs worker --tail 100
-```
+## Find the symptom
 
-Without email, inviting someone shows the invitation link to send yourself,
-and notification settings say email choices wait for outbound email. Create
-accounts with a password from the server:
-`sudo lictory admin create-user <email> --name <name>`.
-
-### A person cannot create an account
-
-New accounts follow the access policy: by default people join by
-invitation, and allowed email domains may apply. Invite the person from the
-admin console, or create the account with `lictory admin create-user`.
-`lictory status` shows the policy.
-
-### Nobody can manage accounts
-
-<Cli command={["admin-setup", "admin-grant"]} />
-
-`admin setup` creates the first administrator when there is none;
-`admin grant` makes an existing account one. Both work from the server when
-nobody can sign in.
-
-## Settings
-
-### A setting has no effect
-
-Settings apply when the services restart. `lictory config set` restarts
-them; after editing `.env` by hand, run `sudo lictory config apply`. Keys the
-release does not read are ignored (`config set` refuses them): check the
-spelling with `lictory config show`.
-
-### "Not every service runs the release's images"
-
-A service was recreated by hand or with another image. Re-activate the
-release: `sudo lictory config apply`.
-
-## Database and replication
-
-### "The database does not meet Lictory's requirements"
-
-An [external database](/self-hosting/database) is checked before every
-migration. `sudo lictory database check` names each gap and its fix; missing
-roles or databases are created with `sudo lictory database setup`. Then run
-`sudo lictory install` again.
-
-### Replication slot or WAL warnings
-
-zero-cache keeps a replication slot on PostgreSQL. If zero-cache stops for
-long, PostgreSQL keeps WAL for it and the disk fills. `lictory doctor` and
-the monitor report the slot's lag and the WAL size. To recover:
-[recovery runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md#replication-slot-and-wal-growth).
-
-### Backups fail
-
-`lictory status` shows the backup timer's last result; `lictory backup list`
-reads the target. A failing listing usually means wrong credentials or bucket
-settings: change them with `sudo lictory install` (the Backups step) and take
-a backup with `sudo lictory backup`.
-
-## Still stuck
-
-Collect a support bundle and open an
-[issue](https://github.com/chricarp/lictory/issues/new/choose) with the
-relevant lines:
-
-<Cli command="support-bundle" />
-
-Secrets from `.env`, email addresses and tokens are removed, but logs can
-still contain your organization's content: read the archive before sharing
-from it. Report security problems privately
-([security policy](https://github.com/chricarp/lictory/security/policy)).
+| You see                                                 | Do this                                                                                                                                                                                                   |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Docker Engine missing or too old                        | [Install Docker](https://docs.docker.com/engine/install/) 25+ and Compose plugin 2.24+ (external database 2.24.4+). Start Docker and rerun the bootstrap.                                                 |
+| Port 80 in use                                          | Stop the listener or run `sudo lictory install --tls proxy` and [forward requests](/self-hosting/reverse-proxy#behind-an-existing-reverse-proxy).                                                         |
+| The registry refused to pull                            | Before bootstrap, run `sudo docker login ghcr.io`. Once configured, run `sudo lictory registry-login --username <user>` with a token granting `read:packages`. Retry.                                     |
+| Nightly release on a stable environment                 | Choose a matching release or switch [channels](/self-hosting/upgrades#release-channels) with `sudo lictory install --channel nightly` or `--channel stable`.                                              |
+| Another deployment of production is running             | Check `/srv/lictory/production/deploy.log` and `sudo lictory logs`. Wait for deployment or backup to finish.                                                                                              |
+| Gateway answers locally but `/readyz` fails             | Check DNS, firewall ports 80 and 443, CA trust and upstream proxy routing.                                                                                                                                |
+| No certificate                                          | Run `sudo lictory logs proxy`. Check public DNS, port 80, issuer rate limits and whether CAA allows `letsencrypt.org`.                                                                                    |
+| Pages load without updates                              | Forward [WebSocket upgrades](/self-hosting/reverse-proxy) on `/zero/` with the original `Origin` and cookie.                                                                                              |
+| **Live editing unavailable** in a page or specification | Check `collaboration` health and forward WebSocket upgrades on `/collaboration`.                                                                                                                          |
+| `collaboration.owner_busy`                              | Stop the other copy using the database. Only one can hold the editing lock. The service retries automatically.                                                                                            |
+| Everyone shares a sign-in rate limit                    | Use the local proxy address from `sudo lictory doctor` in `sudo lictory install --trusted-proxies <address>`.                                                                                             |
+| Invitations or password resets missing                  | Run `sudo lictory install --email smtp` and check `sudo lictory logs worker --tail 100`. Without email, share invitation links privately or run `sudo lictory admin create-user <email> --name "<name>"`. |
+| Signup blocked                                          | Check the [access policy](/self-hosting/configuration#access-policy) and allowed domains. Invite the person through `/admin` or create the account there.                                                 |
+| No administrator                                        | Run `sudo lictory admin setup` for the first account or `sudo lictory admin grant <email>` for an existing account.                                                                                       |
+| Administrator locked out                                | `sudo lictory admin set-password <email>` sets a password and ends all sessions for that account.                                                                                                         |
+| Settings ignored or services running different images   | Check spelling with `sudo lictory config show`. Run `sudo lictory config apply` after hand edits or manual container changes.                                                                             |
+| Database requirements failed                            | Run `sudo lictory database check`. For [external PostgreSQL](/self-hosting/database), repair missing roles with `sudo lictory database setup`, then rerun `sudo lictory install`.                         |
+| Replication lag or growing WAL                          | A stopped zero-cache retains WAL. [Recover the replica](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md#replication-slot-and-wal-growth) before the disk fills.                 |
+| Failed backup timer                                     | Check `sudo journalctl -u lictory-backup@production.service` and `sudo lictory backup list`. Correct storage credentials or bucket settings with `sudo lictory install`. Retry `sudo lictory backup`.     |

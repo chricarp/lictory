@@ -10,6 +10,8 @@ import {
   transcriptionProviders,
 } from "@lictory/core/contracts/ai-provider";
 
+import { declarations } from "../config/declarations";
+
 // The API and the worker start with the environment deploy/compose.production.yaml
 // actually gives them when the operator sets only the required settings:
 // every optional setting arrives as an empty string (`${NAME:-}`). v0.24.0
@@ -101,6 +103,45 @@ function composeEnvironment(service: "api" | "worker") {
     ),
   );
 }
+
+// Set by the image, or fixed by how compose runs the services.
+const notOperatorSettings = new Set([
+  "HOST",
+  "PLATFORM_DIST_DIR",
+  "WORKSPACE_CLIENT_DIR",
+  "WORKER_HEALTH_HOST",
+  "WORKER_HEALTH_PORT",
+  // The worker's own pace, tuned with the release: compose's stop grace
+  // period and the monitor count on the defaults.
+  "WORKER_AI_INTERVAL_MS",
+  "WORKER_EMAIL_INTERVAL_MS",
+  "WORKER_SCHEDULES_INTERVAL_MS",
+  "WORKER_FACTORY_INTERVAL_MS",
+  "WORKER_SHUTDOWN_TIMEOUT_MS",
+  "WORKER_STUCK_MS",
+  "WORKER_DB_POOL_MAX",
+  // The container's own database needs no separate unpooled address.
+  "DATABASE_URL_UNPOOLED",
+  // The development fallback for PLATFORM_URL.
+  "BETTER_AUTH_URL",
+  // Injected by Azure's managed identity host.
+  "IDENTITY_ENDPOINT",
+  "IDENTITY_HEADER",
+]);
+
+void test("every operator setting of the API and the worker reaches its container", () => {
+  for (const service of ["api", "worker"] as const) {
+    const passed = composeEnvironment(service);
+    assert.deepEqual(
+      declarations
+        .filter(({ services }) => services.includes(service))
+        .map(({ name }) => name)
+        .filter((name) => !(name in passed) && !notOperatorSettings.has(name)),
+      [],
+      `add these to ${service} in deploy/compose.production.yaml`,
+    );
+  }
+});
 
 // Runs a command with exactly `env` (plus PATH) until it has logged every
 // event in `until` (then stops it), it exits, or the deadline passes. The

@@ -1,69 +1,75 @@
 ---
-title: Monitoring
-description: Health endpoints, the built-in monitor and its alerts, and how to plug Lictory into existing monitoring.
+title: Monitor the server
+description: Check readiness from outside the server and get alerts when a service, job or backup needs attention.
 ---
 
-<CliNotice />
+Check the public route from outside the server. A successful response means the API accepted traffic and PostgreSQL answered within the last 30 seconds.
 
-<Cli command={["status", "doctor", "logs"]} />
+```text
+$ curl -fsS https://lictory.example.com/readyz
+ready
+```
+
+On the host, look for `Healthy.` in the monitor journal.
+
+```sh
+sudo lictory status
+sudo lictory doctor
+sudo lictory logs --tail 100
+sudo journalctl -u lictory-monitor@production.service -n 30
+```
 
 ## Health endpoints
 
-| Check                    | Where                                                                 |
-| ------------------------ | --------------------------------------------------------------------- |
-| API liveness / readiness | `GET /healthz`, `GET /readyz` on your Lictory host                    |
-| zero-cache               | `GET /keepalive`, inside the internal network                         |
-| Collaboration            | `GET /livez`, `GET /readyz` on port 3004, inside the internal network |
-| Worker, proxy            | Container health checks                                               |
+Point your load balancer or external uptime monitor at `/readyz`.
 
-Point any uptime checker or load balancer at `https://<your host>/readyz`.
+| Check                  | Endpoint                                                              |
+| ---------------------- | --------------------------------------------------------------------- |
+| Public API             | `GET /healthz` for liveness, `GET /readyz` for readiness              |
+| Internal API           | `http://api:3002/readyz`                                              |
+| Internal sync          | `http://zero-cache:4848/keepalive`                                    |
+| Internal collaboration | `GET /livez` and `GET /readyz` on port 3004                           |
+| Worker and proxy       | Container health checks. Worker health listens on loopback port 3003. |
 
-## Built-in monitor
+## Alerts
 
-Every five minutes the monitor checks, and alerts on:
+The systemd timer checks every five minutes. Without systemd, schedule `/srv/lictory/bin/lictory-monitor production` at that interval as the deploy user.
 
-- the public `/readyz` route;
-- disk usage above 80 %;
-- unhealthy or stopped containers, the collaboration service included;
-- a lagging, lost or orphaned replication slot, and `pg_wal` above 6 GB;
-- failed or stuck AI runs, and failed or overdue notifications and
-  notification email;
-- automatic cycles overdue by two hours;
-- machines for everyone offline for more than ten minutes (not personal ones),
-  agent sessions queued for 15 minutes that no online machine can take, sessions
-  queued for an hour because every capable machine is busy, and sessions
-  assigned for ten minutes without starting;
-- agent event subscriptions suspended after repeated failures, or failing for
-  more than an hour;
-- a Slack installation whose token Slack refused, and Slack events or mirrored
-  messages that failed or have waited more than 15 minutes;
-- a backup older than 30 hours (unless backups are disabled).
-
-It posts to `ALERT_WEBHOOK_URL` (Slack- and Discord-compatible JSON) when the
-set of problems changes, every six hours while they persist, and once on
-recovery. It also pings `MONITOR_PING_URL` (or `<url>/fail`), so an external
-dead-man's switch notices a server that stopped reporting. Both are optional.
-In-server checks cannot report a total outage: keep one external check.
-
-For your own monitoring, `lictory doctor --json` exits 1 when a check fails,
-like the text form:
-
-```sh
-lictory doctor --json | jq '.checks[] | select(.status != "ok")'
-```
-
-The monitor does not install releases. To hear about one, schedule
-`lictory upgrade --check` (exit 10 when the channel has a newer release):
-
-```sh
-# /etc/cron.d/lictory-release-check: weekdays at 08:00, posts to the alert webhook
-0 8 * * 1-5 root lictory upgrade --check >/dev/null; [ $? -ne 10 ] || curl -fsS -H 'Content-Type: application/json' -d '{"text":"A new Lictory release is available: sudo lictory upgrade"}' "$(lictory config get ALERT_WEBHOOK_URL)"
-```
+| Optional setting    | Delivery                                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------------------- |
+| `ALERT_WEBHOOK_URL` | Slack or Discord JSON when problems change, every six hours while they persist and once on recovery |
+| `MONITOR_PING_URL`  | Ping on success, `/fail` appended on failure. Alert externally on missing pings.                    |
 
 ## Existing monitoring
 
-Scrape container health with cAdvisor or the Docker engine metrics endpoint,
-and use `postgres_exporter` for replication slot lag and WAL size (the
-queries are in
-[`deploy/monitor/checks.sql`](https://github.com/chricarp/lictory/blob/main/deploy/monitor/checks.sql)).
-Container logs rotate at 5 × 20 MB.
+`status --json` can exit 0 with unhealthy services. Inspect `healthy`. `doctor --json` exits 1 on failed checks and 0 for warnings alone.
+
+```sh
+sudo lictory doctor --json | jq '.checks[] | select(.status != "ok")'
+```
+
+Use cAdvisor or Docker metrics for containers and [these SQL checks](https://github.com/chricarp/lictory/blob/main/deploy/monitor/checks.sql) with `postgres_exporter`. Docker keeps five 20 MB log files per container.
+
+The monitor never installs releases. To announce updates on weekdays at 08:00, set `ALERT_WEBHOOK_URL` and create `/etc/cron.d/lictory-release-check`. Exit 10 means an update exists.
+
+```text
+PATH=/usr/local/bin:/usr/bin:/bin
+0 8 * * 1-5 root lictory upgrade --check >/dev/null; [ $? -ne 10 ] || curl -fsS -H 'Content-Type: application/json' -d '{"text":"A new Lictory release is available: sudo lictory upgrade"}' "$(lictory config get ALERT_WEBHOOK_URL)"
+```
+
+## Alert thresholds
+
+| You see                                                                                                                       | Do this                                                                                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public `/readyz`, `SITE_HOST` homepage or internal probe fails, or a container stops or becomes unhealthy                     | A 503 response says `draining` or `database unavailable`. Compare internal checks with [public routes](/self-hosting/troubleshooting).                                     |
+| Root or Docker disk above 80%                                                                                                 | Check disk use and retained PostgreSQL write-ahead logs (WAL).                                                                                                             |
+| Slot missing, lost, unreserved, orphaned or more than 2 GiB behind (256 MiB if inactive)                                      | Check `sudo lictory logs zero-cache` and [recover replication](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md#replication-slot-and-wal-growth). |
+| `pg_wal` above 6 GiB                                                                                                          | Check replication immediately. The check needs permission to list WAL.                                                                                                     |
+| AI failure in 24 hours, queued over 15 minutes or running over 30                                                             | Run `sudo lictory ai check` and inspect worker logs.                                                                                                                       |
+| Notifications or email failed in 24 hours or overdue by 15 minutes (email 30)                                                 | Inspect delivery errors in `sudo lictory logs worker`.                                                                                                                     |
+| Automatic cycle overdue by 2 hours                                                                                            | Check worker health.                                                                                                                                                       |
+| Shared machine offline over 10 minutes                                                                                        | Reconnect or revoke it. The check excludes personal machines.                                                                                                              |
+| Agent waiting over 15 minutes without a suitable machine, over an hour with one, or assigned over 10 minutes without starting | Check [machine availability and capacity](/factory/machines).                                                                                                              |
+| Agent subscription suspended or failing over an hour                                                                          | Fix delivery. Ask the owner to resume a suspended subscription.                                                                                                            |
+| Slack token rejected, event or mirror failed in 24 hours or overdue by 15 minutes                                             | Reinstall for a rejected token. Inspect worker logs for delivery errors.                                                                                                   |
+| No successful backup or last success over 30 hours ago                                                                        | Check the [backup timer](/self-hosting/backups). External and disabled backups need separate monitoring.                                                                   |

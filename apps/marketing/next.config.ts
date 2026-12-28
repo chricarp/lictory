@@ -67,6 +67,7 @@ const nextConfig: NextConfig = {
           source: "/relay/:path*",
           destination: `${setting(process.env.API_ORIGIN) ?? (process.env.NODE_ENV === "production" ? "http://api:3002" : "http://localhost:3002")}/relay/:path*`,
         },
+        { source: "/agents.md", destination: "/markdown/agents.md" },
         { source: "/guides.md", destination: "/markdown/guides.md" },
         {
           source: "/guides/:slug.md",

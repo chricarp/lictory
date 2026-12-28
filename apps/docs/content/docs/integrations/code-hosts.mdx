@@ -1,225 +1,146 @@
 ---
-title: GitHub, GitLab and Bitbucket
-description: See pull requests, checks, branches and issues next to the work they deliver, and create branches, open and merge pull requests from Lictory.
+title: Connect code
+description: Link GitHub, GitLab or Bitbucket Cloud to a project so you can review code beside the work it delivers.
 ---
 
-Each work item shows the branches and pull requests that implement it, their
-checks, reviews and merge state. The code host owns the code; Lictory owns the
-links between code and work.
+In a linked repository, `PAY-2` in the pull request title links it to that item.
 
-## Set up
+```mermaid
+flowchart LR
+  pr[PR] -->|PAY-2| item[Work item]
+```
 
-<Steps>
-<Step>
+## Connect a host
 
-### Connect the code host (organization administrators)
+1. As an organization admin, open **Organization settings → Code hosts → Connect a host** in your browser.
+2. Select your host.
+3. Enter a [credential](#credentials) limited to the repositories you need.
+4. Choose **Verify and connect**. Lictory encrypts the credential and never shows it again.
 
-In **Organization settings → Code hosts**, choose **Connect a host** and pick
-GitHub, GitLab or Bitbucket. **How to set up** links to the
-[credential](#credentials) to create on the host and the permissions to give
-it.
-
-- **GitHub** (github.com or GitHub Enterprise Server): a **GitHub App**
-  (recommended) or a fine-grained personal access token.
-- **GitLab** (gitlab.com or self-managed): a group, project or personal
-  access token with the `api` scope.
-- **Bitbucket Cloud**: a repository, project or workspace access token, an
-  Atlassian API token with your email, or an OAuth consumer.
-
-**Verify and connect** checks the credential before saving it. It is
-encrypted and never shown again.
-
-<Callout title="What agent sessions receive">
-  An agent session that works in a linked repository gets a credential to clone
-  and push. A GitHub App gives it a token for that one repository that expires
-  within an hour, and a Bitbucket OAuth consumer one that expires within two
-  hours. A **stored token** (a GitLab access token, a Bitbucket access or API
-  token, or a GitHub personal access token) is passed to every agent session as
-  is: the machine holds the organization's token while the session runs and
-  reaches everything it reaches, for as long as it is valid. Give it the
-  narrowest scope the host allows, and prefer an app or an OAuth consumer where
-  agents run. Settings say **Uses a stored token** on such a connection.
-</Callout>
-
-</Step>
-<Step>
+| Credential                                            | What reaches the agent’s machine                                                                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| [GitHub App](#github-app) (recommended)               | A token for one repository, valid for up to an hour                                                                                       |
+| [Bitbucket OAuth consumer](#bitbucket-oauth-consumer) | A token valid for up to two hours                                                                                                         |
+| **Uses a stored token**                               | GitHub personal tokens, GitLab tokens and Bitbucket access or API tokens reach each session unchanged, with all permissions until expiry. |
 
 ### Add the webhook
 
-After connecting, Lictory shows the **webhook URL** and **webhook secret**
-once, with the host's webhook settings to tick (content type, SSL
-verification, events), in one block to copy. Add the webhook to the host:
+1. Copy **Webhook URL** and **Webhook secret** from Lictory. The secret appears only once.
+2. Add them on the host at the location below.
+3. Apply the event, content type and SSL settings in Lictory’s webhook instructions.
 
-- **GitHub App**: on the app's settings (one webhook for every repository the
-  app is installed on).
-- **GitHub fine-grained token**: one organization webhook (Organization
-  settings → Webhooks, added by an organization owner) covers every
-  repository; on a personal account, add it to each repository.
-- **GitLab**: the group's webhooks (one for every project in the group) or
-  each project's.
-- **Bitbucket**: each repository's webhooks.
+| Connection   | Where to add it                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| GitHub App   | App settings → **General → Webhook → Active**. Select events under **Permissions & events** for all installed repositories. |
+| GitHub token | An organization owner adds one under **Organization settings → Webhooks**. For a personal account, add one per repository.  |
+| GitLab       | Group or project **Settings → Webhooks**. Paste the secret into **Secret token**.                                           |
+| Bitbucket    | Each repository’s **Repository settings → Webhooks**                                                                        |
 
-Until the first delivery arrives the connection reads **no webhook received
-yet** and offers **How to add the webhook**. Without a webhook Lictory still
-reads every linked repository every ten minutes, so updates arrive more
-slowly. That is also how a trial on `localhost` works: a host on the internet
-cannot reach that address, and Lictory says so beside it.
+### Link a repository
 
-</Step>
-<Step>
+1. As a project or organization admin, choose **Link a repository**.
+2. Enter `owner/name` or choose **Search**.
+3. Select the project and choose **Link to project**.
 
-### Link repositories to projects (project administrators)
-
-Under the connection, choose **Link a repository**, find it and pick the
-project it serves. Lictory reads its last 30 days right away. A repository can
-serve several projects.
-
-When a project uses several repositories, choose **Make _project_'s default
-for agents** on the one its agent sessions should work in. Without a choice,
-sessions use the repository linked to the project first. A session can still
-name another repository of the project.
-
-</Step>
-</Steps>
+| Setting               | Behavior                                                                                                                         |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Sync                  | Lictory reads the last 30 days immediately, then checks every ten minutes even with webhooks.                                    |
+| Multiple projects     | Link the repository to each project whose keys it should recognize.                                                              |
+| Multiple repositories | Agents use the first linked repository. Choose **Make _project_’s default for agents** to change it, or specify one per session. |
+| **Disconnect…**       | Cancels unsent changes. Reconnect the same account to recover history.                                                           |
 
 ## Credentials
 
+- GitHub Enterprise Server and self-managed GitLab require HTTPS in **Host address**.
+- For private hosts, ask your operator to list the hostname in [`CODE_HOST_PRIVATE_HOSTS`](/self-hosting/configuration#private-networks).
+
 ### GitHub App
 
-1. In GitHub, open your organization's **Settings → Developer settings →
-   GitHub Apps → New GitHub App** (for a personal account: your own
-   **Settings → Developer settings**).
-2. **Homepage URL**: your Lictory address. Leave the webhook inactive: Lictory
-   shows its URL and secret after connecting.
-3. **Repository permissions**: Contents read and write, Pull requests read and
-   write, Issues read and write, Checks read, Commit statuses read, Metadata
-   read.
-4. Subscribe to the events listed under **GitHub webhook settings** in
-   Lictory's connect form.
-5. Create the app and note its **App ID**. Generate a private key (`.pem`),
-   then **Install App** on the repositories Lictory should see. The
-   installation ID is the number at the end of the installation's address
-   (`…/installations/12345678`).
+1. In GitHub’s organization or personal **Settings → Developer settings → GitHub Apps**, choose **New GitHub App**.
+2. Set **Homepage URL** to your Lictory address.
+3. Leave the webhook inactive until you [connect](#connect-a-host).
+4. Set **Repository permissions** from the table.
+5. Create the app and record its **App ID**.
+6. Generate a private key. Lictory needs the entire `.pem` file.
+7. Choose **Install App** for the selected repositories. The number in `…/installations/12345678` is the **Installation ID**.
+
+| Access         | Repository permissions            |
+| -------------- | --------------------------------- |
+| Read and write | Contents, Pull requests, Issues   |
+| Read           | Checks, Commit statuses, Metadata |
 
 ### GitHub fine-grained token
 
-1. In GitHub, open **Settings → Developer settings → Personal access tokens →
-   Fine-grained tokens → Generate new token**.
-2. **Resource owner**: your organization. **Repository access**: the
-   repositories Lictory should see.
-3. **Permissions**: Contents read and write, Pull requests read and write,
-   Issues read and write, Commit statuses read, Checks read (when offered),
-   Metadata read.
+1. Open **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Choose your organization as **Resource owner**.
+3. Limit **Repository access** to the repositories you want to connect.
 
-Agent sessions receive this token as is; a GitHub App gives them
-one-repository tokens that expire within an hour.
+| Access         | Repository permissions                           |
+| -------------- | ------------------------------------------------ |
+| Read and write | Contents, Pull requests, Issues                  |
+| Read           | Commit statuses, Checks (when offered), Metadata |
 
 ### GitLab access token
 
-1. Create a group access token (**Group → Settings → Access tokens**), a
-   project access token, or a personal access token of a bot account.
-2. **Scope**: `api` (`read_api` only for a read-only mirror). **Role**:
-   Developer, or Maintainer to merge into protected branches.
+Use group or project **Settings → Access tokens**, or a bot’s personal access token.
 
-Self-managed GitLab on a private network: an operator lists its host name in
-`CODE_HOST_PRIVATE_HOSTS` first (see [self-managed hosts](#self-managed-hosts)).
+| Setting | Value                                                     |
+| ------- | --------------------------------------------------------- |
+| Scope   | `api` for writes, `read_api` only for a read-only mirror  |
+| Role    | Developer, or Maintainer to merge into protected branches |
 
 ### Bitbucket access or API token
 
-1. Create a repository, project or workspace access token (its **settings →
-   Access tokens**), or an Atlassian API token with Bitbucket scopes
-   (**Atlassian account → Security → API tokens**). With an API token, enter
-   your Atlassian account email too.
-2. **Scopes**: repository write, pull request write, issue write, pipeline
-   read. For API tokens: `read:repository`, `write:repository`,
-   `read:pullrequest`, `write:pullrequest`, `read:issue`, `write:issue`,
-   `read:pipeline`.
+| Token  | Where to create it                                                                        | Permissions                                                                                                                  |
+| ------ | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Access | Repository, project or workspace **Settings → Access tokens**                             | Repository write, pull request write, issue write, pipeline read                                                             |
+| API    | **Atlassian account → Security → API tokens**. Enter your Atlassian email in Lictory too. | `read:repository`, `write:repository`, `read:pullrequest`, `write:pullrequest`, `read:issue`, `write:issue`, `read:pipeline` |
 
 ### Bitbucket OAuth consumer
 
-1. In Bitbucket, open **Workspace settings → OAuth consumers → Add consumer**
-   and tick **This is a private consumer**. **Callback URL**: your Lictory
-   address.
-2. **Permissions**: Account read, Repositories write, Pull requests write,
-   Issues write, Pipelines read.
+1. Open **Workspace settings → OAuth consumers → Add consumer**.
+2. Select **This is a private consumer**.
+3. Set **Callback URL** to your Lictory address.
+4. Give Lictory the consumer key and secret.
 
-## Code on a work item
+| Access | Permissions                         |
+| ------ | ----------------------------------- |
+| Read   | Account, Pipelines                  |
+| Write  | Repositories, Pull requests, Issues |
 
-Branches, pull requests and commits that mention an item's key, such as
-`PAY-142`, link to it automatically: in a branch name (`pay-142-refunds`), a
-pull request's title or description, or a commit message. Only the keys of the
-projects a repository serves count.
+## Review a change
 
-The item's **Changes** tab shows the pull request: its files beside what was
-asked, its checks and reviews, and the button to merge. You can send work back to
-the agent there ([review the change](/factory#review-the-change)). **Code** below
-it lists everything linked and offers:
+- Organization members can read code. With the Factory alone, all members can also work on it.
+- With Work & Spaces enabled, linking, branching, reviewing and merging require **Change properties** in a linked project.
 
-- **Copy branch name** for the item, or **Create branch** on the host;
-- **Open pull request** from a linked branch, linked back to the item;
-- **Link** other code by branch name, number or commit, and unlink it. An
-  unlinked pull request is not linked again just because it still mentions
-  the key.
+1. Open the pull request under **Changes** on the item or project.
+2. Check **Files changed** and the linked check runs.
+3. Choose **Approve** or explain what to fix under **Request changes**.
+4. Choose **Merge** for the reviewed commit.
 
-## Pull requests
+| Rule    | Effect                                                                                                                                                                                                                                    |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviews | Lictory records the head commit and posts under the connection’s account. Your reviews and comments carry your name. New commits need fresh review.                                                                                       |
+| Merge   | Only open, non-draft requests can merge. Conflicts, failing or pending checks and change requests on either side block merging. Host protections apply.                                                                                   |
+| Checks  | The [Definition of Done](/factory/autonomy#definition-of-done) requires passing CI by default. Only a person can choose **Merge without checks** when CI reports nothing. Lictory [logs the exception](/organization/security#audit-log). |
+| Status  | Only a person or the Definition of Done moves the item. The header identifies who merged, including Autopilot.                                                                                                                            |
 
-**Changes**, under the project in the sidebar, lists open, merged and
-closed pull requests of every linked repository, filtered by repository,
-project, yours, those that ask for your review, or those agents opened through
-Lictory (**Agent-authored**: an agent session's branch, or an agent's request,
-not the author's login on the host). Set your host login in **Organization
-settings → Code hosts** so **Mine** and **Review requested** find yours.
+## Find or link other code
 
-Each check on a pull request's page links to its run on the host; **Files
-changed** reads the diff from the host. The header says who merged it: the
-person who merged from Lictory, **Autopilot**, or the login that merged on
-the host.
+| You want to         | Where to look                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Start a branch      | On the item under **Code**, choose **Copy branch name** or **Create branch**, then **Open pull request** from a linked branch.                                |
+| Match existing code | Use a whole key in a branch (`pay-2-retry`) or commit message. Issue and pull request titles and descriptions count too. Matching ignores case.               |
+| Correct a match     | Unlink it. Further mentions won’t restore the link. Use **Link** to add a branch, number or commit manually.                                                  |
+| Find your reviews   | Set your host login under **Code hosts** for **Mine** and **Review requested**. **Agent-authored** uses agent sessions or requests, regardless of host login. |
+| Import an issue     | **Changes → Issues → Import as work item**. The issue stays linked. Later edits on the host don’t change the item.                                            |
 
-**Approve** and **Request changes** (with what must change) record your
-review of the head commit in Lictory, as agents' reviews are, and post it
-on the host signed with your name. Reviews are listed with the commit they
-reviewed: new commits need a new review. When only agents approved, the
-merge box headline says no person has reviewed the code. **Waiting to
-merge** means checks or a requested review have not reported yet; **Merging
-is blocked** means something failed or must change.
+## Troubleshooting
 
-**Merge** is available when the pull request is open, not a draft, its checks
-passed, nobody requested changes (on the host or in Lictory) and it has no
-conflicts. When the work it delivers requires CI in its project's
-[Definition of Done](/factory/autonomy#definition-of-done) (the default),
-it also waits until the host reports checks: no check is no evidence that CI
-passed. If none will come, a person can choose **Merge without checks**; the
-[audit log](/organization/audit) records it. Agents and Autopilot cannot. Lictory
-merges the head commit you see; if new commits arrive first, the merge is
-refused. The host's branch protection still applies. Comments you post are
-signed with your name, because the host shows the connection's account as
-their author.
-
-Board cards and backlog rows show an item's open pull request, its checks
-and its review. They do not move the item: its status changes when a person
-moves it or when its Definition of Done passes.
-
-**Changes → Repositories** shows, for each linked repository, when the
-connection last received a webhook, when the repository was last read (every ten
-minutes, whatever the webhooks do), whether CI reports checks there, and its
-open pull requests. **Refresh** reads it again now. When Lictory refused a
-delivery after the last one it accepted (its signature does not match the
-webhook secret, or it is not JSON), the row and **Settings → Code hosts** say
-when and why, until the host's next delivery goes through.
-
-If the host refuses a change (a branch that exists, missing permissions),
-the item or pull request shows the host's reason with **Retry** and
-**Cancel**, and you are notified.
-
-## Issues
-
-Issues of linked repositories are listed under **Changes → Issues**. They
-stay the host's. **Import as work item** creates an item in a project the
-repository serves; from then on the item is Lictory's, and the issue stays
-linked to it.
-
-## Self-managed hosts
-
-GitHub Enterprise Server and self-managed GitLab must be reachable over
-https. A host on a private network needs your operator to list its name in
-`CODE_HOST_PRIVATE_HOSTS` (see [configuration](/self-hosting/configuration)).
+| You see                      | Do this                                                                                                                                      |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **no webhook received yet**  | Check **How to add the webhook**. Internet hosts can’t reach `localhost`. Use **Changes → Repositories → Refresh** to sync now.              |
+| **Webhook delivery refused** | Check JSON format and the secret. If lost, choose **New webhook secret** and update the host. The next accepted delivery clears the warning. |
+| **Waiting to merge**         | Check pending runs and requested reviews.                                                                                                    |
+| **Merging is blocked**       | Fix failed checks, conflicts or requested changes. Lictory refuses to merge if the head changes. Review the new commit.                      |
+| Host refuses a change        | Correct the branch or permissions, then **Retry** or **Cancel**. Use **Replace credential** for an expired token.                            |

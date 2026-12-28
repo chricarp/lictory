@@ -110,6 +110,14 @@ export const publicPages: readonly PublicPage[] = [
     priority: 1,
   },
   {
+    path: "/agents",
+    title: "Set up Lictory with your agent",
+    description:
+      "Ask Claude Code or Codex for a rollout plan based on your repository and the way your team works.",
+    changeFrequency: "monthly",
+    priority: 0.9,
+  },
+  {
     path: "/download",
     title: "Download Lictory",
     description:

@@ -228,18 +228,50 @@ ${faqs.map(({ question, answer }) => `### ${question}\n\n${answer}`).join("\n\n"
 
 /** The short index served at /llms.txt. */
 export function llmsIndex() {
-  return `${overview}
+  const links = (guidesOnly: boolean) =>
+    publicPages
+      .filter(
+        ({ path }) =>
+          hasMarkdown(path) &&
+          path !== "/agents" &&
+          path.startsWith("/guides") === guidesOnly,
+      )
+      .map(
+        ({ title, path }) => `- [${title}](${absoluteUrl(markdownPath(path))})`,
+      )
+      .join("\n");
+  return `# ${siteName}
 
-## Pages
+> Open-source (MIT), self-hosted software for teams to plan work, write together and run coding agents. No hosted plan.
 
-${pageLinks()}
+## Plan a pilot
 
-${projectLinks}
+- [Read the adoption playbook first](${absoluteUrl("/agents.md")})
+- [Install the Lictory skill](${repositoryUrl}/tree/main/skills/lictory)
+
+## Install and connect
+
+- [Try locally with Docker](${tryUrl}.md)
+- [Install on Linux](${installUrl}.md)
+- [Run server commands](https://docs.lictory.com/self-hosting/commands.md)
+- [Connect your agent over MCP](https://docs.lictory.com/integrations/agents.md)
+- [Download](${absoluteUrl(downloadPath)})
+- [Documentation](https://docs.lictory.com)
+- [Browse documentation by task](https://docs.lictory.com/llms.txt)
+- [Source code](${repositoryUrl})
+
+## Compare tools
+
+${links(false)}
+
+## Follow a guide
+
+${links(true)}
 
 ## Optional
 
-- [Full product overview](${absoluteUrl("/llms-full.txt")}): how ${siteName} works, key concepts, comparisons, frequently asked questions and the full text of every comparison, roundup and guide.
-- [Guides feed](${absoluteUrl(guidesFeedPath)}): RSS feed of new and updated guides.
+- [Full product overview and articles](${absoluteUrl("/llms-full.txt")})
+- [Guides feed](${absoluteUrl(guidesFeedPath)})
 `;
 }
 

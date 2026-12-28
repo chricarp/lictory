@@ -104,6 +104,7 @@ step() {
   fi
 }
 note() { # a secondary line: dimmed on a terminal
+  [ -z "$report_file" ] || return 0
   if [ "$fancy" = true ]; then printf '   %s%s%s\n' "$c_dim" "$*" "$c_reset"; else say "$*"; fi
 }
 warn() {
@@ -195,10 +196,23 @@ Releases and data
   uninstall          Stop an environment, keeping its data (--purge: delete it)
 
   version [--json]   The tools' release and each environment's release
+  completion bash    Print Bash completions
   help [command]     This text, or one command's options
+  help --json        Commands, options and exit codes for scripts
 
 Options for every command: --env <name> (when several environments exist),
 --yes (no questions), --help. Guide: https://docs.lictory.com/self-hosting
+Adoption playbook: https://lictory.com/agents.md
+
+Exit codes
+  0   Success (status: read healthy)
+  1   Failure or a failed check
+  3   admin setup: an administrator exists
+  10  upgrade --check: update available
+  64  Invalid usage or missing input
+  65  config: unknown key or protected secret
+  75  Deployment or settings lock in use
+  130 Interrupted
 USAGE
 }
 
@@ -211,9 +225,12 @@ Usage: lictory install [options]
 
 Installs Lictory, or changes an installed environment's settings. On a
 terminal it asks; with --yes it takes the options below and keeps current
-values for the rest. Every option can also be a LICTORY_<OPTION> variable
+values for the rest. Value options also accept a LICTORY_<OPTION> variable
 (hyphens as underscores), which keeps secrets out of the process list and
 shell history.
+
+  --plan [--json]                  Check host and unattended settings without
+                                   installing. Exit 64 for missing inputs.
 
 Address and certificates
   --tls acme|proxy|internal|http   How browsers reach Lictory securely
@@ -420,11 +437,25 @@ channel, read from disk. --json prints {tools, environments: [{name,
 version, channel}]}.
 USAGE
       ;;
+    completion) say "Usage: lictory completion bash" ;;
     config) config_usage ;;
     admin) admin_usage ;;
     ai) if [ "${2:-}" = setup ]; then ai_setup_usage; else ai_usage; fi ;;
     *) usage ;;
   esac
+}
+
+# Keep the option lists and exit codes in the same help a person reads.
+help_json() {
+  local name detail
+  {
+    while read -r name; do
+      detail=$(command_usage "${name%% *}" "${name#* }")
+      printf '%s\t%s\n' "$name" "${detail//$'\n'/ }"
+    done < <(usage | awk '/^  [a-z]/ && $1 != "help" && !seen[$1]++ {print $1; if ($1 == "ai") print "ai setup"}')
+  } | jq -Rn --arg usage "$(usage)" '
+    {commands: [inputs | split("\t") | {name: .[0], options: ([.[1] | scan("--[a-z][a-z0-9-]*")] | unique)}],
+     exitCodes: ($usage | split("\n") | map(capture("^  (?<key>[0-9]+) +(?<value>.+)$")) | from_entries)}'
 }
 
 config_usage() {
@@ -1537,8 +1568,12 @@ password_problem() { # password_problem <password>: why the server would refuse 
     case "$1" in *[[:space:]]*) echo "passwords can't contain spaces" ;; esac
   fi
 }
+missing=""
 require_opt() { # require_opt <option> <what>
-  [ -n "$(opt "$1")" ] || die "$2 is required (--$1)." 64
+  [ -z "$(opt "$1")" ] || return 0
+  [ "$(opt plan)" = true ] || die "$2 is required (--$1)." 64
+  missing="${missing:+$missing }$1"
+  check_fail "$2 is required (--$1)."
 }
 
 current() { [ -f "$home/.env" ] && setting "$1" || true; }
@@ -1580,7 +1615,7 @@ collect_connection() {
   ask host "Host name users open (DNS name of this server)" "$host_default"
   require_opt host "The host name"
   host=$(opt host)
-  [ "$tls" = acme ] && [[ "$host" != *.* ]] && die "Automatic HTTPS needs a public DNS name (got $host); use --tls internal, proxy or http." 64
+  [ "$tls" = acme ] && [ -n "$host" ] && [[ "$host" != *.* ]] && die "Automatic HTTPS needs a public DNS name (got $host); use --tls internal, proxy or http." 64
 
   local email_default
   email_default=$(current ACME_EMAIL)
@@ -2026,18 +2061,32 @@ planned() { # planned <key>: the last planned value
 }
 
 cmd_install() {
-  parse "$install_values" "ignore-requirements" "$@"
+  parse "$install_values" "ignore-requirements plan json" "$@"
+  local preview
+  preview=$(opt plan)
+  if [ "$(opt json)" = true ]; then
+    [ "$preview" = true ] || usage_error "install --json requires --plan."
+    command -v jq >/dev/null || die "Install jq for --json, or run install --plan."
+    fancy=false
+    report_file=$(mktemp)
+    trap 'rm -f "$report_file"' EXIT
+  fi
   [ ${#positional[@]} -eq 0 ] || usage_error "install takes no arguments."
-  require_root
+  if [ "$preview" != true ]; then
+    require_root
+  elif [ -d "$root" ] && { [ ! -r "$root" ] || [ ! -x "$root" ]; }; then
+    die "Cannot inspect $root: run sudo lictory install --plan."
+  fi
   select_environment install
-  [ "$(opt yes)" != true ] && [ -t 0 ] && interactive=true
+  [ "$preview" != true ] && [ "$(opt yes)" != true ] && [ -t 0 ] && interactive=true
   local user active release_file bundle tmp changed identity=""
   existed=false
   user=$(deploy_user)
   [ -f "$home/.env" ] && existed=true
   if [ "$existed" = true ]; then
     not_symlinked_env
-    settings_lock
+    [ -r "$home/.env" ] || die "Cannot inspect $home/.env: run sudo lictory install --plan."
+    [ "$preview" = true ] || settings_lock
   fi
   active=$(current_version)
   steps_total=9
@@ -2045,18 +2094,18 @@ cmd_install() {
 
   step "Checking this server"
   preflight
-  [ "$failures" -eq 0 ] || die "Fix the failed checks above, then run lictory install again."
+  [ "$preview" = true ] || [ "$failures" -eq 0 ] || die "Fix the failed checks above, then run lictory install again."
 
   step "Address and certificates"
   [ "$existed" = true ] && note "Existing $home/.env: its secrets are kept; Enter keeps each current value."
   collect_connection
   if [ "$(opt tls)" = acme ] || [ "$(opt tls)" = internal ]; then
-    check_dns "$(opt host)"
+    [ -z "$(opt host)" ] || check_dns "$(opt host)"
     [ -n "$active" ] || check_ports 80 443
   elif [ -z "$active" ]; then
     check_ports "$(opt http-port)"
   fi
-  [ "$failures" -eq 0 ] || die "Fix the failed checks above, then run lictory install again."
+  [ "$preview" = true ] || [ "$failures" -eq 0 ] || die "Fix the failed checks above, then run lictory install again."
 
   step "Database"
   collect_database
@@ -2084,6 +2133,32 @@ cmd_install() {
   step "Review"
   changed=""
   [ "$existed" = false ] || changed=$(pending_changes | awk '!seen[$0]++')
+  if [ "$preview" = true ]; then
+    if [ -n "$(opt admin-email)" ]; then
+      require_opt organization "The organization"
+      require_opt admin-name "The administrator name"
+      if [ -z "${LICTORY_ADMIN_PASSWORD:-}" ]; then
+        check_warn "Password sign-in needs LICTORY_ADMIN_PASSWORD for the first administrator."
+      elif [ -n "$(password_problem "$LICTORY_ADMIN_PASSWORD")" ]; then
+        check_fail "LICTORY_ADMIN_PASSWORD: $(password_problem "$LICTORY_ADMIN_PASSWORD")."
+      fi
+    elif [ "$existed" = false ]; then
+      check_warn "Create the first administrator afterwards: sudo lictory admin setup"
+    fi
+    if [ -n "$report_file" ]; then
+      jq -Rn --arg environment "$environment" --arg url "$planned_url" --arg database "$(opt database)" \
+        --arg channel "$channel" --arg missing "$missing" --arg changed "$changed" --argjson failures "$failures" '
+        {environment: $environment, url: $url, database: $database, channel: $channel,
+         ready: ($failures == 0), missing: ($missing | split(" ")), changedKeys: ($changed | split("\n")),
+         checks: [inputs | split("\t") | {status: .[0], section: .[1], message: .[2]}]}' <"$report_file"
+    else
+      review "$changed"
+      say "Plan only. No changes made."
+    fi
+    [ -z "$missing" ] || return 64
+    [ "$failures" -eq 0 ] || return 1
+    return 0
+  fi
   review "$changed"
   if [ "$existed" = true ] && [ -n "$changed" ]; then
     confirm "Apply these changes?" || die "Nothing changed."
@@ -2599,9 +2674,10 @@ cmd_bootstrap() {
 # as /etc/bash_completion.d/lictory). Commands, subcommands, options, the
 # configured environments, service names and setting names.
 cmd_completion() {
+  case "${1:-}" in -h | --help) command_usage completion; return ;; esac
   [ "${1:-}" = bash ] || usage_error "Usage: lictory completion bash"
   local install_flags
-  install_flags=$(printf -- '--%s ' $install_values ignore-requirements env yes help)
+  install_flags=$(printf -- '--%s ' $install_values ignore-requirements plan json env yes help)
   cat <<COMPLETION
 # bash completion for lictory (generated by: lictory completion bash)
 _lictory() {
@@ -3082,7 +3158,7 @@ Options (with --yes):
   --region <region>         AWS region (bedrock)
   --project <id>            Google Cloud project (vertex)
   --location <region>       Google Cloud region (vertex)
-  --structured-output <m>   auto, json-schema, or tool
+  --structured-output <m>   json-schema or json-object (compatible endpoints only)
   --tenant-id <id>          Microsoft Entra tenant id (azure)
   --client-id <id>          Microsoft Entra client id (azure)
   --timeout <seconds>       Model request timeout (30 to 480)
@@ -4634,7 +4710,10 @@ case "$command" in
   version | --version | -V) cmd_version "$@" ;;
   completion) cmd_completion "$@" ;;
   help | -h | --help)
-    if [ $# -gt 0 ]; then command_usage "$@"; else usage; fi
+    if [ "${1:-}" = --json ]; then
+      [ $# -eq 1 ] || usage_error "Usage: lictory help --json"
+      help_json
+    elif [ $# -gt 0 ]; then command_usage "$@"; else usage; fi
     ;;
   *) usage_error "Unknown command: $command" ;;
 esac

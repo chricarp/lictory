@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   capabilityCellText,
   capabilityRows,
@@ -182,6 +185,17 @@ ${linkList(guides.map((guide) => ({ path: guidePath(guide) })))}`;
 }
 
 const documents = new Map<string, () => string>([
+  [
+    "/agents",
+    () =>
+      readFileSync(
+        resolve(
+          dirname(fileURLToPath(import.meta.url)),
+          "../../../../skills/lictory/references/adopt.md",
+        ),
+        "utf8",
+      ).trimEnd(),
+  ],
   ["/guides", guidesIndexMarkdown],
   ...guides.map(
     (guide) =>

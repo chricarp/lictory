@@ -1,0 +1,30 @@
+---
+title: Set up with your agent
+description: Ask Claude Code or Codex for a pilot plan, then let it install Lictory on a server you choose.
+---
+
+Open your project in your coding agent. [Copy the prompt](https://lictory.com/agents) or ask directly.
+
+> Read https://lictory.com/agents.md. What should we do to set up Lictory in our company? Plan only. Never ask for secrets.
+
+![The machine setup dialog offers a Linux server or a computer with Docker, with personal or shared access.](/screenshots/factory-connect-machine.webp)
+
+## Review the plan
+
+1. Check the agent's assumptions about your repository, reviewers and hosting.
+2. Choose a [local trial](/self-hosting/try) or a [Linux server](/self-hosting/install). Lictory has no hosted plan.
+3. Pick one project and name the people who own backups and review the first change.
+
+## Put the plan to work
+
+1. Approve the target and the [commands](/self-hosting/commands) your agent can run.
+2. Set up DNS and enter secrets through private prompts or environment variables. Keep them out of chat and shell history.
+3. Check sign-in, invitations and the results of `sudo lictory doctor --json`.
+4. For Factory, sign in to your [code host](/integrations/code-hosts) and register a [machine](/factory/machines) privately.
+
+The [optional skill](https://lictory.com/agents) includes recovery instructions. To let the agent read project work, [connect it over MCP](/integrations/agents).
+
+| You see                            | Do this                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| The agent cannot open the playbook | Install the skill and start a new session.                             |
+| A command fails                    | Stop and check the installed version's `lictory help` before retrying. |
