@@ -87,9 +87,9 @@ Share `lictory://lictory.example.com/` or deploy `servers.json` before first lau
 
 ## Troubleshooting
 
-| You see                                       | Do this                                                                                                                                 |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Installer missing                             | Choose a release with that file or build from source with `bun run --cwd apps/desktop package`.                                         |
-| Unidentified developer or SmartScreen warning | Verify the release before opening an unsigned build. Install future updates manually.                                                   |
-| No Linux notifications                        | Check for a notification service and libnotify (`libnotify4` on Debian or Ubuntu, included as a dependency of the `.deb`).              |
-| **Offline**                                   | Check the network and server address. The app keeps retrying. [Offline limits](/basics/navigation#sync-status-and-offline) still apply. |
+| You see                                       | Do this                                                                                                                                                                                                                                 |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installer missing                             | Choose a release with that file or build from source with `bun run --cwd apps/desktop package`.                                                                                                                                         |
+| Unidentified developer or SmartScreen warning | The release was built unsigned. Check its checksum first. On macOS, try to open it, then choose **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **More info → Run anyway**. Install future updates manually. |
+| No Linux notifications                        | Check for a notification service and libnotify (`libnotify4` on Debian or Ubuntu, included as a dependency of the `.deb`).                                                                                                              |
+| **Offline**                                   | Check the network and server address. The app keeps retrying. [Offline limits](/basics/navigation#sync-status-and-offline) still apply.                                                                                                 |
