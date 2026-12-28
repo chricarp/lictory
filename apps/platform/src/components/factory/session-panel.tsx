@@ -1,7 +1,7 @@
 import { ParentTask, StartedTasks, TaskWait, TaskList } from "./session-tasks";
 import { RemainingTasks, StopTasks } from "./stop-tasks";
 import { CrewRail } from "./crew-rail";
-import { memberActions, memberKey } from "./crew";
+import { memberActions, memberKey, shownName } from "./crew";
 import {
   Fragment,
   useCallback,
@@ -100,6 +100,8 @@ import {
   StartSessionDialog,
   startableAgents,
 } from "@lictory/platform/components/factory/start-session";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // A conversation with an agent, read like a coding agent's transcript: one
 // line says who and where, the event log of its sessions fills in live,
@@ -122,7 +124,7 @@ export function useSessionControls(session: SessionEntity) {
   const own = canDecide(session, agent, userId);
   const allows = (step: Parameters<typeof agentSession.allows>[1]) =>
     agentSession.allows(session.status, step);
-  const act = async (name: string, label: string, keepTasks = false) => {
+  const act = async (name: string, failed: string, keepTasks = false) => {
     try {
       await callCapability(name, {
         organizationId: organization.id,
@@ -132,8 +134,8 @@ export function useSessionControls(session: SessionEntity) {
     } catch (error) {
       toast({
         type: "error",
-        title: `${label} failed`,
-        description: (error as Error).message,
+        title: failed,
+        description: errorText(error, tr("The request failed. Try again.")),
       });
     }
   };
@@ -149,20 +151,20 @@ export function useSessionControls(session: SessionEntity) {
     canStart,
     interrupt:
       steer && allows("interrupt")
-        ? () => act("interruptAgentSession", "Interrupting")
+        ? () => act("interruptAgentSession", tr("Interrupting failed"))
         : undefined,
     cancel:
       (own || isAdmin) && allows("cancel")
         ? (keepTasks: boolean) =>
-            act("cancelAgentSession", "Canceling", keepTasks)
+            act("cancelAgentSession", tr("Canceling failed"), keepTasks)
         : undefined,
     publish:
       own && session.mayPublish && allows("publish")
-        ? () => act("publishAgentSession", "Publishing")
+        ? () => act("publishAgentSession", tr("Publishing failed"))
         : undefined,
     retry:
       own && allows("retry") && !underClaim
-        ? () => act("retryAgentSession", "Retrying")
+        ? () => act("retryAgentSession", tr("Retrying failed"))
         : undefined,
     retryInQueue: own && allows("retry") && underClaim,
     canContinue: canStart && allows("continue") && !session.continuedById,
@@ -190,18 +192,28 @@ export function ConfirmCancel({
     >
       <span className="mr-auto">
         {open > 0
-          ? `Stop ${agent?.name ?? "the lead"}${session.agentCount > 1 ? " and its crew" : ""}?`
+          ? tr(
+              { one: "Stop {agent}?", other: "Stop {agent} and its crew?" },
+              {
+                agent: agent?.name ?? tr("the lead"),
+                count: session.agentCount,
+              },
+            )
           : session.agentCount > 1
-            ? "Stop the entire crew? This ends the task for every agent."
+            ? tr("Stop the entire crew? This ends the task for every agent.")
             : underClaim
-              ? `Stop ${agent?.name ?? "the agent"}? It ends now and lets the item go.`
-              : `Stop ${agent?.name ?? "the agent"}? It ends now. Retry starts it over.`}
+              ? tr("Stop {agent}? It ends now and lets the item go.", {
+                  agent: agent?.name ?? tr("the agent"),
+                })
+              : tr("Stop {agent}? It ends now. Retry starts it over.", {
+                  agent: agent?.name ?? tr("the agent"),
+                })}
       </span>
       {open > 0 && (
         <StopTasks open={open} stopTasks={stopTasks} onChange={setStopTasks} />
       )}
       <Button variant="ghost" onClick={onClose}>
-        Keep it running
+        {tr("Keep it running")}
       </Button>
       <Button
         variant="danger"
@@ -210,7 +222,7 @@ export function ConfirmCancel({
           void cancel(open > 0 && !stopTasks);
         }}
       >
-        Stop
+        {tr("Stop")}
       </Button>
     </div>
   );
@@ -288,7 +300,7 @@ export function SessionPanel({
   // Its requests and its outcome are announced while the panel is open.
   useAnnounceSession(
     latest,
-    agent?.name ?? "The agent",
+    agent?.name ?? tr("The agent"),
     sessionTitle(latest.title),
     latest.error,
   );
@@ -317,9 +329,13 @@ export function SessionPanel({
       )}
       {earlier && (
         <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-4 py-1 text-xs">
-          <span>Earlier session · {relativeTime(showing.createdAt)}</span>
+          <span>
+            {tr("Earlier session · {time}", {
+              time: relativeTime(showing.createdAt),
+            })}
+          </span>
           <Button size="sm" variant="secondary" onClick={() => showSession()}>
-            Back to current session
+            {tr("Back to current session")}
           </Button>
         </div>
       )}
@@ -360,12 +376,18 @@ export function SessionPanel({
                   <span className="grid w-6 place-items-center">
                     <History aria-hidden className="size-3.5" />
                   </span>
-                  Show {hidden} earlier {hidden === 1 ? "session" : "sessions"}
+                  {tr(
+                    {
+                      one: "Show {count} earlier session",
+                      other: "Show {count} earlier sessions",
+                    },
+                    { count: hidden },
+                  )}
                 </button>
               )}
               {loading ? (
                 <p className="text-xs text-muted-foreground">
-                  Opening the crew…
+                  {tr("Opening the crew…")}
                 </p>
               ) : (
                 parts
@@ -402,8 +424,12 @@ export function SessionPanel({
                               onClick={() => showSession(session.id)}
                             >
                               {session.agentCount > 1
-                                ? `View earlier crew · ${session.agentCount} agents`
-                                : `View earlier tasks · ${session.taskCount}`}
+                                ? tr("View earlier crew · {total} agents", {
+                                    total: session.agentCount,
+                                  })
+                                : tr("View earlier tasks · {total}", {
+                                    total: session.taskCount,
+                                  })}
                             </Button>
                           </div>
                         ) : (
@@ -419,8 +445,8 @@ export function SessionPanel({
                             onSelect={choose}
                             label={
                               session === latest
-                                ? "Session transcript"
-                                : "Earlier session transcript"
+                                ? tr("Session transcript")
+                                : tr("Earlier session transcript")
                             }
                           />
                         )}
@@ -441,7 +467,10 @@ export function SessionPanel({
                   className="flex shrink-0 items-center justify-center gap-1.5 border-t bg-warning/5 px-4 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
                 >
                   <Hand className="size-3.5 shrink-0" aria-hidden />
-                  {`${state.label}: ${agent?.name ?? "the agent"} waits for the next message.`}
+                  {tr("{state}: {agent} waits for the next message.", {
+                    state: state.label,
+                    agent: agent?.name ?? tr("the agent"),
+                  })}
                 </p>
               )}
               {waiting.map((session) => {
@@ -465,14 +494,16 @@ export function SessionPanel({
                       className="flex items-center justify-between gap-2 border-t bg-warning/5 px-4 py-2 text-xs"
                     >
                       <span className="min-w-0 truncate">
-                        <strong>{asking.name}</strong> needs an answer
+                        {rich("{agent} needs an answer", {
+                          agent: <strong>{shownName(asking)}</strong>,
+                        })}
                       </span>
                       <Button
                         size="sm"
                         variant="secondary"
                         onClick={() => choose(asking)}
                       >
-                        View request
+                        {tr("View request")}
                       </Button>
                     </div>
                   );
@@ -592,15 +623,19 @@ function SessionNotice({
       <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-2 px-4 text-[13px] leading-5 sm:px-6">
         <div className="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">
           <p className="font-medium">
-            {kept ? "The code host didn’t take the changes." : wait?.label}
+            {kept ? tr("The code host didn’t take the changes.") : wait?.label}
           </p>
           <p className="text-muted-foreground">
             {kept
-              ? "Lictory saved the work. Publishing again won’t run the agent."
+              ? tr(
+                  "Lictory saved the work. Publishing again won’t run the agent.",
+                )
               : wait?.text}{" "}
             {until && (
               <span>
-                Tries again <time dateTime={until}>{absoluteTime(until)}</time>.
+                {rich("Tries again {time}.", {
+                  time: <time dateTime={until}>{absoluteTime(until)}</time>,
+                })}
               </span>
             )}
           </p>
@@ -617,7 +652,7 @@ function SessionNotice({
               }
             }}
           >
-            Publish again
+            {tr("Publish again")}
           </Button>
         ) : (
           wait?.action && (
@@ -649,7 +684,9 @@ function Footer({
   over?: string;
   onChangeTask: () => void;
 }) {
-  const name = member?.name ?? controls.agent?.name ?? "the agent";
+  const name = member
+    ? shownName(member)
+    : (controls.agent?.name ?? tr("the agent"));
   const { retry } = controls;
   const recipient = member
     ? memberActions(member, session.generation, controls.steer).recipient
@@ -664,24 +701,26 @@ function Footer({
   if (member?.kind === "subagent")
     return (
       <div className="flex shrink-0 flex-wrap items-center justify-center gap-1 border-t px-3 py-3 text-xs text-muted-foreground">
-        Messages to {name} go through{" "}
-        {parent ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => onSelect(parent)}
-          >
-            {parent.name}
-          </Button>
-        ) : (
-          "its parent agent."
-        )}
+        {parent
+          ? rich("Messages to {name} go through {parent}", {
+              name,
+              parent: (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => onSelect(parent)}
+                >
+                  {shownName(parent)}
+                </Button>
+              ),
+            })
+          : tr("Messages to {name} go through its parent agent.", { name })}
       </div>
     );
   if (member && member.generation !== session.generation)
     return (
       <p className="border-t py-3 text-center text-xs text-muted-foreground">
-        You’re reading an earlier attempt.
+        {tr("You’re reading an earlier attempt.")}
       </p>
     );
 
@@ -701,7 +740,7 @@ function Footer({
     session.status === "completed" && over
       ? over
       : retry
-        ? "Retry runs the same task again."
+        ? tr("Retry runs the same task again.")
         : null;
   if (!line) return null;
   return (
@@ -710,7 +749,7 @@ function Footer({
         <span className="mr-auto">{line}</span>
         {retry && controls.canStart && (
           <Button variant="ghost" onClick={onChangeTask}>
-            Change the task…
+            {tr("Change the task…")}
           </Button>
         )}
       </div>
@@ -789,8 +828,8 @@ function SessionField({
       if (sent.length) files.restore(sent);
       toast({
         type: "error",
-        title: "The message was not sent",
-        description: (error as Error).message,
+        title: tr("The message was not sent"),
+        description: errorText(error, tr("The request failed. Try again.")),
       });
     }
   };
@@ -804,17 +843,19 @@ function SessionField({
             onValueChange={setText}
             files={sending}
             onSubmit={() => void send()}
-            label={member ? `Message ${name}` : "Message the agent"}
+            label={
+              member ? tr("Message {name}", { name }) : tr("Message the agent")
+            }
             placeholder={
               continues
-                ? `Ask ${name} for more…`
+                ? tr("Ask {name} for more…", { name })
                 : member
-                  ? `Message ${name}…`
+                  ? tr("Message {name}…", { name })
                   : session.status === "queued"
-                    ? "Add instructions before it starts…"
+                    ? tr("Add instructions before it starts…")
                     : session.status === "waiting" && !session.approvals.length
-                      ? `${name} is waiting for your next message…`
-                      : `Steer ${name}…`
+                      ? tr("{name} is waiting for your next message…", { name })
+                      : tr("Steer {name}…", { name })
             }
             maxLength={MAX_MESSAGE}
             autoFocus={
@@ -827,7 +868,7 @@ function SessionField({
               <Button
                 type="button"
                 size="icon"
-                aria-label="Send message"
+                aria-label={tr("Send message")}
                 disabled={!ready}
                 onClick={() => void send()}
               >
@@ -860,7 +901,7 @@ function Asks({
   const { agent, own } = useSessionControls(session);
   return (
     <section
-      aria-label={own ? "Waiting on you" : stateLabel}
+      aria-label={own ? tr("Waiting on you") : stateLabel}
       // Urgency is a rule in the warning color along its top; a tint over
       // the whole band read as dirty olive on near-black.
       className="max-h-[55%] shrink-0 overflow-y-auto border-t-2 border-warning/60 bg-warning/5 py-3 max-sm:max-h-[70%] dark:bg-transparent"
@@ -868,7 +909,7 @@ function Asks({
       <div className="mx-auto max-w-3xl space-y-2 px-4 sm:px-6">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
           <Hand className="size-3.5" aria-hidden />
-          {own ? "Waiting on you" : stateLabel}
+          {own ? tr("Waiting on you") : stateLabel}
         </p>
         {session.approvals.map((approval) => (
           <ApprovalRequest
@@ -925,6 +966,12 @@ function SessionMeta({
     session.chosenModel?.model ??
     members.findLast((m) => m.kind === "lead")?.model;
   const modelLabel = useModelLabel(!!model);
+  const startTime = (
+    <time dateTime={first.createdAt} title={absoluteTime(first.createdAt)}>
+      {relativeTime(first.createdAt)}
+    </time>
+  );
+  const attempt = { number: session.attempts, total: session.maxAttempts };
   return (
     <div className="flex shrink-0 items-center border-b">
       <div
@@ -934,34 +981,26 @@ function SessionMeta({
         {!embedded && <SessionStateChip state={state} className="sm:hidden" />}
         <AgentActor agent={agent} ownerId={agent?.ownerId} size={20} />
         <span className="flex items-center gap-1">
-          started
-          {(!embedded ||
-            Boolean(
-              session.startedByPolicy ?? session.startedByResponsibility,
-            ) ||
-            session.requestedById !== agent?.ownerId) && (
-            <>
-              {" by "}
-              <SessionStarter session={first} />
-            </>
-          )}{" "}
-          <time
-            dateTime={first.createdAt}
-            title={absoluteTime(first.createdAt)}
-          >
-            {relativeTime(first.createdAt)}
-          </time>
+          {!embedded ||
+          Boolean(session.startedByPolicy ?? session.startedByResponsibility) ||
+          session.requestedById !== agent?.ownerId
+            ? rich("started by {person} {time}", {
+                person: <SessionStarter session={first} />,
+                time: startTime,
+              })
+            : rich("started {time}", { time: startTime })}
         </span>
         {ran !== null && (
           <span className="tabular-nums">
             {!state.active
-              ? "ran "
+              ? tr("ran {duration}", { duration: formatDuration(ran) })
               : session.status === "waiting" ||
                   session.status === "queued" ||
                   session.waitingFor
-                ? "open for "
-                : "running for "}
-            {formatDuration(ran)}
+                ? tr("open for {duration}", { duration: formatDuration(ran) })
+                : tr("running for {duration}", {
+                    duration: formatDuration(ran),
+                  })}
           </span>
         )}
         {!state.active && (
@@ -981,11 +1020,11 @@ function SessionMeta({
         {!embedded && <PullRequestLink session={session} />}
         <span aria-hidden className="h-3.5 w-px bg-border max-sm:hidden" />
         {agent?.kind === "hosted" ? (
-          <Meta>{WORKS_IN_LICTORY}</Meta>
+          <Meta>{tr(WORKS_IN_LICTORY)}</Meta>
         ) : (
           <>
             {runner && (
-              <Meta icon={<Server />} label="Machine">
+              <Meta icon={<Server />} label={tr("Machine")}>
                 {runner.name}
               </Meta>
             )}
@@ -1009,7 +1048,7 @@ function SessionMeta({
             !session.startedAt) && (
             <Meta
               icon={<GitBranch />}
-              label="Branch"
+              label={tr("Branch")}
               shrink
               className={cn(embedded && "max-sm:hidden")}
             >
@@ -1021,13 +1060,13 @@ function SessionMeta({
             session.reason === "recovery" ||
             session.reason === "retry") && (
             <span>
-              Attempt {session.attempts}
-              {session.attempts <= session.maxAttempts &&
-                ` of ${session.maxAttempts}`}
+              {session.attempts <= session.maxAttempts
+                ? tr("Attempt {number} of {total}", attempt)
+                : tr("Attempt {number}", attempt)}
               {session.reason === "recovery" &&
                 session.saved &&
                 session.status === "running" &&
-                " · Continuing from the last save"}
+                ` · ${tr("Continuing from the last save")}`}
             </span>
           )}
       </div>
@@ -1044,7 +1083,7 @@ function PullRequestLink({ session }: { session: SessionEntity }) {
     "flex items-center gap-1 rounded-sm font-medium text-foreground focus-ring outline-none hover:underline";
   const words = (
     <>
-      <GitPullRequest className="size-3.5" aria-hidden /> Pull request
+      <GitPullRequest className="size-3.5" aria-hidden /> {tr("Pull request")}
     </>
   );
   if (session.pullRequestId)
@@ -1073,10 +1112,13 @@ function Continued({ at }: { at: string }) {
     <p className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">
       <span aria-hidden className="h-px flex-1 bg-border" />
       <span>
-        Continued{" "}
-        <time dateTime={at} title={absoluteTime(at)}>
-          {relativeTime(at)}
-        </time>
+        {rich("Continued {time}", {
+          time: (
+            <time dateTime={at} title={absoluteTime(at)}>
+              {relativeTime(at)}
+            </time>
+          ),
+        })}
       </span>
       <span aria-hidden className="h-px flex-1 bg-border" />
     </p>
@@ -1097,7 +1139,7 @@ function ReviewSession({
   const { agentById } = useFactory();
   const stateOf = useSessionStateOf();
   const agent = agentById.get(session.agentId);
-  const name = agent?.name ?? "A reviewer";
+  const name = agent?.name ?? tr("A reviewer");
   const state = stateOf(session, agent);
   const [shown, setShown] = useState(open);
   const line = useRef<HTMLDivElement>(null);
@@ -1110,14 +1152,16 @@ function ReviewSession({
         <CollapsibleTrigger className="group flex min-h-10 w-full items-center gap-2 rounded-xl bg-card px-3 py-2 text-left text-[13px] shadow-(--shadow-border) focus-ring outline-none hover:bg-muted/60">
           {agent && <AgentAvatar agent={agent} size={20} />}
           <span className="min-w-0 flex-1 truncate">
-            <span className="font-medium">{name}</span>{" "}
-            {verdict === "approve"
-              ? "reviewed the changes and approved them"
-              : verdict === "request_changes"
-                ? "reviewed the changes and asked for more"
-                : state.active
-                  ? "is reviewing the changes"
-                  : "reviewed the changes"}
+            {rich(
+              verdict === "approve"
+                ? "{name} reviewed the changes and approved them"
+                : verdict === "request_changes"
+                  ? "{name} reviewed the changes and asked for more"
+                  : state.active
+                    ? "{name} is reviewing the changes"
+                    : "{name} reviewed the changes",
+              { name: <span className="font-medium">{name}</span> },
+            )}
           </span>
           {!verdict && <SessionStateChip state={state} />}
           <time
@@ -1135,7 +1179,7 @@ function ReviewSession({
           {shown && (
             <SessionTranscript
               session={session}
-              label={`Review transcript of ${name}`}
+              label={tr("Review transcript of {name}", { name })}
             />
           )}
         </CollapsiblePanel>
@@ -1197,7 +1241,8 @@ function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
           ? undefined
           : sum((r) => r.costUsd ?? 0),
       })}
-      {tasks > 0 && ` with ${tasks} ${tasks === 1 ? "task" : "tasks"}`}
+      {tasks > 0 &&
+        ` ${tr({ one: "with {count} task", other: "with {count} tasks" }, { count: tasks })}`}
     </span>
   );
 }
@@ -1261,7 +1306,7 @@ function SessionTranscript({
             variant="ghost"
             onClick={() => setLimit((l) => Math.min(MAX_WINDOW, l + WINDOW))}
           >
-            Show earlier events
+            {tr("Show earlier events")}
           </Button>
         </div>
       )}
@@ -1276,7 +1321,7 @@ function SessionTranscript({
       )}
       {member && complete && !events.length && !tasks?.length && (
         <p className="text-center text-xs text-muted-foreground">
-          {member.name} has no messages yet.
+          {tr("{name} has no messages yet.", { name: shownName(member) })}
         </p>
       )}
       <ol aria-label={label} className="space-y-1">
@@ -1370,11 +1415,13 @@ function Result({
     >
       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
         <SquareTerminal className="size-3.5" aria-hidden />
-        {error ? "It failed" : "The agent reports it is done"}
+        {error ? tr("It failed") : tr("The agent reports it is done")}
       </p>
       {summary && <p className="mt-1 whitespace-pre-wrap">{summary}</p>}
       {error && (
-        <p className="mt-1 whitespace-pre-wrap text-destructive">{error}</p>
+        <p className="mt-1 whitespace-pre-wrap text-destructive">
+          {trServer(error)}
+        </p>
       )}
     </div>
   );

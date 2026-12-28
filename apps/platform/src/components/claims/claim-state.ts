@@ -8,6 +8,7 @@ import {
   sessionState,
   type SessionState,
 } from "@lictory/platform/lib/session-state";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where a live claim stands, in the one vocabulary of `sessionState`: the
 // board's badge, the queue and the item's claim panel all read it here, so
@@ -65,10 +66,10 @@ export function leaseLeftLabel(
     Math.round((new Date(claim.leaseExpiresAt).getTime() - now) / 60_000),
     0,
   );
-  if (minutes < 120) return `${minutes} min`;
+  if (minutes < 120) return tr("{minutes} min", { minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h`;
-  return `${Math.round(hours / 24)} days`;
+  if (hours < 48) return tr("{hours} h", { hours });
+  return tr("{days} days", { days: Math.round(hours / 24) });
 }
 
 // The claim as one compact phrase, for badges: "Forge · waiting on Ada".
@@ -90,7 +91,7 @@ export function claimFor(
   assigneeName: (id: string) => string,
 ) {
   return assigneeId && assigneeId !== claim.ownerId
-    ? `for ${firstName(assigneeName(assigneeId))}`
+    ? tr("for {name}", { name: firstName(assigneeName(assigneeId)) })
     : null;
 }
 
@@ -108,28 +109,28 @@ export function pullRequestStripPart(
     pulls.find((p) => p.state === "merged");
   if (!pull) return null;
   if (pull.state === "merged")
-    return { label: "PR merged", tone: "success", title: pull.title };
+    return { label: tr("PR merged"), tone: "success", title: pull.title };
   switch (pull.checks) {
     case "failing":
       return {
-        label: "PR open · checks failing",
+        label: tr("PR open · checks failing"),
         tone: "danger",
         title: pull.title,
       };
     case "pending":
       return {
-        label: "PR open · checks running",
+        label: tr("PR open · checks running"),
         tone: "info",
         title: pull.title,
       };
     case "passing":
       return {
-        label: "PR open · checks pass",
+        label: tr("PR open · checks pass"),
         tone: "info",
         title: pull.title,
       };
     default:
-      return { label: "PR open", tone: "info", title: pull.title };
+      return { label: tr("PR open"), tone: "info", title: pull.title };
   }
 }
 

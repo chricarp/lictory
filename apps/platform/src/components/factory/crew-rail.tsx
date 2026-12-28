@@ -23,7 +23,10 @@ import {
   memberActions,
   memberKey,
   memberStates,
+  shownName,
 } from "./crew";
+import { errorText, intlLocale, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 function identity(
   m: Member,
@@ -31,8 +34,9 @@ function identity(
   agents: Map<string, AgentEntity>,
 ) {
   return (
-    agents.get(m.kind === "lead" ? session.agentId : (m.participantId ?? "")) ??
-    m
+    agents.get(
+      m.kind === "lead" ? session.agentId : (m.participantId ?? ""),
+    ) ?? { ...m, name: shownName(m) }
   );
 }
 
@@ -52,7 +56,7 @@ export function CrewFaces({
         Number(b.kind === "lead") - Number(a.kind === "lead") ||
         a.startedAt.localeCompare(b.startedAt),
     );
-  const names = active.map((m) => m.name).join(", ");
+  const names = active.map(shownName).join(", ");
   return (
     <span
       className="inline-flex shrink-0 items-center -space-x-1"
@@ -123,7 +127,7 @@ function State({ member }: { member: Member }) {
   const [label, tone] = memberStates[member.status];
   return (
     <StatusChip tone={tone} icon={<StatusDot />}>
-      {label}
+      {tr(label)}
     </StatusChip>
   );
 }
@@ -154,10 +158,13 @@ export function CrewRail({
   const currentMembers = members.filter((m) => m.generation === generation);
   const summary = crewSummary(currentMembers);
   const count = session.taskCount ?? 0;
-  const taskSummary = `Tasks ${count} · ${workingTasks} working`;
+  const taskSummary = tr("Tasks {total} · {working} working", {
+    total: count,
+    working: workingTasks,
+  });
   const taskList = count > 0 && (
     <section
-      aria-label="Tasks"
+      aria-label={tr("Tasks")}
       className="pt-2 not-first:mt-1 not-first:border-t"
     >
       <h3 className="px-2 py-1 text-xs font-semibold">{taskSummary}</h3>
@@ -176,8 +183,8 @@ export function CrewRail({
     } catch (error) {
       toast({
         type: "error",
-        title: `Could not stop ${m.name}`,
-        description: (error as Error).message,
+        title: tr("Could not stop {name}", { name: shownName(m) }),
+        description: errorText(error, tr("The request failed. Try again.")),
       });
     } finally {
       setPending(undefined);
@@ -192,7 +199,7 @@ export function CrewRail({
           <div key={memberKey(m)}>
             {prior && rows[i - 1]?.member.generation !== m.generation && (
               <p className="mt-3 border-t px-2 py-2 text-xs font-medium text-muted-foreground">
-                Attempt {m.generation}
+                {tr("Attempt {number}", { number: m.generation })}
               </p>
             )}
             <div
@@ -239,14 +246,14 @@ export function CrewRail({
                     size={20}
                   />
                   <span className="truncate text-[13px] font-semibold">
-                    {m.name}
+                    {shownName(m)}
                   </span>
                   {m.kind === "lead" && (
-                    <span className="text-muted-foreground">Lead</span>
+                    <span className="text-muted-foreground">{tr("Lead")}</span>
                   )}
                   {m.kind === "subagent" && (
                     <GitFork
-                      aria-label="Subagent"
+                      aria-label={tr("Subagent")}
                       className="size-3.5 shrink-0 text-muted-foreground"
                     />
                   )}
@@ -260,7 +267,10 @@ export function CrewRail({
                 >
                   {[
                     m.model ? modelLabel(m.model) : m.codingTool,
-                    m.tokens !== null && `${m.tokens.toLocaleString()} tokens`,
+                    m.tokens !== null &&
+                      tr("{tokens} tokens", {
+                        tokens: m.tokens.toLocaleString(intlLocale()),
+                      }),
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -278,12 +288,12 @@ export function CrewRail({
                     size="sm"
                     variant="ghost"
                     className="absolute right-1 bottom-1.5 text-xs text-muted-foreground"
-                    aria-label={`Stop ${m.name}`}
+                    aria-label={tr("Stop {name}", { name: shownName(m) })}
                     disabled={!!pending}
                     onClick={() => void stop(m)}
                   >
                     <CircleStop aria-hidden className="size-3.5" />
-                    Stop
+                    {tr("Stop")}
                   </Button>
                 )}
             </div>
@@ -295,14 +305,16 @@ export function CrewRail({
   return (
     <>
       <aside
-        aria-label={selected ? "Crew" : "Tasks"}
+        aria-label={selected ? tr("Crew") : tr("Tasks")}
         data-crew=""
         className="order-last hidden w-64 shrink-0 overflow-y-auto border-l bg-tray/50 px-2 pb-3 @min-[680px]/session:block"
       >
         {selected && (
           <>
             <p className="flex items-center justify-between px-2 py-3 text-xs text-muted-foreground">
-              <strong className="font-semibold text-foreground">Crew</strong>
+              <strong className="font-semibold text-foreground">
+                {tr("Crew")}
+              </strong>
               {summary}
             </p>
             {tree(false)}
@@ -322,13 +334,13 @@ export function CrewRail({
                 agent={identity(selected, session, agentById)}
                 size={16}
               />
-              <span className="truncate">{selected.name}</span>
+              <span className="truncate">{shownName(selected)}</span>
             </span>
           )}
           <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
             {selected
               ? count
-                ? `${currentMembers.length} ${currentMembers.length === 1 ? "agent" : "agents"} · ${count} ${count === 1 ? "task" : "tasks"}`
+                ? `${tr({ one: "{count} agent", other: "{count} agents" }, { count: currentMembers.length })} · ${tr({ one: "{count} task", other: "{count} tasks" }, { count })}`
                 : summary
               : taskSummary}
             <ChevronRight aria-hidden className="size-3.5" />
@@ -336,7 +348,13 @@ export function CrewRail({
         </Button>
         {open && (
           <Dialog
-            title={selected ? (count ? "Crew and tasks" : "Crew") : taskSummary}
+            title={
+              selected
+                ? count
+                  ? tr("Crew and tasks")
+                  : tr("Crew")
+                : taskSummary
+            }
             description={selected ? summary : undefined}
             onClose={() => setOpen(false)}
             width="max-w-sm"
@@ -372,7 +390,11 @@ export function Handoff({
         <span className="flex flex-wrap items-center gap-2">
           <AgentAvatar agent={identity(member, session, agentById)} size={20} />
           <span className="min-w-0 truncate">
-            Handed to <strong className="font-semibold">{member.name}</strong>
+            {rich("Handed to {agent}", {
+              agent: (
+                <strong className="font-semibold">{shownName(member)}</strong>
+              ),
+            })}
           </span>
           <State member={member} />
           <Elapsed member={member} />

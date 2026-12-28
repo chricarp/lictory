@@ -7,13 +7,14 @@ import type {
   PaletteEntry,
   PaletteProvider,
 } from "@lictory/platform/components/shell/nav-registry";
+import { msg } from "@lictory/core/i18n/text";
 
 // Pull requests by title, number or branch, once something is typed: open
 // ones first, then merged. The palette subscribes only while it is open.
 export const codePalette: PaletteProvider = {
   id: "code",
   part: "factory",
-  group: "Changes",
+  group: msg("Changes"),
   useEntries: (query) => {
     const { organization } = useWorkspace();
     const open = useCodeList("codePullRequest", "open");

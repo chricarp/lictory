@@ -17,6 +17,8 @@ import {
   useSessionHref,
   useSessionStateOf,
 } from "./parts";
+import { tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 function ended(session: SessionEntity) {
   return (
@@ -43,7 +45,7 @@ function MergeStatus({
     return null;
   return (
     <span className="shrink-0 text-xs font-medium text-muted-foreground">
-      Not merged
+      {tr("Not merged")}
     </span>
   );
 }
@@ -59,7 +61,7 @@ export function ParentTask({ id, task }: { id: string; task: SessionEntity }) {
       className="flex shrink-0 items-center gap-1.5 border-b px-4 py-2 text-xs text-muted-foreground focus-ring-inset outline-none hover:bg-muted/50 sm:px-6"
     >
       <ArrowUpLeft className="size-3.5 shrink-0" aria-hidden />
-      <span className="shrink-0">Part of</span>{" "}
+      <span className="shrink-0">{tr("Part of")}</span>{" "}
       <span className="shrink-0 font-mono">{key}</span>
       <span className="truncate font-medium text-foreground">
         {titleBeside(session.title, key)}
@@ -84,7 +86,7 @@ export function TaskList({
     const agent = agentById.get(task.agentId);
     const machine = task.runnerId ? runnerById.get(task.runnerId) : undefined;
     const key = keyOf(task.workItemId);
-    const result = task.error ?? task.resultSummary;
+    const result = task.error ? trServer(task.error) : task.resultSummary;
     const detail = result ?? task.branch;
     return (
       <Link
@@ -103,10 +105,10 @@ export function TaskList({
         </span>
         <span className="flex items-center gap-1.5">
           {agent && <AgentAvatar agent={agent} size={16} />}
-          <span className="truncate">{agent?.name ?? "Agent"}</span>
+          <span className="truncate">{agent?.name ?? tr("Agent")}</span>
           {machine && (
             <span className="truncate text-muted-foreground">
-              on {machine.name}
+              {tr("on {machine}", { machine: machine.name })}
             </span>
           )}
         </span>
@@ -147,7 +149,10 @@ export function StartedTasks({ tasks }: { tasks: SessionEntity[] }) {
     <div className="my-2 rounded-xl border bg-card px-3 py-2 text-[13px]">
       <p className="mb-1 flex items-center gap-2 font-medium">
         <ListTree aria-hidden className="size-4 text-muted-foreground" />
-        Started {tasks.length} {tasks.length === 1 ? "task" : "tasks"}
+        {tr(
+          { one: "Started {count} task", other: "Started {count} tasks" },
+          { count: tasks.length },
+        )}
       </p>
       {tasks.map((task) => {
         const key = keyOf(task.workItemId);
@@ -181,15 +186,21 @@ export function TaskWait({ session }: { session: SessionEntity }) {
         className="size-4 shrink-0 text-muted-foreground"
       />
       <span>
-        <strong className="font-medium">
-          {!n
-            ? "Resuming after tasks"
+        {rich(
+          !n
+            ? "<strong>Resuming after tasks.</strong> It uses no machine meanwhile."
             : session.waitingForTasks?.mode === "next" && n > 1
-              ? "Waiting for the next task"
-              : `Waiting for ${n} ${n === 1 ? "task" : "tasks"}`}
-          .
-        </strong>{" "}
-        It uses no machine meanwhile.
+              ? "<strong>Waiting for the next task.</strong> It uses no machine meanwhile."
+              : {
+                  one: "<strong>Waiting for {count} task.</strong> It uses no machine meanwhile.",
+                  other:
+                    "<strong>Waiting for {count} tasks.</strong> It uses no machine meanwhile.",
+                },
+          {
+            count: n,
+            strong: (text) => <strong className="font-medium">{text}</strong>,
+          },
+        )}
       </span>
     </p>
   );

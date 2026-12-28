@@ -4,6 +4,7 @@ import type {
   SessionStatus,
 } from "@lictory/core/factory/entities";
 import type { SessionUsage } from "@lictory/core/factory/protocol";
+import { intlLocale, tr } from "@lictory/core/i18n/text";
 
 // The Factory overview's blocks. Every session is in exactly one:
 // - needsYou: it waits on a person and I am the one who answers (I started
@@ -164,15 +165,23 @@ export function agentsWaitingLabel(agents: number, total: number) {
   if (agents <= 0) return null;
   if (agents >= total)
     return agents === 1
-      ? "1 waiting on you, from an agent"
-      : `${agents} waiting on you, all from agents`;
-  return `${agents} of the ${total} waiting on you ${agents === 1 ? "is" : "are"} from agents`;
+      ? tr("1 waiting on you, from an agent")
+      : tr("{agents} waiting on you, all from agents", { agents });
+  return tr(
+    {
+      one: "{count} of the {total} waiting on you is from agents",
+      other: "{count} of the {total} waiting on you are from agents",
+    },
+    { count: agents, total },
+  );
 }
 
-const compact = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+let compactFormat: Intl.NumberFormat | undefined;
+const compact = (n: number) =>
+  (compactFormat ??= new Intl.NumberFormat(intlLocale(), {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })).format(n);
 
 // "41K tokens · 12 turns · $0.42": what a session (or an agent's week)
 // consumed. The cost only when the harness priced it.
@@ -180,14 +189,22 @@ export function formatUsage(usage: SessionUsage) {
   const tokens = usage.inputTokens + usage.outputTokens;
   const cost = usage.costUsd;
   return [
-    `${compact.format(tokens)} ${tokens === 1 ? "token" : "tokens"}`,
+    // Written out in compact form, so the count only picks the plural.
+    tokens === 1
+      ? tr("1 token")
+      : tr("{tokens} tokens", { tokens: compact(tokens) }),
     // Zero: the harness counts none.
     ...(usage.turns
-      ? [`${usage.turns} ${usage.turns === 1 ? "turn" : "turns"}`]
+      ? [
+          tr(
+            { one: "{count} turn", other: "{count} turns" },
+            { count: usage.turns },
+          ),
+        ]
       : []),
     ...(cost === undefined
       ? []
-      : [cost > 0 && cost < 0.01 ? "under $0.01" : `$${cost.toFixed(2)}`]),
+      : [cost > 0 && cost < 0.01 ? tr("under $0.01") : `$${cost.toFixed(2)}`]),
   ].join(" · ");
 }
 
@@ -195,12 +212,14 @@ export function formatUsage(usage: SessionUsage) {
 // shorter than a second says so instead of "0s", which reads as no time.
 export function formatDuration(ms: number) {
   const s = Math.round(ms / 1000);
-  if (s < 1) return "under 1s";
+  if (s < 1) return tr("under 1s");
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
   const d = Math.floor(h / 24);
-  return h % 24 ? `${d}d ${h % 24}h` : `${d}d`;
+  return h % 24
+    ? tr("{days}d {hours}h", { days: d, hours: h % 24 })
+    : tr("{days}d", { days: d });
 }

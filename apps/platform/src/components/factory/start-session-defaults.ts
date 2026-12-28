@@ -8,6 +8,7 @@ import {
   peopleIn,
 } from "@lictory/platform/components/workspace/readers";
 import { splitFiles } from "@lictory/machine-protocol/files";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // The agents this person may start: runner and hosted agents they own or
 // that are shared, not archived (the server's `assertCanStart` decides). For
@@ -99,6 +100,11 @@ export function wordsOf(prompt: string, itemKey: string | undefined) {
 // claimed or would be held back.
 export function claimabilityNotice(verdict: Claimability): string | null {
   if (verdict.stage === "outside" || verdict.claimable) return null;
-  if (verdict.stage === "claimed") return "Already claimed by an agent.";
-  return `Agents would not take it on their own: ${verdict.reasons[0]?.message ?? "it is not ready."}`;
+  if (verdict.stage === "claimed") return tr("Already claimed by an agent.");
+  const reason = verdict.reasons[0]?.message;
+  return reason
+    ? tr("Agents would not take it on their own: {reason}", {
+        reason: trServer(reason),
+      })
+    : tr("Agents would not take it on their own: it is not ready.");
 }

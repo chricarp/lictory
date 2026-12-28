@@ -9,6 +9,7 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { canDecide } from "@lictory/platform/components/shell/approval-request";
 import { useFactoryDirectory } from "./store";
 import { Checkbox } from "@lictory/ui/checkbox";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function StopTasks({
   open,
@@ -25,7 +26,13 @@ export function StopTasks({
         checked={stopTasks}
         onCheckedChange={(checked) => onChange(checked === true)}
       />
-      Stop its {open} open {open === 1 ? "task" : "tasks"} too
+      {tr(
+        {
+          one: "Stop its {count} open task too",
+          other: "Stop its {count} open tasks too",
+        },
+        { count: open },
+      )}
     </label>
   );
 }
@@ -51,8 +58,8 @@ export function RemainingTasks({ session }: { session: SessionEntity }) {
     } catch (error) {
       toast({
         type: "error",
-        title: "Could not stop tasks",
-        description: (error as Error).message,
+        title: tr("Could not stop tasks"),
+        description: errorText(error, tr("The request failed. Try again.")),
       });
     } finally {
       setBusy(false);
@@ -72,10 +79,21 @@ export function RemainingTasks({ session }: { session: SessionEntity }) {
           className="size-4 shrink-0 text-muted-foreground"
         />
         {confirm
-          ? `Stop ${n === 1 ? "the last open task" : "all " + n + " open tasks"}? This leaves the lead’s result unchanged.`
-          : n === 1
-            ? "1 task is still open on another machine."
-            : `${n} tasks are still open on other machines.`}
+          ? tr(
+              {
+                one: "Stop the last open task? This leaves the lead’s result unchanged.",
+                other:
+                  "Stop all {count} open tasks? This leaves the lead’s result unchanged.",
+              },
+              { count: n },
+            )
+          : tr(
+              {
+                one: "{count} task is still open on another machine.",
+                other: "{count} tasks are still open on other machines.",
+              },
+              { count: n },
+            )}
       </span>
       {canStop &&
         (confirm ? (
@@ -86,7 +104,10 @@ export function RemainingTasks({ session }: { session: SessionEntity }) {
               disabled={busy}
               onClick={() => setConfirm(false)}
             >
-              {n === 1 ? "Keep it running" : "Keep them running"}
+              {tr(
+                { one: "Keep it running", other: "Keep them running" },
+                { count: n },
+              )}
             </Button>
             <Button
               size="sm"
@@ -94,7 +115,7 @@ export function RemainingTasks({ session }: { session: SessionEntity }) {
               disabled={busy}
               onClick={() => void stop()}
             >
-              Stop tasks
+              {tr("Stop tasks")}
             </Button>
           </>
         ) : (
@@ -104,7 +125,7 @@ export function RemainingTasks({ session }: { session: SessionEntity }) {
             onClick={() => setConfirm(true)}
           >
             <CircleStop aria-hidden className="size-3.5" />
-            Stop tasks
+            {tr("Stop tasks")}
           </Button>
         ))}
     </div>

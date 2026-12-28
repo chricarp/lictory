@@ -23,6 +23,7 @@ import {
   useCodeHosts,
   useCodeList,
 } from "@lictory/platform/components/code/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // The browser's view of claims, autonomy and the Definition of Done, read
 // from the organization store (docs/internals/claims.md). Claimability is
@@ -85,11 +86,16 @@ export function useAgentLabel() {
     claim: Pick<ClaimEntity, "agentName" | "ownerId">,
     assigneeId?: string | null,
   ) =>
-    `${claim.agentName} via ${memberName(claim.ownerId)}${
-      assigneeId && assigneeId !== claim.ownerId
-        ? `, for ${memberName(assigneeId)}`
-        : ""
-    }`;
+    assigneeId && assigneeId !== claim.ownerId
+      ? tr("{agent} via {person}, for {name}", {
+          agent: claim.agentName,
+          person: memberName(claim.ownerId),
+          name: memberName(assigneeId),
+        })
+      : tr("{agent} via {person}", {
+          agent: claim.agentName,
+          person: memberName(claim.ownerId),
+        });
 }
 
 // Open and merged pull requests linked to work items, from the Code

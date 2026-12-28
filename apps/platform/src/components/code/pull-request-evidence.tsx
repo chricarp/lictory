@@ -42,6 +42,7 @@ import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import { deliveredEvidence } from "@lictory/platform/components/claims/claim-state";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
 
 // Beside a code pull request, the evidence a person merges on: what the
 // linked work is and whether it was agreed (readiness, the accepted
@@ -60,10 +61,12 @@ export function PullRequestEvidence({ pr }: { pr: CodePullRequestEntity }) {
     <>
       {pr.agentSessionId && <AgentSession sessionId={pr.agentSessionId} />}
       <Panel
-        title="Delivers"
+        title={tr("Delivers")}
         icon={<FileCheck2 />}
         count={linked.length}
-        empty="Not linked to a work item. Name its key in the title, description or branch."
+        empty={tr(
+          "Not linked to a work item. Name its key in the title, description or branch.",
+        )}
       >
         {linked.map(({ item, project }) => (
           <LinkedItem key={item.id} item={item} project={project} />
@@ -134,7 +137,7 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
       </Link>
       <dl className="mt-2 grid gap-1.5 text-xs">
         {status && (
-          <Fact label="Status">
+          <Fact label={tr("Status")}>
             <StatusChip
               tone={
                 status.category === "done"
@@ -149,42 +152,63 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
             </StatusChip>
           </Fact>
         )}
-        <Fact label="Specification">
+        <Fact label={tr("Specification")}>
           {spec?.refinementState ? (
             <StatusChip
               tone={ready ? "success" : "attention"}
               icon={<ClipboardCheck />}
-              title={`${spec.readinessPassed} of ${spec.readinessTotal} readiness checks pass${specKey ? ` on ${specKey}` : ""}`}
+              title={
+                specKey
+                  ? tr("{passed} of {total} readiness checks pass on {item}", {
+                      passed: spec.readinessPassed,
+                      total: spec.readinessTotal,
+                      item: specKey,
+                    })
+                  : tr("{passed} of {total} readiness checks pass", {
+                      passed: spec.readinessPassed,
+                      total: spec.readinessTotal,
+                    })
+              }
             >
               {specKey ? `${specKey} · ` : ""}
-              {refinementMeta[spec.refinementState].label} ·{" "}
+              {tr(refinementMeta[spec.refinementState].label)} ·{" "}
               {spec.readinessPassed}/{spec.readinessTotal}
             </StatusChip>
           ) : (
-            <span className={muted}>None for this item</span>
+            <span className={muted}>
+              {trc("feminine", "None for this item")}
+            </span>
           )}
         </Fact>
         {spec && (
-          <Fact label="Accepted">
+          <Fact label={trc("feminine", "Accepted")}>
             {spec.committedRevisionNumber != null ? (
               <>
-                <span>Revision {spec.committedRevisionNumber}</span>
+                <span>
+                  {tr("Revision {revisionNumber}", {
+                    revisionNumber: spec.committedRevisionNumber,
+                  })}
+                </span>
                 {spec.committedRevisionId !== spec.revisionId && (
                   <span className={muted}>
-                    &nbsp;· now {spec.revisionNumber}
+                    {" · "}
+                    {tr("now {revision}", { revision: spec.revisionNumber })}
                   </span>
                 )}
               </>
             ) : (
-              <span className={muted}>No revision accepted yet</span>
+              <span className={muted}>{tr("No revision accepted yet")}</span>
             )}
           </Fact>
         )}
-        <Fact label="Done">
+        <Fact label={tr("Done")}>
           {done && done.checks.length > 0 ? (
             <span className="flex min-w-0 flex-1 items-center gap-2">
               <span className="tabular-nums">
-                {passedDone} of {done.checks.length}
+                {tr("{passed} of {total}", {
+                  passed: passedDone,
+                  total: done.checks.length,
+                })}
               </span>
               <span aria-hidden className="flex max-w-24 flex-1 gap-0.5">
                 {done.checks.map((c) => (
@@ -201,15 +225,21 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
           ) : delivered ? (
             <span className="flex items-center gap-1.5">
               <CircleCheckBig aria-hidden className="size-3.5 text-success" />
-              {delivered.checks.length} of {delivered.checks.length} passed
+              {tr(
+                {
+                  one: "{count} of {count} passed",
+                  other: "{count} of {count} passed",
+                },
+                { count: delivered.checks.length },
+              )}
               <span className={muted}>· {relativeTime(delivered.at)}</span>
             </span>
           ) : category === "done" ? (
-            <span className={muted}>Moved to Done by a person</span>
+            <span className={muted}>{tr("Moved to Done by a person")}</span>
           ) : category === "canceled" ? (
-            <span className={muted}>Canceled</span>
+            <span className={muted}>{tr("Canceled")}</span>
           ) : (
-            <span className={muted}>Not yet</span>
+            <span className={muted}>{tr("Not yet")}</span>
           )}
         </Fact>
       </dl>
@@ -220,7 +250,7 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
           // What Done will need, checked from when work starts: a list
           // named once, not "Done needs:" before every line.
           <ul
-            aria-label={`What Done needs for ${key}`}
+            aria-label={tr("What Done needs for {key}", { key })}
             className="mt-2 space-y-0.5 text-xs text-muted-foreground"
           >
             {effectiveDoneChecks(definition).map((c) => (
@@ -233,7 +263,7 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
         )}
       {done && done.checks.some((c) => !c.passed) && (
         <ul
-          aria-label={`Done checks not met yet for ${key}`}
+          aria-label={tr("Done checks not met yet for {key}", { key })}
           className="mt-2 space-y-0.5 text-xs text-muted-foreground"
         >
           {done.checks
@@ -241,11 +271,12 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
             .map((c) => (
               <li
                 key={c.key}
-                title={c.detail}
+                title={c.detail && trServer(c.detail)}
                 className="flex items-start gap-1.5"
               >
                 <Circle aria-hidden className="mt-0.5 size-3 shrink-0" />
-                {c.label}
+                {/* A sign-off is named by a person. */}
+                {c.kind === "acceptance_verified" ? c.label : trServer(c.label)}
               </li>
             ))}
         </ul>
@@ -253,7 +284,7 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
       {done?.passed && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-success">
           <CircleCheckBig aria-hidden className="size-3.5" />
-          Every Definition of Done check passes.
+          {tr("Every Definition of Done check passes.")}
         </p>
       )}
     </li>
@@ -284,7 +315,7 @@ function AgentSession({ sessionId }: { sessionId: string }) {
   if (!session) return null;
   const agent = agentById.get(session.agentId);
   return (
-    <Panel title="Agent session" icon={<Bot />}>
+    <Panel title={tr("Agent session")} icon={<Bot />}>
       <ListRow
         href={factoryPaths.session(organization.slug, session.id)}
         leading={agent ? <AgentAvatar agent={agent} size={20} /> : undefined}

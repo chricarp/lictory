@@ -46,6 +46,8 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { WORKS_IN_LICTORY } from "@lictory/platform/components/factory/agent-workplace";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Hiring an agent from a role (docs/internals/agents-at-work.md#roles-you-can-hire).
 // A role template prefills the "New agent" form, including the
@@ -106,7 +108,7 @@ export function RolePicker({
     <div className="space-y-3">
       {!labelledBy && (
         <p id={headingId} className="text-[13px] text-muted-foreground">
-          Start from a role.
+          {tr("Start from a role.")}
         </p>
       )}
       <ul aria-labelledby={headingId} className="grid gap-2 sm:grid-cols-2">
@@ -126,15 +128,15 @@ export function RolePicker({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[13px] font-medium">
-                  {template.title}
+                  {tr(template.title)}
                 </span>
                 <span className="block text-xs leading-5 text-muted-foreground">
-                  {template.summary}
+                  {tr(template.summary)}
                 </span>
                 <span className="mt-1 block text-[11px] text-muted-foreground">
                   {template.workplace === "hosted"
-                    ? WORKS_IN_LICTORY
-                    : "On a machine"}
+                    ? tr(WORKS_IN_LICTORY)
+                    : tr("On a machine")}
                   {template.responsibilities.map((r) => (
                     <span key={r.key}>
                       {" · "}
@@ -153,7 +155,9 @@ export function RolePicker({
             className="flex h-full w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] text-muted-foreground inset-ring inset-ring-border focus-ring transition-colors duration-100 outline-none hover:bg-muted hover:text-foreground"
           >
             <PencilLine aria-hidden className="size-4" />
-            <span className="flex-1 font-medium">Start from scratch</span>
+            <span className="flex-1 font-medium">
+              {tr("Start from scratch")}
+            </span>
             <ChevronRight aria-hidden className="size-4" />
           </button>
         </li>
@@ -182,17 +186,19 @@ export function HireFirstAgent({
     >
       <div className="space-y-1">
         <h2 id={headingId} className="text-sm font-medium">
-          Add your first agent
+          {tr("Add your first agent")}
         </h2>
         <p className="text-[13px] text-muted-foreground">
-          Coding agents need a{" "}
-          <Link
-            href={factoryPaths.machines(org)}
-            className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring outline-none"
-          >
-            machine
-          </Link>
-          .
+          {rich("Coding agents need a <link>machine</link>.", {
+            link: (text) => (
+              <Link
+                href={factoryPaths.machines(org)}
+                className="rounded-sm font-medium text-foreground underline underline-offset-2 focus-ring outline-none"
+              >
+                {text}
+              </Link>
+            ),
+          })}
         </p>
       </div>
       <RolePicker
@@ -214,7 +220,7 @@ function triggerPhrase(
   trigger: RoleTemplate["responsibilities"][number]["trigger"],
 ) {
   if (trigger.kind === "event")
-    return responsibilityEventMeta[trigger.event].label;
+    return tr(responsibilityEventMeta[trigger.event].label);
   return describeTrigger(templateTrigger(trigger, "")).trim();
 }
 
@@ -235,8 +241,8 @@ export function draftsFor(template: RoleTemplate): ResponsibilityDraft[] {
   return template.responsibilities.map((r) => ({
     key: r.key,
     include: true,
-    title: r.title,
-    task: r.task,
+    title: tr(r.title),
+    task: tr(r.task),
     trigger: templateTrigger(r.trigger, zone),
     repositoryId: null,
     reportChannelId: null,
@@ -291,10 +297,10 @@ export function HireResponsibilities({
     <fieldset className="space-y-2" aria-labelledby={headingId}>
       <div>
         <span id={headingId} className="text-[13px] font-medium">
-          Responsibilities
+          {tr("Responsibilities")}
         </span>
         <p className="text-xs text-muted-foreground">
-          Its sessions start as you.
+          {tr("Its sessions start as you.")}
         </p>
       </div>
       <ul className="divide-y divide-border rounded-lg inset-ring inset-ring-border">
@@ -348,7 +354,7 @@ function DraftRow({
       <div className="flex items-start gap-2.5">
         <Checkbox
           id={ids.include}
-          aria-label={draft.title || "Untitled responsibility"}
+          aria-label={draft.title || tr("Untitled responsibility")}
           checked={draft.include}
           onCheckedChange={(checked) => onChange({ include: checked === true })}
           className="mt-[3px]"
@@ -358,7 +364,7 @@ function DraftRow({
             htmlFor={ids.include}
             className="block text-[13px] font-medium"
           >
-            {draft.title || "Untitled responsibility"}
+            {draft.title || tr("Untitled responsibility")}
           </label>
           <p className="text-xs text-muted-foreground">
             {describeTrigger(draft.trigger, {
@@ -378,10 +384,14 @@ function DraftRow({
             size="sm"
             variant="ghost"
             aria-expanded={editing}
-            aria-label={`${editing ? "Done editing" : "Edit"} ${draft.title}`}
+            aria-label={
+              editing
+                ? tr("Done editing {title}", { title: draft.title })
+                : tr("Edit {name}", { name: draft.title })
+            }
             onClick={() => setEditing((v) => !v)}
           >
-            {editing ? "Done" : "Edit"}
+            {editing ? tr("Done") : tr("Edit")}
           </Button>
         )}
       </div>
@@ -391,7 +401,7 @@ function DraftRow({
             <>
               <div className="space-y-1">
                 <label htmlFor={ids.title} className={label}>
-                  Name
+                  {tr("Name")}
                 </label>
                 <Input
                   id={ids.title}
@@ -402,7 +412,7 @@ function DraftRow({
               </div>
               <div className="space-y-1">
                 <label htmlFor={ids.task} className={label}>
-                  What should it do each time?
+                  {tr("What should it do each time?")}
                 </label>
                 <Textarea
                   id={ids.task}
@@ -424,7 +434,7 @@ function DraftRow({
               {filter === "repository" && (
                 <div className="space-y-1">
                   <label htmlFor={ids.repository} className={label}>
-                    Repository
+                    {tr("Repository")}
                   </label>
                   <DropdownSelect
                     id={ids.repository}
@@ -435,7 +445,7 @@ function DraftRow({
                     className="w-full"
                   >
                     <DropdownSelectOption value={ANY}>
-                      Any repository
+                      {tr("Any repository")}
                     </DropdownSelectOption>
                     {repositories
                       .filter((r) => !r.hostArchived)
@@ -456,11 +466,13 @@ function DraftRow({
               {work && (editing || draft.report === "required") && (
                 <div className="space-y-1">
                   <label htmlFor={ids.report} className={label}>
-                    {draft.report === "required" ? "Channel" : "Report in"}
+                    {draft.report === "required"
+                      ? tr("Channel")
+                      : tr("Report in")}
                     {draft.report !== "required" && (
                       <span className="font-normal text-muted-foreground">
                         {" "}
-                        (optional)
+                        {tr("(optional)")}
                       </span>
                     )}
                   </label>
@@ -470,12 +482,12 @@ function DraftRow({
                     onValueChange={(v) =>
                       onChange({ reportChannelId: v === NONE ? null : v })
                     }
-                    placeholder="Choose a channel"
+                    placeholder={tr("Choose a channel")}
                     className="w-full"
                   >
                     {draft.report !== "required" && (
                       <DropdownSelectOption value={NONE}>
-                        No channel
+                        {tr("No channel")}
                       </DropdownSelectOption>
                     )}
                     {postable.map((c) => (
@@ -501,10 +513,16 @@ function DraftRow({
 // What the role still needs after hiring, in one line.
 export function needSentence(need: RoleNeed, name: string) {
   return need.kind === "connector"
-    ? `${name} needs a connector to ${need.what}.`
+    ? tr("{name} needs a connector to {what}.", { name, what: tr(need.what) })
     : need.as === "implementer"
-      ? `Start ${name} yourself, or let it take ready work: choose it in a project's settings, under Autonomy.`
-      : `To have ${name} review agents' pull requests, choose it in a project's settings, under Autonomy.`;
+      ? tr(
+          "Start {name} yourself, or let it take ready work: choose it in a project's settings, under Autonomy.",
+          { name },
+        )
+      : tr(
+          "To have {name} review agents' pull requests, choose it in a project's settings, under Autonomy.",
+          { name },
+        );
 }
 
 // The agent page right after hiring (`?hired=<role>`): what the role still
@@ -535,11 +553,11 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
     "inline-flex items-center gap-1 font-medium text-foreground underline-offset-2 hover:underline";
   return (
     <Panel
-      title="Next step"
+      title={tr("Next step")}
       icon={<ArrowRight />}
       actions={
         <Button size="sm" variant="ghost" onClick={dismiss}>
-          Dismiss
+          {tr("Dismiss")}
         </Button>
       }
     >
@@ -564,7 +582,7 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
                     href={paths.settings(org, "connectors")}
                     className={link}
                   >
-                    Add a connector{" "}
+                    {tr("Add a connector")}{" "}
                     <ArrowRight className="size-3" aria-hidden />
                   </Link>
                 )
@@ -574,7 +592,7 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
                     href={paths.projectSettings(org, project.key, "autonomy")}
                     className={link}
                   >
-                    {project.name} autonomy{" "}
+                    {tr("{project} autonomy", { project: project.name })}{" "}
                     <ArrowRight className="size-3" aria-hidden />
                   </Link>
                 )}

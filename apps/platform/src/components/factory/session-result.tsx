@@ -6,6 +6,7 @@ import {
   useSettingsQuery,
 } from "@lictory/platform/components/settings/factory-fields";
 import { PatchView } from "@lictory/platform/components/code/patch-view";
+import { tr } from "@lictory/core/i18n/text";
 
 export function SessionResult({
   sessionId,
@@ -24,7 +25,7 @@ export function SessionResult({
   const change = saved?.files.length || saved?.truncated ? saved : null;
   const attachments = files.length > 0 && (
     <section
-      aria-label="Files from the agent"
+      aria-label={tr("Files from the agent")}
       className="space-y-3 text-[13px]"
     >
       {files.map((f) =>
@@ -61,17 +62,17 @@ export function SessionResult({
   return (
     <section
       className="mx-auto max-w-4xl space-y-3 py-5 text-[13px]"
-      aria-label="Saved work"
+      aria-label={tr("Saved work")}
     >
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-medium">
           {change?.live
-            ? "Latest checkpoint"
+            ? tr("Latest checkpoint")
             : mayPublish
-              ? "Unpublished changes"
+              ? tr("Unpublished changes")
               : change
-                ? "Saved changes"
-                : "No changes yet"}
+                ? tr("Saved changes")
+                : tr("No changes yet")}
           {change && (
             <span className="ml-2 font-mono text-xs text-muted-foreground">
               {change.head.slice(0, 8)}
@@ -79,12 +80,12 @@ export function SessionResult({
           )}
         </h2>
         <Button size="sm" variant="ghost" onClick={query.reload}>
-          Refresh
+          {tr("Refresh")}
         </Button>
       </div>
       {!change && (
         <p className="text-muted-foreground">
-          The agent’s work appears here when the machine saves it.
+          {tr("The agent’s work appears here when the machine saves it.")}
         </p>
       )}
       {change?.files.map((f) => (
@@ -95,15 +96,18 @@ export function SessionResult({
             <span className="text-destructive">−{f.deletions}</span>
           </div>
           {f.patch ? (
-            <PatchView label={"Changes to " + f.path} patch={f.patch} />
+            <PatchView
+              label={tr("Changes to {path}", { path: f.path })}
+              patch={f.patch}
+            />
           ) : (
             <p className="p-3 text-xs text-muted-foreground">
-              No preview for this file.
+              {tr("No preview for this file.")}
             </p>
           )}
         </div>
       ))}
-      {change?.truncated && <p>Some changes are too large to show.</p>}
+      {change?.truncated && <p>{tr("Some changes are too large to show.")}</p>}
       {attachments}
     </section>
   );

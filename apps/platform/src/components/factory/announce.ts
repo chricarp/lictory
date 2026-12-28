@@ -4,6 +4,7 @@ import {
   type SessionEntity,
 } from "@lictory/core/factory/entities";
 import { useAnnounce } from "@lictory/platform/components/shell/announcer";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 type AnnouncedSession = Pick<
   SessionEntity,
@@ -30,8 +31,14 @@ export function sessionAnnouncements(
       said.push({
         key: `approval:${approval.id}`,
         text: asksPermission(approval.detail)
-          ? `${agentName} asks for approval: ${approval.title}`
-          : `${agentName} asks: ${approval.title}`,
+          ? tr("{agent} asks for approval: {request}", {
+              agent: agentName,
+              request: approval.title,
+            })
+          : tr("{agent} asks: {request}", {
+              agent: agentName,
+              request: approval.title,
+            }),
       });
   if (previous.status === next.status) return said;
   const attempt = `session:${next.id}:${next.attempts}`;
@@ -42,7 +49,7 @@ export function sessionAnnouncements(
       if (previous.status === "queued" || previous.status === "assigned")
         said.push({
           key: `${attempt}:running`,
-          text: `${agentName} started ${title}`,
+          text: tr("{agent} started {title}", { agent: agentName, title }),
         });
       break;
     case "waiting":
@@ -50,20 +57,32 @@ export function sessionAnnouncements(
         said.push({
           key: `${attempt}:waiting:${next.eventCount}`,
           text: next.waitingForTasks
-            ? `${agentName} is waiting for tasks on ${title}`
-            : `${agentName} is waiting on a person: ${title}`,
+            ? tr("{agent} is waiting for tasks on {title}", {
+                agent: agentName,
+                title,
+              })
+            : tr("{agent} is waiting on a person: {title}", {
+                agent: agentName,
+                title,
+              }),
         });
       break;
     case "completed":
       said.push({
         key: `${attempt}:completed`,
-        text: `${agentName} finished ${title}`,
+        text: tr("{agent} finished {title}", { agent: agentName, title }),
       });
       break;
     case "failed":
       said.push({
         key: `${attempt}:failed`,
-        text: `${agentName} failed ${title}${error ? `: ${error}` : ""}`,
+        text: error
+          ? tr("{agent} failed {title}: {error}", {
+              agent: agentName,
+              title,
+              error: trServer(error),
+            })
+          : tr("{agent} failed {title}", { agent: agentName, title }),
       });
       break;
     default:

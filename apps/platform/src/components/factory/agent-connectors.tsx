@@ -11,6 +11,7 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { InlineError } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // An agent's connectors (docs/internals/agents-at-work.md#connectors): the
 // outside systems the organization connected that this agent may use. Its
@@ -38,7 +39,7 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
       agentId: agent.id,
     }).then(
       (r) => live && setReading(r),
-      (e: Error) => live && setError(e.message),
+      (e: Error) => live && setError(errorText(e, tr("Could not load."))),
     );
     return () => {
       live = false;
@@ -68,7 +69,7 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
         ),
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Not saved.");
+      setError(errorText(e, tr("Not saved.")));
     } finally {
       setPending(false);
     }
@@ -80,7 +81,7 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
   return (
     <div id="connectors" className="scroll-mt-4 space-y-2">
       <Panel
-        title="Connectors"
+        title={tr("Connectors")}
         icon={<Plug />}
         // How many it has; none given yet still lists the owner's choices
         // (a count of 0 would read as an empty panel).
@@ -97,19 +98,23 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
               }
             >
               <Plus className="size-3.5" aria-hidden />
-              Add connector
+              {tr("Add connector")}
             </Button>
           )
         }
-        empty={mine ? "No connectors" : undefined}
+        empty={mine ? tr("No connectors") : undefined}
       >
         {shown.map((connector) => {
           const usable = connector.admitted && connector.enabled;
           const tools = connector.tools.length
             ? connector.tools
-                .map((t) => (t.asksFirst ? `${t.name} (asks first)` : t.name))
+                .map((t) =>
+                  t.asksFirst
+                    ? tr("{name} (asks first)", { name: t.name })
+                    : t.name,
+                )
                 .join(", ")
-            : "No tools enabled";
+            : tr("No tools enabled");
           return (
             <li
               key={connector.id}
@@ -125,7 +130,10 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
                   onCheckedChange={(checked) =>
                     void toggle(connector, checked === true)
                   }
-                  aria-label={`Give ${agent.name} ${connector.name}`}
+                  aria-label={tr("Give {agent} {connector}", {
+                    agent: agent.name,
+                    connector: connector.name,
+                  })}
                 />
               )}
               <div className="min-w-0 flex-1">
@@ -134,10 +142,16 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
                   <span className="font-mono text-xs text-muted-foreground">
                     {connector.host}
                   </span>
-                  {!connector.enabled && <StatusChip>Paused</StatusChip>}
+                  {!connector.enabled && (
+                    <StatusChip>{tr("Paused")}</StatusChip>
+                  )}
                   {!connector.admitted && (
-                    <StatusChip title="An administrator limited this connector to other agents or projects.">
-                      Not offered to {agent.name}
+                    <StatusChip
+                      title={tr(
+                        "An administrator limited this connector to other agents or projects.",
+                      )}
+                    >
+                      {tr("Not offered to {agent}", { agent: agent.name })}
                     </StatusChip>
                   )}
                 </p>
@@ -151,8 +165,10 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
       </Panel>
       {mine && reading.connectors.length > 0 && (
         <p className="px-1 text-xs leading-5 text-muted-foreground">
-          Connectors use the organization&apos;s token: {agent.name} gets that
-          system&apos;s access, as far as its enabled tools reach.
+          {tr(
+            "Connectors use the organization's token: {agent} gets that system's access, as far as its enabled tools reach.",
+            { agent: agent.name },
+          )}
         </p>
       )}
       <InlineError>{error}</InlineError>

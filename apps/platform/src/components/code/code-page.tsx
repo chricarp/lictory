@@ -49,6 +49,7 @@ import {
   codePaths,
   message,
   providerLabels,
+  visibilityWords,
   webhookRefusal,
 } from "@lictory/platform/components/code/parts";
 import { useChangePlace } from "@lictory/platform/components/code/change-href";
@@ -61,6 +62,8 @@ import {
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { Actor, AgentActor } from "@lictory/platform/components/identity/actor";
 import { useFactory } from "@lictory/platform/components/factory/store";
+import { msg, tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // /$org/code: pull requests, issues and repositories from the connected
 // code hosts, live. The hosts own all of it; Lictory adds the links to
@@ -86,6 +89,15 @@ const whoValues = ["all", "mine", "review", "agents"] as const;
 type Who = (typeof whoValues)[number];
 const pullRequestStates = ["open", "merged", "closed"] as const;
 const issueStates = ["open", "closed"] as const;
+const noPullRequests = {
+  open: msg("No open changes"),
+  merged: msg("No merged changes"),
+  closed: msg("No closed changes"),
+};
+const noIssues = {
+  open: msg("No open issues"),
+  closed: msg("No closed issues"),
+};
 
 export function CodePage() {
   const { organization, isAdmin } = useWorkspace();
@@ -101,7 +113,7 @@ export function CodePage() {
   const phone = usePhone();
   const header = (tabs?: React.ReactNode) => (
     <PageHeader
-      title="Changes"
+      title={tr("Changes")}
       icon={<GitPullRequest />}
       tabs={tabs}
       actions={
@@ -109,10 +121,10 @@ export function CodePage() {
           variant="ghost"
           size="sm"
           render={<Link href={paths.settings(organization.slug, "code")} />}
-          aria-label="Code hosts"
+          aria-label={tr("Code hosts")}
         >
           <Settings2 className="size-3.5" aria-hidden />
-          <span className="max-sm:hidden">Code hosts</span>
+          <span className="max-sm:hidden">{tr("Code hosts")}</span>
         </Button>
       }
     />
@@ -126,7 +138,7 @@ export function CodePage() {
         <div className="min-h-0 flex-1 overflow-y-auto">
           <EmptyState
             illustration="planning"
-            title="Connect a code host"
+            title={tr("Connect a code host")}
             action={
               isAdmin ? (
                 <Button
@@ -134,23 +146,24 @@ export function CodePage() {
                     <Link href={paths.settings(organization.slug, "code")} />
                   }
                 >
-                  Connect GitHub, GitLab or Bitbucket
+                  {tr("Connect GitHub, GitLab or Bitbucket")}
                 </Button>
               ) : undefined
             }
           >
-            {!isAdmin && "Ask an organization administrator to connect one."}
+            {!isAdmin &&
+              tr("Ask an organization administrator to connect one.")}
           </EmptyState>
         </div>
       </div>
     );
   const tabs = (
     <PageTabs
-      label="Changes view"
+      label={tr("Changes view")}
       tabs={[
-        { value: "pull-requests", label: "Changes" },
-        { value: "issues", label: "Issues" },
-        { value: "repositories", label: "Repositories" },
+        { value: "pull-requests", label: tr("Changes") },
+        { value: "issues", label: tr("Issues") },
+        { value: "repositories", label: tr("Repositories") },
       ]}
     />
   );
@@ -297,27 +310,41 @@ function PullRequests() {
   return (
     <div className="flex h-full flex-col">
       <Toolbar>
-        <Segmented aria-label="State" value={state} onValueChange={setState}>
-          <SegmentedItem value="open">Open</SegmentedItem>
-          <SegmentedItem value="merged">Merged</SegmentedItem>
-          <SegmentedItem value="closed">Closed</SegmentedItem>
+        <Segmented
+          aria-label={tr("State")}
+          value={state}
+          onValueChange={setState}
+        >
+          <SegmentedItem value="open">
+            {trc("pull requests", "Open")}
+          </SegmentedItem>
+          <SegmentedItem value="merged">
+            {trc("pull requests", "Merged")}
+          </SegmentedItem>
+          <SegmentedItem value="closed">
+            {trc("pull requests", "Closed")}
+          </SegmentedItem>
         </Segmented>
-        <Segmented aria-label="Whose" value={who} onValueChange={setWho}>
-          <SegmentedItem value="all">All</SegmentedItem>
-          <SegmentedItem value="mine">Mine</SegmentedItem>
-          <SegmentedItem value="review">Review requested</SegmentedItem>
-          <SegmentedItem value="agents">Agent-authored</SegmentedItem>
+        <Segmented aria-label={tr("Whose")} value={who} onValueChange={setWho}>
+          <SegmentedItem value="all">
+            {trc("pull requests", "All")}
+          </SegmentedItem>
+          <SegmentedItem value="mine">
+            {trc("pull requests", "Mine")}
+          </SegmentedItem>
+          <SegmentedItem value="review">{tr("Review requested")}</SegmentedItem>
+          <SegmentedItem value="agents">{tr("Agent-authored")}</SegmentedItem>
         </Segmented>
         <span className="ml-auto flex gap-1.5">
           <DropdownSelect
-            aria-label="Repository"
+            aria-label={tr("Repository")}
             value={repositoryId}
             onValueChange={setRepositoryId}
-            placeholder="All repositories"
+            placeholder={tr("All repositories")}
             size="sm"
           >
             <DropdownSelectOption value="">
-              All repositories
+              {tr("All repositories")}
             </DropdownSelectOption>
             {repositories.map((r) => (
               <DropdownSelectOption key={r.id} value={r.id}>
@@ -326,13 +353,15 @@ function PullRequests() {
             ))}
           </DropdownSelect>
           <DropdownSelect
-            aria-label="Project"
+            aria-label={tr("Project")}
             value={projectId}
             onValueChange={setProjectId}
-            placeholder="All projects"
+            placeholder={tr("All projects")}
             size="sm"
           >
-            <DropdownSelectOption value="">All projects</DropdownSelectOption>
+            <DropdownSelectOption value="">
+              {tr("All projects")}
+            </DropdownSelectOption>
             {projects
               .filter((p) => !p.archivedAt)
               .map((p) => (
@@ -352,15 +381,17 @@ function PullRequests() {
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!complete && rows.length === 0 ? (
-          <LoadingState label="Loading changes" />
+          <LoadingState label={tr("Loading changes")} />
         ) : shown.length === 0 ? (
-          <EmptyState title={`No ${state} changes`}>
+          <EmptyState title={tr(noPullRequests[state])}>
             {(who === "mine" || who === "review") &&
-              "Set your code host login in Organization settings → Code hosts."}
+              tr(
+                "Set your code host login in Organization settings → Code hosts.",
+              )}
           </EmptyState>
         ) : (
           <ul
-            aria-label="Changes"
+            aria-label={tr("Changes")}
             className={cn(column, "divide-y divide-border/70")}
           >
             {shown.map((p) => (
@@ -405,13 +436,16 @@ function PullRequestRow({
           ) : (
             // A host login no member has claimed (Code hosts settings).
             <span
-              title={`${p.authorLogin ?? "Unknown"} on ${providerLabels[p.provider]}, not linked to a member`}
+              title={tr("{login} on {host}, not linked to a member", {
+                login: p.authorLogin ?? tr("Unknown"),
+                host: providerLabels[p.provider],
+              })}
               className="inline-flex shrink-0"
             >
               <Actor
                 person={{
                   id: `login:${p.authorLogin ?? "unknown"}`,
-                  name: p.authorLogin ?? "Unknown author",
+                  name: p.authorLogin ?? tr("Unknown author"),
                 }}
                 size={16}
               />
@@ -459,18 +493,24 @@ function Issues() {
   return (
     <div className="flex h-full flex-col">
       <Toolbar>
-        <Segmented aria-label="State" value={state} onValueChange={setState}>
-          <SegmentedItem value="open">Open</SegmentedItem>
-          <SegmentedItem value="closed">Closed</SegmentedItem>
+        <Segmented
+          aria-label={tr("State")}
+          value={state}
+          onValueChange={setState}
+        >
+          <SegmentedItem value="open">{trc("issues", "Open")}</SegmentedItem>
+          <SegmentedItem value="closed">
+            {trc("issues", "Closed")}
+          </SegmentedItem>
         </Segmented>
       </Toolbar>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!complete && rows.length === 0 ? (
-          <LoadingState label="Loading issues" />
+          <LoadingState label={tr("Loading issues")} />
         ) : shown.length === 0 ? (
-          <EmptyState title={`No ${state} issues`} />
+          <EmptyState title={tr(noIssues[state])} />
         ) : (
-          <ul aria-label="Issues" className={cn(column, "divide-y")}>
+          <ul aria-label={tr("Issues")} className={cn(column, "divide-y")}>
             {shown.map((i) => (
               <IssueRow key={i.id} issue={i} />
             ))}
@@ -516,10 +556,14 @@ function IssueRow({ issue }: { issue: CodeIssueEntity }) {
           <ArrowUpRight className="size-3 shrink-0" />
         </a>
         <p className="truncate text-xs text-muted-foreground">
-          {issue.repositoryFullName}#{issue.number} ·{" "}
-          {issue.authorLogin ?? "unknown"} · updated{" "}
-          {relativeTime(issue.hostUpdatedAt)}
-          {issue.labels.length > 0 && ` · ${issue.labels.join(", ")}`}
+          {[
+            `${issue.repositoryFullName}#${issue.number}`,
+            issue.authorLogin ?? tr("unknown"),
+            trc("feminine", "updated {time}", {
+              time: relativeTime(issue.hostUpdatedAt),
+            }),
+            ...(issue.labels.length ? [issue.labels.join(", ")] : []),
+          ].join(" · ")}
         </p>
       </div>
       <ItemChips links={issue.links} />
@@ -528,14 +572,16 @@ function IssueRow({ issue }: { issue: CodeIssueEntity }) {
           href={paths.item(organization.slug, importedProject.key, imported.id)}
           className="text-xs text-muted-foreground underline-offset-2 hover:underline"
         >
-          Imported as {identifier(importedProject, imported.number)}
+          {trc("feminine", "Imported as {item}", {
+            item: identifier(importedProject, imported.number),
+          })}
         </Link>
       ) : (
         serving.length > 0 && (
           <span className="flex items-center gap-1.5">
             {serving.length > 1 && (
               <DropdownSelect
-                aria-label="Import into project"
+                aria-label={tr("Import into project")}
                 value={projectId}
                 onValueChange={setProjectId}
                 size="sm"
@@ -571,14 +617,14 @@ function IssueRow({ issue }: { issue: CodeIssueEntity }) {
                   );
                 } catch (e) {
                   toast({
-                    title: "Not imported",
+                    title: tr("Not imported"),
                     description: message(e),
                     type: "error",
                   });
                 }
               }}
             >
-              Import as work item
+              {tr("Import as work item")}
             </Button>
           </span>
         )
@@ -594,20 +640,20 @@ function Repositories() {
   if (!repositories.length)
     return (
       <EmptyState
-        title="No repository serves a project yet"
+        title={tr("No repository serves a project yet")}
         action={
           <Button
             variant="secondary"
             render={<Link href={paths.settings(organization.slug, "code")} />}
           >
-            <FolderGit2 className="size-3.5" /> Link a repository
+            <FolderGit2 className="size-3.5" /> {tr("Link a repository")}
           </Button>
         }
       />
     );
   return (
     <div className="h-full overflow-y-auto">
-      <ul aria-label="Repositories" className={cn(column, "divide-y")}>
+      <ul aria-label={tr("Repositories")} className={cn(column, "divide-y")}>
         {repositories.map((r) => (
           <RepositoryRow
             key={r.id}
@@ -648,7 +694,7 @@ function RepositoryRow({
       <li className="px-4 py-3 text-[13px]">
         <p className="font-medium">{r.fullName}</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          Kept in Lictory · Tested on your machine
+          {tr("Kept in Lictory · Tested on your machine")}
         </p>
       </li>
     );
@@ -659,9 +705,16 @@ function RepositoryRow({
         organizationId: organization.id,
         repositoryId: r.id,
       });
-      toast({ title: `Reading ${r.fullName} again`, type: "success" });
+      toast({
+        title: tr("Reading {repository} again", { repository: r.fullName }),
+        type: "success",
+      });
     } catch (e) {
-      toast({ title: "Not refreshed", description: message(e), type: "error" });
+      toast({
+        title: tr("Not refreshed"),
+        description: message(e),
+        type: "error",
+      });
     }
   };
   const refusal = connection ? webhookRefusal(connection) : null;
@@ -684,7 +737,8 @@ function RepositoryRow({
         <span className="flex flex-wrap gap-1">
           {serves.map((id) => (
             <Badge key={id} tone="info">
-              {projects.find((p) => p.id === id)?.name ?? "Archived project"}
+              {projects.find((p) => p.id === id)?.name ??
+                tr("Archived project")}
             </Badge>
           ))}
         </span>
@@ -699,60 +753,80 @@ function RepositoryRow({
                 />
               }
             >
-              {openPullRequests} open {changeNoun(r.provider)}
-              {openPullRequests === 1 ? "" : "s"}
+              {tr(
+                {
+                  one: "{count} open {noun}",
+                  other: "{count} open {noun}s",
+                },
+                { count: openPullRequests, noun: changeNoun(r.provider) },
+              )}
             </Button>
           )}
           {canRefresh && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Refresh ${r.fullName} now`}
+              aria-label={tr("Refresh {repository} now", {
+                repository: r.fullName,
+              })}
               onClick={() => void refresh()}
             >
-              <RefreshCw aria-hidden className="size-3.5" /> Refresh
+              <RefreshCw aria-hidden className="size-3.5" /> {tr("Refresh")}
             </Button>
           )}
         </span>
       </div>
       <dl className="mt-1.5 grid gap-x-6 gap-y-0.5 pl-7 text-xs text-muted-foreground sm:grid-cols-2">
-        <RepositoryFact label="Host">
+        <RepositoryFact label={tr("Host")}>
           {host}
-          {connection && ` · ${connection.name}`} · {r.visibility} · default{" "}
-          <span className="font-mono">{r.defaultBranch}</span>
+          {connection && ` · ${connection.name}`}
+          {` · ${tr(visibilityWords[r.visibility])} · `}
+          {rich("default {branch}", {
+            branch: <span className="font-mono">{r.defaultBranch}</span>,
+          })}
         </RepositoryFact>
-        <RepositoryFact label="Read">
+        <RepositoryFact label={tr("Read")}>
           {r.lastSyncedAt
             ? relativeTime(r.lastSyncedAt)
-            : "Reading its history…"}
+            : tr("Reading its history…")}
         </RepositoryFact>
-        <RepositoryFact label="Webhooks">
+        <RepositoryFact label={tr("Webhooks")}>
           {connection?.status === "invalid" ? (
             <span className="text-destructive">
-              The connection needs attention
-              {connection.lastError ? `: ${connection.lastError}` : "."}
+              {connection.lastError
+                ? tr("The connection needs attention: {error}", {
+                    error: trServer(connection.lastError),
+                  })
+                : tr("The connection needs attention.")}
             </span>
           ) : refusal ? (
             <span className="text-destructive">
-              Last refused {relativeTime(refusal.at)}: {refusal.text}
+              {tr("Last refused {time}: {reason}", {
+                time: relativeTime(refusal.at),
+                reason: refusal.text,
+              })}
             </span>
           ) : connection?.lastWebhookAt ? (
-            `last received ${relativeTime(connection.lastWebhookAt)}`
+            tr("last received {time}", {
+              time: relativeTime(connection.lastWebhookAt),
+            })
           ) : (
             <span className={attention}>
-              None received yet; changes arrive every ten minutes
+              {tr("None received yet; changes arrive every ten minutes")}
             </span>
           )}
         </RepositoryFact>
-        <RepositoryFact label="CI">
+        <RepositoryFact label={tr("CI")}>
           {r.reportsChecks
-            ? `${host} reports checks here`
-            : "No check reported for any commit yet"}
+            ? tr("{host} reports checks here", { host })
+            : tr("No check reported for any commit yet")}
         </RepositoryFact>
       </dl>
       {r.lastSyncError && (
         <p className="mt-1 pl-7 text-xs text-destructive">
-          Last read failed: {r.lastSyncError}
+          {tr("Last read failed: {error}", {
+            error: trServer(r.lastSyncError),
+          })}
         </p>
       )}
     </li>

@@ -17,14 +17,16 @@ import {
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { FactoryPage } from "./parts";
 import { factoryPaths } from "./paths";
+import { msg, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Tool = Awaited<ReturnType<typeof listCodingAgents>>[number];
 
 const modes = {
-  automatic: "Automatic",
-  held: "Updates paused",
-  fixed: "Fixed version",
-  off: "Off",
+  automatic: msg("Automatic"),
+  held: msg("Updates paused"),
+  fixed: msg("Fixed version"),
+  off: msg("Off"),
 };
 
 export function CodingTools() {
@@ -34,12 +36,12 @@ export function CodingTools() {
   const org = organization.slug;
   return (
     <FactoryPage
-      title="Coding tools"
+      title={tr("Coding tools")}
       icon={<Wrench />}
-      back={{ href: factoryPaths.machines(org), label: "Back to machines" }}
+      back={{ href: factoryPaths.machines(org), label: tr("Back to machines") }}
       actions={
         <Button variant="secondary" onClick={query.reload}>
-          <RefreshCw aria-hidden /> Refresh
+          <RefreshCw aria-hidden /> {tr("Refresh")}
         </Button>
       }
     >
@@ -52,15 +54,15 @@ export function CodingTools() {
             title={tool.label}
             actions={
               <>
-                <StatusChip>{modes[tool.mode]}</StatusChip>
+                <StatusChip>{tr(modes[tool.mode])}</StatusChip>
                 {isAdmin && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    aria-label={"Change " + tool.label}
+                    aria-label={tr("Change {tool}", { tool: tool.label })}
                     onClick={() => setEditing(tool)}
                   >
-                    Change
+                    {tr("Change")}
                   </Button>
                 )}
               </>
@@ -70,25 +72,36 @@ export function CodingTools() {
               <div className="flex flex-wrap gap-x-5 gap-y-1">
                 {tool.mode !== "off" && (
                   <span>
-                    Target <code>{tool.version ?? "Pending"}</code>
+                    {rich("Target {version}", {
+                      version: <code>{tool.version ?? tr("Pending")}</code>,
+                    })}
                   </span>
                 )}
                 <span>
-                  Latest <code>{tool.newest ?? "Unknown"}</code>
+                  {rich("Latest {version}", {
+                    version: <code>{tool.newest ?? tr("Unknown")}</code>,
+                  })}
                 </span>
               </div>
               {tool.due && (
                 <p className="text-xs text-muted-foreground">
-                  Automatic update on {absoluteTime(tool.due)}
+                  {tr("Automatic update on {time}", {
+                    time: absoluteTime(tool.due),
+                  })}
                 </p>
               )}
               {tool.stopped && (
                 <p className="text-warning">
-                  Stopped {tool.stopped.version} on {tool.stopped.machine}.{" "}
-                  {tool.stopped.reason}
+                  {tr("Stopped {version} on {machine}. {reason}", {
+                    version: tool.stopped.version,
+                    machine: tool.stopped.machine,
+                    reason: trServer(tool.stopped.reason),
+                  })}
                 </p>
               )}
-              {tool.problem && <p className="text-warning">{tool.problem}</p>}
+              {tool.problem && (
+                <p className="text-warning">{trServer(tool.problem)}</p>
+              )}
             </li>
             {tool.machines.map((m) => (
               <li
@@ -102,7 +115,7 @@ export function CodingTools() {
                   {m.name}
                 </Link>
                 <span className="text-xs text-muted-foreground">
-                  {m.version ? <code>{m.version}</code> : "Not installed"}
+                  {m.version ? <code>{m.version}</code> : tr("Not installed")}
                   {m.next && (
                     <>
                       {" "}
@@ -138,19 +151,26 @@ function ChangeTool({
   const { organization } = useWorkspace();
   const options: { value: AgentStep["step"]; label: string }[] = [];
   if (tool.newest && (tool.version !== tool.newest || tool.stopped))
-    options.push({ value: "update", label: "Update to " + tool.newest });
+    options.push({
+      value: "update",
+      label: tr("Update to {version}", { version: tool.newest }),
+    });
   if (tool.back && tool.back !== tool.version)
-    options.push({ value: "back", label: "Go back to " + tool.back });
-  options.push({ value: "automatic", label: "Update automatically" });
+    options.push({
+      value: "back",
+      label: tr("Go back to {version}", { version: tool.back }),
+    });
+  options.push({ value: "automatic", label: tr("Update automatically") });
   if (tool.choices.length)
-    options.push({ value: "fix", label: "Stay on one version" });
-  if (tool.mode !== "off") options.push({ value: "off", label: "Turn off" });
+    options.push({ value: "fix", label: tr("Stay on one version") });
+  if (tool.mode !== "off")
+    options.push({ value: "off", label: tr("Turn off") });
   const [step, setStep] = useState<AgentStep["step"]>(options[0]!.value);
   const [version, setVersion] = useState(tool.choices[0] ?? "");
   return (
     <SettingsDialog
-      title={"Change " + tool.label}
-      action={step === "off" ? "Turn off" : "Apply"}
+      title={tr("Change {tool}", { tool: tool.label })}
+      action={step === "off" ? tr("Turn off") : tr("Apply")}
       danger={step === "off"}
       disabled={step === "automatic" && tool.mode === "automatic"}
       onClose={close}
@@ -166,14 +186,14 @@ function ChangeTool({
       }}
     >
       <Choice
-        label="On all machines"
+        label={tr("On all machines")}
         value={step}
         onChange={setStep}
         options={options}
       />
       {step === "fix" && (
         <Choice
-          label="Version"
+          label={tr("Version")}
           options={tool.choices.map((value) => ({ value, label: value }))}
           value={version}
           onChange={setVersion}
@@ -181,10 +201,16 @@ function ChangeTool({
       )}
       <p className="text-muted-foreground">
         {step === "off"
-          ? "Machines remove this tool after running tasks finish. New tasks that need it will wait."
+          ? tr(
+              "Machines remove this tool after running tasks finish. New tasks that need it will wait.",
+            )
           : step === "back"
-            ? "Automatic updates pause until you turn them back on or choose an update."
-            : "One machine tries a new version before the others update. Running tasks keep their version."}
+            ? tr(
+                "Automatic updates pause until you turn them back on or choose an update.",
+              )
+            : tr(
+                "One machine tries a new version before the others update. Running tasks keep their version.",
+              )}
       </p>
     </SettingsDialog>
   );

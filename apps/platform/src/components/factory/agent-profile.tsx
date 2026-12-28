@@ -22,6 +22,8 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // An agent's profile beyond what it is (docs/internals/agents-at-work.md):
 // its home, its versioned steering and its private memory, as sections of
@@ -38,9 +40,9 @@ export function homeLabel(
   const team = agent.homeTeamId
     ? directory.teams.find((t) => t.id === agent.homeTeamId)
     : undefined;
-  if (team) return `${project?.name ?? "Project"} · ${team.name}`;
+  if (team) return `${project?.name ?? tr("Project")} · ${team.name}`;
   if (project) return project.name;
-  return "Organization";
+  return tr("Organization");
 }
 
 // The home picker of the agent form: the organization, or a project or a
@@ -81,7 +83,9 @@ export function HomeSelect({
         else onChange({ projectId: null, teamId: null });
       }}
     >
-      <DropdownSelectOption value="org">Organization</DropdownSelectOption>
+      <DropdownSelectOption value="org">
+        {tr("Organization")}
+      </DropdownSelectOption>
       {projects.flatMap((project) => [
         <DropdownSelectOption key={project.id} value={`p:${project.id}`}>
           {project.name}
@@ -153,8 +157,8 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
     } catch (error) {
       toast({
         type: "error",
-        title: "The steering was not changed",
-        description: (error as Error).message,
+        title: tr("The steering was not changed"),
+        description: errorText(error, tr("The request failed. Try again.")),
       });
     } finally {
       setPending(false);
@@ -165,7 +169,7 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
   if (!mine && !agent.instructions && !agent.steeringVersion) return null;
   return (
     <Panel
-      title="Steering"
+      title={tr("Steering")}
       icon={<Compass />}
       actions={
         <span className="flex items-center gap-1">
@@ -177,21 +181,21 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
               onClick={() => setShowHistory((v) => !v)}
             >
               <History className="size-3.5" aria-hidden />
-              History
+              {tr("History")}
             </Button>
           )}
           {mine && !editing && (
             <Button
               size="sm"
               variant="ghost"
-              aria-label={`Edit ${agent.name}'s steering`}
+              aria-label={tr("Edit {agent}'s steering", { agent: agent.name })}
               onClick={() => {
                 setDraft(agent.instructions);
                 setEditing(true);
               }}
             >
               <Pencil className="size-3.5" aria-hidden />
-              Edit
+              {tr("Edit")}
             </Button>
           )}
         </span>
@@ -207,7 +211,7 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
             }}
           >
             <label htmlFor={fieldId} className="sr-only">
-              Steering
+              {tr("Steering")}
             </label>
             <Textarea
               id={fieldId}
@@ -215,7 +219,9 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
               value={draft}
               rows={5}
               maxLength={8000}
-              placeholder="e.g. Run the tests before you commit. Keep pull requests small."
+              placeholder={tr(
+                "e.g. Run the tests before you commit. Keep pull requests small.",
+              )}
               onChange={(e) => setDraft(e.target.value)}
               className={cn(
                 inputClass,
@@ -228,13 +234,13 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
                 variant="ghost"
                 onClick={() => setEditing(false)}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 type="submit"
                 disabled={pending || draft.trim() === agent.instructions}
               >
-                {pending ? "Saving…" : "Save as new version"}
+                {pending ? tr("Saving…") : tr("Save as new version")}
               </Button>
             </div>
           </form>
@@ -243,11 +249,13 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
             {agent.instructions}
           </p>
         ) : (
-          <p className="text-[13px] text-muted-foreground">No steering</p>
+          <p className="text-[13px] text-muted-foreground">
+            {tr("No steering")}
+          </p>
         )}
         {agent.steeringVersion > 0 && (
           <p className="text-xs text-muted-foreground">
-            Version {agent.steeringVersion}
+            {tr("Version {version}", { version: agent.steeringVersion })}
             {current && (
               <>
                 {" · "}
@@ -270,13 +278,21 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
                   className="font-medium underline-offset-2 hover:underline"
                   onClick={() => setViewing(open ? null : v.version)}
                 >
-                  Version {v.version}
+                  {tr("Version {version}", { version: v.version })}
                 </button>
-                {isCurrent && <StatusChip tone="info">Current</StatusChip>}
+                {isCurrent && (
+                  <StatusChip tone="info">{tr("Current")}</StatusChip>
+                )}
                 <span className="text-xs text-muted-foreground">
                   {memberName(v.authorId)} · <When at={v.createdAt} />
-                  {v.restoredFrom !== null &&
-                    ` · restored version ${v.restoredFrom}`}
+                  {v.restoredFrom !== null && (
+                    <>
+                      {" · "}
+                      {tr("restored version {version}", {
+                        version: v.restoredFrom,
+                      })}
+                    </>
+                  )}
                 </span>
                 {mine && !isCurrent && (
                   <Button
@@ -284,18 +300,22 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
                     variant="ghost"
                     className="ml-auto"
                     disabled={pending}
-                    aria-label={`Restore version ${v.version}`}
+                    aria-label={tr("Restore version {version}", {
+                      version: v.version,
+                    })}
                     onClick={() => void save({ restoreVersion: v.version })}
                   >
                     <RotateCcw className="size-3.5" aria-hidden />
-                    Restore
+                    {tr("Restore")}
                   </Button>
                 )}
               </div>
               {open && (
                 <p className="mt-2 rounded-lg bg-muted/60 p-2.5 text-xs leading-5 whitespace-pre-wrap">
                   {v.text || (
-                    <span className="text-muted-foreground">No steering</span>
+                    <span className="text-muted-foreground">
+                      {tr("No steering")}
+                    </span>
                   )}
                 </p>
               )}
@@ -341,8 +361,8 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
     } catch (error) {
       toast({
         type: "error",
-        title: "The memory was not changed",
-        description: (error as Error).message,
+        title: tr("The memory was not changed"),
+        description: errorText(error, tr("The request failed. Try again.")),
       });
       return false;
     } finally {
@@ -353,7 +373,7 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
   const active = notes.filter((n) => !n.retiredAt);
   return (
     <Panel
-      title="Memory"
+      title={tr("Memory")}
       icon={<Brain />}
       // Rows are always drawn (the form, or a sentence when empty), so the
       // count shows only when there are notes.
@@ -366,12 +386,12 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
             aria-pressed={showRetired}
             onClick={() => setShowRetired((v) => !v)}
           >
-            {showRetired ? "Hide retired" : "Show retired"}
+            {showRetired ? tr("Hide retired") : tr("Show retired")}
           </Button>
           {!agent.archivedAt && !adding && (
             <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
               <Plus className="size-3.5" aria-hidden />
-              Add note
+              {tr("Add note")}
             </Button>
           )}
         </span>
@@ -394,7 +414,7 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
             }}
           >
             <label htmlFor={fieldId} className="text-[13px] font-medium">
-              New note
+              {tr("New note")}
             </label>
             <Textarea
               id={fieldId}
@@ -402,7 +422,9 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
               value={draft}
               rows={3}
               maxLength={2000}
-              placeholder="e.g. The payments service's tests need the local ledger running."
+              placeholder={tr(
+                "e.g. The payments service's tests need the local ledger running.",
+              )}
               onChange={(e) => setDraft(e.target.value)}
               className={cn(
                 inputClass,
@@ -418,10 +440,10 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
                   setAdding(false);
                 }}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button type="submit" disabled={pending || !draft.trim()}>
-                Add note
+                {tr("Add note")}
               </Button>
             </div>
           </form>
@@ -429,7 +451,7 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
       )}
       {notes.length === 0 && !adding ? (
         <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
-          No notes. Only its owner and administrators see them.
+          {tr("No notes. Only its owner and administrators see them.")}
         </li>
       ) : (
         notes.map((note) => (
@@ -458,23 +480,25 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
                       )}
                       className="underline-offset-2 hover:underline"
                     >
-                      {agent.name}, in a session
+                      {tr("{agent}, in a session", { agent: agent.name })}
                     </Link>
                   ) : (
                     agent.name
                   )
                 ) : (
-                  `Added by ${memberName(note.createdById)}`
+                  tr("Added by {name}", { name: memberName(note.createdById) })
                 )}
                 {" · "}
                 <When at={note.createdAt} />
                 {note.retiredAt && (
                   <>
-                    {" · "}retired{" "}
-                    {note.retiredBySessionId
-                      ? `by ${agent.name}`
-                      : `by ${memberName(note.retiredById)}`}{" "}
-                    <When at={note.retiredAt} />
+                    {" · "}
+                    {rich("retired by {name} {time}", {
+                      name: note.retiredBySessionId
+                        ? agent.name
+                        : memberName(note.retiredById),
+                      time: <When at={note.retiredAt} />,
+                    })}
                   </>
                 )}
               </p>
@@ -484,11 +508,13 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
                 size="sm"
                 variant="ghost"
                 disabled={pending}
-                aria-label={`Retire note: ${note.content.slice(0, 40)}`}
+                aria-label={tr("Retire note: {note}", {
+                  note: note.content.slice(0, 40),
+                })}
                 className="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100"
                 onClick={() => void act("forgetNote", { noteId: note.id })}
               >
-                Retire
+                {tr("Retire")}
               </Button>
             )}
           </li>

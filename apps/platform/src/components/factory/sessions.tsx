@@ -16,6 +16,7 @@ import {
 } from "@lictory/platform/components/factory/parts";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { readChoice, useListParams } from "@lictory/platform/lib/list-params";
+import { msg, tr, trc, type Message } from "@lictory/core/i18n/text";
 
 // Everything the agents worked on (the most recent sessions), newest started
 // first, narrowed by where it stands, by agent and by who started it: the
@@ -31,17 +32,26 @@ const filterValues = [
 ] as const;
 type Filter = (typeof filterValues)[number];
 
-const filters: { value: Filter; label: string; statuses: SessionStatus[] }[] = [
-  { value: "all", label: "All", statuses: [] },
-  {
-    value: "active",
-    label: "Active",
-    statuses: ["queued", "assigned", "running", "waiting"],
-  },
-  { value: "failed", label: "Failed", statuses: ["failed"] },
-  { value: "completed", label: "Completed", statuses: ["completed"] },
-  { value: "canceled", label: "Canceled", statuses: ["canceled"] },
-];
+const filters: { value: Filter; label: Message; statuses: SessionStatus[] }[] =
+  [
+    { value: "all", label: msg("All", "sessions"), statuses: [] },
+    {
+      value: "active",
+      label: msg("Active", "sessions"),
+      statuses: ["queued", "assigned", "running", "waiting"],
+    },
+    { value: "failed", label: msg("Failed", "sessions"), statuses: ["failed"] },
+    {
+      value: "completed",
+      label: msg("Completed", "sessions"),
+      statuses: ["completed"],
+    },
+    {
+      value: "canceled",
+      label: msg("Canceled", "sessions"),
+      statuses: ["canceled"],
+    },
+  ];
 
 const PAGE = 50;
 
@@ -82,17 +92,24 @@ export function FactorySessions() {
       else if (s.startedByResponsibility) responsibility = true;
       else if (s.requestedById) ids.add(s.requestedById);
     const people = [...ids]
-      .map((id) => ({ id, name: id === userId ? "You" : memberName(id) }))
+      .map((id) => ({ id, name: memberName(id) }))
       .sort(
         (a, b) =>
           Number(b.id === userId) - Number(a.id === userId) ||
           a.name.localeCompare(b.name),
-      );
+      )
+      .map(({ id, name }) => ({
+        id,
+        label:
+          id === userId
+            ? tr("Started by You")
+            : tr("Started by {name}", { name }),
+      }));
     return [
       ...people,
-      ...(policy ? [{ id: POLICY, name: "An autonomy policy" }] : []),
+      ...(policy ? [{ id: POLICY, label: tr("An autonomy policy") }] : []),
       ...(responsibility
-        ? [{ id: RESPONSIBILITY, name: "A responsibility" }]
+        ? [{ id: RESPONSIBILITY, label: tr("A responsibility") }]
         : []),
     ];
   }, [sessions, userId, memberName]);
@@ -124,7 +141,10 @@ export function FactorySessions() {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }, [sessions, filter, agentId, starterId]);
   const narrowed = agentId !== ANY || starterId !== ANY;
-  const label = filters.find((f) => f.value === filter)?.label ?? "All";
+  const label = trc(
+    "sessions",
+    (filters.find((f) => f.value === filter) ?? filters[0]!).label,
+  );
   return (
     <AgentsPage>
       <div className="flex flex-wrap items-center gap-2">
@@ -135,17 +155,17 @@ export function FactorySessions() {
               setFilter(next);
               setShown(PAGE);
             }}
-            aria-label="Show"
+            aria-label={tr("Show")}
           >
             {filters.map((f) => (
               <SegmentedItem key={f.value} value={f.value}>
-                {f.label}
+                {trc("sessions", f.label)}
               </SegmentedItem>
             ))}
           </Segmented>
         </div>
         <DropdownSelect
-          aria-label="Agent"
+          aria-label={tr("Agent")}
           size="sm"
           value={agentId}
           onValueChange={(next) => {
@@ -153,7 +173,9 @@ export function FactorySessions() {
             setShown(PAGE);
           }}
         >
-          <DropdownSelectOption value={ANY}>Every agent</DropdownSelectOption>
+          <DropdownSelectOption value={ANY}>
+            {tr("Every agent")}
+          </DropdownSelectOption>
           {agentChoices.map((a) => (
             <DropdownSelectOption key={a.id} value={a.id}>
               {a.name}
@@ -161,7 +183,7 @@ export function FactorySessions() {
           ))}
         </DropdownSelect>
         <DropdownSelect
-          aria-label="Started by"
+          aria-label={tr("Started by")}
           size="sm"
           value={starterId}
           onValueChange={(next) => {
@@ -170,11 +192,11 @@ export function FactorySessions() {
           }}
         >
           <DropdownSelectOption value={ANY}>
-            Started by anyone
+            {tr("Started by anyone")}
           </DropdownSelectOption>
           {starterChoices.map((p) => (
             <DropdownSelectOption key={p.id} value={p.id}>
-              {p.id === POLICY ? p.name : `Started by ${p.name}`}
+              {p.label}
             </DropdownSelectOption>
           ))}
         </DropdownSelect>
@@ -187,21 +209,21 @@ export function FactorySessions() {
               setShown(PAGE);
             }}
           >
-            Clear
+            {tr("Clear")}
           </Button>
         )}
       </div>
       {!complete && !sessions.length ? (
-        <LoadingState label="Loading activity" />
+        <LoadingState label={tr("Loading activity")} />
       ) : (
         <Panel
-          title={filter === "all" ? "Activity" : label}
+          title={filter === "all" ? tr("Activity") : label}
           icon={<Bot />}
           count={listed.length}
           empty={
             narrowed || filter !== "all"
-              ? "Nothing matches"
-              : "Nothing yet. What agents work on shows here."
+              ? tr("Nothing matches")
+              : tr("Nothing yet. What agents work on shows here.")
           }
         >
           {listed.slice(0, shown).map((session) => (
@@ -221,7 +243,9 @@ export function FactorySessions() {
             variant="secondary"
             onClick={() => setShown((n) => n + PAGE)}
           >
-            Show {Math.min(PAGE, listed.length - shown)} more
+            {tr("Show {count} more", {
+              count: Math.min(PAGE, listed.length - shown),
+            })}
           </Button>
         </div>
       )}

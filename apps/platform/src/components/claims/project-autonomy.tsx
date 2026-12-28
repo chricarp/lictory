@@ -34,8 +34,9 @@ import {
 import {
   Choice,
   Field,
-  plural,
 } from "@lictory/platform/components/settings/project-shared";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Agent = {
   id: string;
@@ -102,8 +103,7 @@ export function ProjectAutonomy({
       })
       .catch(
         (e: unknown) =>
-          current &&
-          setError(e instanceof Error ? e.message : "The policy did not load."),
+          current && setError(errorText(e, tr("The policy did not load."))),
       );
     return () => {
       current = false;
@@ -115,14 +115,14 @@ export function ProjectAutonomy({
   if (sample)
     return (
       <p className="text-sm text-muted-foreground">
-        Only a person can start a task in the sample project.
+        {tr("Only a person can start a task in the sample project.")}
       </p>
     );
   if (!loaded || !draft)
     return error ? (
       <InlineError>{error}</InlineError>
     ) : (
-      <LoadingState label="Loading the autonomy policy" />
+      <LoadingState label={tr("Loading the autonomy policy")} />
     );
   const eligible = loaded.agents.filter(
     (a) => !a.projectIds || a.projectIds.includes(project.id),
@@ -148,58 +148,82 @@ export function ProjectAutonomy({
         expectedVersion: loaded.version,
       });
       setNotice(
-        `Saved: ${autonomyLevelMeta[result.level].label}.${
+        [
+          tr("Saved: {level}.", {
+            level: tr(autonomyLevelMeta[result.level].label),
+          }),
           result.claimsInFlight && lowering
-            ? ` ${plural(result.claimsInFlight, "claim")} in flight continue.`
-            : ""
-        }`,
+            ? tr(
+                {
+                  one: "{count} claim in flight continue.",
+                  other: "{count} claims in flight continue.",
+                },
+                { count: result.claimsInFlight },
+              )
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
       setVersion((v) => v + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The policy was not saved.");
+      setError(errorText(e, tr("The policy was not saved.")));
     } finally {
       setSaving(false);
     }
   };
   const agentName = (id: string | null) =>
-    loaded.agents.find((a) => a.id === id)?.name ?? "an agent";
+    loaded.agents.find((a) => a.id === id)?.name ?? tr("an agent");
   return (
     <div className="space-y-4">
       <SettingsSection
         id="autonomy"
         icon={<Bot />}
-        title="Autonomy"
+        title={tr("Autonomy")}
         description={<LearnMore page="autonomy" />}
         footer={
           loaded.updatedAt && loaded.updatedById
-            ? `Version ${loaded.version}, set by ${memberName(loaded.updatedById)} ${relativeTime(loaded.updatedAt)}`
-            : "Never changed: Assist is the default."
+            ? tr("Version {version}, set by {name} {time}", {
+                version: loaded.version,
+                name: memberName(loaded.updatedById),
+                time: relativeTime(loaded.updatedAt),
+              })
+            : tr("Never changed: Assist is the default.")
         }
       >
         <SettingsBody className="space-y-5">
-          <Field label="Level">
+          <Field label={tr("Level")}>
             <Choice
-              label="Autonomy level"
+              label={tr("Autonomy level")}
               value={draft.level}
               disabled={!canEdit}
               onChange={(level) => set({ level })}
               options={order.map((level) => ({
                 value: level,
-                label: autonomyLevelMeta[level].label,
-                description: autonomyLevelMeta[level].summary,
+                label: tr(autonomyLevelMeta[level].label),
+                description: tr(autonomyLevelMeta[level].summary),
               }))}
             />
           </Field>
-          <Field label="Implementer agents" hint="Dispatched in this order">
+          <Field
+            label={tr("Implementer agents")}
+            hint={tr("Dispatched in this order")}
+          >
             {runners.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">
-                No coding agent works on this project.{" "}
-                <Link
-                  href={factoryPaths.newAgent(organization.slug)}
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Add an agent
-                </Link>
+                {rich(
+                  "No coding agent works on this project. <link>Add an agent</link>",
+                  {
+                    link: (text) => (
+                      <Link
+                        href={factoryPaths.newAgent(organization.slug)}
+                        className="underline underline-offset-2 hover:text-foreground"
+                      >
+                        {text}
+                      </Link>
+                    ),
+                  },
+                )}
               </p>
             ) : (
               <ul className="space-y-1.5">
@@ -234,18 +258,20 @@ export function ProjectAutonomy({
           its select. */}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid content-start gap-1.5 text-[13px]">
-              <span className="font-medium">Reviewer agent</span>
+              <span className="font-medium">{tr("Reviewer agent")}</span>
               <DropdownSelect
                 disabled={!canEdit}
                 className="w-full"
-                aria-label="Reviewer agent"
+                aria-label={tr("Reviewer agent")}
                 value={draft.reviewerAgentId ?? ""}
-                placeholder="None"
+                placeholder={tr("None")}
                 onValueChange={(value) =>
                   set({ reviewerAgentId: value ? value : null })
                 }
               >
-                <DropdownSelectOption value="">None</DropdownSelectOption>
+                <DropdownSelectOption value="">
+                  {tr("None")}
+                </DropdownSelectOption>
                 {eligible.map((agent) => (
                   <DropdownSelectOption key={agent.id} value={agent.id}>
                     {agent.name}
@@ -257,11 +283,11 @@ export function ProjectAutonomy({
               />
             </label>
             <label className="grid content-start gap-1.5 text-[13px]">
-              <span className="font-medium">Concurrent sessions</span>
+              <span className="font-medium">{tr("Concurrent sessions")}</span>
               <DropdownSelect
                 disabled={!canEdit}
                 className="w-full"
-                aria-label="Concurrent sessions"
+                aria-label={tr("Concurrent sessions")}
                 value={draft.maxConcurrentSessions}
                 onValueChange={(value) =>
                   set({ maxConcurrentSessions: Number(value) })
@@ -272,25 +298,30 @@ export function ProjectAutonomy({
                   (_, i) => i + 1,
                 ).map((n) => (
                   <DropdownSelectOption key={n} value={n}>
-                    {plural(n, "session")}
+                    {tr(
+                      { one: "{count} session", other: "{count} sessions" },
+                      { count: n },
+                    )}
                   </DropdownSelectOption>
                 ))}
               </DropdownSelect>
             </label>
             {organization.parts.work && (
               <label className="grid content-start gap-1.5 text-[13px] sm:col-span-2 sm:max-w-[calc(50%-0.5rem)]">
-                <span className="font-medium">Report to channel</span>
+                <span className="font-medium">{tr("Report to channel")}</span>
                 <DropdownSelect
                   disabled={!canEdit}
                   className="w-full"
-                  aria-label="Report to channel"
+                  aria-label={tr("Report to channel")}
                   value={draft.reportingChannelId ?? ""}
-                  placeholder="None"
+                  placeholder={tr("None")}
                   onValueChange={(value) =>
                     set({ reportingChannelId: value ? value : null })
                   }
                 >
-                  <DropdownSelectOption value="">None</DropdownSelectOption>
+                  <DropdownSelectOption value="">
+                    {tr("None")}
+                  </DropdownSelectOption>
                   {reportable.map((channel) => (
                     <DropdownSelectOption key={channel.id} value={channel.id}>
                       #{channel.name}
@@ -298,15 +329,15 @@ export function ProjectAutonomy({
                   ))}
                 </DropdownSelect>
                 <span className="text-xs text-muted-foreground">
-                  Session cards and agents’ questions
+                  {tr("Session cards and agents’ questions")}
                 </span>
               </label>
             )}
           </div>
           {draft.level === "autopilot" && (
             <Field
-              label="Before an automatic merge"
-              hint="On the pull request's head commit"
+              label={tr("Before an automatic merge")}
+              hint={tr("On the pull request's head commit")}
             >
               <ul className="space-y-1.5">
                 {autopilotRequirements.map((requirement) => (
@@ -326,10 +357,10 @@ export function ProjectAutonomy({
                           })
                         }
                       />
-                      {autopilotRequirementLabels[requirement]}
+                      {tr(autopilotRequirementLabels[requirement])}
                       {requirement === "checks_passed" && (
                         <span className="text-xs text-muted-foreground">
-                          always; waits until checks are reported
+                          {tr("always; waits until checks are reported")}
                         </span>
                       )}
                     </label>
@@ -348,11 +379,13 @@ export function ProjectAutonomy({
                     className="mt-px size-3.5 shrink-0 text-warning"
                   />
                   <span>
-                    Autopilot merges unreviewed pull requests once CI passes
                     {draft.autopilotRequires.includes("definition_of_done")
-                      ? " and the Definition of Done passes"
-                      : ""}
-                    .
+                      ? tr(
+                          "Autopilot merges unreviewed pull requests once CI passes and the Definition of Done passes.",
+                        )
+                      : tr(
+                          "Autopilot merges unreviewed pull requests once CI passes.",
+                        )}
                   </span>
                 </p>
               )}
@@ -361,26 +394,41 @@ export function ProjectAutonomy({
           )}
           {loaded.claimsInFlight > 0 && (
             <p className="text-[13px] text-muted-foreground">
-              {plural(loaded.claimsInFlight, "claim")} in flight
-              {loaded.waiting ? ` (${loaded.waiting} waiting on people)` : ""},
-              kept when the level changes. Release them in{" "}
-              <Link
-                href={paths.factoryQueue(organization.slug, project.key)}
-                className="underline underline-offset-2 hover:text-foreground"
-              >
-                the agent queue
-              </Link>
-              .
+              {rich(
+                loaded.waiting
+                  ? {
+                      one: "{count} claim in flight ({waiting} waiting on people), kept when the level changes. Release them in <link>the agent queue</link>.",
+                      other:
+                        "{count} claims in flight ({waiting} waiting on people), kept when the level changes. Release them in <link>the agent queue</link>.",
+                    }
+                  : {
+                      one: "{count} claim in flight, kept when the level changes. Release them in <link>the agent queue</link>.",
+                      other:
+                        "{count} claims in flight, kept when the level changes. Release them in <link>the agent queue</link>.",
+                    },
+                {
+                  count: loaded.claimsInFlight,
+                  waiting: loaded.waiting,
+                  link: (text) => (
+                    <Link
+                      href={paths.factoryQueue(organization.slug, project.key)}
+                      className="underline underline-offset-2 hover:text-foreground"
+                    >
+                      {text}
+                    </Link>
+                  ),
+                },
+              )}
             </p>
           )}
           {canEdit && (
             <div className="flex flex-wrap items-center gap-2">
               <Button disabled={!changed || saving} onClick={() => void save()}>
-                {saving ? "Saving…" : "Save"}
+                {saving ? tr("Saving…") : tr("Save")}
               </Button>
               {changed && (
                 <Button variant="ghost" onClick={() => setDraft(loaded.policy)}>
-                  Discard changes
+                  {tr("Discard changes")}
                 </Button>
               )}
               {notice && (
@@ -397,7 +445,7 @@ export function ProjectAutonomy({
         <SettingsSection
           id="autonomy-history"
           icon={<History />}
-          title="History"
+          title={tr("History")}
         >
           <ul className="divide-y">
             {loaded.history.map((entry) => (
@@ -406,15 +454,28 @@ export function ProjectAutonomy({
                 className="flex flex-wrap items-center gap-2 px-5 py-2.5 text-[13px]"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="font-medium">
-                    {memberName(entry.actorId)}
-                  </span>{" "}
-                  set{" "}
-                  {entry.level ? autonomyLevelMeta[entry.level].label : "it"}
+                  {entry.level
+                    ? rich("{name} set {level}", {
+                        name: (
+                          <span className="font-medium">
+                            {memberName(entry.actorId)}
+                          </span>
+                        ),
+                        level: tr(autonomyLevelMeta[entry.level].label),
+                      })
+                    : rich("{name} set it", {
+                        name: (
+                          <span className="font-medium">
+                            {memberName(entry.actorId)}
+                          </span>
+                        ),
+                      })}
                   {entry.previousLevel && (
                     <span className="text-muted-foreground">
                       {" "}
-                      (was {autonomyLevelMeta[entry.previousLevel].label})
+                      {tr("(was {level})", {
+                        level: tr(autonomyLevelMeta[entry.previousLevel].label),
+                      })}
                     </span>
                   )}
                   <span className="text-muted-foreground">
@@ -433,10 +494,18 @@ export function ProjectAutonomy({
                       void save(previous);
                     }}
                   >
-                    Restore {autonomyLevelMeta[entry.previous.level].label}
                     {entry.previous.reviewerAgentId
-                      ? ` with ${agentName(entry.previous.reviewerAgentId)}`
-                      : ""}
+                      ? tr("Restore {level} with {agent}", {
+                          level: tr(
+                            autonomyLevelMeta[entry.previous.level].label,
+                          ),
+                          agent: agentName(entry.previous.reviewerAgentId),
+                        })
+                      : tr("Restore {level}", {
+                          level: tr(
+                            autonomyLevelMeta[entry.previous.level].label,
+                          ),
+                        })}
                   </Button>
                 )}
               </li>
@@ -466,8 +535,10 @@ function ColleagueReviewer({
         className="mt-px size-3.5 shrink-0 text-warning"
       />
       <span>
-        Its reviews are recorded as “{agent.name} via {owner}”. Check with{" "}
-        {owner} first.
+        {tr(
+          "Its reviews are recorded as “{agent} via {person}”. Check with {person} first.",
+          { agent: agent.name, person: owner },
+        )}
       </span>
     </span>
   );
@@ -492,8 +563,18 @@ function SilentRepositories({ projectId }: { projectId: string }) {
       />
       <span>
         {linked.length === 0
-          ? "No repository is linked to this project."
-          : `${silent.map((r) => r.fullName).join(", ")} ${silent.length === 1 ? "has" : "have"} never reported a CI check, so Autopilot will not merge there.`}
+          ? tr("No repository is linked to this project.")
+          : tr(
+              {
+                one: "{names} has never reported a CI check, so Autopilot will not merge there.",
+                other:
+                  "{names} have never reported a CI check, so Autopilot will not merge there.",
+              },
+              {
+                names: silent.map((r) => r.fullName).join(", "),
+                count: silent.length,
+              },
+            )}
       </span>
     </p>
   );

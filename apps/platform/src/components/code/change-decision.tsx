@@ -60,6 +60,15 @@ import {
   useLoginMember,
 } from "@lictory/platform/components/code/host-login";
 import { Panel } from "@lictory/platform/components/shell/panel";
+import {
+  listText,
+  msg,
+  tr,
+  trc,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Who merged it: the person who merged from Lictory (with the agent they
 // merged through), Autopilot under its policy, or the host's login (the
@@ -68,21 +77,35 @@ export function Merger({ pr }: { pr: CodePullRequestEntity }) {
   if (pr.mergeRequestedById) {
     if (pr.mergedVia?.startsWith("Autopilot"))
       return (
-        <span title={pr.mergedVia} className="inline-flex items-center gap-1">
+        <span
+          title={trServer(pr.mergedVia)}
+          className="inline-flex items-center gap-1"
+        >
           <Bot aria-hidden className="size-4" />
-          Autopilot
+          {tr("Autopilot")}
         </span>
       );
     return (
       <>
-        {pr.mergedVia && <span className="mr-1">{pr.mergedVia} via</span>}
-        <Actor userId={pr.mergeRequestedById} size={20} />
+        {pr.mergedVia ? (
+          rich("<agent>{name} via</agent>{person}", {
+            name: pr.mergedVia,
+            agent: (text) => <span className="mr-1">{text}</span>,
+            person: <Actor userId={pr.mergeRequestedById} size={20} />,
+          })
+        ) : (
+          <Actor userId={pr.mergeRequestedById} size={20} />
+        )}
       </>
     );
   }
   if (pr.mergedByLogin)
     return <HostLogin login={pr.mergedByLogin} provider={pr.provider} />;
-  return <span>Someone on {providerLabels[pr.provider]}</span>;
+  return (
+    <span>
+      {tr("Someone on {host}", { host: providerLabels[pr.provider] })}
+    </span>
+  );
 }
 
 // The checks, reviews and conflicts the merge depends on, as requirements
@@ -103,7 +126,9 @@ function requirements(
     rows.push({
       key: "draft",
       state: "failure",
-      text: "It is a draft. Mark it ready for review on the code host first.",
+      text: tr(
+        "It is a draft. Mark it ready for review on the code host first.",
+      ),
     });
   const runs = pr.checks.runs;
   const failing = runs.filter((r) => r.state === "failure");
@@ -113,36 +138,48 @@ function requirements(
       ? {
           key: "checks",
           state: "success",
-          text: "Checks passed.",
+          text: tr("Checks passed."),
           detail: runs.length > 0 && <CheckRuns runs={runs} pr={pr} />,
         }
       : pr.checks.state === "failure"
         ? {
             key: "checks",
             state: "failure",
-            text: `Checks are failing (${failing.length} of ${runs.length}).`,
+            text: tr("Checks are failing ({count} of {total}).", {
+              count: failing.length,
+              total: runs.length,
+            }),
             detail: <CheckRuns runs={runs} pr={pr} />,
           }
         : pr.checks.state === "pending"
           ? {
               key: "checks",
               state: "running",
-              text: `Checks are still running (${running.length} of ${runs.length}).`,
+              text: tr("Checks are still running ({count} of {total}).", {
+                count: running.length,
+                total: runs.length,
+              }),
               detail: <CheckRuns runs={runs} pr={pr} />,
             }
           : {
               // No evidence, never green: a person may still decide.
               key: "checks",
               state: "neutral",
-              text: "No checks ran.",
+              text: tr("No checks ran."),
               detail: reportsChecks
-                ? `${shortSha(pr.headSha)} has none yet. If CI is on its way, wait for it.`
-                : "This repository has never reported any.",
+                ? tr(
+                    "{commit} has none yet. If CI is on its way, wait for it.",
+                    { commit: shortSha(pr.headSha) },
+                  )
+                : tr("This repository has never reported any."),
             },
   );
   const reviewer = (r: CodePullRequestEntity["reviews"][number]) =>
     r.agentName
-      ? `${r.agentName} via ${memberName(r.reviewerId)}`
+      ? tr("{agent} via {person}", {
+          agent: r.agentName,
+          person: memberName(r.reviewerId),
+        })
       : memberName(r.reviewerId);
   const current = pr.reviews.filter((r) => r.current);
   const lictoryApprovals = current.filter((r) => r.decision === "approve");
@@ -159,31 +196,40 @@ function requirements(
     pr.approvedBy.length > 0 || lictoryApprovals.some((r) => !r.agentId);
   const asked =
     pr.requestedReviewers.length > 0 &&
-    `Asked: ${pr.requestedReviewers.map(loginName).join(", ")}.`;
+    tr("Asked: {names}.", {
+      names: pr.requestedReviewers.map(loginName).join(", "),
+    });
   const decision = reviewState(pr);
   rows.push(
     decision === "changes_requested"
       ? {
           key: "reviews",
           state: "failure",
-          text: "A reviewer requested changes.",
+          text: tr("A reviewer requested changes."),
           detail:
             lictoryChanges.length > 0
-              ? `${lictoryChanges.join(", ")} requested changes at ${shortSha(pr.headSha)}.`
-              : `On ${providerLabels[pr.provider]}.`,
+              ? tr("{names} requested changes at {commit}.", {
+                  names: lictoryChanges.join(", "),
+                  commit: shortSha(pr.headSha),
+                })
+              : tr("On {host}.", {
+                  host: providerLabels[pr.provider],
+                }),
         }
       : approvers.length > 0
         ? {
             key: "reviews",
             state: "success",
-            text: `Approved at ${shortSha(pr.headSha)}.`,
+            text: tr("Approved at {commit}.", {
+              commit: shortSha(pr.headSha),
+            }),
             detail: [
-              `By ${approvers.join(", ")}.`,
+              tr("By {names}.", { names: approvers.join(", ") }),
               // Allowed by policy, but said plainly: an agent's approval is
               // not a person reading the code.
-              !personApproved && "No person has reviewed this code.",
+              !personApproved && tr("No person has reviewed this code."),
               pr.reviewDecision === "review_required" &&
-                "The code host still asks for a review of its own.",
+                tr("The code host still asks for a review of its own."),
             ]
               .filter(Boolean)
               .join(" "),
@@ -193,7 +239,7 @@ function requirements(
           ? {
               key: "reviews",
               state: "pending",
-              text: "The code host requires a review.",
+              text: tr("The code host requires a review."),
               detail: asked || undefined,
               action: approve,
             }
@@ -201,7 +247,10 @@ function requirements(
               // Informative: nothing makes the merge wait for a review.
               key: "reviews",
               state: "neutral",
-              text: `Nobody has reviewed this ${pr.provider === "lictory" ? "change" : "commit"}.`,
+              text:
+                pr.provider === "lictory"
+                  ? tr("Nobody has reviewed this change.")
+                  : tr("Nobody has reviewed this commit."),
               detail: asked || undefined,
               action: approve,
             },
@@ -211,18 +260,20 @@ function requirements(
       ? {
           key: "conflicts",
           state: "failure",
-          text: "It conflicts with its base branch.",
+          text: tr("It conflicts with its base branch."),
         }
       : pr.mergeable
         ? {
             key: "conflicts",
             state: "success",
-            text: `No conflicts with ${pr.baseBranch}.`,
+            text: tr("No conflicts with {branch}.", {
+              branch: pr.baseBranch,
+            }),
           }
         : {
             key: "conflicts",
             state: "neutral",
-            text: "The code host has not reported conflicts yet.",
+            text: tr("The code host has not reported conflicts yet."),
           },
   );
   return rows;
@@ -240,36 +291,42 @@ function readySummary(
   const missing: string[] = [];
   for (const r of rows) {
     if (r.state === "success") continue;
-    if (r.key === "checks") missing.push("no checks ran");
+    if (r.key === "checks") missing.push(tr("no checks ran"));
     else if (r.key === "reviews")
       missing.push(
         r.state === "pending"
-          ? "the code host still requires a review"
-          : "nobody approved it",
+          ? tr("the code host still requires a review")
+          : tr("nobody approved it"),
       );
-    else if (r.key === "conflicts") missing.push("conflicts are not known yet");
+    else if (r.key === "conflicts")
+      missing.push(tr("conflicts are not known yet"));
   }
   if (!missing.length)
     return agentsOnly
-      ? `Checks passed and it merges cleanly into ${target}. Only an agent approved it (${agentsOnly}): no person has reviewed this code.`
-      : `Checks passed, it is approved and it merges cleanly into ${target}.`;
-  const list =
-    missing.length === 1
-      ? missing[0]
-      : `${missing.slice(0, -1).join(", ")} and ${missing.at(-1)}`;
-  return `Nothing blocks merging into ${target}, but ${list}.`;
+      ? tr(
+          "Checks passed and it merges cleanly into {target}. Only an agent approved it ({agents}): no person has reviewed this code.",
+          { target, agents: agentsOnly },
+        )
+      : tr(
+          "Checks passed, it is approved and it merges cleanly into {target}.",
+          { target },
+        );
+  return tr("Nothing blocks merging into {target}, but {reasons}.", {
+    target,
+    reasons: listText(missing),
+  });
 }
 
 // Each run links to its details on the host; a run the host gave no link
 // for opens the pull request's checks there.
 const runWords: Record<
   CodePullRequestEntity["checks"]["runs"][number]["state"],
-  string
+  Message
 > = {
-  success: "passed",
-  failure: "failed",
-  pending: "running",
-  neutral: "skipped",
+  success: msg("passed", "check"),
+  failure: msg("failed", "check"),
+  pending: msg("running", "check"),
+  neutral: msg("skipped", "check"),
 };
 
 function CheckRuns({
@@ -286,7 +343,9 @@ function CheckRuns({
         <li key={run.name} className="inline-flex items-center gap-1">
           <ChecksIcon
             state={run.state === "neutral" ? "none" : run.state}
-            label={run.state === "neutral" ? "Skipped" : undefined}
+            label={
+              run.state === "neutral" ? trc("check", "Skipped") : undefined
+            }
           />
           {(run.url ?? fallback) ? (
             // Visibly a link: the next step after a red check is its log.
@@ -301,15 +360,22 @@ function CheckRuns({
                   it went and where it opens. */}
               <span className="sr-only">
                 {" "}
-                ({runWords[run.state]}; {run.url ? "its run" : "the checks"} on{" "}
-                {providerLabels[pr.provider]})
+                {run.url
+                  ? tr("({state}; its run on {host})", {
+                      state: trc("check", runWords[run.state]),
+                      host: providerLabels[pr.provider],
+                    })
+                  : tr("({state}; the checks on {host})", {
+                      state: trc("check", runWords[run.state]),
+                      host: providerLabels[pr.provider],
+                    })}
               </span>
               <ArrowUpRight aria-hidden className="size-3" />
             </a>
           ) : (
             <span>{run.name}</span>
           )}
-          {run.state === "neutral" && <span>(skipped)</span>}
+          {run.state === "neutral" && <span>{trc("check", "(skipped)")}</span>}
         </li>
       ))}
     </ul>
@@ -398,7 +464,7 @@ export function Merge({
   const withoutChecks = pr.checks.state === "none";
   const held = pr.provider === "lictory";
   const blockers = mergeBlockers({ ...pr, withoutChecks }).filter(
-    (b) => b !== approvalNeeded,
+    (b) => b !== tr(approvalNeeded),
   );
   const reportsChecks =
     repositories.find((r) => r.id === pr.repositoryId)?.reportsChecks ?? false;
@@ -416,7 +482,7 @@ export function Merge({
       }
     >
       <CircleCheck aria-hidden className="size-3.5" />
-      Approve
+      {tr("Approve")}
     </Button>
   );
   const rows = requirements(
@@ -433,14 +499,16 @@ export function Merge({
     pr.approvedBy.length === 0 &&
     agentApprovals.length > 0 &&
     agentApprovals.every((r) => r.agentId)
-      ? [
+      ? listText([
           ...new Set(
-            agentApprovals.map(
-              (r) =>
-                `${r.agentName ?? "an agent"} via ${memberName(r.reviewerId)}`,
+            agentApprovals.map((r) =>
+              tr("{agent} via {person}", {
+                agent: r.agentName ?? tr("an agent"),
+                person: memberName(r.reviewerId),
+              }),
             ),
           ),
-        ].join(" and ")
+        ])
       : null;
   const autopilot = useAutopilotGoverns(pr);
   const merging = writes.some(
@@ -453,21 +521,11 @@ export function Merge({
         {status}
         <MergedNotice>
           <p>
-            Merged into{" "}
-            <code className="font-mono text-xs">{pr.baseBranch}</code>
-            {pr.mergedAt && ` ${relativeTime(pr.mergedAt)}`}
-            {pr.mergeRequestedById
-              ? // Autopilot names its policy's administrator itself.
-                pr.mergedVia?.startsWith("Autopilot")
-                ? ` by ${pr.mergedVia}.`
-                : ` from Lictory by ${pr.mergedVia ? `${pr.mergedVia} via ` : ""}${memberName(pr.mergeRequestedById)}.`
-              : pr.mergedByLogin
-                ? ` by ${loginName(pr.mergedByLogin)} on the code host.`
-                : "."}
+            <MergedLine pr={pr} memberName={memberName} loginName={loginName} />
           </p>
           {/* What the merge rested on: the head's checks and reviews. */}
           <ul
-            aria-label="Merged on"
+            aria-label={tr("Merged on")}
             className="mt-2 space-y-1 text-xs text-muted-foreground"
           >
             {requirements(pr, memberName, reportsChecks, loginName)
@@ -491,8 +549,11 @@ export function Merge({
       <div {...keepFocus} className="space-y-3 outline-none">
         {status}
         <p className="rounded-xl bg-card px-4 py-3 text-[13px] text-muted-foreground shadow-(--shadow-border)">
-          Closed without merging
-          {pr.closedAt && ` ${relativeTime(pr.closedAt)}`}.
+          {pr.closedAt
+            ? tr("Closed without merging {time}.", {
+                time: relativeTime(pr.closedAt),
+              })
+            : tr("Closed without merging.")}
         </p>
       </div>
     );
@@ -505,37 +566,50 @@ export function Merge({
         blocked={blockers.length > 0}
         ready={
           held
-            ? "Ready for your approval"
+            ? tr("Ready for your approval")
             : withoutChecks
-              ? "Ready to merge without checks"
+              ? tr("Ready to merge without checks")
               : undefined
         }
         readySummary={
           held
-            ? "Approval adds this exact change to the project."
+            ? tr("Approval adds this exact change to the project.")
             : withoutChecks
-              ? `Nothing blocks merging into ${pr.baseBranch}, and nothing proves it works.`
+              ? tr(
+                  "Nothing blocks merging into {branch}, and nothing proves it works.",
+                  { branch: pr.baseBranch },
+                )
               : readySummary(rows, pr.baseBranch, agentsOnly)
         }
         before={autopilot && <AutopilotWaits pr={pr} />}
         noteId={noteId}
         note={
           !canWork ? (
-            "Merging here needs “Change properties” in a project this repository serves."
+            tr(
+              "Merging here needs “Change properties” in a project this repository serves.",
+            )
           ) : held && blockers.length ? (
             blockers[0]
           ) : confirming && !held ? (
             <>
               <span className="font-medium text-foreground">
-                Merge exactly {shortSha(pr.headSha)}
-                {withoutChecks && ", which no checks ran on"}?
+                {withoutChecks
+                  ? tr("Merge exactly {commit}, which no checks ran on?", {
+                      commit: shortSha(pr.headSha),
+                    })
+                  : tr("Merge exactly {commit}?", {
+                      commit: shortSha(pr.headSha),
+                    })}
               </span>{" "}
-              A newer commit refuses the merge.
+              {tr("A newer commit refuses the merge.")}
             </>
           ) : blockers.length > 0 ? (
-            "Merge once every requirement above is met."
+            tr("Merge once every requirement above is met.")
           ) : !seen ? (
-            `Waits for the files of ${shortSha(pr.headSha)}, so you decide on what you see.`
+            tr(
+              "Waits for the files of {commit}, so you decide on what you see.",
+              { commit: shortSha(pr.headSha) },
+            )
           ) : undefined
         }
         action={
@@ -555,33 +629,33 @@ export function Merge({
                 setConfirming(false);
               }}
             >
-              Approve and merge
+              {tr("Approve and merge")}
             </Button>
           ) : (
             <>
               <DropdownSelect
-                aria-label="Merge method"
+                aria-label={tr("Merge method")}
                 value={method}
                 onValueChange={(v) => setMethod(v as typeof method)}
                 size="sm"
                 disabled={!!blockers.length || merging}
               >
                 <DropdownSelectOption value="squash">
-                  Squash and merge
+                  {tr("Squash and merge")}
                 </DropdownSelectOption>
                 <DropdownSelectOption value="merge">
-                  Merge commit
+                  {tr("Merge commit")}
                 </DropdownSelectOption>
                 {pr.provider !== "gitlab" && (
                   <DropdownSelectOption value="rebase">
-                    Rebase and merge
+                    {tr("Rebase and merge")}
                   </DropdownSelectOption>
                 )}
               </DropdownSelect>
               {confirming ? (
                 <>
                   <Button variant="ghost" onClick={() => setConfirming(false)}>
-                    Cancel
+                    {tr("Cancel")}
                   </Button>
                   <Button
                     disabled={!seen || !!blockers.length || merging}
@@ -595,7 +669,7 @@ export function Merge({
                     }}
                   >
                     <GitMerge className="size-3.5" aria-hidden />
-                    Merge {shortSha(pr.headSha)}
+                    {tr("Merge {commit}", { commit: shortSha(pr.headSha) })}
                   </Button>
                 </>
               ) : (
@@ -617,7 +691,7 @@ export function Merge({
                   ) : (
                     <GitMerge className="size-3.5" aria-hidden />
                   )}
-                  {withoutChecks ? "Merge without checks" : "Merge"}
+                  {withoutChecks ? tr("Merge without checks") : tr("Merge")}
                 </Button>
               )}
             </>
@@ -632,6 +706,42 @@ export function Merge({
       {unlinked}
     </div>
   );
+}
+
+// "Merged into main 2h ago from Lictory by Ada."
+function MergedLine({
+  pr,
+  memberName,
+  loginName,
+}: {
+  pr: CodePullRequestEntity;
+  memberName: (id: string | null) => string;
+  loginName: (login: string) => string;
+}) {
+  const merged = {
+    branch: <code className="font-mono text-xs">{pr.baseBranch}</code>,
+    time: pr.mergedAt ? ` ${relativeTime(pr.mergedAt)}` : "",
+  };
+  if (!pr.mergeRequestedById)
+    return pr.mergedByLogin
+      ? rich("Merged into {branch}{time} by {name} on the code host.", {
+          ...merged,
+          name: loginName(pr.mergedByLogin),
+        })
+      : rich("Merged into {branch}{time}.", merged);
+  // Autopilot names its policy's administrator itself.
+  if (pr.mergedVia?.startsWith("Autopilot"))
+    return rich("Merged into {branch}{time} by {name}.", {
+      ...merged,
+      name: trServer(pr.mergedVia),
+    });
+  const name = memberName(pr.mergeRequestedById);
+  return rich("Merged into {branch}{time} from Lictory by {name}.", {
+    ...merged,
+    name: pr.mergedVia
+      ? tr("{agent} via {person}", { agent: pr.mergedVia, person: name })
+      : name,
+  });
 }
 
 // Whether Autopilot merges this pull request by itself: an agent's pull
@@ -655,34 +765,36 @@ function AutopilotWaits({ pr }: { pr: CodePullRequestEntity }) {
   const { agentById } = useFactory();
   if (!policy) return null;
   const reviewer = policy.reviewerAgentId
-    ? (agentById.get(policy.reviewerAgentId)?.name ?? "the reviewer agent")
+    ? (agentById.get(policy.reviewerAgentId)?.name ?? tr("the reviewer agent"))
     : null;
   const conditions = [
-    `the code host reports passing checks on ${shortSha(pr.headSha)}`,
+    tr("the code host reports passing checks on {commit}", {
+      commit: shortSha(pr.headSha),
+    }),
     policy.autopilotRequires.includes("code_review_approved") && reviewer
-      ? `${reviewer} approves it`
+      ? tr("{reviewer} approves it", { reviewer })
       : null,
     policy.autopilotRequires.includes("definition_of_done")
-      ? "every other Definition of Done check passes"
+      ? tr("every other Definition of Done check passes")
       : null,
   ].filter((c): c is string => Boolean(c));
   const waiting =
     pr.checks.state === "none"
-      ? "Waiting: the code host has reported no checks for this commit yet."
+      ? tr("Waiting: the code host has reported no checks for this commit yet.")
       : pr.checks.state === "pending"
-        ? "Waiting: checks are still running."
+        ? tr("Waiting: checks are still running.")
         : pr.checks.state === "failure"
-          ? "Checks are failing."
+          ? tr("Checks are failing.")
           : null;
   return (
     <div className="flex items-start gap-2 text-xs" data-autopilot-waits>
       <Bot aria-hidden className="mt-px size-3.5 shrink-0" />
       <p>
-        <span className="font-medium">Autopilot</span> merges this when{" "}
-        {conditions.length > 1
-          ? `${conditions.slice(0, -1).join(", ")} and ${conditions.at(-1)}`
-          : conditions[0]}
-        .{waiting && <span className="text-muted-foreground"> {waiting}</span>}
+        {rich("<b>Autopilot</b> merges this when {conditions}.", {
+          b: (text) => <span className="font-medium">{text}</span>,
+          conditions: listText(conditions),
+        })}
+        {waiting && <span className="text-muted-foreground"> {waiting}</span>}
       </p>
     </div>
   );
@@ -738,12 +850,12 @@ export function Discussion({
           className="size-3.5 transition-transform group-data-open:rotate-90"
         />
         {codePullRequest.allows(pr.state, "close")
-          ? "Comment or close"
-          : `Comment on ${host}`}
+          ? tr("Comment or close")
+          : tr("Comment on {host}", { host })}
       </CollapsibleTrigger>
       <CollapsiblePanel className="pt-1">
         <form
-          aria-label="Comment or review"
+          aria-label={tr("Comment or review")}
           className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
@@ -763,8 +875,8 @@ export function Discussion({
               maxHeight="20rem"
               // One short line: a longer prompt wrapped under the toolbar on
               // phones.
-              placeholder={`Comment on ${host}`}
-              aria-label="Comment"
+              placeholder={tr("Comment on {host}", { host })}
+              aria-label={tr("Comment")}
               aria-describedby="code-comment-hint"
               containerClassName="rounded-xl border-0 bg-transparent ring-0 focus-within:border-transparent focus-within:ring-0"
             />
@@ -776,8 +888,13 @@ export function Discussion({
             id="code-comment-hint"
             className="px-1 text-xs text-muted-foreground"
           >
-            {`Posted on ${host}${account ? ` as ${account}` : ""}, signed with your name.`}
-            {canReview && " Request changes needs a comment."}
+            {account
+              ? tr("Posted on {host} as {account}, signed with your name.", {
+                  host,
+                  account: trServer(account),
+                })
+              : tr("Posted on {host}, signed with your name.", { host })}
+            {canReview && ` ${tr("Request changes needs a comment.")}`}
           </p>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             {codePullRequest.allows(pr.state, "close") && (
@@ -789,7 +906,7 @@ export function Discussion({
                   call("setCodePullRequestState", { state: "closed" })
                 }
               >
-                Close {noun}
+                {tr("Close {noun}", { noun })}
               </Button>
             )}
             {codePullRequest.allows(pr.state, "reopen") &&
@@ -802,7 +919,7 @@ export function Discussion({
                     call("setCodePullRequestState", { state: "open" })
                   }
                 >
-                  Reopen
+                  {tr("Reopen")}
                 </Button>
               )}
             {canReview && (
@@ -817,11 +934,11 @@ export function Discussion({
                 onClick={() => void requestChanges()}
               >
                 <CircleX aria-hidden className="size-3.5" />
-                Request changes
+                {tr("Request changes")}
               </Button>
             )}
             <Button type="submit" disabled={!comment.trim()}>
-              Comment
+              {tr("Comment")}
             </Button>
           </div>
           {error && (
@@ -841,7 +958,7 @@ export function Reviews({ pr }: { pr: CodePullRequestEntity }) {
   const { agentById } = useFactory();
   const { memberName } = useWorkspace();
   return (
-    <Panel title="Reviews" count={pr.reviews.length}>
+    <Panel title={tr("Reviews")} count={pr.reviews.length}>
       {pr.reviews.map((review) => {
         const agent = review.agentId ? agentById.get(review.agentId) : null;
         return (
@@ -856,18 +973,30 @@ export function Reviews({ pr }: { pr: CodePullRequestEntity }) {
               ) : (
                 <span className="font-medium">
                   {review.agentName
-                    ? `${review.agentName} via ${memberName(review.reviewerId)}`
+                    ? tr("{agent} via {person}", {
+                        agent: review.agentName,
+                        person: memberName(review.reviewerId),
+                      })
                     : memberName(review.reviewerId)}
                 </span>
               )}
               <span className="text-muted-foreground">
-                {review.decision === "approve"
-                  ? "approved"
-                  : "requested changes"}{" "}
-                {!review.current && "an earlier commit "}{" "}
-                <code className="font-mono text-xs">
-                  {shortSha(review.headSha)}
-                </code>
+                {rich(
+                  review.decision === "approve"
+                    ? review.current
+                      ? "approved {commit}"
+                      : "approved an earlier commit {commit}"
+                    : review.current
+                      ? "requested changes {commit}"
+                      : "requested changes an earlier commit {commit}",
+                  {
+                    commit: (
+                      <code className="font-mono text-xs">
+                        {shortSha(review.headSha)}
+                      </code>
+                    ),
+                  },
+                )}
               </span>
             </p>
             {review.body && (

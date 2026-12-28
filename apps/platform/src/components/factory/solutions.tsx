@@ -16,20 +16,23 @@ import { PatchView } from "@lictory/platform/components/code/patch-view";
 import { AgentAvatar } from "@lictory/platform/components/identity/actor";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useModelLabel } from "./agent-model";
+import { shownName } from "./crew";
 import { Elapsed } from "./crew-rail";
 import { useFactory, useMembers } from "./store";
 import { useSessionControls } from "./session-panel";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Solution = Awaited<ReturnType<typeof memberChange>>;
 
 function price(value: number | null) {
-  if (value === null) return "Price unknown";
+  if (value === null) return tr("Price unknown");
   if (value > 0 && value < 10000) return "< $0.01";
   return `$${(value / 1_000_000).toFixed(2)}`;
 }
 
 function Checks({ checks }: { checks: Solution["checks"] }) {
-  if (!checks.length) return <span>No checks</span>;
+  if (!checks.length) return <span>{tr("No checks")}</span>;
   const passed = checks.filter((c) => c.exitCode === 0).length;
   return (
     <span
@@ -41,15 +44,17 @@ function Checks({ checks }: { checks: Solution["checks"] }) {
             : "text-warning"
       }
     >
-      {passed}/{checks.length} passed
+      {tr("{passed}/{count} passed", { passed, count: checks.length })}
     </span>
   );
 }
 
 // A guest is already called "Second solution".
 const isSolution = (name: string) => /solution$/i.test(name);
-const solutionOf = (name: string) =>
-  isSolution(name) ? name : `${name}’s solution`;
+const solutionOf = (member: Solution["member"]) =>
+  isSolution(member.name)
+    ? shownName(member)
+    : tr("{name}’s solution", { name: shownName(member) });
 
 function Detail({
   change,
@@ -63,16 +68,14 @@ function Detail({
     <div className="space-y-2 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="min-w-0 text-[13px]">
-          <strong className="font-semibold">
-            {solutionOf(change.member.name)}
-          </strong>{" "}
+          <strong className="font-semibold">{solutionOf(change.member)}</strong>{" "}
           <span className="text-muted-foreground">
-            It is not in this task’s change.
+            {tr("It is not in this task’s change.")}
           </span>
         </span>
         {choose && (
           <Button size="sm" onClick={() => choose(change)}>
-            Use this one
+            {tr("Use this one")}
           </Button>
         )}
       </div>
@@ -88,10 +91,10 @@ function Detail({
             }
           >
             {check.exitCode === null
-              ? "Running"
+              ? tr("Running")
               : check.exitCode === 0
-                ? "Passed"
-                : "Failed"}
+                ? tr("Passed")
+                : tr("Failed")}
           </StatusChip>
           <code className="min-w-0 [overflow-wrap:anywhere]">
             {check.command}
@@ -110,10 +113,13 @@ function Detail({
               <span className="text-destructive">−{f.deletions}</span>
             </div>
             {patch ? (
-              <PatchView label={`Changes to ${f.path}`} patch={patch} />
+              <PatchView
+                label={tr("Changes to {path}", { path: f.path })}
+                patch={patch}
+              />
             ) : (
               <p className="p-3 text-xs text-muted-foreground">
-                {f.binary ? "Binary file" : "No preview for this file."}
+                {f.binary ? tr("Binary file") : tr("No preview for this file.")}
               </p>
             )}
           </div>
@@ -121,7 +127,7 @@ function Detail({
       })}
       {change.truncated && (
         <p className="text-xs text-muted-foreground">
-          Only part of this change fits in the preview.
+          {tr("Only part of this change fits in the preview.")}
         </p>
       )}
     </div>
@@ -226,7 +232,7 @@ function Compared({
         }
       },
       (e: Error) => {
-        if (live) setError(e.message);
+        if (live) setError(errorText(e, tr("The request failed. Try again.")));
       },
     );
     return () => {
@@ -253,8 +259,8 @@ function Compared({
     } catch (e) {
       toast({
         type: "error",
-        title: "Could not ask the lead",
-        description: (e as Error).message,
+        title: tr("Could not ask the lead"),
+        description: errorText(e, tr("The request failed. Try again.")),
       });
     } finally {
       setBusy(false);
@@ -287,29 +293,37 @@ function Compared({
     <>
       {(!!error || others.length >= minimum) && (
         <section
-          aria-label="Solutions"
+          aria-label={tr("Solutions")}
           className="max-h-[48%] shrink-0 overflow-y-auto border-b px-4 py-3 sm:px-6"
         >
           {error ? (
             <div role="alert" className="text-xs">
               {error}{" "}
               <Button size="sm" onClick={() => retry((r) => r + 1)}>
-                Try again
+                {tr("Try again")}
               </Button>
             </div>
           ) : (
             <div className="space-y-2">
               <h2 className="text-[13px] font-semibold">
-                Solutions{" "}
-                <span className="ml-1 text-muted-foreground">
-                  {list.length}
-                </span>
+                {rich("Solutions {count}", {
+                  count: (
+                    <span className="ml-1 text-muted-foreground">
+                      {list.length}
+                    </span>
+                  ),
+                })}
               </h2>
               {chosen && (
                 <p className="text-[13px] leading-5 [overflow-wrap:anywhere]">
-                  The lead chose{" "}
-                  <strong className="font-medium">{chosen.name}</strong> because{" "}
-                  {decision?.[2]}
+                  {rich("The lead chose {solution} because {reason}", {
+                    solution: (
+                      <strong className="font-medium">
+                        {shownName(chosen)}
+                      </strong>
+                    ),
+                    reason: decision?.[2],
+                  })}
                 </p>
               )}
               <div className="divide-y overflow-hidden rounded-xl border">
@@ -339,7 +353,7 @@ function Compared({
                             m.kind === "lead"
                               ? session.agentId
                               : (m.participantId ?? ""),
-                          ) ?? m
+                          ) ?? { ...m, name: shownName(m) }
                         }
                         size={20}
                       />
@@ -347,16 +361,16 @@ function Compared({
                         <span className="min-w-0 flex-1 basis-36">
                           <span className="flex items-center gap-2">
                             <span className="truncate text-[13px] font-semibold">
-                              {m.name}
+                              {shownName(m)}
                             </span>
                             {m.kind === "lead" && (
                               <span className="text-muted-foreground">
-                                Lead
+                                {tr("Lead")}
                               </span>
                             )}
                             {m === current && (
                               <StatusChip icon={<Check />} tone="success">
-                                In this task
+                                {tr("In this task")}
                               </StatusChip>
                             )}
                           </span>
@@ -367,28 +381,45 @@ function Compared({
                         {c ? (
                           <>
                             <span className="flex w-32 gap-1.5 tabular-nums">
-                              {files.length}{" "}
-                              {files.length === 1 ? "file" : "files"}{" "}
-                              <span className="text-success">
-                                +
-                                {files.reduce((sum, f) => sum + f.additions, 0)}
-                              </span>{" "}
-                              <span className="text-destructive">
-                                −
-                                {files.reduce((sum, f) => sum + f.deletions, 0)}
-                              </span>
+                              {rich(
+                                {
+                                  one: "{count} file {added} {removed}",
+                                  other: "{count} files {added} {removed}",
+                                },
+                                {
+                                  count: files.length,
+                                  added: (
+                                    <span className="text-success">
+                                      +
+                                      {files.reduce(
+                                        (sum, f) => sum + f.additions,
+                                        0,
+                                      )}
+                                    </span>
+                                  ),
+                                  removed: (
+                                    <span className="text-destructive">
+                                      −
+                                      {files.reduce(
+                                        (sum, f) => sum + f.deletions,
+                                        0,
+                                      )}
+                                    </span>
+                                  ),
+                                },
+                              )}
                             </span>
-                            <span className="w-20">
+                            <span className="min-w-20">
                               <Checks checks={c.checks} />
                             </span>
-                            <span className="flex w-32 justify-between gap-2 text-muted-foreground">
+                            <span className="flex min-w-32 justify-between gap-2 text-muted-foreground">
                               <Elapsed member={m} />
                               {price(c.costMicroUsd)}
                             </span>
                           </>
                         ) : (
                           <span className="text-muted-foreground">
-                            Nothing saved yet
+                            {tr("Nothing saved yet")}
                           </span>
                         )}
                       </span>
@@ -418,24 +449,35 @@ function Compared({
       </div>
       {confirm && (
         <Dialog
-          title={`Use ${isSolution(confirm.member.name) ? `the ${confirm.member.name.toLowerCase()}` : solutionOf(confirm.member.name)}?`}
+          title={
+            isSolution(confirm.member.name)
+              ? tr("Use the {solution}?", {
+                  solution: solutionOf(confirm.member).toLowerCase(),
+                })
+              : tr("Use {name}’s solution?", {
+                  name: shownName(confirm.member),
+                })
+          }
           onClose={() => setConfirm(undefined)}
           footer={
             <>
               <Button variant="ghost" onClick={() => setConfirm(undefined)}>
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button disabled={busy} onClick={() => void askLead(confirm)}>
-                Ask the lead
+                {tr("Ask the lead")}
               </Button>
             </>
           }
         >
           <p className="text-[13px] leading-5">
-            {canContinue ? "This starts another session with the lead. " : ""}
-            The lead will be asked to bring this solution into the task branch
-            and run the project’s checks. You’ll still review the final change
-            before merging, and can choose another solution until then.
+            {canContinue
+              ? tr(
+                  "This starts another session with the lead. The lead will be asked to bring this solution into the task branch and run the project’s checks. You’ll still review the final change before merging, and can choose another solution until then.",
+                )
+              : tr(
+                  "The lead will be asked to bring this solution into the task branch and run the project’s checks. You’ll still review the final change before merging, and can choose another solution until then.",
+                )}
           </p>
         </Dialog>
       )}

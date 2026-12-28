@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { msg, tr, trServer, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Item history entries of the factory loop (docs/internals/claims.md), as
 // the predicate after their subject: the agent acting for its person
@@ -8,19 +10,21 @@ import type { ReactNode } from "react";
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
 
-const releaseReasons: Record<string, string> = {
-  agent: "released it",
-  expired: "lost the claim: the lease expired",
-  item_moved: "ended the claim: the item left progress",
-  item_canceled: "ended the claim: the item was canceled",
-  item_archived: "ended the claim: the item was archived",
-  launch_failed: "could not start a session",
-  session_failed: "stopped: its agent session failed",
-  session_canceled: "stopped: its agent session was canceled",
+const releaseReasons: Record<string, Message> = {
+  agent: msg("released it"),
+  expired: msg("lost the claim: the lease expired"),
+  item_moved: msg("ended the claim: the item left progress"),
+  item_canceled: msg("ended the claim: the item was canceled"),
+  item_archived: msg("ended the claim: the item was archived"),
+  launch_failed: msg("could not start a session"),
+  session_failed: msg("stopped: its agent session failed"),
+  session_canceled: msg("stopped: its agent session was canceled"),
 };
 
 const followed = (d: Record<string, unknown>) =>
-  num(d.number) ? `#${num(d.number)}` : (str(d.title) ?? "its pull request");
+  num(d.number)
+    ? `#${num(d.number)}`
+    : (str(d.title) ?? tr("its pull request"));
 
 const strings = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
@@ -28,12 +32,22 @@ const strings = (v: unknown) =>
 function followUpReasons(d: Record<string, unknown>) {
   const checks = strings(d.failingChecks);
   const reviewers = strings(d.reviewers);
+  const shown = checks.slice(0, 3).join(", ");
   return [
-    checks.length
-      ? `failing ${checks.slice(0, 3).join(", ")}${checks.length > 3 ? ` and ${checks.length - 3} more` : ""}`
+    checks.length > 3
+      ? tr("failing {checks} and {count} more", {
+          checks: shown,
+          count: checks.length - 3,
+        })
+      : checks.length
+        ? tr("failing {checks}", { checks: shown })
+        : null,
+    reviewers.length
+      ? tr("changes requested by {names}", { names: reviewers.join(", ") })
       : null,
-    reviewers.length ? `changes requested by ${reviewers.join(", ")}` : null,
-    d.hostChangesRequested === true ? "changes requested on the host" : null,
+    d.hostChangesRequested === true
+      ? tr("changes requested on the host")
+      : null,
   ]
     .filter(Boolean)
     .join("; ");
@@ -43,121 +57,165 @@ export function claimActivity(
   action: string,
   d: Record<string, unknown>,
 ): ReactNode | undefined {
-  const agent = <b>{str(d.agentName) ?? "An agent"}</b>;
+  const agent = <b>{str(d.agentName) ?? tr("An agent")}</b>;
+  const policy = trServer(str(d.policyLabel) ?? "");
+  const reason = trServer(str(d.reason) ?? "");
   switch (action) {
     case "claimed":
+      if (d.automation !== "dispatcher") return <>{tr("claimed this")}</>;
       return (
         <>
-          claimed this
-          {d.automation === "dispatcher"
-            ? str(d.policyLabel)
-              ? `, dispatched by the ${str(d.policyLabel)}`
-              : " (dispatched)"
-            : ""}
+          {policy
+            ? tr("claimed this, dispatched by the {policy}", { policy })
+            : tr("claimed this (dispatched)")}
         </>
       );
     case "claim_released":
       return (
         <>
-          {d.reason === "person" ? (
-            <>released {agent}&apos;s claim</>
-          ) : (
-            (releaseReasons[str(d.reason) ?? ""] ?? "released it")
-          )}
-          {str(d.note) ? <>: “{str(d.note)}”</> : null}
-          {str(d.returnedTo) ? <> · back to {str(d.returnedTo)}</> : null}
+          {d.reason === "person"
+            ? rich("released {agent}'s claim", { agent })
+            : tr(releaseReasons[str(d.reason) ?? ""] ?? releaseReasons.agent!)}
+          {str(d.note) ? <>: “{trServer(str(d.note)!)}”</> : null}
+          {str(d.returnedTo) ? (
+            <> {tr("· back to {status}", { status: str(d.returnedTo)! })}</>
+          ) : null}
         </>
       );
     case "claim_completed":
       return (
         <>
-          completed {agent}&apos;s claim
           {d.reason === "definition_of_done"
-            ? ""
-            : " when the item moved to Done"}
+            ? rich("completed {agent}'s claim", { agent })
+            : rich("completed {agent}'s claim when the item moved to Done", {
+                agent,
+              })}
         </>
       );
     case "claim_progress":
-      return <>reported: {str(d.note)}</>;
+      return <>{rich("reported: {note}", { note: str(d.note) })}</>;
     case "claim_question_asked":
-      return <>asked a question about the specification</>;
+      return <>{tr("asked a question about the specification")}</>;
     case "claim_question_resolved":
       return (
         <>
-          resolved {agent}&apos;s question
-          {d.resumed === true ? "; the claim resumed" : ""}
+          {d.resumed === true
+            ? rich("resolved {agent}'s question; the claim resumed", { agent })
+            : rich("resolved {agent}'s question", { agent })}
         </>
       );
     case "claim_dispatch_failed":
       return (
         <>
-          could not start: {str(d.reason)}
-          {d.held === true ? " Held until retried." : ""}
+          {d.held === true
+            ? tr("could not start: {reason} Held until retried.", { reason })
+            : tr("could not start: {reason}", { reason })}
         </>
       );
-    case "claim_follow_up":
+    case "claim_follow_up": {
+      const values = {
+        pullRequest: <b>{followed(d)}</b>,
+        reasons: followUpReasons(d),
+        round: num(d.round),
+        rounds: num(d.rounds),
+      };
       return (
         <>
-          went back to <b>{followed(d)}</b>
-          {str(d.policyLabel)
-            ? `, sent by the ${str(d.policyLabel)}`
-            : ""}: {followUpReasons(d)} (follow-up {num(d.round)} of{" "}
-          {num(d.rounds)})
+          {policy
+            ? rich(
+                "went back to {pullRequest}, sent by the {policy}: {reasons} (follow-up {round} of {rounds})",
+                { ...values, policy },
+              )
+            : rich(
+                "went back to {pullRequest}: {reasons} (follow-up {round} of {rounds})",
+                values,
+              )}
         </>
       );
+    }
     case "claim_follow_up_held":
       return (
         <>
-          stopped after {num(d.rounds)} follow-ups on <b>{followed(d)}</b>:{" "}
-          {str(d.reason)}. Held until retried.
+          {rich(
+            "stopped after {rounds} follow-ups on {pullRequest}: {reasons}. Held until retried.",
+            {
+              rounds: num(d.rounds),
+              pullRequest: <b>{followed(d)}</b>,
+              reasons: (str(d.reason) ?? "")
+                .split("; ")
+                .map(trServer)
+                .join("; "),
+            },
+          )}
         </>
       );
     case "dispatch_retried":
       return (
         <>
-          retried dispatching after {num(d.failures)} failed{" "}
-          {num(d.failures) === 1 ? "start" : "starts"}
+          {rich(
+            {
+              one: "retried dispatching after {count} failed start",
+              other: "retried dispatching after {count} failed starts",
+            },
+            { count: num(d.failures) ?? 0 },
+          )}
         </>
       );
     case "definition_of_done_passed":
       // Its subject is the Definition of Done itself.
-      return <>passed: every check passed</>;
+      return <>{tr("passed: every check passed")}</>;
     case "done_signed_off":
       return (
         <>
-          signed off <b>{str(d.label)}</b>
-          {num(d.revision) ? ` for revision ${num(d.revision)}` : ""}
+          {num(d.revision)
+            ? rich("signed off {check} for revision {revision}", {
+                check: <b>{str(d.label)}</b>,
+                revision: num(d.revision),
+              })
+            : rich("signed off {check}", { check: <b>{str(d.label)}</b> })}
         </>
       );
     case "done_sign_off_withdrawn":
       return (
         <>
-          withdrew the sign-off of <b>{str(d.label)}</b>
+          {rich("withdrew the sign-off of {check}", {
+            check: <b>{trServer(str(d.label) ?? "")}</b>,
+          })}
         </>
       );
     case "done_check_overridden":
       return (
         <>
-          passed <b>{str(d.label)}</b> by hand: “{str(d.reason)}”
+          {rich("passed {check} by hand: “{reason}”", {
+            check: <b>{trServer(str(d.label) ?? "")}</b>,
+            reason: str(d.reason),
+          })}
         </>
       );
     case "done_override_withdrawn":
       return (
         <>
-          withdrew the override of <b>{str(d.label)}</b>
+          {rich("withdrew the override of {check}", {
+            check: <b>{trServer(str(d.label) ?? "")}</b>,
+          })}
         </>
       );
     case "autopilot_merge_requested":
       return (
         <>
-          requested the merge of <b>{str(d.title)}</b> (policy version{" "}
-          {num(d.policyVersion)})
+          {rich("requested the merge of {title} (policy version {version})", {
+            title: <b>{str(d.title)}</b>,
+            version: num(d.policyVersion),
+          })}
         </>
       );
     case "autopilot_merge_refused":
       return (
         <>
-          did not merge <b>{str(d.title)}</b>: {str(d.reason)}
+          {rich("did not merge {title}: {reason}", {
+            title: <b>{str(d.title)}</b>,
+            reason,
+          })}
         </>
       );
     default:

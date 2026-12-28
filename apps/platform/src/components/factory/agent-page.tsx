@@ -60,6 +60,8 @@ import {
 import { AgentConnectors } from "@lictory/platform/components/factory/agent-connectors";
 import { HiredNextSteps } from "@lictory/platform/components/factory/agent-hire";
 import { agentUsesConnectors } from "@lictory/core/connectors/rules";
+import { msg, tr, trc, trServer, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // One agent: what it is (owner, kind, scope), its recent sessions and, for
 // its owner, everything that connects it (Connection and Wake-ups). It is
@@ -72,7 +74,7 @@ export function AgentPage() {
   const [starting, setStarting] = useState(false);
   const agent = agentById.get(agentId);
   const org = organization.slug;
-  const back = { label: "Back to agents", href: factoryPaths.agents(org) };
+  const back = { label: tr("Back to agents"), href: factoryPaths.agents(org) };
   const own = useMemo(
     () => sessions.filter((s) => s.agentId === agentId).slice(0, 10),
     [sessions, agentId],
@@ -100,16 +102,16 @@ export function AgentPage() {
   if (!agent)
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <PageHeader title="Agent" back={back} />
+        <PageHeader title={tr("Agent")} back={back} />
         {/* A just-created agent arrives through sync a moment later. */}
         {complete && !hasHandedOverSecret(agentId) ? (
-          <EmptyState title="This agent does not exist">
+          <EmptyState title={tr("This agent does not exist")}>
             <Link href={back.href} className="underline">
-              Back to agents
+              {tr("Back to agents")}
             </Link>
           </EmptyState>
         ) : (
-          <LoadingState label="Loading the agent" />
+          <LoadingState label={tr("Loading the agent")} />
         )}
       </div>
     );
@@ -145,30 +147,32 @@ export function AgentPage() {
           <>
             {archived && (
               <StatusChip tone="neutral" icon={<Archive />}>
-                Archived
+                {tr("Archived")}
               </StatusChip>
             )}
             {canStart && (
               <Button variant="secondary" onClick={() => setStarting(true)}>
-                <Play className="size-3.5" aria-hidden /> Start
+                <Play className="size-3.5" aria-hidden /> {tr("Start")}
               </Button>
             )}
             {mine && !archived && (
               <Button
                 variant="ghost"
-                aria-label={`Edit ${agent.name}`}
+                aria-label={tr("Edit {agent}", { agent: agent.name })}
                 className="max-sm:hidden"
                 onClick={() => setEditing(true)}
               >
                 <Pencil className="size-3.5" aria-hidden />
-                Edit
+                {tr("Edit")}
               </Button>
             )}
             {canArchive && (
               <Button
                 variant="ghost"
                 aria-label={
-                  archived ? `Restore ${agent.name}` : `Archive ${agent.name}`
+                  archived
+                    ? tr("Restore {agent}", { agent: agent.name })
+                    : tr("Archive {agent}", { agent: agent.name })
                 }
                 className="max-sm:hidden"
                 onClick={() => void toggleArchived(organization.id, agent)}
@@ -178,7 +182,7 @@ export function AgentPage() {
                 ) : (
                   <Archive className="size-3.5" aria-hidden />
                 )}
-                {archived ? "Restore" : "Archive"}
+                {archived ? tr("Restore") : tr("Archive")}
               </Button>
             )}
             {/* On phones Edit and Archive are words in one menu, not two
@@ -191,7 +195,9 @@ export function AgentPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={`More actions for ${agent.name}`}
+                      aria-label={tr("More actions for {agent}", {
+                        agent: agent.name,
+                      })}
                       className="sm:hidden"
                     >
                       <MoreHorizontal className="size-4" aria-hidden />
@@ -201,7 +207,7 @@ export function AgentPage() {
                 <MenuContent align="end">
                   {mine && !archived && (
                     <MenuItem onSelect={() => setEditing(true)}>
-                      <Pencil className="size-3.5" aria-hidden /> Edit
+                      <Pencil className="size-3.5" aria-hidden /> {tr("Edit")}
                     </MenuItem>
                   )}
                   {canArchive && (
@@ -215,7 +221,7 @@ export function AgentPage() {
                       ) : (
                         <Archive className="size-3.5" aria-hidden />
                       )}
-                      {archived ? "Restore" : "Archive"}
+                      {archived ? tr("Restore") : tr("Archive")}
                     </MenuItem>
                   )}
                 </MenuContent>
@@ -235,7 +241,7 @@ export function AgentPage() {
               <AgentCrew agent={agent} editable={mine && !archived} />
             )}
             <Panel
-              title="Recent sessions"
+              title={tr("Recent sessions")}
               icon={<History />}
               count={own.length}
             >
@@ -261,12 +267,10 @@ export function AgentPage() {
               ) : (
                 agent.kind === "external" && (
                   <Panel
-                    title="Connection"
-                    empty={
-                      <>
-                        Managed by <Actor userId={agent.ownerId} size={16} />
-                      </>
-                    }
+                    title={tr("Connection")}
+                    empty={rich("Managed by {person}", {
+                      person: <Actor userId={agent.ownerId} size={16} />,
+                    })}
                   />
                 )
               ))}
@@ -283,7 +287,7 @@ export function AgentPage() {
             )}
           </div>
           <aside
-            aria-label={`About ${agent.name}`}
+            aria-label={tr("About {agent}", { agent: agent.name })}
             className="min-w-0 space-y-6"
           >
             <About agent={agent} usageVersion={usageVersion} />
@@ -325,7 +329,7 @@ function About({
     .filter(Boolean);
   const facts: [string, ReactNode][] = [
     [
-      "Owner",
+      tr("Owner"),
       <Actor
         key="owner"
         userId={agent.ownerId}
@@ -333,13 +337,15 @@ function About({
         className="shrink-0"
       />,
     ],
-    ...(agent.role ? ([["Role", agent.role]] as [string, ReactNode][]) : []),
-    ["Home", homeLabel(agent, directory)],
-    ["Kind", agentKindLabel(agent, runners)],
+    ...(agent.role
+      ? ([[tr("Role"), agent.role]] as [string, ReactNode][])
+      : []),
+    [trc("agent", "Home"), homeLabel(agent, directory)],
+    [tr("Kind"), agentKindLabel(agent, runners)],
     ...(model
       ? ([
           [
-            "Model",
+            tr("Model"),
             <span key="model" className="font-mono text-xs">
               {model}
             </span>,
@@ -348,50 +354,69 @@ function About({
       : []),
     ...(agent.kind === "runner"
       ? ([
-          ["Time limit", agent.maxWorkMinutes + " minutes"],
+          [
+            tr("Time limit"),
+            tr(
+              { one: "{count} minute", other: "{count} minutes" },
+              { count: agent.maxWorkMinutes },
+            ),
+          ],
           ...optionFacts(agent),
         ] as [string, ReactNode][])
       : []),
-    ["Access", agent.access === "read" ? "Read only" : "Read and write"],
+    [
+      tr("Access"),
+      agent.access === "read" ? tr("Read only") : tr("Read and write"),
+    ],
     ...((!projects || projects.length
       ? [
           [
-            "Projects",
-            projects ? projects.map((p) => p!.key).join(", ") : "Every project",
+            tr("Projects"),
+            projects
+              ? projects.map((p) => p!.key).join(", ")
+              : tr("Every project"),
           ],
         ]
       : []) as [string, ReactNode][]),
     ...(agent.kind === "runner" || agent.kind === "hosted"
       ? ([
           ...(agent.kind === "runner"
-            ? [["Without asking", <WithoutAsking key="asking" agent={agent} />]]
+            ? [
+                [
+                  tr("Without asking"),
+                  <WithoutAsking key="asking" agent={agent} />,
+                ],
+              ]
             : []),
           [
-            "Who starts",
+            tr("Who starts"),
             agent.shared
-              ? "Anyone"
-              : `Only ${owner?.name.split(" ")[0] ?? "its owner"}`,
+              ? tr("Anyone")
+              : tr("Only {name}", {
+                  name: owner?.name.split(" ")[0] ?? tr("its owner"),
+                }),
           ],
         ] as [string, ReactNode][])
       : []),
     ...(week?.total.calls
       ? ([
           [
-            `Last ${USAGE_DAYS} days`,
+            tr("Last {days} days", { days: USAGE_DAYS }),
             <span key="usage" className="tabular-nums">
               {formatUsage({
                 ...week.total,
                 turns: 0,
                 costUsd: week.total.costUsd ?? undefined,
               })}
-              {!!week.total.unpriced && ` · ${week.total.unpriced} unpriced`}
+              {!!week.total.unpriced &&
+                ` · ${tr({ one: "{count} unpriced", other: "{count} unpriced" }, { count: week.total.unpriced })}`}
             </span>,
           ],
         ] as [string, ReactNode][])
       : []),
   ];
   return (
-    <Panel title="About" icon={<Info />}>
+    <Panel title={tr("About")} icon={<Info />}>
       {agent.description && (
         <li className="px-3.5 py-3 text-[13px] leading-5">
           {agent.description}
@@ -462,7 +487,7 @@ function ClaimedWork({ agent }: { agent: AgentEntity }) {
     [claims, items, projects, agent.id],
   );
   return (
-    <Panel title="Claimed work" icon={<Hand />} count={held.length}>
+    <Panel title={tr("Claimed work")} icon={<Hand />} count={held.length}>
       {held.map(({ claim, item, project }) => {
         const key = identifier(project, item.number);
         return (
@@ -521,29 +546,45 @@ function firstSentence(text: string) {
   return text;
 }
 
-const targetNouns: Record<string, string> = {
-  sessionId: "session",
-  pullRequestId: "pull request",
-  claimId: "claim",
-  reviewId: "review",
-  threadId: "discussion",
-  suggestionId: "suggestion",
-  specificationId: "specification",
-  pageId: "page",
-  channelId: "channel",
-  projectId: "project",
-  agentId: "agent",
-  runnerId: "machine",
+const targetNouns: Record<string, Message> = {
+  sessionId: msg("session", "noun"),
+  pullRequestId: msg("pull request", "noun"),
+  claimId: msg("claim", "noun"),
+  reviewId: msg("review", "noun"),
+  threadId: msg("discussion", "noun"),
+  suggestionId: msg("suggestion", "noun"),
+  specificationId: msg("specification", "noun"),
+  pageId: msg("page", "noun"),
+  channelId: msg("channel", "noun"),
+  projectId: msg("project", "noun"),
+  agentId: msg("agent", "noun"),
+  runnerId: msg("machine", "noun"),
 };
+
+// Why a call did not work, in the words of its recorded category.
+const outcomes: Record<string, Message> = {
+  server: msg("Failed: server"),
+  external: msg("Failed: external"),
+  unauthorized: msg("Refused: unauthorized"),
+  forbidden: msg("Refused: forbidden"),
+  unavailable: msg("Refused: unavailable"),
+  not_found: msg("Refused: not found"),
+  validation: msg("Refused: validation"),
+  conflict: msg("Refused: conflict"),
+};
+const outcomeLabel = (outcome: string) =>
+  outcomes[outcome]
+    ? tr(outcomes[outcome])
+    : tr("Refused: {reason}", { reason: outcome.replaceAll("_", " ") });
 
 function WithoutAsking({ agent }: { agent: AgentEntity }) {
   return (
     <span>
       {agent.access === "read"
-        ? "Read files"
+        ? tr("Read files")
         : agent.runtimeMode === "full-access"
-          ? "Edit files and run commands"
-          : "Edit files, ask before commands"}
+          ? tr("Edit files and run commands")
+          : tr("Edit files, ask before commands")}
     </span>
   );
 }
@@ -564,7 +605,9 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
     if (target.field === "workItemId" || target.field === "key") {
       const item = items.find((i) => i.id === target.id);
       const project = item && projects.find((p) => p.id === item.projectId);
-      return item && project ? identifier(project, item.number) : "work item";
+      return item && project
+        ? identifier(project, item.number)
+        : trc("noun", "work item");
     }
     const channel =
       target.field === "channelId" ? channelById.get(target.id) : undefined;
@@ -572,7 +615,7 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
       ? channelLabel(
           channel,
           memberName,
-          (id) => agentById.get(id)?.name ?? "agent",
+          (id) => agentById.get(id)?.name ?? tr("agent"),
         )
       : target.field === "projectId"
         ? projects.find((p) => p.id === target.id)?.key
@@ -582,7 +625,8 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
             ? sessions.find((s) => s.id === target.id)?.title
             : undefined;
     if (name) return channel && channel.kind !== "direct" ? `#${name}` : name;
-    return targetNouns[target.field];
+    const noun = targetNouns[target.field];
+    return noun && trc("noun", noun);
   };
   const [calls, setCalls] = useState<AgentCall[] | null>(null);
   useEffect(() => {
@@ -606,43 +650,43 @@ function RecentActivity({ agent }: { agent: AgentEntity }) {
       // says so and an empty list does not read as an idle agent.
       title={
         agent.kind === "runner" || agent.kind === "hosted"
-          ? "Actions in Lictory"
-          : "Recent activity"
+          ? tr("Actions in Lictory")
+          : tr("Recent activity")
       }
       icon={<Activity />}
       count={calls.length}
     >
-      {calls.map((call) => (
-        <ListRow
-          key={call.id}
-          identifier={targetLabel(call.detail?.target) ?? undefined}
-          title={<span className="font-mono text-xs">{call.capability}</span>}
-          meta={
-            call.detail?.message ? (
-              // One line per call: the refusal's first sentence says what
-              // was refused and where a person does it; the rest (the rule
-              // and what the agent may do instead) is for the agent, and
-              // stays one hover or focus away.
-              <span title={call.detail.message} className="truncate">
-                {firstSentence(call.detail.message)}
-              </span>
-            ) : (
-              `${call.sessionId ? "A session's token" : call.tokenName} · ${call.durationMs} ms`
-            )
-          }
-          chips={
-            call.outcome === "ok" ? undefined : (
-              <StatusChip tone="danger">
-                {call.outcome === "server" || call.outcome === "external"
-                  ? "Failed"
-                  : "Refused"}
-                : {call.outcome.replaceAll("_", " ")}
-              </StatusChip>
-            )
-          }
-          time={call.at}
-        />
-      ))}
+      {calls.map((call) => {
+        const refusal = call.detail?.message && trServer(call.detail.message);
+        return (
+          <ListRow
+            key={call.id}
+            identifier={targetLabel(call.detail?.target) ?? undefined}
+            title={<span className="font-mono text-xs">{call.capability}</span>}
+            meta={
+              refusal ? (
+                // One line per call: the refusal's first sentence says what
+                // was refused and where a person does it; the rest (the rule
+                // and what the agent may do instead) is for the agent, and
+                // stays one hover or focus away.
+                <span title={refusal} className="truncate">
+                  {firstSentence(refusal)}
+                </span>
+              ) : (
+                `${call.sessionId ? tr("A session's token") : call.tokenName} · ${call.durationMs} ms`
+              )
+            }
+            chips={
+              call.outcome === "ok" ? undefined : (
+                <StatusChip tone="danger">
+                  {outcomeLabel(call.outcome)}
+                </StatusChip>
+              )
+            }
+            time={call.at}
+          />
+        );
+      })}
     </Panel>
   );
 }

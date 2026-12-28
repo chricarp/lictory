@@ -22,6 +22,7 @@ import {
 import { PullRequestEvidence } from "@lictory/platform/components/code/pull-request-evidence";
 import { PullRequestPanel } from "@lictory/platform/components/code/pull-request-panel";
 import { useCodePullRequest } from "@lictory/platform/components/code/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // The page of a pull request that delivers no item, or several: one that
 // delivers a single item opens that item's Changes, where its work is.
@@ -36,7 +37,7 @@ export function PullRequestPage() {
       router.push(paths.factorySession(org, session.id)),
     [router, org],
   );
-  const back = { label: "Back to Code", href: codePaths.index(org) };
+  const back = { label: tr("Back to Code"), href: codePaths.index(org) };
   const linked = [...new Set(pr?.links.map((l) => l.workItemId))];
   const item =
     linked.length === 1 ? items.find((i) => i.id === linked[0]) : undefined;
@@ -56,20 +57,20 @@ export function PullRequestPage() {
   if (!pr || (linked.length === 1 && view.status === "hydrating"))
     return (
       <div className="flex h-full flex-col">
-        <PageHeader title="Pull request" back={back} />
+        <PageHeader title={tr("Pull request")} back={back} />
         {complete && !pr ? (
           <MissingState
             illustration="search"
             headingLevel={2}
-            title="This pull request is unavailable"
+            title={tr("This pull request is unavailable")}
             action={
               <Button variant="secondary" render={<Link href={back.href} />}>
-                Back to Code
+                {tr("Back to Code")}
               </Button>
             }
           />
         ) : (
-          <LoadingState label="Loading the pull request" />
+          <LoadingState label={tr("Loading the pull request")} />
         )}
       </div>
     );
@@ -94,7 +95,7 @@ export function PullRequestPage() {
               className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground max-sm:size-8 max-sm:justify-center max-sm:px-0"
             >
               <span className="max-sm:sr-only">
-                Open on {providerLabels[pr.provider]}
+                {tr("Open on {host}", { host: providerLabels[pr.provider] })}
               </span>
               <ArrowUpRight className="size-3.5" aria-hidden />
             </a>

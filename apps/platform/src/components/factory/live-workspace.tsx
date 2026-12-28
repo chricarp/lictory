@@ -5,6 +5,7 @@ import type { SessionEntity } from "@lictory/core/factory/entities";
 import { Button, buttonClass } from "@lictory/ui/button";
 import { desktop } from "@lictory/platform/lib/desktop";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
 
 type Access = {
   available: boolean;
@@ -33,7 +34,14 @@ export function useWorkspaceAccess(session?: SessionEntity) {
       sessionId,
     }).then(
       (access) => {
-        if (live) setResult({ key, access });
+        if (live)
+          setResult({
+            key,
+            access: {
+              ...access,
+              reason: access.reason && trServer(access.reason),
+            },
+          });
       },
       () => {
         if (live)
@@ -41,8 +49,9 @@ export function useWorkspaceAccess(session?: SessionEntity) {
             key,
             access: {
               available: false,
-              reason:
+              reason: tr(
                 "Could not check workspace access. Reopen the task to try again.",
+              ),
               keepOpen: false,
             },
           });
@@ -78,7 +87,7 @@ export function LiveWorkspace({
       );
       setKeep(next.keepOpen);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The request failed. Try again.")));
     } finally {
       setBusy(false);
     }
@@ -96,7 +105,9 @@ export function LiveWorkspace({
           disabled={busy}
           onClick={() => void toggle()}
         >
-          {keep ? "Close when the agent finishes" : "Keep open for an hour"}
+          {keep
+            ? tr("Close when the agent finishes")
+            : tr("Keep open for an hour")}
         </Button>
         <a
           href={url}
@@ -106,7 +117,7 @@ export function LiveWorkspace({
         >
           <ExternalLink className="size-3.5" aria-hidden />
           {/* The desktop app has no tabs: Back returns to the item. */}
-          {desktop() ? "Open full size" : "Open in its own tab"}
+          {desktop() ? tr("Open full size") : tr("Open in its own tab")}
         </a>
       </div>
       {error && (
@@ -115,7 +126,7 @@ export function LiveWorkspace({
         </p>
       )}
       <iframe
-        title="Live workspace"
+        title={tr("Live workspace")}
         sandbox="allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox"
         allow="clipboard-read; clipboard-write"
         className="min-h-0 w-full flex-1 border-0"

@@ -2,11 +2,14 @@ import { useState } from "react";
 import { Loader2, TriangleAlert } from "lucide-react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { CodeWriteEntity } from "@lictory/core/code/entities";
+import { summaryText } from "@lictory/core/code/write-summary";
 import { codeWrite } from "@lictory/core/contracts/state-machines";
 import { cn } from "@lictory/core/lib/utils";
 import { Button } from "@lictory/ui/button";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { message } from "@lictory/platform/components/code/parts";
+import { rich } from "@lictory/core/i18n/rich";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // A change Lictory is sending to a code host, or one that failed: what it
 // does, its state and the host's reason, with retry and cancel where the
@@ -54,18 +57,32 @@ export function WriteStatus({
           />
         )}
         <span className="min-w-0 flex-1">
-          {write.summary}
+          {failed
+            ? rich("{action} <status>failed</status>", {
+                action: summaryText(write),
+                status: (text) => (
+                  <span className="text-muted-foreground">{text}</span>
+                ),
+              })
+            : summaryText(write)}
           <span className="text-muted-foreground">
-            {failed
-              ? " failed"
-              : write.status === "sending"
-                ? " · sending"
-                : write.attempts > 0
-                  ? " · retrying"
-                  : " · queued"}
-            {write.performedVia
-              ? ` · ${write.performedVia} via ${memberName(write.requestedById)}`
-              : ""}
+            {!failed &&
+              ` · ${
+                write.status === "sending"
+                  ? tr("sending")
+                  : write.attempts > 0
+                    ? tr("retrying")
+                    : tr("queued")
+              }`}
+            {write.performedVia &&
+              ` · ${tr("{agent} via {person}", {
+                agent:
+                  // The one who may not be named here; a name is never translated.
+                  write.performedVia === "An agent"
+                    ? tr("An agent")
+                    : write.performedVia,
+                person: memberName(write.requestedById),
+              })}`}
           </span>
         </span>
         {codeWrite.allows(write.status, "retry") && (
@@ -75,7 +92,7 @@ export function WriteStatus({
             className="h-6"
             onClick={() => act("retryCodeWrite")}
           >
-            Retry
+            {tr("Retry")}
           </Button>
         )}
         {codeWrite.allows(write.status, "cancel") && (
@@ -85,7 +102,7 @@ export function WriteStatus({
             className="h-6"
             onClick={() => act("cancelCodeWrite")}
           >
-            Cancel
+            {tr("Cancel")}
           </Button>
         )}
       </div>
@@ -96,7 +113,7 @@ export function WriteStatus({
             failed ? "text-destructive" : "text-muted-foreground",
           )}
         >
-          {write.lastError}
+          {trServer(write.lastError)}
         </p>
       )}
       {error && (

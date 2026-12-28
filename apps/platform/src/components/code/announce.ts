@@ -4,6 +4,7 @@ import type {
   CodePullRequestEntity,
 } from "@lictory/core/code/entities";
 import { useAnnounce } from "@lictory/platform/components/shell/announcer";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
 
 // What a surface knows about a pull request: the full page knows each
 // check run and who merged; an item's Code panel knows the summary.
@@ -15,7 +16,8 @@ export type PullRequestSnapshot = {
   checks: CodeChecks["state"];
   failing: readonly string[];
   head: string;
-  // "by Autopilot · policy set by Ada", or null when unknown.
+  // In the reader's language: "by Autopilot · policy set by Ada", or null
+  // when unknown.
   mergedBy: string | null;
   // The person on the page asked for the merge themselves.
   mergedByMe: boolean;
@@ -32,23 +34,36 @@ export function pullRequestAnnouncements(
   if (previous.checks !== next.checks || previous.head !== next.head) {
     const key = `pr:${next.id}:${next.head}:checks:${next.checks}`;
     if (next.checks === "success")
-      said.push({ key, text: `Checks passed on ${next.name}` });
+      said.push({
+        key,
+        text: tr("Checks passed on {pullRequest}", { pullRequest: next.name }),
+      });
     else if (next.checks === "failure")
       said.push({
         key,
-        text: `Checks failed on ${next.name}${next.failing.length ? `: ${next.failing.join(", ")}` : ""}`,
+        text: next.failing.length
+          ? tr("Checks failed on {pullRequest}: {checks}", {
+              pullRequest: next.name,
+              checks: next.failing.join(", "),
+            })
+          : tr("Checks failed on {pullRequest}", { pullRequest: next.name }),
       });
   }
   if (previous.state !== next.state) {
     const key = `pr:${next.id}:${next.state}`;
-    const name = capital(next.name);
+    const pullRequest = capital(next.name);
     if (next.state === "merged" && !next.mergedByMe)
       said.push({
         key,
-        text: `${name} merged${next.mergedBy ? ` ${next.mergedBy}` : ""}`,
+        text: next.mergedBy
+          ? tr("{pullRequest} merged {by}", { pullRequest, by: next.mergedBy })
+          : tr("{pullRequest} merged", { pullRequest }),
       });
     else if (next.state === "closed")
-      said.push({ key, text: `${name} closed without merging` });
+      said.push({
+        key,
+        text: tr("{pullRequest} closed without merging", { pullRequest }),
+      });
   }
   return said;
 }
@@ -72,9 +87,9 @@ export function pullRequestSnapshot(
       .map((run) => run.name),
     head: pr.headSha,
     mergedBy: byPolicy
-      ? `by ${pr.mergedVia}`
+      ? trc("merged", "by {name}", { name: trServer(pr.mergedVia ?? "") })
       : pr.mergedByLogin
-        ? `by ${pr.mergedByLogin}`
+        ? trc("merged", "by {name}", { name: pr.mergedByLogin })
         : null,
     mergedByMe: !byPolicy && pr.mergeRequestedById === userId,
   };

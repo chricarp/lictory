@@ -6,6 +6,7 @@ import type {
   SessionBriefingRecord,
 } from "@lictory/core/factory/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // What a session's briefing carried, as its "What Forge was told" row
 // records it: the role and home, the steering version, the exact Context
@@ -23,7 +24,8 @@ export function isBriefing(value: unknown): value is SessionBriefingRecord {
   );
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const notesText = (count: number) =>
+  tr({ one: "{count} note", other: "{count} notes" }, { count });
 
 // One line: "Developer · 2 Context entries · 4 notes". The opened row says
 // which version of the steering it had.
@@ -31,10 +33,11 @@ export function briefingLine(briefing: SessionBriefingRecord) {
   return [
     briefing.role,
     briefing.context.length &&
-      (briefing.context.length === 1
-        ? "1 Context entry"
-        : `${briefing.context.length} Context entries`),
-    briefing.noteIds.length && plural(briefing.noteIds.length, "note"),
+      tr(
+        { one: "{count} Context entry", other: "{count} Context entries" },
+        { count: briefing.context.length },
+      ),
+    briefing.noteIds.length && notesText(briefing.noteIds.length),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -68,39 +71,54 @@ export function BriefingSummary({
       live = false;
     };
   }, [canReadMemory, organization.id, agent, ids]);
+  const entries = briefing.context.map((c) => {
+    const entry = {
+      scope: c.scopeName,
+      title: c.title,
+      version: c.version,
+    };
+    return c.truncated
+      ? tr("{scope}: {title} (v{version}, shortened)", entry)
+      : `${entry.scope}: ${entry.title} (v${entry.version})`;
+  });
+  if (entries.length && briefing.contextOmitted)
+    entries.push(
+      tr(
+        { one: "{count} left out", other: "{count} left out" },
+        { count: briefing.contextOmitted },
+      ),
+    );
   const facts: [string, string][] = [
-    ...(briefing.role ? ([["Role", briefing.role]] as [string, string][]) : []),
+    ...(briefing.role
+      ? ([[tr("Role"), briefing.role]] as [string, string][])
+      : []),
     [
-      "Home",
+      trc("agent", "Home"),
       briefing.home.scope === "organization"
-        ? "Organization"
+        ? tr("Organization")
         : briefing.home.name,
     ],
     [
-      "Steering",
+      tr("Steering"),
       briefing.steeringVersion > 0
-        ? `Version ${briefing.steeringVersion}`
-        : "None",
+        ? tr("Version {version}", { version: briefing.steeringVersion })
+        : trc("feminine", "None"),
     ],
+    [tr("Context"), entries.join("; ") || tr("None")],
     [
-      "Context",
-      briefing.context.length
-        ? briefing.context
-            .map(
-              (c) =>
-                `${c.scopeName}: ${c.title} (v${c.version}${c.truncated ? ", shortened" : ""})`,
-            )
-            .join("; ") +
-          (briefing.contextOmitted
-            ? `; ${briefing.contextOmitted} left out`
-            : "")
-        : "None",
-    ],
-    [
-      "Memory",
+      tr("Memory"),
       briefing.noteIds.length
-        ? `${plural(briefing.noteIds.length, "note")}${briefing.notesOmitted ? ` (${briefing.notesOmitted} older left out)` : ""}`
-        : "None",
+        ? notesText(briefing.noteIds.length) +
+          (briefing.notesOmitted
+            ? ` (${tr(
+                {
+                  one: "{count} older left out",
+                  other: "{count} older left out",
+                },
+                { count: briefing.notesOmitted },
+              )})`
+            : "")
+        : trc("feminine", "None"),
     ],
   ];
   return (
@@ -120,15 +138,16 @@ export function BriefingSummary({
               {notes.map((note) => (
                 <li key={note.id} className="break-words whitespace-pre-wrap">
                   {note.content}
-                  {note.retiredAt && " (retired since)"}
+                  {note.retiredAt && ` ${tr("(retired since)")}`}
                 </li>
               ))}
             </ul>
           )
         ) : (
           <p className="text-xs text-muted-foreground">
-            Memory notes are private to the agent&apos;s owner and
-            administrators.
+            {tr(
+              "Memory notes are private to the agent's owner and administrators.",
+            )}
           </p>
         ))}
     </div>

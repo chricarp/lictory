@@ -3,12 +3,13 @@ import {
   type RunnerEntity,
 } from "@lictory/core/factory/entities";
 import { harnessLabels } from "@lictory/core/factory/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // Session states moved to the shared vocabulary (lib/session-state.ts); these
 // re-exports keep the Factory's imports working.
 export {
   activeStatuses,
-  statusLabels,
+  statusLabel,
   statusMeaning,
   statusTone,
 } from "@lictory/platform/lib/session-state";
@@ -19,9 +20,9 @@ export function engineLabel(
 ) {
   return agent.harness
     ? (harnessLabels[agent.harness] ?? agent.harness)
-    : "External";
+    : tr("External");
 }
 
 export const osLabel = (os: string) =>
   ({ linux: "Linux", darwin: "macOS", win32: "Windows" })[os] ??
-  (os || "Unknown");
+  (os || tr("Unknown"));
