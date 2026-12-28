@@ -40,4 +40,4 @@ Review the [upgrade procedure](https://docs.lictory.com/self-hosting/upgrades.md
 
 ## Exit codes
 
-0 means the command succeeded. Check health separately. 1 means failure. 3 means an administrator already exists. 10 from upgrade check means an update exists. 64 means bad or incomplete input. 65 protects settings. 75 means restore found a deployment lock. 130 means interrupted. Inspect actual state before repeating any write.
+0 means the command succeeded. Check health separately. 1 means failure. 3 means an administrator already exists. 10 from upgrade check means an update exists. 64 means bad or incomplete input. 65 protects settings. 75 means a deployment or settings lock is busy. 130 means interrupted. Inspect actual state before repeating any write.

@@ -432,7 +432,7 @@ void test("the CLI refuses invalid input before touching the server", (t) => {
     ],
     [["install", "--http-port", "70000"], /--http-port: a port number/],
     [["install", "--smtp-password", "it's"], /must not contain a single quote/],
-    [["install", "--json"], /Unknown option for lictory install: --json/],
+    [["install", "--json"], /install --json requires --plan/],
     [["install", "--host"], /--host needs a value/],
     [["status", "--env", "../production"], /--env: use lowercase letters/],
     [["upgrade", "latest"], /version: a release version/],
@@ -2732,7 +2732,13 @@ void test(
       { LICTORY_OIDC_CLIENT_SECRET: "private-test-value" },
     );
     assert.equal(result.status, 64, result.stderr);
-    const plan = JSON.parse(result.stdout);
+    const parsePlan = (output: string) =>
+      JSON.parse(output) as {
+        ready: boolean;
+        missing: string[];
+        changedKeys: string[];
+      };
+    const plan = parsePlan(result.stdout);
     assert.equal(plan.ready, false);
     assert.deepEqual(plan.missing, [
       "host",
@@ -2752,7 +2758,7 @@ void test(
     assert.equal(existsSync(join(home, ".env")), false);
     const complete = f.lictory([...acmeInstall, "--plan", "--json"]);
     assert.equal(complete.status, 0, complete.stderr);
-    assert.equal(JSON.parse(complete.stdout).ready, true);
+    assert.equal(parsePlan(complete.stdout).ready, true);
     assert.equal(existsSync(join(home, ".env")), false);
     assert.equal(f.lictory([...acmeInstall, "--json"]).status, 64);
     assert.equal(existsSync(join(home, ".env")), false);
@@ -2772,7 +2778,7 @@ void test(
     ]);
     assert.equal(changes.status, 0, changes.stderr);
     assert.ok(
-      JSON.parse(changes.stdout).changedKeys.includes("LICTORY_SIGNUP_MODE"),
+      parsePlan(changes.stdout).changedKeys.includes("LICTORY_SIGNUP_MODE"),
     );
     assert.equal(readFileSync(file, "utf8"), before);
     assert.deepEqual(readdirSync(home), files);
