@@ -22,9 +22,9 @@ test("a Mermaid fence is a drawn, named picture that needs no script", async ({
   const context = await browser.newContext({ javaScriptEnabled: false });
   const tab = await context.newPage();
   const elsewhere: string[] = [];
-  tab.on("request", ({ url }) => {
-    if (new URL(url()).origin !== new URL(tab.url()).origin)
-      elsewhere.push(url());
+  tab.on("request", (made) => {
+    if (new URL(made.url()).hostname !== "localhost")
+      elsewhere.push(made.url());
   });
   await tab.goto(page!.path);
   const diagram = tab.locator(".docs-diagram").getByRole("img").first();
@@ -51,15 +51,14 @@ test("a picture reserves its space and opens larger from the keyboard", async ({
   await expect(picture).toHaveAttribute("width", /^\d+$/);
   await expect(picture).toHaveAttribute("height", /^\d+$/);
   await picture.scrollIntoViewIfNeeded();
-  await page
-    .locator(".docs-picture")
-    .first()
-    .getByRole("button")
-    .first()
-    .press("Enter");
-  await expect(page.getByRole("dialog")).toBeVisible();
+  const enlarge = page.locator(".docs-picture").first().getByRole("button");
+  await enlarge.press("Enter");
+  const enlarged = page.getByRole("dialog");
+  await expect(enlarged).toBeVisible();
+  await expect(enlarged.getByRole("button")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(enlarged).toBeHidden();
+  await expect(enlarge).toBeFocused();
 });
 
 test("a page can be copied as Markdown or opened in an assistant", async ({

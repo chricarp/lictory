@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 // A long page with nested sections, whatever they are called.
-const path = "/factory/machines";
+const path = "/integrations/code-hosts";
 
 test("page contents follow scrolling and nested sections are indented", async ({
   page,

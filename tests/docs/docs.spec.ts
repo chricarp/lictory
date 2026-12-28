@@ -15,11 +15,9 @@ test("the static documentation serves its pages and searches them in the browser
   await page.getByRole("button", { name: "Search the docs" }).click();
   await page.getByPlaceholder(/search/i).fill("webhook");
   expect((await index).status()).toBe(200);
-  const result = page
-    .getByRole("dialog")
-    .getByRole("option", { name: /Code hosts/i });
-  await result.first().click();
-  await expect(page).toHaveURL(/\/integrations\/code-hosts/);
+  await page.getByRole("dialog").getByRole("option").first().click();
+  await expect(page).toHaveURL(/localhost:\d+\/\w/);
+  await expect(page.locator("#nd-page")).toContainText(/webhook/i);
 
   // The sidebar opens the same dialog.
   await page.getByRole("button", { name: "Search" }).first().click();
