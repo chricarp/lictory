@@ -809,6 +809,14 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
   font-weight: 550;
 }
 
+/* The bar with the contents on a narrow screen: the layout makes room for it
+   only as its own child, and here it is inside its landmark. */
+@media (max-width: 1279px) {
+  #nd-docs-layout:has(> nav > [data-toc-popover]) {
+    --fd-toc-popover-height: 2.5rem;
+  }
+}
+
 /* ---- Previous and next ---- */
 .docs-turn {
   display: flex;

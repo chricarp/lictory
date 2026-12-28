@@ -57,6 +57,10 @@ test("mobile page contents navigate to a nested section and close", async ({
     (await heading.textContent())!,
   ];
   const trigger = page.locator("[data-toc-popover-trigger]");
+  // The bar stands above the title, not on it.
+  const bar = (await trigger.boundingBox())!;
+  const top = (await page.locator("h1").boundingBox())!.y;
+  expect(top).toBeGreaterThan(bar.y + bar.height);
   await trigger.click();
   await page
     .locator("[data-toc-popover-content]")
