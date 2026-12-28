@@ -1,168 +1,69 @@
 ---
-title: Writing together
-description: The live editor - its toolbar and menus, mentions and page links, other people's cursors, and exactly what "Saved" and "Offline" mean.
+title: Write pages
+description: Write a page with your team in one live draft, show live work in it, and comment on the text.
 ---
 
-A **live draft** is a shared working copy that everyone allowed to edit
-changes at the same time. Main has one in a
-[Direct space](/spaces/publishing#direct-spaces); every branch has its own
-([branches](/spaces/branches)).
+![Two people in one live draft: the line under the title says Saved, Unpublished changes and Dev Patel is editing, and Dev Patel's cursor is in the text](/screenshots/detail-page-live-draft.webp)
 
-The editor, toolbar, `/`, `#` and `[[` pickers, chips and shortcuts are the
-same as for specifications, descriptions, discussions and decisions
-([the specification editor](/specifications/editor)). A page stores a rich
-document; a specification stores Markdown.
+## Create a page
 
-## Open the editor
+1. In the space, choose **New page**. To nest it, choose **New subpage** in the **⋯** menu of the page above it.
+2. Enter a **Title** and pick a template under **Start from**.
+3. Choose **Create page**. This publishes the first version, also in a Reviewed space.
 
-In a Direct space, choose **Edit** (or **Edit unpublished draft** when
-changes are waiting). On a branch you author or collaborate on, the page
-opens in its draft. **Close editor** returns to the published page; the
-draft stays saved.
+![The New page dialog with Blank and six templates: Product requirements, Design doc, Runbook, Decision record, Retrospective and Sprint notes](/screenshots/spaces-page-templates.webp)
 
-![Two people in the live draft of Capture retry design: the status line “Live draft · based on v1 · Saved · Unpublished changes” with Dev Patel is editing, the toolbar, Dev Patel’s named caret in the text, and Close editor and Publish](/screenshots/spaces-live-editor.webp)
+You cannot add templates of your own.
 
-The line under the title shows:
+Drag pages in the tree to reorder or nest them, or use **Move…** from the keyboard. A page stays in its space, and links to it keep working. **Archive** hides a page and its subpages until someone restores them; pages are never deleted.
 
-- **Live draft · based on v2** on main, or **Draft of _branch_** on a branch;
-  the version link opens the version the draft started from.
-- The **save state** (see [below](#saved-means-stored)).
-- **Unpublished changes** (main) or **Uncommitted changes** (a branch) when
-  the draft holds edits that are not yet a version, otherwise **No
-  unpublished changes** or **All changes committed**.
-- Who else has it open (_Dev Patel is editing_).
+## Write together
 
-## Write
+Choose **Edit** to open the live draft. Everyone with edit access writes in the same draft, and **Undo** reverts only your own changes. In a Reviewed space, [start a branch](/spaces/branches#send-a-change-for-review) instead.
 
-Type directly, use Markdown shortcuts (`#` and a space for a heading, `-` for
-a list, `[ ]` for a task, `>` for a quote, three backticks for code), or
-type `/` for any block: text styles, lists, quote, code block, table,
-divider, image, and the work blocks **Decision** and **Work list**
-([blocks](/spaces/blocks)). The title is part of the draft and is published
-with the content. From the title, Enter or Arrow Down moves into the page.
+| Type | To insert                                                                                    |
+| ---- | -------------------------------------------------------------------------------------------- |
+| `/`  | A heading, list, table, image, **Decision** or **Work list**                                 |
+| `#`  | A work item                                                                                  |
+| `[[` | A link to another page. Press `Shift Enter` to pin the version that is published now.        |
 
-### The toolbar
+The line under the title says where your text is:
 
-| Control                                  | What it does                                                                                             |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Undo, Redo                               | Undo or redo **your own** changes; other editors' changes are theirs                                     |
-| **Text style**                           | The current block's style: Text, Heading 1-3, Bulleted list, Numbered list, Task list, Quote, Code block |
-| Bold, Italic, Strikethrough, Inline code | Inline marks                                                                                             |
-| **Link**                                 | Add a link to the selection, or edit the link under the cursor                                           |
-| **Insert**                               | Table, Divider, Image, Work item, Link to a page, Decision                                               |
-| **Table**                                | Appears inside a table: Add row below, Add column after, Delete row, Delete column                       |
-| **Comment on selection**                 | Starts a discussion on the selected text (see [comments](/spaces/comments))                              |
+| You see                                   | Your text is                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| **Saved**                                 | On the server, visible to the other editors. Readers do not see it yet.         |
+| **Offline — changes kept on this device** | Only in this tab. Closing the tab loses it.                                     |
+| **Unpublished changes**                   | In the draft, and different from the page. [Publish it](/spaces/branches).      |
 
-The toolbar is one stop in the Tab order: Arrow Left and Right, Home and End
-move between its controls. On a phone it is one scrolling row.
+## Show live work
 
-### Keyboard shortcuts
+A page reads the current state of work each time someone opens it.
 
-| Shortcut           | Action                                   |
-| ------------------ | ---------------------------------------- |
-| Mod+B, Mod+I       | Bold, italic                             |
-| Mod+Shift+S        | Strikethrough                            |
-| Mod+E              | Inline code                              |
-| Mod+Z, Mod+Shift+Z | Undo, redo                               |
-| Mod+Alt+M          | Comment on the selection                 |
-| `/`, `#`, `[[`     | Insert a block, a work item, a page link |
-| Shift+Enter        | In the `[[` picker: pin the version      |
+![A live work list of the children of PAY-1: each row has the item's status, key, title, refinement state and estimate](/screenshots/detail-work-list.webp)
 
-_Mod_ is ⌘ on a Mac and Ctrl elsewhere.
+| Block      | Shows                                                                                              |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| Work item  | Status and title. Point at it for readiness, assignee and sprint.                                  |
+| Page link  | The current title, or _Unavailable page_ to people who cannot open it.                             |
+| Decision   | The conclusion recorded on a work item, and whether it was withdrawn since.                        |
+| Work list  | An epic's items, a sprint, a label, or the items on this page. Old versions of the page also show today's items. |
 
-### Work items, page links and decisions
+## Comment on the text
 
-- Type `#` (or **Insert → Work item**) and pick an item you can see. Readers
-  see a live chip with key, title and status, and a card with refinement
-  state, readiness, assignee and sprint, as they can see the item then.
-- Type `[[` (or **Insert → Link to a page**) and pick a page you can read.
-  The link shows its current title, or _Unavailable page_ to readers who
-  cannot open it. `Shift Enter` (or **Pin this version**) cites the version
-  published now: the chip shows `vN` and says when a newer one exists.
-- Type `/` and choose **Decision** (or **Insert → Decision**) to show a
-  decision recorded on a work item: **Find a decision…**, then Enter. Alone
-  on its line it becomes a card; inside a sentence, a chip.
-- Type `/` and choose **Work list** for a live list of work items.
+Select text and choose **Comment**, or press `Ctrl Alt M` (`⌘ ⌥ M` on a Mac). This needs **Can comment** access.
 
-Keep typing to narrow a picker: Arrow Up and Down choose, Enter or Tab
-inserts, Escape closes. See [blocks and chips](/spaces/blocks) for what each
-reader sees.
+![A comment on the words 02:00 UTC: the passage is tinted and the discussion opens beside the page](/screenshots/detail-page-comment.webp)
 
-### Images
+- A comment follows its text. If the text is deleted, the comment keeps the quote.
+- An open **Blocking** comment stops the page's pull requests from merging. It does not stop **Publish** in a Direct space.
+- Messages cannot be edited or deleted.
+- Comments on a branch are deleted [when it is merged or deleted](/spaces/branches#send-a-change-for-review).
 
-Paste, drop or choose an image (**Insert → Image**). Images are stored
-privately with the page's access. They need file storage on your
-installation; without it the editor says _Images are unavailable_.
+## If something goes wrong
 
-## Editing with others
-
-Everyone in a draft sees the others' named carets and selections, each in
-its own colour. Typing merges character by character; nobody's edit
-overwrites another's.
-
-Who may edit a draft:
-
-- main's draft in a Direct space: everyone with **edit** access to the space;
-- a branch's draft: its author and the collaborators they invited (see
-  [branches](/spaces/branches#collaborators)).
-
-Other readers see the published version or a branch's latest commit, never
-a half-typed draft.
-
-## "Saved" means stored
-
-| State                                     | What it means                                                                                                                                                                                 |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Connecting…**                           | The editor is joining the draft. You can type once it has the draft's current content.                                                                                                        |
-| **Saving…**                               | Your latest edits are on their way to the server.                                                                                                                                             |
-| **Saved**                                 | The server has stored every edit you made. Edits reach other editors only after they are stored, so what they see is never lost.                                                              |
-| **Offline — changes kept on this device** | The connection dropped. Your edits stay in this tab and are sent when it returns.                                                                                                             |
-| **Live editing unavailable**              | The editor could not reach the editing service. Reading, history and comments keep working. See [troubleshooting](/self-hosting/troubleshooting#live-editing-unavailable-on-pages-in-spaces). |
-
-**Saved** does not mean published. Readers see a change only after someone
-**publishes** it (main) or it is **committed** and merged (a branch). See
-[publishing](/spaces/publishing).
-
-## Offline, honestly
-
-Lictory keeps what you type through short interruptions, but it is not an
-offline editor:
-
-- **A dropped connection** keeps your edits in the open tab and sends them
-  on reconnect, merged with others' edits. The tab warns before closing with
-  unsaved edits.
-- **Closing the tab or browser while offline** loses unsaved edits. Wait for
-  **Saved** before closing.
-- **No cold start offline.** Opening a page needs a connection, and typing
-  starts once the editor has joined the draft.
-
-<Callout title="Keep the tab open while offline" type="warn">
-  Offline edits live only in the open tab. If it closes before the connection
-  returns, they are lost.
-</Callout>
-
-## When the draft is replaced
-
-Some actions replace a draft's content as a whole: [restoring a
-version](/spaces/history#restore-a-version), [syncing a branch with
-main](/spaces/branches#sync-a-branch-with-main) or merging a pull request into
-it. Everyone editing moves to the new content; nothing of the old draft is
-silently mixed in.
-
-Edits the server had not stored are kept: _This page was replaced while you
-had unsaved changes. Your text is kept on this device._ offers:
-
-- **Copy text** to paste it wherever you like;
-- **Insert at end** to add it to the current draft as an ordinary edit;
-- **Discard** to let it go.
-
-Leaving the editor before your last edits were stored shows the same notice,
-worded _The editor closed before some of your changes were saved_. The kept
-text stays in this browser, for your account only, until you use or discard
-it, and is removed when you sign out.
-
-The editor also closes with _Sign in again to keep editing this page._ after
-your session ended, or _You no longer have access to edit this draft._ when
-your access was removed. Removed access refuses the next save at once and
-closes the editor when the editing service hears of it, or at its next check
-of every connection (every 30 seconds).
+| You see                                                        | Do this                                                                                                                             |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **Live editing unavailable**                                   | You can still read and comment. Ask whoever runs your server to follow [troubleshooting](/self-hosting/troubleshooting).            |
+| _This page was replaced while you had unsaved changes_         | Someone restored a version or merged into this draft. Choose **Insert at end** or **Copy text** before you sign out.                 |
+| _You no longer have access to edit this draft_                 | Ask an administrator of the space for **Can edit**.                                                                                 |
+| _Images are unavailable_                                       | Your server has no [file storage](/self-hosting/configuration).                                                                     |

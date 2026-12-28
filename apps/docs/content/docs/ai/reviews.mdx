@@ -1,226 +1,83 @@
 ---
-title: AI reviews
-description: Ask Lictory Intelligence to assess a specification, act on its findings with corrective pull requests, and review every commit of a pull request.
+title: AI reviews and context
+description: Let Lictory Intelligence look for gaps in specifications, using the rules your team writes down.
 ---
 
-Lictory Intelligence reviews specifications the way a refinement session
-would, looking for missing information, ambiguity, contradictions and
-untestable behavior. A review is a **check**, like CI on code: it never
-approves, and people decide what to do with each finding.
+![An assessment of a work item: its score and filters, and a finding with a severity, a question, the quoted evidence and a proposed change](/screenshots/detail-ai-findings.webp)
 
-There are two kinds:
+An AI review is a check. It never approves anything, and a finding changes nothing until a person acts on it.
 
-- an **assessment** of a work item, its parent items and its child items,
-  started by a person;
-- the **Lictory Intelligence review** of a pull request, a Lictory Action
-  that can run on every commit.
+## Check a work item
 
-## When to use it
+You need a discipline that can request reviews or write specifications.
 
-- Before you request reviews, to catch the gaps reviewers would raise.
-- When a specification grew through many edits and nobody has reread it
-  whole.
-- On every pull request, for consistent first-pass feedback before people
-  review.
-- As a [readiness check](#as-a-readiness-check), beside the approvals your
-  project requires.
+1. Open the item, press `Ctrl J` (`⌘ J` on a Mac) and choose **Assess**.
+2. Choose **Open findings**.
+3. Act on the findings that matter, and ignore the rest.
 
-## Assess a work item
+| To                              | Choose                                                                                                     |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Ask your team the question      | **Ask the team**. It opens a discussion on the item.                                                       |
+| Fix the text                    | Tick the findings, then **Propose a corrective change**. It opens a pull request that people review.       |
+| Check a newer revision          | **Run a new review**. An **Outdated** review cannot open pull requests.                                    |
 
-<Steps>
-<Step>
+The score rates how complete the text reads. It does not say that the item is ready.
 
-### Start the assessment
+## Check every pull request
 
-Open the work item and open Litto (**Ask Litto** or `Ctrl J` / `⌘ J`). Under
-**Assess PAY-2**, choose **Assess**. You need a discipline in the project
-that can request reviews or edit specifications.
+A project administrator chooses the policy under **Project settings → Pull requests**.
 
-The item header shows **Assessing…**, then the number of concerns, such as
-**2 AI concerns**.
+| Policy                 | What happens                                                                                       |
+| ---------------------- | -------------------------------------------------------------------------------------------------- |
+| **On request**         | A review runs when someone starts it.                                                              |
+| **Advisory** (default) | Every new commit is reviewed. Findings do not stop a merge.                                        |
+| **Required**           | A merge waits for a review of the latest commit. Blocker findings open blocking discussions.       |
 
-</Step>
-<Step>
+Draft pull requests are not reviewed automatically. Findings appear in the **Checks** tab and as discussions. **Commit suggestion** adds the proposed text as your commit, and reviewers approve again.
 
-### Read the summary
+## Require a review before work starts
 
-The Litto panel shows the main concerns, the revision read and whether it is
-still current. Choose **Open findings** for the full review, **Talk it
-through** to discuss it with Litto, or **Assess again**.
+Under **Project settings → Definition of Ready**, choose **Require a Lictory Intelligence review** for an item type.
 
-</Step>
-<Step>
+- Only a review of the current revision counts.
+- The type must also require a person's decision, so AI alone never makes an item ready.
+- If the check is wrong, anyone with a discipline in the project can choose **Override for this revision**. Lictory records who did.
 
-### Go through the findings
+## Write down your rules
 
-The review opens in the item, marked **Proposal · people decide**, with what
-it read:
+Context tells every review and agent session what your team already knows: terms, rules and conventions.
 
-- **Read revision N** and **Current** (or **Outdated**);
-- how many items it read;
-- an **AI text assessment** score out of 100: how complete and unambiguous
-  the text reads to the model, not a readiness verdict.
+![Intelligence context of a project: three notes, and a meter of how much of the character budget they use](/screenshots/detail-ai-context.webp)
 
-Filter by **Validations**, **Suggestions** or **Questions**. Each finding has
-a severity (**Blocker**, **Major**, **Minor**, **Note**) and can show:
+| Scope             | Set it in                                        | Who can change it                         |
+| ----------------- | ------------------------------------------------ | ----------------------------------------- |
+| Organization      | **Organization settings → Lictory Intelligence** | Organization administrators               |
+| Project or team   | **Project settings → Intelligence context**      | Project and organization administrators   |
 
-- **Question**: what someone has to answer;
-- **Proposed**: the recommended change;
-- **Evidence**: the quoted text it rests on;
-- **Based on**: the [context entries](/ai/context) it relied on;
-- **Proposed change under “section”**: the exact edit, as a diff.
+1. Choose the scope, then **Write note** or **Upload document**.
+2. State one rule or term per note: "Every payment API is idempotent on the client's request ID."
 
-**What works** lists what the specification already does well.
+| Limit                 | Value                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| Entries               | 50 active entries per scope, 100,000 characters each                                           |
+| Documents             | 4 MB: PDF with text, Office, OpenDocument, RTF, EPUB, CSV, Markdown or plain text              |
+| Sent with a review    | 40,000 characters. Team entries go first, then project, then organization.                     |
+| Sent to an agent      | 12,000 characters                                                                              |
 
-</Step>
-<Step>
+- When entries disagree, team wins over project, and project over organization.
+- Every member can read all entries. Leave out what some must not see.
+- Your server converts documents to text and keeps the text, not the file. Edits keep earlier versions, and **Archive** stops an entry from being used.
 
-### Act on what matters
+## What reaches the AI provider
 
-- **Ask the team** turns a finding's question into a non-blocking discussion
-  on the item, quoting its evidence.
-- Select findings with a proposed change and choose **Propose a corrective
-  change** ([below](#fix-with-a-corrective-change)).
-- Ignore the rest. A finding changes nothing until someone acts on it.
+Content goes to the provider your administrator connected. Lictory never falls back to another one.
 
-</Step>
-</Steps>
+| Activity          | What is sent                                                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Review of an item | Specifications of the item, its parents and children, its status, estimates and relations, the start of its open discussions, and context   |
+| Review of a pull request | The same, and the changed lines                                                                                                      |
+| Litto             | Your messages, the page or text you are on, and what Litto reads for you                                                                    |
+| Draft proposals   | Your material, the project's disciplines, excerpts of related decisions and approved revisions, and context                                 |
+| Dictation         | Your voice, from your browser to the speech provider. Lictory does not store it.                                                            |
 
-### Fix with a corrective change
-
-Lictory Intelligence turns the selected changes into [proposed
-changes](/specifications/branches), one per affected item:
-
-1. Tick the findings to include (only findings with a proposed change).
-2. Choose **Propose a corrective change** (or **corrective changes** when the
-   findings cover several items).
-3. Each item shows **change sent for review**, or why it was not. A change is
-   not sent twice for the same review.
-
-The pull request applies exactly the selected changes, without asking the
-model again. Lictory Intelligence is its author, and you are invited to its
-branch as a collaborator. It is reviewed and merged like any other
-[pull request](/specifications/branches). Follow it from **Corrective pull
-request** beside the item in the review.
-
-### When the specification changes
-
-A new revision of any item the assessment read makes it **Outdated**: its
-findings may no longer apply, and corrective pull requests are disabled.
-Choose **Run a new review** to assess the current revision. Earlier reviews
-stay readable under **Earlier reviews**.
-
-## Review pull requests automatically
-
-The **Lictory Intelligence review** reads a pull request's change against the
-specification it changes and reports gaps, contradictions and ambiguity. It
-never changes the branch on its own.
-
-Each project chooses its policy in **Project settings → Pull requests → Lictory
-Intelligence on pull requests**:
-
-| Policy         | What happens                                                                               |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| **On request** | Runs only when someone starts it.                                                          |
-| **Advisory**   | Reviews every new commit. Findings inform; merge is not blocked.                           |
-| **Required**   | Merge waits for a review of the latest commit. Blocker findings open blocking discussions. |
-
-With **Advisory** or **Required**, it runs when the pull request is ready for
-review and on each new commit. Draft pull requests wait. A new commit cancels
-an unfinished run.
-
-### Read the results
-
-Open the pull request's **Checks** tab. Under **Checks**, the
-**Lictory Intelligence review** shows its state for the latest commit
-(queued, reviewing, failed, or **Out of date: reviewed an earlier commit**)
-and its runs. Each run shows the commit, who triggered it, when it started,
-how long it took, a **Summary**, **What the change gets right** and its
-findings as **Annotations**.
-
-The results also appear as discussions on the pull request: one summary, and
-one per finding, anchored to its text.
-
-- When a later run still sees an issue, it replies **Still present at
-  commit …** in the same discussion.
-- When an issue is gone, it says so and leaves resolving it to you.
-- Blocking discussions it opens under **Required** are like any other: you
-  can resolve them or mark them non-blocking.
-
-### Commit a suggestion
-
-A finding on the latest commit that proposes a change offers **Commit
-suggestion**, which adds a commit to the branch as you; reviewers then need
-to approve again. Suggestions from an earlier commit cannot be committed;
-re-run the review on the latest commit.
-
-### Run it again
-
-Choose **Run Lictory Intelligence review** (or **Re-run**) on the
-**Checks** tab, for example after a failure or when the policy is **On
-request**. A run in progress must finish first.
-
-## As a readiness check
-
-A project can require a clean review before an item is **Ready**. In
-**Project settings → Definition of Ready**, add **Require a Lictory
-Intelligence review** to a type and choose what fails it: **Lictory
-Intelligence found no blocker in the current revision**, or **no blocker or
-major finding**.
-
-- Only an assessment of the **current revision** counts. A new revision
-  needs a new assessment, like an approval.
-- The check appears among the item's readiness checks as **Automated check ·
-  Lictory Intelligence review**, with its score, model and time. It never
-  counts as a discipline's approval.
-- A type that requires it must also require a person's decision, so Lictory
-  Intelligence alone never makes an item Ready.
-- Anyone with a discipline in the project can choose **Override for this
-  revision** when the check is wrong, and **Withdraw override** later. Both
-  are recorded.
-
-See [readiness](/review/readiness) for the other checks.
-
-## What a review reads
-
-A review reads only what is in Lictory for the work it reviews, plus the
-[context entries](/ai/context) that apply:
-
-- the specifications of the reviewed items, their parents and children
-  (long ones truncated);
-- the first messages of their open discussions, their statuses, estimates and
-  relations;
-- for a pull request, the changed lines;
-- the organization, project and team context entries, within a size budget.
-
-It does not browse pages in Lictory Spaces or search the web; add knowledge
-reviews should always apply as a context entry. Findings name the entries
-they relied on, and the run records the exact versions it received.
-
-The model's output is checked before you see it. Findings about items it was
-not given are dropped. A proposed edit is kept only if it applies to the
-exact text reviewed. Lictory computes the score from the findings (100 minus
-a fixed weight per finding); the model never chooses it.
-
-## What to watch for
-
-- **A clean review is not an approval.** Required reviews and approvals
-  still decide.
-- **Outdated reviews mislead.** Check **Current** before you act on a
-  finding.
-- **A suggestion commit restarts approval.** It is a new commit; reviewers
-  must approve again.
-- **Failures say why.** A failed run names the cause (credentials, model,
-  rate limit, timeout). Fix it or wait, then run it again.
-
-## Tips
-
-- Assess before you request reviews, so reviewers spend their time on
-  decisions.
-- Use **Ask the team** for questions only a person can answer, instead of
-  asking Litto to guess.
-- Start projects on **Advisory**; switch to **Required** when the team
-  trusts the findings.
-- When the same finding keeps coming back, record the answer as a
-  [decision](/specifications/decisions) or add it to
-  [context](/ai/context).
+Lictory never sends live drafts, credentials or content you cannot read, and asks the provider not to store requests. The provider's own terms apply: see [privacy](/self-hosting/privacy).

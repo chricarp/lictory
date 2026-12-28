@@ -1,120 +1,64 @@
 ---
-title: How Work and Spaces connect
-description: The six ways pages and work items link to each other, who creates each link, and who can see it.
+title: Link pages and work
+description: Connect pages to work items, create items from page text, and keep pages beside the board.
 ---
 
-Pages in [Lictory Spaces](/spaces) and work items refer to each other: a
-runbook mentions the bug it prevents, a specification cites the design it
-follows, a sprint keeps its notes at hand. These **knowledge links** connect
-work and knowledge without copying either into the other.
+![The Knowledge section of PAY-2: an attached design, a runbook cited at version 1 with a newer version published, a page that mentions the item, and a page update in review](/screenshots/detail-item-knowledge.webp)
 
-Each link has one owner and one way of being made. None moves work, changes a
-page or grants access.
+_**Knowledge** on a work item lists the pages about it. **Work linked to this page**, under a page, lists the items._
 
-## The six links
+| You want to                                        | Do this                                                                                               |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Mention an item on a page                          | Type `#` in the page.                                                                                 |
+| Cite a page in a specification                     | Type `[[` in the specification.                                                                       |
+| Link a page that does not mention the item         | On the item, choose **Attach page** and a purpose: **Background**, **Design** or **Runbook**.         |
+| Turn page text into an item                        | Select the text and choose [**Create work item**](#create-work-from-page-text).                       |
+| Change a page because of the work                  | On the item, choose [**Propose page update**](#propose-a-page-update).                                |
+| Keep a page beside the board or a sprint           | Choose [**Context**](#keep-pages-beside-the-board).                                                   |
 
-| Link                       | What it records                                                       | Made by                                                                                                                              |
-| -------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Page reference**         | A page's published version mentions an item, a page or a decision     | Whoever publishes the page: `#`, `[[` or **Decision** in its text ([blocks](/spaces/blocks))                                         |
-| **Specification citation** | A revision of an item's specification cites a page, often one version | Whoever saves the revision: `[[` in the specification ([citations](/knowledge/in-work#pinned-citations-in-specifications))           |
-| **Attachment**             | A page belongs with an item, as background, design or runbook         | People who can change the item's properties: **Attach page** ([attach](/knowledge/in-work#attach-a-page))                            |
-| **Source**                 | An item was created from text on a page, with the exact quote         | Whoever creates the item with **Create work item** on a page ([work from page text](/knowledge/in-pages#create-work-from-page-text)) |
-| **Branch origin**          | A page branch was opened from an item's revision                      | Whoever chooses **Propose page update** on the item ([propose](/knowledge/in-work#propose-a-page-update))                            |
-| **Context link**           | A project, team or sprint keeps a page at hand                        | The project's planners: **Add page** in **Context** ([context pages](/knowledge/context-pages))                                      |
+- A mention counts once it is published or saved in a revision. Drafts and branches create no links.
+- A link gives nobody access. You see only pages you can read, and no sign of the others.
+- Everyone who can open an item reads the text you cite or copy into it, also from a Restricted space.
 
-Page references and citations follow what was written and change with it.
-The other four are made on purpose. Attachments and context links can be
-removed, with their history kept on the page. Sources and branch origins are
-written once and never change, so an item always knows which page version it
-came from.
+## Cite an exact version
 
-## Where you see them
+Press `Shift Enter` in the `[[` picker to pin the version you read. Reviewers then approve the specification against that text.
 
-- **On a work item**, the **Knowledge** section lists every page about it
-  that you can read, and the header counts them (**Knowledge 3**). Lists and
-  previews show the same count as **3 pages**. See
-  [pages in your work](/knowledge/in-work).
-- **Under a published page**, **Work linked to this page** lists the items
-  it mentions, was cited by, is attached to or was the source of, the page
-  updates proposed from work, and what keeps it as context. A project or
-  team space's home lists its **Linked work**. See
-  [work in your pages](/knowledge/in-pages).
-- **On the board, backlog, team backlogs and sprints**, the **Context**
-  control lists their context pages. See
-  [context pages](/knowledge/context-pages).
-- **On the Refinement view**, a **Knowledge** line shows the project's
-  spaces and what was published there recently.
+![A citation pinned to version 1 of a runbook: its card says version 2 is published and offers Compare in history](/screenshots/detail-pinned-citation.webp)
 
-![The Knowledge section of PAY-2: the attached design page Capture retry design, mentioned in its latest version and cited by revision 2; Missing refund runbook, cited at v1, with Newer version v2 published and Compare; Payments service, mentioned under Retry policy; and the page update Explain automatic capture retries to support, In review](/screenshots/knowledge-item.webp)
+A newer version of the page changes nothing in the specification. Moving the citation to it is an edit, so approvals are asked for again.
 
-## A link is visible only to readers of its page
+## Create work from page text
 
-You see a link only if you can read its page now. Work items are read by
-everyone in the organization; pages follow their space's
-[access](/spaces/access). So:
+1. On the published page, select the text and choose **Create work item**.
+2. Check the **Title**, **Project** and **Type**, then choose **Create work item**.
+3. In a Direct space, choose **Add to the page** to mention the new item in the draft. Publish when you are ready.
 
-- an item's **Knowledge** section lists only the pages you can read. Pages
-  you cannot read leave no row, no title and no count;
-- an attachment, a citation or a context link never lets anyone read a page
-  they could not read before. Attaching a page from a Restricted space to an
-  item shows it only to the people already named in that space;
-- a mention of an item on a page never lets the page's readers change the
-  item;
-- archived pages, and pages of archived spaces, drop out of every list until
-  they are restored.
+![The Create work item dialog: the title, the project and type, and a description that quotes the selected text with its page and version](/screenshots/detail-create-from-text.webp)
 
-Two things travel with the item because they are part of it: the words of
-its specification (including a citation's text) and anything copied into its
-title or description. When you create an item from page text, the dialog says
-the quote is copied and warns when the page is in a Restricted space.
+The item keeps the quote, up to 2,000 characters, and a link to that version of the page. Open tasks on a page have the same button. **Draft with Litto** in the dialog splits the text into [several proposals](/ai/litto#turn-notes-into-proposals).
 
-## References follow published versions
+## Propose a page update
 
-A page links to what its **published** version says. Live drafts, branches
-and pull requests are never indexed: a mention you type in a draft appears on
-the item when you publish, and one you write on a branch when the branch is
-merged into main. Restoring an older version changes the links with it.
-Earlier versions keep what they said in their own history.
+1. On the item, choose **Propose page update** and pick the page.
+2. Under **What changes**, name the change. Choose **Create branch and edit**.
+3. Write, then [send it for review](/spaces/branches#send-a-change-for-review).
 
-A specification links to what each **saved revision** says; every revision
-keeps its own citations, so an item knows which page versions its current
-revision cites and which only earlier revisions did.
+The item shows the state of the update until it is merged. You need edit access to the page's space.
 
-Pages and specifications never change each other's state:
+## Keep pages beside the board
 
-- Publishing a new version of a page never makes a specification's approval
-  outdated. A pinned citation keeps pointing at its version and shows that a
-  newer one exists.
-- Adopting a newer page version in a specification is an ordinary edit: it
-  creates a revision, and its approvals need another look like after any
-  material change ([approvals](/review/approvals)).
+**Context** on the board, the backlog and each sprint opens a short list of pages for the project, team or sprint.
 
-## What to watch for
+![The Context list on the board: one page of the project, one page of Sprint 1, Add page and Create sprint notes](/screenshots/detail-context-pages.webp)
 
-- **Unpublished means unlinked.** If an item does not list your page, check
-  that the mention is in the published version, not only in your draft or
-  branch.
-- **Citation text is item content.** The words of a `[[` citation are
-  visible to everyone who reads the item, even when the page is restricted.
+**Create sprint notes** publishes a page with the sprint's goal, a live list of its work and room for the retrospective. Project administrators, and members whose discipline can change item properties, manage these lists.
 
-## Tips
+## If something is missing
 
-- Cite pinned page versions in specifications, so reviewers approve against
-  the exact text you read.
-- Propose page updates from delivered work: the page's history then says
-  which item and revision changed it.
-- Give each sprint a context page, and attach runbooks to the items they
-  support.
-
-<Cards>
-  <Card title="Pages in your work" href="/knowledge/in-work">
-    The Knowledge section of a work item, attaching pages and proposing page
-    updates.
-  </Card>
-  <Card title="Work in your pages" href="/knowledge/in-pages">
-    Item chips, work linked to a page, and creating work from page text.
-  </Card>
-  <Card title="Context pages" href="/knowledge/context-pages">
-    Pages for the board, backlog, teams and sprints, and sprint notes.
-  </Card>
-</Cards>
+| You see                                    | Why, and what to do                                                                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| An item does not list your page            | The mention is still in a draft or on a branch. Publish or merge it.                                                          |
+| A colleague sees fewer pages than you      | They cannot read the other pages' space. Ask its administrator to [add them](/spaces#who-can-read-and-edit).                  |
+| No **Create work item** on selected text   | Close the editor first. If it is still missing, your [discipline](/organization) cannot write specifications or change items. |
+| No **Attach page**                         | Your discipline cannot change item properties.                                                                                |
