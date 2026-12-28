@@ -1,4 +1,5 @@
 import type { SpacePublishing } from "@lictory/core/contracts/protocol";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // How history names the reviewers recorded on a merge commit. "Approved" is
 // a claim about the space's policy: only Reviewed spaces require approvals
@@ -21,6 +22,14 @@ export function commitReview(
   if (!approverNames.length) return null;
   const names = approverNames.join(", ");
   return publishing === "reviewed"
-    ? { badge: "Approved", line: `Approved by ${names}`, approved: true }
-    : { badge: "Reviewed", line: `Reviewed by ${names}`, approved: false };
+    ? {
+        badge: trc("feminine", "Approved"),
+        line: tr("Approved by {names}", { names }),
+        approved: true,
+      }
+    : {
+        badge: trc("feminine", "Reviewed"),
+        line: tr("Reviewed by {names}", { names }),
+        approved: false,
+      };
 }

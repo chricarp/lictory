@@ -12,6 +12,7 @@ import {
   keyboardSelect,
   keyboardSelectionHint,
 } from "@lictory/platform/lib/keyboard-selection";
+import { tr } from "@lictory/core/i18n/text";
 
 // The page schema as the browser renders it: the shared extensions (so a
 // commit renders exactly as it was written), live reference views and
@@ -86,7 +87,10 @@ export function PageReader({
         id={hintId}
         className="mt-3 hidden text-xs leading-4 text-muted-foreground group-has-[.page-document:focus-visible]/reader:block"
       >
-        {keyboardSelectionHint} {commentShortcut} comments on the selection.
+        {tr(keyboardSelectionHint)}{" "}
+        {tr("{shortcut} comments on the selection.", {
+          shortcut: commentShortcut,
+        })}
       </p>
     </div>
   );

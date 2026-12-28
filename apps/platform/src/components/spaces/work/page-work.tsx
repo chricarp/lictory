@@ -17,6 +17,7 @@ import {
   WorkRow,
   type WorkFact,
 } from "@lictory/platform/components/spaces/work/work-row";
+import { msg, tr, trc } from "@lictory/core/i18n/text";
 
 // "Work linked to this page": below the published page, the work it knows about
 // (docs/internals/knowledge-links.md), read from the `pageWork` query: items
@@ -52,10 +53,10 @@ export function usePageWork(pageId: string) {
 // How each item is linked, in a few words: the row wraps them under the
 // title rather than cutting them off.
 const purposeLabel = {
-  background: "background",
-  design: "design",
-  runbook: "runbook",
-} as const;
+  background: msg("Attached as background"),
+  design: msg("Attached as design"),
+  runbook: msg("Attached as runbook"),
+};
 
 type Linked = { fact: WorkFact; details: string[]; order: number };
 
@@ -80,10 +81,10 @@ export function PageWorkPanel({ pageId }: { pageId: string }) {
       byItem.set(workItemId, entry);
     };
     for (const s of work.sources)
-      add(s.workItemId, "Created from this page", 0);
-    for (const r of work.references) add(r.workItemId, "Mentioned", 1);
+      add(s.workItemId, tr("Created from this page"), 0);
+    for (const r of work.references) add(r.workItemId, tr("Mentioned"), 1);
     for (const a of work.attachments)
-      add(a.workItemId, `Attached as ${purposeLabel[a.purpose]}`, 2);
+      add(a.workItemId, tr(purposeLabel[a.purpose]), 2);
     for (const c of work.citations) {
       const fact = facts.get(c.workItemId);
       if (!fact) continue;
@@ -94,8 +95,10 @@ export function PageWorkPanel({ pageId }: { pageId: string }) {
       add(
         c.workItemId,
         current
-          ? "Cited in its spec"
-          : `Cited in revision ${latest?.number ?? ""}`.trim(),
+          ? tr("Cited in its spec")
+          : latest
+            ? tr("Cited in revision {number}", { number: latest.number })
+            : tr("Cited in a revision"),
         3,
       );
     }
@@ -145,7 +148,9 @@ export function PageWorkPanel({ pageId }: { pageId: string }) {
         <SectionLabel>
           {/* Every item this page is linked to, however it is linked: not
               the same set as a work list in the page. */}
-          <span id={`page-work-${pageId}`}>Work linked to this page</span>
+          <span id={`page-work-${pageId}`}>
+            {tr("Work linked to this page")}
+          </span>
         </SectionLabel>
         {total > 0 && (
           <span
@@ -161,17 +166,17 @@ export function PageWorkPanel({ pageId }: { pageId: string }) {
                 style={{ width: `${(done / total) * 100}%` }}
               />
             </span>
-            {done} of {total} done
+            {tr("{done} of {total} done", { done, total })}
           </span>
         )}
         {contexts.length > 0 && (
           <span className="text-xs text-muted-foreground sm:ml-auto">
-            Context for {contexts.join(", ")}
+            {tr("Context for {names}", { names: contexts.join(", ") })}
           </span>
         )}
       </div>
       {linked.length > 0 && (
-        <ul className="-mx-2 mt-2" aria-label="Work items">
+        <ul className="-mx-2 mt-2" aria-label={tr("Work items")}>
           {shown.map((l) => (
             <WorkRow
               key={l.fact.item.id}
@@ -192,24 +197,24 @@ export function PageWorkPanel({ pageId }: { pageId: string }) {
       {origins.length > 0 && (
         <div className="mt-4">
           <h3 className="text-xs font-medium text-muted-foreground">
-            Page updates proposed from work
+            {tr("Page updates proposed from work")}
           </h3>
           <ul className="-mx-2 mt-1">
             {origins.map(({ origin, fact }) => {
               const pr = origin.pullRequests.at(-1);
               const state = origin.deletedAt
                 ? pr?.status === "merged"
-                  ? "Merged"
-                  : "Closed"
+                  ? tr("Merged")
+                  : trc("feminine", "Closed")
                 : pr
                   ? pr.status === "merged"
-                    ? "Merged"
+                    ? tr("Merged")
                     : pr.status === "draft"
-                      ? "Draft pull request"
+                      ? tr("Draft pull request")
                       : pr.status === "open"
-                        ? "In review"
-                        : "Closed"
-                  : "Branch";
+                        ? tr("In review")
+                        : trc("feminine", "Closed")
+                  : tr("Branch");
               const href = origin.deletedAt
                 ? `${pathname}/history?view=branches`
                 : pr && pr.status !== "closed"

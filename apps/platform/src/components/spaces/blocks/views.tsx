@@ -4,6 +4,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { decisionCardPlugin } from "@lictory/platform/components/spaces/blocks/decision-view";
 import "@lictory/platform/components/spaces/blocks/blocks.css";
+import { tr } from "@lictory/core/i18n/text";
 
 // The page-only behaviour of Work blocks, added to the shared document
 // extensions (their views are in components/editor/node-views.tsx): a
@@ -75,10 +76,12 @@ function taskButton(detail: TaskToWorkDetail) {
   button.contentEditable = "false";
   button.setAttribute(
     "aria-label",
-    `Create a work item from the task “${detail.text.slice(0, 80)}”`,
+    tr("Create a work item from the task “{task}”", {
+      task: detail.text.slice(0, 80),
+    }),
   );
-  button.title = "Create a work item from this task";
-  button.textContent = "Create work item";
+  button.title = tr("Create a work item from this task");
+  button.textContent = tr("Create work item");
   button.addEventListener("mousedown", (e) => e.preventDefault());
   button.addEventListener("click", (event) => {
     event.preventDefault();

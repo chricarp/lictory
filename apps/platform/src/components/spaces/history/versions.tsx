@@ -21,6 +21,7 @@ import { useSpace } from "@lictory/platform/components/spaces/space-gate";
 import { useSearchParams } from "@lictory/platform/lib/navigation";
 import { ActionError, useHistoryAction } from "./shared";
 import { commitReview } from "./approval";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 export function Versions({
   pageId,
@@ -71,9 +72,9 @@ export function Versions({
       branch.collaboratorIds.includes(userId));
   return (
     <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
-      <section aria-label="Versions">
-        <h2 className="mb-3 font-semibold">Version history</h2>
-        {!loaded && <p role="status">Loading history…</p>}
+      <section aria-label={tr("Versions")}>
+        <h2 className="mb-3 font-semibold">{tr("Version history")}</h2>
+        {!loaded && <p role="status">{tr("Loading history…")}</p>}
         <ol className="space-y-1">
           {[...commits].reverse().map((c) => (
             <li key={c.id}>
@@ -115,16 +116,17 @@ export function Versions({
                 {c.contributorIds.filter((id) => id !== c.authorId).length >
                   0 && (
                   <span className="block text-xs">
-                    With{" "}
-                    {c.contributorIds
-                      .filter((id) => id !== c.authorId)
-                      .map(memberName)
-                      .join(", ")}
+                    {tr("With {names}", {
+                      names: c.contributorIds
+                        .filter((id) => id !== c.authorId)
+                        .map(memberName)
+                        .join(", "),
+                    })}
                   </span>
                 )}
                 {c.id === head?.id && (
                   <span className="mt-1 inline-block rounded-full border px-2 text-xs">
-                    Published
+                    {trc("feminine", "Published")}
                   </span>
                 )}
                 {c.approverIds.length > 0 && (
@@ -138,7 +140,10 @@ export function Versions({
         </ol>
       </section>
       {commit && (
-        <section aria-label="Selected version" className="min-w-0 space-y-4">
+        <section
+          aria-label={tr("Selected version")}
+          className="min-w-0 space-y-4"
+        >
           <div className="space-y-4 border-b pb-4">
             <div>
               <h2 className="text-lg font-semibold tracking-tight break-words">
@@ -164,10 +169,10 @@ export function Versions({
                 <Select value={before?.id ?? ""} onValueChange={setCompare}>
                   <SelectTrigger
                     variant="secondary"
-                    aria-label="Compare with"
+                    aria-label={tr("Compare with")}
                     className="w-auto gap-2 text-sm"
                   >
-                    Compare with {before && version(before.id)}
+                    {tr("Compare with")} {before && version(before.id)}
                   </SelectTrigger>
                   <SelectContent>
                     {commits
@@ -192,7 +197,7 @@ export function Versions({
                     setRestore(branch?.headCommitId);
                   }}
                 >
-                  Restore this version
+                  {tr("Restore this version")}
                 </Button>
               )}
               <Toggle
@@ -200,7 +205,7 @@ export function Versions({
                 onPressedChange={setShowDocument}
                 className={buttonClass({ variant: "secondary", size: "sm" })}
               >
-                {showDocument ? "View changes" : "Preview this version"}
+                {showDocument ? tr("View changes") : tr("Preview this version")}
               </Toggle>
             </div>
           </div>
@@ -210,7 +215,9 @@ export function Versions({
           {(showDocument || !before) && (
             <PageReader
               content={commit.content}
-              label={`${version(commit.id)} document`}
+              label={tr("{version} document", {
+                version: version(commit.id),
+              })}
             />
           )}
           {before && !showDocument && (
@@ -226,8 +233,10 @@ export function Versions({
           )}
           {restore && branch && (
             <Dialog
-              title="Restore this version?"
-              description="Creates a new commit with this version’s content and restarts the live draft."
+              title={tr("Restore this version?")}
+              description={tr(
+                "Creates a new commit with this version’s content and restarts the live draft.",
+              )}
               onClose={() => setRestore(undefined)}
               onSubmit={() => {
                 void action.run(
@@ -245,7 +254,7 @@ export function Versions({
               footer={
                 <>
                   <Button variant="ghost" onClick={() => setRestore(undefined)}>
-                    Cancel
+                    {tr("Cancel")}
                   </Button>
                   <Button
                     type="submit"
@@ -254,19 +263,21 @@ export function Versions({
                       Boolean(branch.draft?.uncommittedChanges && !discard)
                     }
                   >
-                    Restore version
+                    {tr("Restore version")}
                   </Button>
                 </>
               }
             >
-              <p className="text-sm">Restore to {branch.name}.</p>
+              <p className="text-sm">
+                {tr("Restore to {branch}.", { branch: branch.name })}
+              </p>
               {branch.draft?.uncommittedChanges && (
                 <label className="mt-3 flex items-center gap-2 text-sm">
                   <Checkbox
                     checked={discard}
                     onCheckedChange={(checked) => setDiscard(checked === true)}
                   />
-                  Discard live changes on this branch
+                  {tr("Discard live changes on this branch")}
                 </label>
               )}
               <ActionError error={action.error} />

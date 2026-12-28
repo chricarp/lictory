@@ -100,6 +100,8 @@ import {
   Fact,
   StateDot,
 } from "@lictory/platform/components/spaces/page-header";
+import { errorText, tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Threads on a live draft: new ones anchor to relative positions of this
 // epoch; those of another epoch show their quote; commit anchors find
@@ -273,7 +275,9 @@ const PageEditing = Extension.create<{
 function ConnectingPlaceholder() {
   return (
     <div aria-busy="true" className="mt-6 space-y-3">
-      <p className="text-xs text-muted-foreground">Opening the live draft…</p>
+      <p className="text-xs text-muted-foreground">
+        {tr("Opening the live draft…")}
+      </p>
     </div>
   );
 }
@@ -381,8 +385,8 @@ function DraftEditor({
       if (!images.length) return false;
       if (!data.get().attachments) {
         toast({
-          title: "Images are unavailable",
-          description: ATTACHMENTS_UNAVAILABLE,
+          title: tr("Images are unavailable"),
+          description: trServer(ATTACHMENTS_UNAVAILABLE),
           type: "error",
         });
         return true;
@@ -391,9 +395,8 @@ function DraftEditor({
       void insertImages(editor, images, fileContext, at)
         .catch((e: unknown) =>
           toast({
-            title: "The image was not added",
-            description:
-              e instanceof Error ? e.message : "The upload failed. Try again.",
+            title: tr("The image was not added"),
+            description: errorText(e, tr("The upload failed. Try again.")),
             type: "error",
             duration: 8000,
           }),
@@ -430,12 +433,12 @@ function DraftEditor({
           render: caretElement,
         }),
         Placeholder.configure({
-          placeholder: "Write, or type / for blocks, # for a work item",
+          placeholder: tr("Write, or type / for blocks, # for a work item"),
         }),
         suggestionExtension("slashMenu", {
           char: "/",
-          title: "Insert",
-          empty: "No matching blocks",
+          title: tr("Insert"),
+          empty: tr("No matching blocks"),
           store: menus.slash,
           items: (query) => [
             ...slashItems(query, {
@@ -447,8 +450,8 @@ function DraftEditor({
         }),
         suggestionExtension("workItemMenu", {
           char: "#",
-          title: "Work items",
-          empty: "No matching work items",
+          title: tr("Work items"),
+          empty: tr("No matching work items"),
           store: menus.items,
           items: (query) =>
             workItemItems(query, data.get().references.items(data.get().place)),
@@ -456,8 +459,8 @@ function DraftEditor({
         suggestionExtension("pageMenu", {
           char: "[[",
           allowSpaces: true,
-          title: "Pages",
-          empty: "No matching pages",
+          title: tr("Pages"),
+          empty: tr("No matching pages"),
           store: menus.pages,
           items: (query) =>
             pageItems(
@@ -577,7 +580,7 @@ function DraftEditor({
   return (
     <div className="mt-5">
       <label htmlFor={`${titleId}-input`} className="sr-only">
-        Page title
+        {tr("Page title")}
       </label>
       <input
         id={`${titleId}-input`}
@@ -592,10 +595,10 @@ function DraftEditor({
           }
         }}
         className="w-full bg-transparent text-[1.75rem] leading-tight font-semibold tracking-tight outline-none placeholder:text-muted-foreground disabled:opacity-100"
-        placeholder="Untitled page"
+        placeholder={tr("Untitled page")}
       />
       <span id={titleId} className="sr-only">
-        {title || "Untitled page"} content
+        {tr("{title} content", { title: title || tr("Untitled page") })}
       </span>
       {/* One status line: what this is (the live draft), whether it is
           saved and published, and who else is here. */}
@@ -603,20 +606,33 @@ function DraftEditor({
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
           <StateDot tone="draft">
             {line.isMain
-              ? "Live draft"
-              : `Draft of ${line.branch?.name ?? "this branch"}`}
+              ? tr("Live draft")
+              : line.branch
+                ? tr("Draft of {branch}", { branch: line.branch.name })
+                : tr("Draft of this branch")}
           </StateDot>
           {head && baseVersion && (
             <Fact>
               <span>
-                based on{" "}
-                <Link
-                  href={versionLink}
-                  title={`Read ${line.isMain ? "published " : ""}version ${baseVersion}`}
-                  className="rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
-                >
-                  v{baseVersion}
-                </Link>
+                {rich("based on {version}", {
+                  version: (
+                    <Link
+                      href={versionLink}
+                      title={
+                        line.isMain
+                          ? tr("Read published version {version}", {
+                              version: baseVersion,
+                            })
+                          : tr("Read version {version}", {
+                              version: baseVersion,
+                            })
+                      }
+                      className="rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
+                    >
+                      v{baseVersion}
+                    </Link>
+                  ),
+                })}
               </span>
             </Fact>
           )}
@@ -631,21 +647,31 @@ function DraftEditor({
             <span className={cn(uncommitted && "text-warning")}>
               {uncommitted
                 ? line.isMain
-                  ? "Unpublished changes"
-                  : "Uncommitted changes"
+                  ? tr("Unpublished changes")
+                  : tr("Uncommitted changes")
                 : line.isMain
-                  ? "No unpublished changes"
-                  : "All changes committed"}
+                  ? tr("No unpublished changes")
+                  : tr("All changes committed")}
             </span>
           </Fact>
           <Editors peers={snapshot.peers} />
           <span aria-live="polite" className="font-medium text-success">
             {shownOutcome?.kind === "published"
-              ? `${line.isMain ? "Published" : "Committed"}${publishedVersion ? ` version ${publishedVersion}` : ""}`
+              ? line.isMain
+                ? publishedVersion
+                  ? tr("Published version {version}", {
+                      version: publishedVersion,
+                    })
+                  : trc("feminine", "Published")
+                : publishedVersion
+                  ? tr("Committed version {version}", {
+                      version: publishedVersion,
+                    })
+                  : tr("Committed")
               : shownOutcome?.kind === "nothing"
                 ? line.isMain
-                  ? "No changes to publish"
-                  : "No changes to commit"
+                  ? tr("No changes to publish")
+                  : tr("No changes to commit")
                 : ""}
           </span>
         </div>
@@ -666,10 +692,10 @@ function DraftEditor({
                 variant="ghost"
                 size="sm"
                 className={touchTarget}
-                title="The draft stays saved"
+                title={tr("The draft stays saved")}
                 onClick={onDone}
               >
-                Close editor
+                {tr("Close editor")}
               </Button>
             )}
             {target && (
@@ -681,7 +707,7 @@ function DraftEditor({
                 onOutcome={(result) => {
                   if (result.kind === "error")
                     toast({
-                      title: "Not published",
+                      title: tr("Not published"),
                       description: result.message,
                       type: "error",
                     });
@@ -707,7 +733,7 @@ function DraftEditor({
           role="status"
           className="mt-3 rounded-xl bg-muted px-3 py-2 text-[13px] text-muted-foreground"
         >
-          This draft was replaced. Opening the current draft…
+          {tr("This draft was replaced. Opening the current draft…")}
         </p>
       )}
       {state.kind === "failed" && (
@@ -720,9 +746,11 @@ function DraftEditor({
         >
           <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
           <p className="min-w-0 flex-1 basis-60">
-            <span className="font-medium">Live editing is unavailable.</span>{" "}
+            <span className="font-medium">
+              {tr("Live editing is unavailable.")}
+            </span>{" "}
             <span className="text-muted-foreground">
-              The collaboration service cannot be reached.
+              {tr("The collaboration service cannot be reached.")}
             </span>
           </p>
           <Button
@@ -730,11 +758,11 @@ function DraftEditor({
             variant="secondary"
             onClick={() => location.reload()}
           >
-            <RefreshCw className="size-3.5" aria-hidden /> Retry
+            <RefreshCw className="size-3.5" aria-hidden /> {tr("Retry")}
           </Button>
           {onDone && (
             <Button size="sm" variant="ghost" onClick={onDone}>
-              Read the published page
+              {tr("Read the published page")}
             </Button>
           )}
         </div>
@@ -824,7 +852,7 @@ function RecoveredText({
           <section
             key={entry.id}
             role="status"
-            aria-label="Unsaved text kept on this device"
+            aria-label={tr("Unsaved text kept on this device")}
             className="flex flex-wrap items-start gap-3 rounded-xl bg-muted px-3 py-2 text-[13px]"
           >
             <CircleAlert
@@ -834,16 +862,21 @@ function RecoveredText({
             <div className="min-w-0 flex-1 basis-60">
               <p className="font-medium">
                 {entry.documentName !== documentName
-                  ? "This page was replaced while you had unsaved changes. Your text is kept on this device."
-                  : "The editor closed before some of your changes were saved. Your text is kept on this device."}
+                  ? tr(
+                      "This page was replaced while you had unsaved changes. Your text is kept on this device.",
+                    )
+                  : tr(
+                      "The editor closed before some of your changes were saved. Your text is kept on this device.",
+                    )}
               </p>
               <p className="mt-1 line-clamp-3 break-words whitespace-pre-wrap text-muted-foreground">
                 {preview}
               </p>
               {tooLarge && (
                 <p className="mt-1 text-muted-foreground">
-                  It is too large to insert at once. Copy it and paste it in
-                  smaller parts.
+                  {tr(
+                    "It is too large to insert at once. Copy it and paste it in smaller parts.",
+                  )}
                 </p>
               )}
             </div>
@@ -853,17 +886,17 @@ function RecoveredText({
                 variant="secondary"
                 onClick={() => {
                   void navigator.clipboard?.writeText(preview).then(
-                    () => toast({ title: "Text copied", type: "success" }),
+                    () => toast({ title: tr("Text copied"), type: "success" }),
                     () =>
                       toast({
-                        title: "The text could not be copied",
-                        description: "Select it and copy it by hand.",
+                        title: tr("The text could not be copied"),
+                        description: tr("Select it and copy it by hand."),
                         type: "error",
                       }),
                   );
                 }}
               >
-                <Copy className="size-3.5" aria-hidden /> Copy text
+                <Copy className="size-3.5" aria-hidden /> {tr("Copy text")}
               </Button>
               {blocks && !tooLarge && (
                 <Button
@@ -879,7 +912,8 @@ function RecoveredText({
                     if (inserted) store.remove(entry.id);
                   }}
                 >
-                  <ListPlus className="size-3.5" aria-hidden /> Insert at end
+                  <ListPlus className="size-3.5" aria-hidden />{" "}
+                  {tr("Insert at end")}
                 </Button>
               )}
               <Button
@@ -887,7 +921,7 @@ function RecoveredText({
                 variant="ghost"
                 onClick={() => store.remove(entry.id)}
               >
-                <X className="size-3.5" aria-hidden /> Discard
+                <X className="size-3.5" aria-hidden /> {tr("Discard")}
               </Button>
             </div>
           </section>
@@ -953,11 +987,13 @@ export function SaveIndicator({
         data-testid="draft-save-state"
         title={
           state.kind === "offline"
-            ? "Saved when the connection returns. Keep this tab open."
+            ? tr("Saved when the connection returns. Keep this tab open.")
             : state.kind === "saved"
               ? savedTitle
               : state.kind === "failed"
-                ? "The server refused your latest edits. Reopen the editor to keep working."
+                ? tr(
+                    "The server refused your latest edits. Reopen the editor to keep working.",
+                  )
                 : undefined
         }
         className="inline-flex items-center gap-1"
@@ -965,7 +1001,10 @@ export function SaveIndicator({
         {icon}
         {state.kind === "saved" && savedLabel ? savedLabel : state.label}
         {uploading > 0 &&
-          ` · Uploading ${uploading === 1 ? "image" : `${uploading} images`}…`}
+          ` · ${tr(
+            { one: "Uploading image…", other: "Uploading {count} images…" },
+            { count: uploading },
+          )}`}
       </span>
       <span role="status" aria-atomic="true" className="sr-only">
         {announcement}
@@ -995,10 +1034,16 @@ export function Editors({ peers }: { peers: SessionSnapshot["peers"] }) {
   const names = people.map((p) => p.name);
   const text =
     names.length === 1
-      ? `${names[0]} is editing`
+      ? tr("{name} is editing", { name: names[0]! })
       : names.length === 2
-        ? `${names[0]} and ${names[1]} are editing`
-        : `${names[0]} and ${names.length - 1} others are editing`;
+        ? tr("{name} and {other} are editing", {
+            name: names[0]!,
+            other: names[1]!,
+          })
+        : tr("{name} and {count} others are editing", {
+            name: names[0]!,
+            count: names.length - 1,
+          });
   return (
     <span className="inline-flex items-center gap-1.5">
       <span aria-hidden className="text-muted-foreground/60">
@@ -1032,13 +1077,16 @@ export function SaveFailedNotice({
     >
       <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
       <p className="min-w-0 flex-1 basis-60">
-        <span className="font-medium">Your latest edits were not saved.</span>{" "}
+        <span className="font-medium">
+          {tr("Your latest edits were not saved.")}
+        </span>{" "}
         <span className="text-muted-foreground">
-          {reason} Your unsaved text is kept on this device.
+          {reason && `${trServer(reason)} `}
+          {tr("Your unsaved text is kept on this device.")}
         </span>
       </p>
       <Button size="sm" variant="secondary" onClick={onReopen}>
-        <RefreshCw className="size-3.5" aria-hidden /> Reopen editor
+        <RefreshCw className="size-3.5" aria-hidden /> {tr("Reopen editor")}
       </Button>
     </div>
   );
@@ -1060,9 +1108,9 @@ function ClosedNotice({
       <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
       <p className="min-w-0 flex-1 basis-60 font-medium">
         {snapshot.closed === "signedOut"
-          ? "Sign in again to keep editing this page."
+          ? tr("Sign in again to keep editing this page.")
           : snapshot.closed === "revoked"
-            ? "You no longer have access to edit this draft."
+            ? tr("You no longer have access to edit this draft.")
             : state.label}
       </p>
       {snapshot.closed === "signedOut" ? (
@@ -1070,12 +1118,12 @@ function ClosedNotice({
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
           className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
         >
-          Sign in
+          {tr("Sign in")}
         </a>
       ) : (
         onDone && (
           <Button size="sm" variant="secondary" onClick={onDone}>
-            Read the published page
+            {tr("Read the published page")}
           </Button>
         )
       )}
@@ -1110,24 +1158,32 @@ function BranchNextStep({
     >
       <p className="min-w-0 flex-1 basis-60">
         {open ? (
-          <>
-            Pull request <span className="font-medium">“{open.title}”</span> now
-            includes {version ? `version ${version}` : "this version"}.
-          </>
+          rich(
+            version
+              ? "Pull request {title} now includes version {version}."
+              : "Pull request {title} now includes this version.",
+            {
+              title: <span className="font-medium">“{open.title}”</span>,
+              version,
+            },
+          )
         ) : (
           <>
             <span className="font-medium">
-              {version ? `Version ${version}` : "This version"} is committed to
-              this branch.
+              {version
+                ? tr("Version {version} is committed to this branch.", {
+                    version,
+                  })
+                : tr("This version is committed to this branch.")}
             </span>{" "}
             <span className="text-muted-foreground">
-              Readers still see the published page.
+              {tr("Readers still see the published page.")}
             </span>
           </>
         )}
       </p>
       <Button size="sm" render={<Link href={href} />}>
-        {open ? "View pull request" : "Open pull request"}
+        {open ? tr("View pull request") : tr("Open pull request")}
       </Button>
     </div>
   );

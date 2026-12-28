@@ -12,6 +12,7 @@ import {
   discussionTotal,
   type DiscussionCounts,
 } from "@lictory/core/spaces/discussion-lifecycle";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
 
 export const field =
   "w-full rounded-lg border border-muted-foreground bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -29,9 +30,7 @@ export function useHistoryAction() {
       await mutateConfirmed(command);
       done?.();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The change failed. Try again.",
-      );
+      setError(errorText(e, tr("The change failed. Try again.")));
     } finally {
       setPending(false);
     }
@@ -74,24 +73,62 @@ export function ChoosePerson({
 // What deleting a branch or merging a pull request deletes besides itself:
 // the discussions of the line that ends, open or resolved, blocking or not
 // (docs/internals/spaces.md#when-a-line-ends). `counts` come from the
-// server's projection; without them the warning stays general.
+// server's projection; without them the warning stays general. `merging` is
+// the source branch of a pull request being merged; without it the line is
+// a branch being deleted.
 export function DiscussionRemovalWarning({
-  where,
+  merging: branch,
   counts,
 }: {
-  where: string;
+  merging?: string;
   counts: DiscussionCounts | undefined;
 }) {
   if (counts && !discussionTotal(counts))
-    return <p>There are no discussions on {where} to delete.</p>;
+    return (
+      <p>
+        {branch
+          ? tr(
+              "There are no discussions on {branch} and this pull request to delete.",
+              { branch },
+            )
+          : tr("There are no discussions on this branch to delete.")}
+      </p>
+    );
+  const discussions = counts && describeDiscussions(counts);
   return (
     <p role="note" className="font-medium text-destructive">
-      {counts
-        ? `This permanently deletes ${describeDiscussions(counts)} on ${where}, with all their replies.`
-        : `This permanently deletes every discussion on ${where}, with all their replies.`}{" "}
-      This cannot be undone.
+      {branch
+        ? discussions
+          ? tr(
+              "This permanently deletes {discussions} on {branch} and this pull request, with all their replies. This cannot be undone.",
+              { discussions, branch },
+            )
+          : tr(
+              "This permanently deletes every discussion on {branch} and this pull request, with all their replies. This cannot be undone.",
+              { branch },
+            )
+        : discussions
+          ? tr(
+              "This permanently deletes {discussions} on this branch, with all their replies. This cannot be undone.",
+              { discussions },
+            )
+          : tr(
+              "This permanently deletes every discussion on this branch, with all their replies. This cannot be undone.",
+            )}
     </p>
   );
+}
+
+export function pullRequestStatusText(
+  status: "draft" | "open" | "merged" | "closed",
+) {
+  return status === "draft"
+    ? tr("Draft")
+    : status === "open"
+      ? trc("feminine", "Open")
+      : status === "merged"
+        ? tr("Merged")
+        : trc("feminine", "Closed");
 }
 
 // An inline confirmation. It takes focus when it opens, so keyboard and
@@ -128,7 +165,9 @@ export const sameCounts = (a: unknown, b: unknown) =>
 export function CountsChanged() {
   return (
     <p role="alert" className="font-medium">
-      The discussions changed while this was open. Cancel and open it again.
+      {tr(
+        "The discussions changed while this was open. Cancel and open it again.",
+      )}
     </p>
   );
 }

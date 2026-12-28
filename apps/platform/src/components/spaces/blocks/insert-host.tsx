@@ -26,6 +26,7 @@ import {
   type BlockRequest,
 } from "@lictory/platform/components/spaces/blocks/insert-store";
 import { findBlock } from "@lictory/platform/components/spaces/blocks/anchor";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // The dialog behind "/" → Work list. Mounted once beside
 // the page; they insert into the editor that asked, as an ordinary edit of
@@ -55,11 +56,11 @@ export function BlockInsertHost({
   );
 }
 
-const filterOptions: { value: WorkListFilter; label: string }[] = [
-  { value: "epic-children", label: "An epic’s work" },
-  { value: "iteration", label: "A sprint" },
-  { value: "label", label: "A label" },
-  { value: "referenced", label: "Work this page mentions" },
+const filterOptions: { value: WorkListFilter; label: Message }[] = [
+  { value: "epic-children", label: msg("An epic’s work") },
+  { value: "iteration", label: msg("A sprint") },
+  { value: "label", label: msg("A label") },
+  { value: "referenced", label: msg("Work this page mentions") },
 ];
 
 function WorkListDialog({
@@ -108,7 +109,16 @@ function WorkListDialog({
         .sort((a, b) => b.number - a.number)
         .map((i) => ({
           value: i.id,
-          label: `${iterationLabel(i, project?.iterationMode)}${i.state === "active" ? " · active" : i.state === "completed" ? " · completed" : ""}`,
+          label: [
+            iterationLabel(i, project?.iterationMode),
+            i.state === "active"
+              ? tr("active")
+              : i.state === "completed"
+                ? tr("completed")
+                : null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
         }));
     if (filter === "label")
       return labels
@@ -149,42 +159,54 @@ function WorkListDialog({
         .run();
       if (!changed)
         toast({
-          title: "The work list was not changed",
-          description: "Someone removed it from the draft meanwhile.",
+          title: tr("The work list was not changed"),
+          description: tr("Someone removed it from the draft meanwhile."),
           type: "error",
         });
     } else insertBlockAt(editor, request.anchor, { type: "workList", attrs });
   };
-  const targetLabel =
+  const target =
     filter === "epic-children"
-      ? "Epic"
+      ? {
+          label: tr("Epic"),
+          choose: tr("Choose epic"),
+          none: tr("No epics in this project"),
+        }
       : filter === "iteration"
-        ? "Sprint"
-        : "Label";
+        ? {
+            label: tr("Sprint"),
+            choose: tr("Choose sprint"),
+            none: tr("No sprints in this project"),
+          }
+        : {
+            label: tr("Label"),
+            choose: tr("Choose label"),
+            none: tr("No labels in this project"),
+          };
   return (
     <Dialog
-      title={existing ? "Change work list" : "Insert a work list"}
-      description="Each reader sees only the items they can access."
+      title={existing ? tr("Change work list") : tr("Insert a work list")}
+      description={tr("Each reader sees only the items they can access.")}
       onClose={onClose}
       onSubmit={submit}
       width="max-w-lg"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!ready}>
-            {existing ? "Save" : "Insert list"}
+            {existing ? tr("Save") : tr("Insert list")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <RadioCards
-          legend="Show"
+          legend={tr("Show")}
           name="work-list-filter"
           value={filter}
-          options={filterOptions}
+          options={filterOptions.map((o) => ({ ...o, label: tr(o.label) }))}
           onChange={(value) => {
             setFilter(value);
             setFilterId("");
@@ -192,7 +214,7 @@ function WorkListDialog({
         />
         {needsTarget && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Project">
+            <Field label={tr("Project")}>
               <Select
                 value={projectId}
                 onValueChange={(value) => {
@@ -200,8 +222,8 @@ function WorkListDialog({
                   setFilterId("");
                 }}
               >
-                <SelectTrigger aria-label="Project" className="w-full">
-                  <SelectValue placeholder="Choose a project" />
+                <SelectTrigger aria-label={tr("Project")} className="w-full">
+                  <SelectValue placeholder={tr("Choose a project")} />
                 </SelectTrigger>
                 <SelectContent>
                   {active.map((p) => (
@@ -212,19 +234,15 @@ function WorkListDialog({
                 </SelectContent>
               </Select>
             </Field>
-            <Field label={targetLabel}>
+            <Field label={target.label}>
               <Select value={filterId} onValueChange={setFilterId}>
                 <SelectTrigger
-                  aria-label={targetLabel}
+                  aria-label={target.label}
                   className="w-full"
                   disabled={!choices.length}
                 >
                   <SelectValue
-                    placeholder={
-                      choices.length
-                        ? `Choose ${targetLabel.toLowerCase()}`
-                        : `No ${filter === "epic-children" ? "epics" : filter === "iteration" ? "sprints" : "labels"} in this project`
-                    }
+                    placeholder={choices.length ? target.choose : target.none}
                   />
                 </SelectTrigger>
                 <SelectContent>
@@ -238,13 +256,13 @@ function WorkListDialog({
             </Field>
           </div>
         )}
-        <Field label="Title" htmlFor={titleId} optional>
+        <Field label={tr("Title")} htmlFor={titleId} optional>
           <Input
             id={titleId}
             value={title}
             maxLength={200}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Named after what it lists"
+            placeholder={tr("Named after what it lists")}
             autoComplete="off"
           />
         </Field>

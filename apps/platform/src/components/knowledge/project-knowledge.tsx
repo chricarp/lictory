@@ -6,6 +6,7 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
 import { SpaceIcon } from "@lictory/platform/components/spaces/space-meta";
+import { tr } from "@lictory/core/i18n/text";
 
 const SPACES = 4;
 const RECENT = 3;
@@ -39,17 +40,19 @@ export function ProjectKnowledge({ project }: { project: Project }) {
   if (!spaces.length && !canManage(project.id)) return null;
   return (
     <section
-      aria-label={`${project.name} knowledge`}
+      aria-label={tr("{project} knowledge", { project: project.name })}
       className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t px-4 py-2 text-xs"
     >
-      <h2 className="text-xs font-semibold text-muted-foreground">Knowledge</h2>
+      <h2 className="text-xs font-semibold text-muted-foreground">
+        {tr("Knowledge")}
+      </h2>
       {spaces.length === 0 ? (
         <button
           type="button"
           onClick={() => openCreateSpace({ projectId: project.id })}
           className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Plus className="size-3" aria-hidden /> Create space
+          <Plus className="size-3" aria-hidden /> {tr("Create space")}
         </button>
       ) : (
         <ul className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
@@ -70,7 +73,7 @@ export function ProjectKnowledge({ project }: { project: Project }) {
                 href={paths.spaces(organization.slug)}
                 className="rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                +{spaces.length - SPACES} more
+                {tr("+{count} more", { count: spaces.length - SPACES })}
               </Link>
             </li>
           )}
@@ -78,7 +81,9 @@ export function ProjectKnowledge({ project }: { project: Project }) {
       )}
       {recent.length > 0 && (
         <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1 sm:ml-auto">
-          <span className="text-muted-foreground">Recently published</span>
+          <span className="text-muted-foreground">
+            {tr("Recently published")}
+          </span>
           <ul className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
             {recent.map(({ page, space }) => (
               <li key={page.id}>
@@ -90,7 +95,9 @@ export function ProjectKnowledge({ project }: { project: Project }) {
                     className="size-3 shrink-0 text-muted-foreground"
                     aria-hidden
                   />
-                  <span className="truncate">{page.title || "Untitled"}</span>
+                  <span className="truncate">
+                    {page.title || tr("Untitled")}
+                  </span>
                   <time
                     dateTime={page.updatedAt}
                     className="shrink-0 text-muted-foreground"

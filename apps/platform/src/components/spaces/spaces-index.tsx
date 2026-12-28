@@ -37,6 +37,8 @@ import {
   levelLabels,
 } from "@lictory/platform/components/spaces/space-meta";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Past this many spaces the index offers a filter.
 const filterFrom = 7;
@@ -68,14 +70,14 @@ export function SpacesIndex() {
     {
       key: "organization",
       title: organization.name,
-      kind: "Organization",
+      kind: tr("Organization"),
       spaces: shown.filter((s) => !s.projectId),
     },
     ...directory.projects
       .map((project) => ({
         key: project.id,
         title: project.name,
-        kind: "Project",
+        kind: tr("Project"),
         spaces: shown.filter((s) => s.projectId === project.id),
       }))
       .sort((a, b) => a.title.localeCompare(b.title)),
@@ -83,16 +85,19 @@ export function SpacesIndex() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Spaces"
+        title={tr("Spaces")}
         icon={<Library />}
         meta={
           active.length > 0 &&
-          `${active.length} space${active.length === 1 ? "" : "s"}`
+          tr(
+            { one: "{count} space", other: "{count} spaces" },
+            { count: active.length },
+          )
         }
         ownCreate
         actions={
           <Button size="sm" onClick={() => openCreateSpace()}>
-            <Plus className="size-3.5" aria-hidden /> New space
+            <Plus className="size-3.5" aria-hidden /> {tr("New space")}
           </Button>
         }
       />
@@ -109,14 +114,14 @@ export function SpacesIndex() {
             </div>
           )}
           {!complete && !spaces.length ? (
-            <LoadingState label="Loading spaces" />
+            <LoadingState label={tr("Loading spaces")} />
           ) : !active.length && !archived.length ? (
             <EmptyState
               illustration="knowledge"
-              title="No spaces yet"
+              title={tr("No spaces yet")}
               action={
                 <Button onClick={() => openCreateSpace()}>
-                  <Plus className="size-3.5" aria-hidden /> New space
+                  <Plus className="size-3.5" aria-hidden /> {tr("New space")}
                 </Button>
               }
             />
@@ -126,13 +131,13 @@ export function SpacesIndex() {
                 <SpaceList groups={groups} />
               ) : active.length ? (
                 <div className="rounded-xl border border-transparent bg-card px-4 py-10 text-center text-[13px] text-muted-foreground shadow-(--shadow-border)">
-                  No spaces match “{query.trim()}”.{" "}
+                  {tr("No spaces match “{query}”.", { query: query.trim() })}{" "}
                   <button
                     type="button"
                     onClick={() => setQuery("")}
                     className="rounded-sm font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
                   >
-                    Clear filter
+                    {tr("Clear filter")}
                   </button>
                 </div>
               ) : null}
@@ -141,15 +146,17 @@ export function SpacesIndex() {
                   <CollapsibleTrigger className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground">
                     <Archive className="size-3.5" aria-hidden />
                     {showArchived
-                      ? "Hide archived spaces"
-                      : `Show archived spaces (${archived.length})`}
+                      ? tr("Hide archived spaces")
+                      : tr("Show archived spaces ({count})", {
+                          count: archived.length,
+                        })}
                   </CollapsibleTrigger>
                   <CollapsiblePanel className="mt-3">
                     <SpaceList
                       groups={[
                         {
                           key: "archived",
-                          title: "Archived",
+                          title: trc("plural", "Archived"),
                           spaces: archived,
                         },
                       ]}
@@ -186,8 +193,8 @@ function SpaceFilter({
       />
       <InputPrimitive
         type="search"
-        aria-label="Filter spaces"
-        placeholder="Filter spaces"
+        aria-label={tr("Filter spaces")}
+        placeholder={tr("Filter spaces")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && value && onChange("")}
@@ -201,13 +208,13 @@ function SpaceFilter({
           role="status"
           className="text-xs whitespace-nowrap text-muted-foreground tabular-nums"
         >
-          {filtering ? `${count} of ${total} spaces` : ""}
+          {filtering ? tr("{count} of {total} spaces", { count, total }) : ""}
         </span>
         {filtering && (
           <button
             type="button"
-            aria-label="Clear filter"
-            title="Clear filter"
+            aria-label={tr("Clear filter")}
+            title={tr("Clear filter")}
             onClick={() => onChange("")}
             className="pointer-events-auto grid size-6 place-items-center rounded-full text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
           >
@@ -253,9 +260,10 @@ function SpaceGroup({ group, first }: { group: Group; first: boolean }) {
           </h2>
           <span className="shrink-0 text-muted-foreground tabular-nums">
             {group.kind && `${group.kind} · `}
-            {group.spaces.length === 1
-              ? "1 space"
-              : `${group.spaces.length} spaces`}
+            {tr(
+              { one: "{count} space", other: "{count} spaces" },
+              { count: group.spaces.length },
+            )}
           </span>
         </div>
         {first && (
@@ -264,13 +272,13 @@ function SpaceGroup({ group, first }: { group: Group; first: boolean }) {
               aria-hidden
               className="hidden text-right text-xs font-semibold text-muted-foreground @min-[40rem]/list:block"
             >
-              Pages
+              {tr("Pages")}
             </span>
             <span
               aria-hidden
               className="hidden text-right text-xs font-semibold text-muted-foreground @min-[40rem]/list:block"
             >
-              Updated
+              {tr("Updated")}
             </span>
           </>
         )}
@@ -297,7 +305,10 @@ function SpaceRow({ space }: { space: Space }) {
     (latest, p) => (p.updatedAt > latest ? p.updatedAt : latest),
     space.updatedAt,
   );
-  const pageCount = live.length === 1 ? "1 page" : `${live.length} pages`;
+  const pageCount = tr(
+    { one: "{count} page", other: "{count} pages" },
+    { count: live.length },
+  );
   return (
     <Link
       href={paths.space(organization.slug, space.slug)}
@@ -314,15 +325,19 @@ function SpaceRow({ space }: { space: Space }) {
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate text-sm font-medium">{space.name}</span>
             {home.kind === "team" && (
-              <Badge className="shrink-0">{home.teamName} team</Badge>
+              <Badge className="shrink-0">
+                {home.teamName
+                  ? tr("{team} team", { team: home.teamName })
+                  : tr("Team")}
+              </Badge>
             )}
             {space.accessMode === "restricted" && (
               <Badge className="shrink-0">
-                <Lock className="size-3" aria-hidden /> Restricted
+                <Lock className="size-3" aria-hidden /> {tr("Restricted")}
               </Badge>
             )}
             {level && level !== "edit" && (
-              <Badge className="shrink-0">{levelLabels[level]}</Badge>
+              <Badge className="shrink-0">{tr(levelLabels[level])}</Badge>
             )}
           </span>
           {/* Narrow lists keep the purpose under the name (two lines),
@@ -333,10 +348,14 @@ function SpaceRow({ space }: { space: Space }) {
             </span>
           ) : null}
           <span className="mt-1 block text-xs text-muted-foreground tabular-nums @min-[40rem]/list:hidden">
-            {pageCount} · updated{" "}
-            <time dateTime={updatedAt} title={absoluteTime(updatedAt)}>
-              {relativeTime(updatedAt)}
-            </time>
+            {rich("{pages} · updated {time}", {
+              pages: pageCount,
+              time: (
+                <time dateTime={updatedAt} title={absoluteTime(updatedAt)}>
+                  {relativeTime(updatedAt)}
+                </time>
+              ),
+            })}
           </span>
         </span>
       </span>
@@ -345,10 +364,13 @@ function SpaceRow({ space }: { space: Space }) {
       </span>
       <span className="hidden text-right text-[13px] text-muted-foreground tabular-nums @min-[40rem]/list:block">
         {live.length}
-        <span className="sr-only"> {live.length === 1 ? "page" : "pages"}</span>
+        <span className="sr-only">
+          {" "}
+          {tr({ one: "page", other: "pages" }, { count: live.length })}
+        </span>
       </span>
       <span className="hidden text-right text-[13px] text-muted-foreground tabular-nums @min-[40rem]/list:block">
-        <span className="sr-only">Updated </span>
+        <span className="sr-only">{tr("Updated")} </span>
         <time dateTime={updatedAt} title={absoluteTime(updatedAt)}>
           {relativeTime(updatedAt)}
         </time>
@@ -386,7 +408,7 @@ function ManagedWithoutAccess() {
         id="managed-without-access"
         className="mb-3 px-1 text-sm font-semibold"
       >
-        Restricted spaces you administer
+        {tr("Restricted spaces you administer")}
       </h2>
       <ul className="divide-y rounded-xl border border-transparent bg-card shadow-(--shadow-border)">
         {shown.map((space) => (
@@ -403,7 +425,7 @@ function ManagedWithoutAccess() {
               variant="secondary"
               onClick={() => setGranting(space)}
             >
-              Grant myself access…
+              {tr("Grant myself access…")}
             </Button>
           </li>
         ))}
@@ -446,39 +468,39 @@ function SelfGrantDialog({
     try {
       await onGrant(level);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Access was not granted.");
+      setError(errorText(e, tr("Access was not granted.")));
       setPending(false);
     }
   };
   return (
     <Dialog
-      title={`Grant yourself access to ${name}`}
-      description="Recorded in the audit log with your name."
+      title={tr("Grant yourself access to {name}", { name })}
+      description={tr("Recorded in the audit log with your name.")}
       onClose={onClose}
       onSubmit={() => void submit()}
       width="max-w-md"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={pending}>
             <ShieldAlert className="size-3.5" aria-hidden />
-            {pending ? "Granting…" : "Grant access (audited)"}
+            {pending ? tr("Granting…") : tr("Grant access (audited)")}
           </Button>
         </>
       }
     >
       <RadioCards
-        legend="Your access"
+        legend={tr("Your access")}
         name="self-grant-level"
         value={level}
         onChange={setLevel}
         columns={1}
         options={(["view", "comment", "edit"] as const).map((value) => ({
           value,
-          label: levelLabels[value],
-          description: levelDescriptions[value],
+          label: tr(levelLabels[value]),
+          description: tr(levelDescriptions[value]),
         }))}
       />
       {error && (

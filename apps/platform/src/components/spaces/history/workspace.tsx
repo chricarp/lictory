@@ -16,10 +16,12 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useSpace } from "@lictory/platform/components/spaces/space-gate";
 import { useSpacePages } from "@lictory/platform/components/spaces/store";
 import { usePageBranchSelection } from "./branch-selection";
+import { pullRequestStatusText } from "./shared";
 import { Versions } from "./versions";
 import { Branches } from "./branches";
 import { PullRequests } from "./pull-requests";
 import { useSpacePullRequests } from "./space-pull-requests";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 export function PageHistoryWorkspace() {
   const { page: pageId } = useParams<{ page: string }>();
@@ -40,7 +42,7 @@ export function PageHistoryWorkspace() {
     }
     router.replace(`${pathname}?${params}`, { scroll: false });
   };
-  if (!page) return <p className="p-6">This page was not found.</p>;
+  if (!page) return <p className="p-6">{tr("This page was not found.")}</p>;
   const ancestors = ancestorsOf(new Map(pages.map((p) => [p.id, p])), page.id);
   const org = organization.slug;
   return (
@@ -48,43 +50,43 @@ export function PageHistoryWorkspace() {
       <PageHeader
         title={page.title}
         breadcrumbs={[
-          { label: "Spaces", href: paths.spaces(org) },
+          { label: tr("Spaces"), href: paths.spaces(org) },
           { label: space.name, href: paths.space(org, space.slug) },
           ...ancestors.map((a) => ({
             label: a.title,
             href: paths.spacePage(org, space.slug, a.id),
           })),
         ]}
-        meta="History"
+        meta={tr("History")}
         actions={
           <Button
             variant="ghost"
             size="sm"
             render={<Link href={paths.spacePage(org, space.slug, page.id)} />}
           >
-            Open published page
+            {tr("Open published page")}
           </Button>
         }
       />
       <div className="spaces-history min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-7xl space-y-5 px-4 py-5 sm:px-8">
           <nav
-            aria-label="Page history views"
+            aria-label={tr("Page history views")}
             className="flex flex-wrap gap-5 border-b"
           >
             {[
-              ["versions", "Versions"],
-              ["branches", "Branches"],
-              ["pulls", "Pull requests"],
-            ].map(([key, title]) => (
+              { key: "versions", title: msg("Versions") },
+              { key: "branches", title: msg("Branches") },
+              { key: "pulls", title: msg("Pull requests") },
+            ].map(({ key, title }) => (
               <button
                 key={key}
                 type="button"
                 aria-current={view === key ? "page" : undefined}
                 className={`min-h-8 border-b-2 px-1 py-1.5 text-sm focus-ring-inset transition-colors duration-150 outline-none hover:text-foreground ${view === key ? "border-foreground font-medium text-foreground" : "border-transparent text-muted-foreground"}`}
-                onClick={() => change({ view: key!, pr: null })}
+                onClick={() => change({ view: key, pr: null })}
               >
-                {title}
+                {tr(title)}
               </button>
             ))}
           </nav>
@@ -120,25 +122,27 @@ export function SpacePullRequests() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Pull requests"
+        title={tr("Pull requests")}
         back={{
-          label: `Back to ${space.name}`,
+          label: tr("Back to {space}", { space: space.name }),
           href: paths.space(org, space.slug),
         }}
         breadcrumbs={[
-          { label: "Spaces", href: paths.spaces(org) },
+          { label: tr("Spaces"), href: paths.spaces(org) },
           { label: space.name, href: paths.space(org, space.slug) },
         ]}
       />
       <div className="spaces-history min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <section
-          aria-label={`Open pull requests in ${space.name}`}
+          aria-label={tr("Open pull requests in {space}", {
+            space: space.name,
+          })}
           className="mx-auto max-w-3xl space-y-5 p-6"
         >
-          {!loaded && <p role="status">Loading pull requests…</p>}
+          {!loaded && <p role="status">{tr("Loading pull requests…")}</p>}
           {loaded && !open.length && (
             <p className="text-sm text-muted-foreground">
-              No open pull requests.
+              {tr("No open pull requests.")}
             </p>
           )}
           {open.length > 0 && (
@@ -159,10 +163,12 @@ export function SpacePullRequests() {
                       <span className="truncate">
                         {pages.find((page) => page.id === p.pageId)?.title}
                       </span>
-                      <span className="shrink-0 capitalize">{p.status}</span>
+                      <span className="shrink-0">
+                        {pullRequestStatusText(p.status)}
+                      </span>
                       {p.reviewers.some((r) => r.userId === userId) && (
                         <span className="shrink-0 font-medium text-foreground/80">
-                          Your review requested
+                          {tr("Your review requested")}
                         </span>
                       )}
                     </>

@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { CircleAlert } from "lucide-react";
 import { Button } from "@lictory/ui/button";
+import { tr } from "@lictory/core/i18n/text";
 
 // Keeps a failure of the page surface (its code failing to load, an editor
 // error) inside the page: the header, tree and navigation stay usable and
@@ -25,14 +26,14 @@ export class SurfaceBoundary extends Component<
       >
         <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
         <p className="min-w-0 flex-1 basis-56">
-          This page’s content could not be shown.
+          {tr("This page’s content could not be shown.")}
         </p>
         <Button
           size="sm"
           variant="secondary"
           onClick={() => this.setState({ failed: false })}
         >
-          Try again
+          {tr("Try again")}
         </Button>
       </div>
     );

@@ -13,6 +13,8 @@ import {
   useSpaces,
 } from "@lictory/platform/components/spaces/store";
 import { Dialog } from "@lictory/platform/components/spaces/dialog";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // "Add to a page" on a recorded decision: proposes a change to a page I can
 // edit that appends the decision as a card, as a page branch and pull
@@ -111,9 +113,7 @@ export function AddDecisionToPage({
         `${paths.spacePage(organization.slug, chosen.space.slug, chosen.page.id)}/history?view=pulls&pr=${pullRequestId}`,
       );
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The change could not be proposed.",
-      );
+      setError(errorText(e, tr("The change could not be proposed.")));
     } finally {
       setPending(false);
     }
@@ -122,37 +122,40 @@ export function AddDecisionToPage({
   if (proposed && chosen)
     return (
       <Dialog
-        title="Change proposed"
+        title={tr("Change proposed")}
         onClose={onClose}
         width="max-w-md"
         footer={
           <>
             <Button variant="ghost" onClick={onClose}>
-              Done
+              {tr("Done")}
             </Button>
             <Button render={<Link href={proposed} />}>
-              Open the pull request
+              {tr("Open the pull request")}
             </Button>
           </>
         }
       >
         <p className="text-[13px] text-muted-foreground">
-          “{chosen.page.title}” gets the decision once the pull request is
-          merged.
+          {tr("“{page}” gets the decision once the pull request is merged.", {
+            page: chosen.page.title,
+          })}
         </p>
       </Dialog>
     );
 
   return (
     <Dialog
-      title="Add the decision to a page"
+      title={tr("Add the decision to a page")}
       description={
         <>
-          Proposes adding{" "}
-          <span className="font-medium text-foreground">
-            “{decision.title}”
-          </span>{" "}
-          to the end of a page.
+          {rich("Proposes adding {decision} to the end of a page.", {
+            decision: (
+              <span className="font-medium text-foreground">
+                “{decision.title}”
+              </span>
+            ),
+          })}
         </>
       }
       onClose={onClose}
@@ -161,10 +164,10 @@ export function AddDecisionToPage({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!chosen || !head || pending}>
-            {pending ? "Proposing…" : "Propose change"}
+            {pending ? tr("Proposing…") : tr("Propose change")}
           </Button>
         </>
       }
@@ -172,10 +175,10 @@ export function AddDecisionToPage({
       <div className="space-y-2">
         <Input
           data-autofocus
-          aria-label="Find a page"
+          aria-label={tr("Find a page")}
           aria-controls={listId}
           value={query}
-          placeholder="Find a page you can edit"
+          placeholder={tr("Find a page you can edit")}
           onChange={(e) => setQuery(e.target.value)}
         />
         {pages.length ? (
@@ -185,7 +188,7 @@ export function AddDecisionToPage({
             onValueChange={(next) => {
               if (next !== null) setPageId(next);
             }}
-            aria-label="Pages"
+            aria-label={tr("Pages")}
             className="block max-h-72 space-y-0.5 overflow-y-auto"
           >
             {pages.map(({ page, space }) => (
@@ -210,12 +213,14 @@ export function AddDecisionToPage({
         ) : (
           <p className="px-1 py-3 text-[13px] text-muted-foreground">
             {query.trim()
-              ? "No page you can edit matches."
-              : "No page you can edit."}
+              ? tr("No page you can edit matches.")
+              : tr("No page you can edit.")}
           </p>
         )}
         {chosen && !head && (
-          <p className="text-xs text-muted-foreground">Loading the page…</p>
+          <p className="text-xs text-muted-foreground">
+            {tr("Loading the page…")}
+          </p>
         )}
         {error && (
           <p role="alert" className="text-xs text-destructive">

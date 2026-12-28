@@ -40,6 +40,8 @@ import { ArchivedSpaceNotice } from "@lictory/platform/components/spaces/archive
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Actor } from "@lictory/platform/components/identity/actor";
 import { SpaceLinkedWork } from "@lictory/platform/components/spaces/work/space-work";
+import { tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 const RECENT = 5;
 
@@ -94,7 +96,7 @@ export function SpaceHome() {
         <Button
           variant="ghost"
           size="sm"
-          aria-label="Pull requests"
+          aria-label={tr("Pull requests")}
           render={
             <Link
               href={`${paths.space(organization.slug, space.slug)}/pull-requests`}
@@ -102,15 +104,15 @@ export function SpaceHome() {
           }
         >
           <GitPullRequest className="size-3.5" aria-hidden />
-          <span className="max-sm:hidden">Pull requests</span>
+          <span className="max-sm:hidden">{tr("Pull requests")}</span>
         </Button>
       )}
       {(manage || level === "edit") && (
-        <Tooltip label="Space settings">
+        <Tooltip label={tr("Space settings")}>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Space settings"
+            aria-label={tr("Space settings")}
             render={
               <Link href={paths.spaceSettings(organization.slug, space.slug)} />
             }
@@ -122,7 +124,7 @@ export function SpaceHome() {
       {canEdit && (
         <Button size="sm" onClick={() => createPage(null)}>
           <Plus className="size-3.5" aria-hidden />
-          <span className="max-sm:sr-only">New page</span>
+          <span className="max-sm:sr-only">{tr("New page")}</span>
         </Button>
       )}
     </>
@@ -133,7 +135,7 @@ export function SpaceHome() {
         title={space.name}
         icon={<SpaceIcon space={space} className="text-sm" />}
         breadcrumbs={[
-          { label: "Spaces", href: paths.spaces(organization.slug) },
+          { label: tr("Spaces"), href: paths.spaces(organization.slug) },
         ]}
         actions={actions}
       />
@@ -151,7 +153,7 @@ export function SpaceHome() {
             <p className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-muted-foreground">
               <span className={fact}>
                 <HomeIcon className={factIcon} aria-hidden />
-                <span className="sr-only">Location: </span>
+                <span className="sr-only">{tr("Location:")} </span>
                 {home.label}
               </span>
               <span className={fact}>
@@ -161,18 +163,18 @@ export function SpaceHome() {
                   <ShieldCheck className={factIcon} aria-hidden />
                 )}
                 {space.publishing === "direct"
-                  ? "Direct publishing"
-                  : "Reviewed publishing"}
+                  ? tr("Direct publishing")
+                  : tr("Reviewed publishing")}
               </span>
               {space.accessMode === "restricted" && (
                 <StatusChip tone="attention" icon={<Lock />}>
-                  Restricted
+                  {tr("Restricted")}
                 </StatusChip>
               )}
               {level && (
                 <span className={fact}>
-                  <span className="sr-only">Your access: </span>
-                  <span>{levelLabels[level]}</span>
+                  <span className="sr-only">{tr("Your access:")} </span>
+                  <span>{tr(levelLabels[level])}</span>
                 </span>
               )}
             </p>
@@ -191,10 +193,13 @@ export function SpaceHome() {
               <section aria-labelledby="space-pages">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
                   <h2 id="space-pages" className="text-sm font-semibold">
-                    Pages{" "}
-                    <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
-                      {active.length}
-                    </span>
+                    {rich("Pages {count}", {
+                      count: (
+                        <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
+                          {active.length}
+                        </span>
+                      ),
+                    })}
                   </h2>
                   {active.length > 1 && (
                     <PageFinder value={query} onChange={setQuery} />
@@ -204,11 +209,12 @@ export function SpaceHome() {
                   <div className="rounded-2xl bg-card shadow-(--shadow-border)">
                     <EmptyState
                       illustration="knowledge"
-                      title="No pages yet"
+                      title={tr("No pages yet")}
                       action={
                         canEdit ? (
                           <Button onClick={() => createPage(null)}>
-                            <Plus className="size-3.5" aria-hidden /> New page
+                            <Plus className="size-3.5" aria-hidden />{" "}
+                            {tr("New page")}
                           </Button>
                         ) : undefined
                       }
@@ -238,7 +244,7 @@ export function SpaceHome() {
                   id="space-recent"
                   className="mb-2 flex min-h-8 items-center px-1 text-sm font-semibold"
                 >
-                  Recently updated
+                  {trc("feminine", "Recently updated")}
                 </h2>
                 <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-transparent bg-card shadow-(--shadow-border)">
                   {recent.map((page) => (
@@ -271,8 +277,8 @@ function RecentPage({
   const what = page.publishedMessage
     ? page.publishedMessage.replace(/^Merge pull request: /, "")
     : created
-      ? "Created the page"
-      : "Published a new version";
+      ? tr("Created the page")
+      : tr("Published a new version");
   return (
     <li>
       <Link
@@ -287,7 +293,7 @@ function RecentPage({
           <span className="truncate font-medium">{page.title}</span>
           {parent && (
             <span className="hidden shrink-0 truncate text-xs text-muted-foreground sm:inline">
-              in {parent.title}
+              {tr("in {parent}", { parent: parent.title })}
             </span>
           )}
         </span>
@@ -329,8 +335,8 @@ function PageFinder({
       />
       <InputPrimitive
         type="search"
-        aria-label="Find a page"
-        placeholder="Find a page"
+        aria-label={tr("Find a page")}
+        placeholder={tr("Find a page")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
@@ -350,7 +356,7 @@ function PageFinder({
       {value && (
         <button
           type="button"
-          aria-label="Clear"
+          aria-label={tr("Clear")}
           onClick={() => onChange("")}
           className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
@@ -378,21 +384,24 @@ function FoundPages({
   return (
     <>
       <p role="status" className="sr-only">
-        {pages.length === 1 ? "1 page matches" : `${pages.length} pages match`}
+        {tr(
+          { one: "{count} page matches", other: "{count} pages match" },
+          { count: pages.length },
+        )}
       </p>
       {pages.length === 0 ? (
         <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
-          No pages match “{query}”.{" "}
+          {tr("No pages match “{query}”.", { query })}{" "}
           <button
             type="button"
             onClick={onClear}
             className="rounded-sm font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
           >
-            Clear
+            {tr("Clear")}
           </button>
         </p>
       ) : (
-        <ul aria-label="Matching pages">
+        <ul aria-label={tr("Matching pages")}>
           {pages.map((page) => {
             const path = ancestorsOf(byId, page.id)
               .map((p) => p.title)

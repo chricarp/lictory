@@ -27,6 +27,7 @@ import {
   useHistoryAction,
 } from "./shared";
 import { ConflictResolution } from "./conflicts";
+import { tr } from "@lictory/core/i18n/text";
 
 export function Branches({ pageId }: { pageId: string }) {
   // `loaded`: the server has answered, so the counts a deletion warns about
@@ -54,7 +55,7 @@ export function Branches({ pageId }: { pageId: string }) {
   const problem =
     branchNameProblem(name) ??
     (branches.some((b) => b.name.toLowerCase() === name.toLowerCase())
-      ? "That branch name is already in use."
+      ? tr("That branch name is already in use.")
       : null);
   // Open pull requests by source branch, for the list's chips.
   const openPull = new Map(
@@ -64,7 +65,7 @@ export function Branches({ pageId }: { pageId: string }) {
   );
   return (
     <section className="space-y-6">
-      <h2 className="font-semibold">Branches</h2>
+      <h2 className="font-semibold">{tr("Branches")}</h2>
       <ActionError error={action.error} />
       {/* One scannable row per line: its name, who started it, whether a
           review is open, and the actions on it. */}
@@ -83,36 +84,43 @@ export function Branches({ pageId }: { pageId: string }) {
                     />
                     <h3 className="truncate font-medium">{b.name}</h3>
                     {b.isMain && (
-                      <StatusChip tone="neutral">Published version</StatusChip>
+                      <StatusChip tone="neutral">
+                        {tr("Published version")}
+                      </StatusChip>
                     )}
                     {pull && (
                       <StatusChip tone="attention" icon={<GitPullRequest />}>
-                        In review: {pull.title}
+                        {tr("In review: {title}", { title: pull.title })}
                       </StatusChip>
                     )}
                   </div>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Created by {memberName(b.authorId)}
-                    {b.draft?.uncommittedChanges
-                      ? " · Uncommitted live changes"
-                      : ""}
-                    {b.collaboratorIds.length > 0 &&
-                      ` · Collaborators: ${b.collaboratorIds.map(memberName).join(", ")}`}
+                    {[
+                      tr("Created by {name}", { name: memberName(b.authorId) }),
+                      b.draft?.uncommittedChanges &&
+                        tr("Uncommitted live changes"),
+                      b.collaboratorIds.length > 0 &&
+                        tr("Collaborators: {names}", {
+                          names: b.collaboratorIds.map(memberName).join(", "),
+                        }),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {current ? (
                     <span className="px-2 text-xs text-muted-foreground">
-                      Showing
+                      {tr("Showing")}
                     </span>
                   ) : (
                     <Button
                       size="sm"
                       variant="secondary"
-                      aria-label={`Open ${b.name}`}
+                      aria-label={tr("Open {name}", { name: b.name })}
                       onClick={() => setBranch(b.isMain ? null : b.id)}
                     >
-                      Open
+                      {tr("Open")}
                     </Button>
                   )}
                   {canEdit &&
@@ -124,12 +132,12 @@ export function Branches({ pageId }: { pageId: string }) {
                         variant="ghost"
                         onClick={() => setSync(b.id)}
                       >
-                        Sync from main
+                        {tr("Sync from main")}
                       </Button>
                     )}
                   {canEdit && !b.isMain && b.authorId === userId && (
                     <ChoosePerson
-                      label="Add collaborator"
+                      label={tr("Add collaborator")}
                       variant="ghost"
                       onSelect={(id) => {
                         void action.run({
@@ -157,7 +165,7 @@ export function Branches({ pageId }: { pageId: string }) {
                           });
                         }}
                       >
-                        Remove {memberName(id)}
+                        {tr("Remove {name}", { name: memberName(id) })}
                       </Button>
                     ))}
                   {canEdit && !b.isMain && deleting?.id !== b.id && (
@@ -178,24 +186,22 @@ export function Branches({ pageId }: { pageId: string }) {
                         });
                       }}
                     >
-                      Delete branch…
+                      {tr("Delete branch…")}
                     </Button>
                   )}
                 </div>
               </div>
               {deleting?.id === b.id && (
                 <Confirmation
-                  label={`Delete branch ${b.name}`}
+                  label={tr("Delete branch {name}", { name: b.name })}
                   className="space-y-2"
                 >
                   <p>
-                    Delete this branch and disconnect its editors? Close its
-                    open pull requests first.
+                    {tr(
+                      "Delete this branch and disconnect its editors? Close its open pull requests first.",
+                    )}
                   </p>
-                  <DiscussionRemovalWarning
-                    where="this branch"
-                    counts={deleting.counts}
-                  />
+                  <DiscussionRemovalWarning counts={deleting.counts} />
                   {!sameCounts(deleting.counts, b.discussionsOnDelete) && (
                     <CountsChanged />
                   )}
@@ -225,7 +231,7 @@ export function Branches({ pageId }: { pageId: string }) {
                       );
                     }}
                   >
-                    Confirm delete
+                    {tr("Confirm delete")}
                   </Button>
                   <Button
                     size="sm"
@@ -235,7 +241,7 @@ export function Branches({ pageId }: { pageId: string }) {
                       setReturnTo(b.id);
                     }}
                   >
-                    Cancel
+                    {tr("Cancel")}
                   </Button>
                 </Confirmation>
               )}
@@ -267,25 +273,25 @@ export function Branches({ pageId }: { pageId: string }) {
           }}
         >
           <h3 id="new-branch-heading" className="text-sm font-medium">
-            Start a branch
+            {tr("Start a branch")}
           </h3>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
             <label className="block text-[13px] text-muted-foreground">
-              Branch name
+              {tr("Branch name")}
               <Input
                 // One height (40px), one shape and one text size for the
                 // field, the select and the button, so the labels share a
                 // baseline and the row a bottom edge.
                 className={`${field} mt-1 rounded-lg text-[13px]`}
                 maxLength={80}
-                placeholder="e.g. retry-window"
+                placeholder={tr("e.g. retry-window")}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 aria-describedby={name && problem ? problemId : undefined}
               />
             </label>
             <label className="block text-[13px] text-muted-foreground">
-              Start from
+              {tr("Start from")}
               <DropdownSelect
                 variant="field"
                 size="lg"
@@ -294,7 +300,7 @@ export function Branches({ pageId }: { pageId: string }) {
                 onValueChange={(value) => setFrom(value)}
               >
                 <DropdownSelectOption value="">
-                  Current main version
+                  {tr("Current main version")}
                 </DropdownSelectOption>
                 {commits.map((c) => (
                   <DropdownSelectOption key={c.id} value={c.id}>
@@ -308,7 +314,7 @@ export function Branches({ pageId }: { pageId: string }) {
               size="lg"
               disabled={!name.trim() || Boolean(problem) || action.pending}
             >
-              Create branch
+              {tr("Create branch")}
             </Button>
           </div>
           {name && problem && (

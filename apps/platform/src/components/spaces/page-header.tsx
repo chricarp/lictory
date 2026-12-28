@@ -40,6 +40,8 @@ import {
   touchIcon,
   touchTarget,
 } from "@lictory/platform/components/spaces/touch";
+import { tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The page header's statement and controls: what is on screen (the
 // published version, a branch, or the live draft) in one line, and one
@@ -117,21 +119,31 @@ export function PageStatement({
     );
     return (
       <p className={row}>
-        <StateDot tone="branch">Branch {line.branch.name}</StateDot>
+        <StateDot tone="branch">
+          {tr("Branch {name}", { name: line.branch.name })}
+        </StateDot>
         <Fact>
-          <span>by {memberName(line.branch.authorId)}</span>
+          <span>
+            {tr("by {name}", { name: memberName(line.branch.authorId) })}
+          </span>
         </Fact>
         {head && (
           <Fact>
             <span>
-              {version ? `version ${version}, ` : ""}committed{" "}
-              <When at={head.createdAt} />
+              {version
+                ? rich("version {version}, committed {time}", {
+                    version,
+                    time: <When at={head.createdAt} />,
+                  })
+                : rich("committed {time}", {
+                    time: <When at={head.createdAt} />,
+                  })}
             </span>
           </Fact>
         )}
         {pullRequest && (
           <Fact>
-            <span>pull request open</span>
+            <span>{tr("pull request open")}</span>
           </Fact>
         )}
       </p>
@@ -147,10 +159,10 @@ export function PageStatement({
   const blank =
     head !== undefined && (version ?? 1) <= 1 && !head.markdown.trim();
   const published = blank
-    ? "Not published yet"
+    ? tr("Not published yet")
     : version
-      ? `Published version ${version}`
-      : "Published";
+      ? tr("Published version {version}", { version })
+      : trc("feminine", "Published");
   const author = memberName(head?.authorId ?? page.createdById);
   const at = head?.createdAt ?? page.updatedAt;
   const unpublished = Boolean(
@@ -164,14 +176,16 @@ export function PageStatement({
         <StateDot tone={blank ? "neutral" : "published"}>{published}</StateDot>
         {approved && (
           <span
-            title={`Approved by ${head.approverIds.map(memberName).join(", ")}`}
+            title={tr("Approved by {names}", {
+              names: head.approverIds.map(memberName).join(", "),
+            })}
             className="inline-flex h-5 items-center rounded-full bg-success/8 px-2 text-[11px] font-medium text-success ring-1 ring-success/20 ring-inset"
           >
-            Approved
+            {trc("feminine", "Approved")}
           </span>
         )}
         <Fact>
-          <span>by {author}</span>
+          <span>{tr("by {name}", { name: author })}</span>
         </Fact>
         <Fact>
           <When at={at} />
@@ -184,7 +198,10 @@ export function PageStatement({
           <button
             {...props}
             type="button"
-            aria-label={`${published}, created by ${author}, ${relativeTime(at)}. Show details`}
+            aria-label={tr(
+              "{published}, created by {author}, {time}. Show details",
+              { published, author, time: relativeTime(at) },
+            )}
             className={cn(
               row,
               "-mx-1.5 -my-1 rounded-md px-1.5 py-1 text-left focus-ring outline-none sm:hidden",
@@ -194,8 +211,8 @@ export function PageStatement({
               {blank
                 ? published
                 : version
-                  ? `Published v${version}`
-                  : "Published"}
+                  ? tr("Published v{version}", { version })
+                  : trc("feminine", "Published")}
             </StateDot>
             <Fact>
               <span>{author}</span>
@@ -213,12 +230,14 @@ export function PageStatement({
         <StatementDetails
           title={published}
           facts={[
-            `By ${author}`,
+            tr("By {name}", { name: author }),
             absoluteTime(at),
             approved
-              ? `Approved by ${head.approverIds.map(memberName).join(", ")}`
+              ? tr("Approved by {names}", {
+                  names: head.approverIds.map(memberName).join(", "),
+                })
               : null,
-            unpublished ? "The live draft has unpublished changes." : null,
+            unpublished ? tr("The live draft has unpublished changes.") : null,
           ]}
         />
       </Popover>
@@ -277,7 +296,7 @@ export function LineSwitcher({
           <Button
             variant="secondary"
             size="sm"
-            aria-label={`Branch: ${branch.name}`}
+            aria-label={tr("Branch: {branch}", { branch: branch.name })}
             className={cn("max-w-44 pr-2.5", touchTarget)}
           />
         }
@@ -289,7 +308,11 @@ export function LineSwitcher({
           aria-hidden
         />
       </MenuTrigger>
-      <MenuContent align="end" width={300} aria-label="Branches of this page">
+      <MenuContent
+        align="end"
+        width={300}
+        aria-label={tr("Branches of this page")}
+      >
         <MenuRadioGroup<string>
           value={branchId ?? null}
           onValueChange={(id) => setBranch(id)}
@@ -304,18 +327,20 @@ export function LineSwitcher({
             const talk = discussed ? openDiscussionsLabel(discussed) : null;
             const facts = b.isMain
               ? [
-                  "Published",
+                  trc("feminine", "Published"),
                   space.publishing === "reviewed"
-                    ? "changes by review"
+                    ? tr("changes by review")
                     : b.draft?.uncommittedChanges
-                      ? "draft has unpublished changes"
+                      ? tr("draft has unpublished changes")
                       : null,
                   talk,
                 ]
               : [
-                  `by ${memberName(b.authorId)}`,
-                  b.draft?.uncommittedChanges ? "uncommitted changes" : null,
-                  open ? "pull request" : null,
+                  tr("by {name}", { name: memberName(b.authorId) }),
+                  b.draft?.uncommittedChanges
+                    ? tr("uncommitted changes")
+                    : null,
+                  open ? trc("pull request", "pull request") : null,
                   talk,
                 ];
             return (
@@ -341,14 +366,14 @@ export function LineSwitcher({
         </MenuRadioGroup>
         <MenuSeparator />
         <MenuItem icon={<GitBranch />} href={`${historyHref}?view=branches`}>
-          All branches
+          {tr("All branches")}
         </MenuItem>
         <MenuItem
           icon={<GitPullRequest />}
           href={`${historyHref}?view=pulls`}
           hint={openPulls.length || undefined}
         >
-          Pull requests
+          {tr("Pull requests")}
         </MenuItem>
       </MenuContent>
     </Menu>
@@ -381,56 +406,61 @@ export function PageMoreMenu({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="More page actions"
-            title="More page actions"
+            aria-label={tr("More page actions")}
+            title={tr("More page actions")}
             className={touchIcon}
           />
         }
       >
         <MoreHorizontal className="size-4" aria-hidden />
       </MenuTrigger>
-      <MenuContent align="end" width={248} aria-label="Page actions">
+      <MenuContent align="end" width={248} aria-label={tr("Page actions")}>
         {editable && (
           <>
             <MenuItem
               icon={<CornerDownRight />}
               onSelect={() => createPage(page.id)}
             >
-              New subpage
+              {tr("New subpage")}
             </MenuItem>
             <MenuItem icon={<MoveRight />} onSelect={() => movePage(page)}>
-              Move…
+              {tr("Move…")}
             </MenuItem>
             <MenuItem icon={<Archive />} onSelect={() => archivePage(page)}>
-              Archive
+              {tr("Archive")}
             </MenuItem>
             <MenuSeparator />
           </>
         )}
         <MenuItem icon={<History />} href={href}>
-          Version history
+          {tr("Version history")}
         </MenuItem>
         <MenuItem
           icon={<GitBranch />}
           href={`${href}?view=branches`}
           hint={branches || undefined}
         >
-          Branches
+          {tr("Branches")}
         </MenuItem>
         <MenuItem
           icon={<GitPullRequest />}
           href={`${href}?view=pulls`}
           hint={openPulls || undefined}
         >
-          Pull requests
+          {tr("Pull requests")}
         </MenuItem>
         <p className="-mx-1 mt-1 -mb-1 border-t px-3 py-2 text-xs leading-5 text-muted-foreground">
-          Created by {memberName(page.createdById)},{" "}
-          <When at={page.createdAt} />
+          {rich("Created by {name}, {time}", {
+            name: memberName(page.createdById),
+            time: <When at={page.createdAt} />,
+          })}
           {history.loaded || versions ? (
             <>
               <br />
-              {versions === 1 ? "1 version" : `${versions} versions`}
+              {tr(
+                { one: "{count} version", other: "{count} versions" },
+                { count: versions },
+              )}
             </>
           ) : null}
         </p>

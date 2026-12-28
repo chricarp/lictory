@@ -35,6 +35,7 @@ import {
   publishingDescriptions,
 } from "@lictory/platform/components/spaces/space-meta";
 import type { CreateSpaceDefaults } from "@lictory/platform/components/spaces/store";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
 
 // Name first; everything else has a sensible default, summarized in one
 // line ("Northwind · everyone can edit · direct publishing") that opens to
@@ -78,15 +79,17 @@ export function CreateSpaceDialog({
   const summary = [
     homeInfo.label,
     accessMode === "restricted"
-      ? "only people you add"
+      ? tr("only people you add")
       : homeInfo.kind === "organization"
-        ? "everyone can edit"
+        ? tr("everyone can edit")
         : homeInfo.closed && homeInfo.kind === "project"
-          ? "members edit"
+          ? tr("members edit")
           : homeInfo.closed
-            ? "team edits, project members view"
-            : "members edit, everyone else views",
-    publishing === "direct" ? "direct publishing" : "reviewed publishing",
+            ? tr("team edits, project members view")
+            : tr("members edit, everyone else views"),
+    publishing === "direct"
+      ? tr("direct publishing")
+      : tr("reviewed publishing"),
   ].join(" · ");
   const homeIncomplete =
     (home.kind !== "organization" && !home.projectId) ||
@@ -117,22 +120,22 @@ export function CreateSpaceDialog({
       onClose();
       router.push(paths.space(organization.slug, handle));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The space was not created.");
+      setError(errorText(e, tr("The space was not created.")));
       setPending(false);
     }
   };
   return (
     <Dialog
-      title="New space"
+      title={tr("New space")}
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!ready || pending}>
-            {pending ? "Creating…" : "Create space"}
+            {pending ? tr("Creating…") : tr("Create space")}
           </Button>
         </>
       }
@@ -140,7 +143,7 @@ export function CreateSpaceDialog({
       <div className="space-y-4">
         <div className="space-y-1.5">
           <label htmlFor={ids.name} className="block text-xs font-medium">
-            Name
+            {tr("Name")}
           </label>
           <div className="flex items-center gap-2">
             <IconPicker value={icon} onChange={setIcon} />
@@ -150,7 +153,7 @@ export function CreateSpaceDialog({
               value={name}
               maxLength={120}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Payments handbook"
+              placeholder={tr("e.g. Payments handbook")}
               autoComplete="off"
               className="border-foreground/15"
             />
@@ -161,14 +164,14 @@ export function CreateSpaceDialog({
           {showAddress ? (
             <div className="space-y-1.5 pt-1.5">
               <label htmlFor={ids.slug} className="block text-xs font-medium">
-                Address
+                {tr("Address")}
               </label>
               <div className="flex h-10 items-center rounded-lg border border-input bg-card text-[15px] shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-primary/60 focus-within:ring-3 focus-within:ring-primary/10 has-[[aria-invalid=true]]:border-destructive/60 touch:text-base">
                 <span
                   aria-hidden
                   className="max-w-[45%] shrink-0 truncate pl-3.5 text-muted-foreground"
                 >
-                  /{organization.slug}/spaces/
+                  {`/${organization.slug}/spaces/`}
                 </span>
                 <InputPrimitive
                   id={ids.slug}
@@ -179,7 +182,7 @@ export function CreateSpaceDialog({
                     setSlugEdited(true);
                     setSlug(e.target.value.toLowerCase());
                   }}
-                  placeholder="e.g. payments-handbook"
+                  placeholder={tr("e.g. payments-handbook")}
                   autoComplete="off"
                   spellCheck={false}
                   aria-invalid={handle !== "" && !handleValid}
@@ -197,38 +200,39 @@ export function CreateSpaceDialog({
                 )}
               >
                 {handle && !handleValid
-                  ? "Use lowercase letters, digits and single hyphens."
-                  : "Changing it later breaks links to the space."}
+                  ? tr("Use lowercase letters, digits and single hyphens.")
+                  : tr("Changing it later breaks links to the space.")}
               </p>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => setShowAddress(true)}
-              aria-label="Customize address"
+              aria-label={tr("Customize address")}
               aria-describedby={`${ids.slug}-preview`}
               className="group/address flex max-w-full min-w-0 items-center gap-2 rounded-sm text-xs focus-ring outline-none"
             >
               <span className="shrink-0 font-medium text-muted-foreground underline decoration-muted-foreground/40 underline-offset-2 group-hover/address:text-foreground group-hover/address:decoration-foreground/60">
-                Customize address
+                {tr("Customize address")}
               </span>
               <span
                 id={`${ids.slug}-preview`}
                 className="min-w-0 truncate text-muted-foreground opacity-0 transition-opacity duration-150 ease-out group-hover/address:opacity-100 group-focus-visible/address:opacity-100"
               >
-                /{organization.slug}/spaces/{handle || "…"}
+                {`/${organization.slug}/spaces/`}
+                {handle || "…"}
               </span>
             </button>
           )}
         </div>
-        <Field label="Description" htmlFor={ids.description} optional>
+        <Field label={tr("Description")} htmlFor={ids.description} optional>
           <TextareaPrimitive
             id={ids.description}
             value={description}
             maxLength={2000}
             rows={2}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="What belongs in this space?"
+            placeholder={tr("What belongs in this space?")}
             className="w-full resize-y rounded-lg border border-input bg-card px-3.5 py-2 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus:border-primary/60 focus:ring-3 focus:ring-primary/10 touch:text-base"
           />
         </Field>
@@ -244,14 +248,14 @@ export function CreateSpaceDialog({
                 id={ids.access}
                 className="block text-xs font-medium text-foreground"
               >
-                Access & publishing
+                {tr("Access & publishing")}
               </span>
               <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
                 {summary}
               </span>
             </span>
             <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-foreground">
-              {showAccess ? "Hide" : "Configure"}
+              {showAccess ? tr("Hide") : tr("Configure")}
               <ChevronDown
                 aria-hidden
                 className={cn(
@@ -267,38 +271,38 @@ export function CreateSpaceDialog({
           >
             <HomeFields value={home} onChange={setHome} />
             <SegmentedChoice
-              label="Access"
+              label={tr("Access")}
               name="space-access"
               value={accessMode}
               onChange={setAccessMode}
               options={[
                 {
                   value: "inherited",
-                  label: "Inherited",
+                  label: tr("Inherited"),
                   description: inheritedAccess(homeInfo, organization.name),
                 },
                 {
                   value: "restricted",
-                  label: "Restricted",
-                  description: "Only people you add. You get edit access.",
+                  label: tr("Restricted"),
+                  description: tr("Only people you add. You get edit access."),
                 },
               ]}
             />
             <SegmentedChoice
-              label="Publishing"
+              label={trc("noun", "Publishing")}
               name="space-publishing"
               value={publishing}
               onChange={setPublishing}
               options={[
                 {
                   value: "direct",
-                  label: "Direct",
-                  description: publishingDescriptions.direct,
+                  label: trc("publishing", "Direct"),
+                  description: tr(publishingDescriptions.direct),
                 },
                 {
                   value: "reviewed",
-                  label: "Reviewed",
-                  description: publishingDescriptions.reviewed,
+                  label: trc("publishing", "Reviewed"),
+                  description: tr(publishingDescriptions.reviewed),
                 },
               ]}
             />

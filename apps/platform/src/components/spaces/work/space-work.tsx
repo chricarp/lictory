@@ -12,6 +12,7 @@ import {
   WorkRow,
   type WorkFact,
 } from "@lictory/platform/components/spaces/work/work-row";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // A project or team space's "Linked work": the work items linked to its
 // pages (mentioned in a published version, created from a page, attached
@@ -32,21 +33,27 @@ type Link = SpaceEntityOf<
 // · Capture retry design", "Created from Refund runbook · cited in its
 // spec", "Mentioned, cited in its spec · 2 pages".
 const relationWords = [
-  ["pageReference", "mentioned"],
-  ["pageAttachment", "attached"],
-  ["specificationCitation", "cited in its spec"],
+  ["pageReference", msg("mentioned")],
+  ["pageAttachment", msg("attached")],
+  ["specificationCitation", msg("cited in its spec")],
 ] as const;
 
 function linkDetail(on: ReadonlyMap<Link["type"], ReadonlySet<string>>) {
   const words = relationWords.flatMap(([type, word]) =>
-    on.has(type) ? [word] : [],
+    on.has(type) ? [tr(word)] : [],
   );
   const source = on.get("workItemSource");
   const pages = new Set([...on.values()].flatMap((set) => [...set]));
-  const where = pages.size === 1 ? [...pages][0]! : `${pages.size} pages`;
+  const where =
+    pages.size === 1
+      ? [...pages][0]!
+      : tr(
+          { one: "{count} page", other: "{count} pages" },
+          { count: pages.size },
+        );
   const parts = source
     ? [
-        `Created from ${[...source][0]}`,
+        tr("Created from {page}", { page: [...source][0]! }),
         words.join(", "),
         pages.size > 1 ? where : "",
       ]
@@ -115,7 +122,7 @@ export function SpaceLinkedWork({ spaceId }: { spaceId: string }) {
     <section aria-labelledby="space-work" className="mt-10">
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
         <h2 id="space-work" className="text-sm font-semibold">
-          Linked work{" "}
+          {tr("Linked work")}{" "}
           <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
             {linked.length}
           </span>
@@ -133,8 +140,12 @@ export function SpaceLinkedWork({ spaceId }: { spaceId: string }) {
               style={{ width: `${total ? (done / total) * 100 : 0}%` }}
             />
           </span>
-          {started > 0 && `${started} in progress · `}
-          {done} of {total} done
+          {[
+            started > 0 && tr("{count} in progress", { count: started }),
+            tr("{done} of {total} done", { done, total }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
       </div>
       <ul className="rounded-2xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
