@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   capabilityCellText,
   capabilityRows,
@@ -187,9 +189,9 @@ const documents = new Map<string, () => string>([
     "/agents",
     () =>
       readFileSync(
-        new URL(
+        resolve(
+          dirname(fileURLToPath(import.meta.url)),
           "../../../../skills/lictory/references/adopt.md",
-          import.meta.url,
         ),
         "utf8",
       ).trimEnd(),

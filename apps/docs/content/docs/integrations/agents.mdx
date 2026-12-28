@@ -11,7 +11,7 @@ sequenceDiagram
     participant Client
     participant Lictory
     You->>Lictory: Create scoped agent
-    Lictory-->>You: One-time display
+    Lictory-->>You: Show token once
     You->>Client: Store token privately
     Client->>Lictory: Request workspace
     Lictory->>Lictory: Check permissions

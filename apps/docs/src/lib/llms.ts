@@ -1,6 +1,7 @@
 import { pageMarkdown } from "@lictory/docs/lib/markdown";
 import { sections } from "@lictory/docs/lib/sections";
 import { absoluteUrl, markdownPath, site } from "@lictory/docs/lib/site";
+import { source } from "@lictory/docs/lib/source";
 
 const introduction = `# ${site.name}
 
@@ -9,9 +10,31 @@ const introduction = `# ${site.name}
 - [Read the adoption playbook first](${site.website}/agents.md)
 - [Install the Lictory skill](${site.repository}/tree/main/skills/lictory)`;
 
+// A standalone page can share its slug with a sidebar folder (for example
+// getting-started.mdx). Include it before its children even when the sidebar
+// only exposes the folder. Never mutate the shared navigation tree.
+function documentSections() {
+  const groups = sections().map(({ title, pages }) => ({
+    title,
+    pages: [...pages],
+  }));
+  const listed = new Set(
+    groups.flatMap((group) => group.pages.map((page) => page.url)),
+  );
+  for (const page of source.getPages()) {
+    if (listed.has(page.url)) continue;
+    const isChild = (child: typeof page) =>
+      child.url.startsWith(page.url + "/");
+    const group = groups.find(({ pages }) => pages.some(isChild));
+    if (group) group.pages.splice(group.pages.findIndex(isChild), 0, page);
+    else groups.at(-1)!.pages.push(page);
+  }
+  return groups;
+}
+
 // Keep the short index navigable even as the generated tool catalog grows.
 export function llmsIndex() {
-  const index = sections()
+  const index = documentSections()
     .map(
       ({ title, pages }) =>
         `## ${title}\n\n${pages
@@ -46,7 +69,7 @@ async function buildBundles() {
     title: "MCP tool reference",
     text: "",
   };
-  for (const { title, pages } of sections()) {
+  for (const { title, pages } of documentSections()) {
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
     let part = 0;
     let current: Bundle | undefined;

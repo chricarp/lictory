@@ -12,7 +12,7 @@ export function enhancePage(root: Document, pathname: string) {
   const copy = root.querySelector<HTMLButtonElement>("[data-copy-prompt]");
   const prompt = root.querySelector<HTMLElement>("[data-agent-prompt]");
   if (copy && prompt) {
-    const onCopy = async () => {
+    const copyPrompt = async () => {
       try {
         await navigator.clipboard.writeText(prompt.innerText);
         copy.textContent = "Copied";
@@ -20,6 +20,7 @@ export function enhancePage(root: Document, pathname: string) {
         copy.textContent = "Select the prompt and copy it manually";
       }
     };
+    const onCopy = () => void copyPrompt();
     copy.addEventListener("click", onCopy);
     cleanups.push(() => copy.removeEventListener("click", onCopy));
   }
