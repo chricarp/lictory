@@ -30,6 +30,7 @@ import {
   useBranchData,
   type Branch,
 } from "@lictory/platform/components/review/branch/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export function ConflictResolver({
   base,
@@ -39,8 +40,8 @@ export function ConflictResolver({
   onCancel,
   pending,
   action,
-  oursLabel = "Your changes",
-  theirsLabel = "Current changes",
+  oursLabel = tr("Your changes"),
+  theirsLabel = tr("Current changes"),
 }: {
   oursLabel?: string;
   theirsLabel?: string;
@@ -70,30 +71,34 @@ export function ConflictResolver({
     title.trim().length > 0;
   return (
     <section className="space-y-4 rounded-lg border border-warning/40 bg-card p-4">
-      <h2 className="text-base font-semibold">Resolve changes</h2>
+      <h2 className="text-base font-semibold">{tr("Resolve changes")}</h2>
       <p className="text-sm text-muted-foreground">
-        Pick what to keep for each conflict; other edits are already combined.
+        {tr(
+          "Pick what to keep for each conflict; other edits are already combined.",
+        )}
       </p>
       {result.titleConflict ? (
         <div className="space-y-2">
-          <p className="text-sm">Title conflict · base: {base.title}</p>
+          <p className="text-sm">
+            {tr("Title conflict · base: {base}", { base: base.title })}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setTitle(ours.title)}>
-              Use my title
+              {tr("Use my title")}
             </Button>
             <Button variant="secondary" onClick={() => setTitle(theirs.title)}>
-              Use their title
+              {tr("Use their title")}
             </Button>
           </div>
           <Input
-            aria-label="Resolved title"
+            aria-label={tr("Resolved title")}
             className={`${field} h-8`}
             value={title}
             onValueChange={(value) => setTitle(value)}
           />
         </div>
       ) : (
-        <p className="text-sm font-medium">Title: {title}</p>
+        <p className="text-sm font-medium">{tr("Title: {title}", { title })}</p>
       )}
       {conflicts.map(({ chunk, i }, n) => (
         <ConflictChunk
@@ -109,20 +114,24 @@ export function ConflictResolver({
       {result.decompositionConflict && (
         <div className="space-y-2 rounded-md border p-3">
           <p className="text-sm font-medium">
-            Both sides changed the proposed breakdown. Choose one to keep.
+            {tr(
+              "Both sides changed the proposed breakdown. Choose one to keep.",
+            )}
           </p>
           <div className="flex gap-2">
             <Button
               variant={breakdownSide === "ours" ? "primary" : "secondary"}
               onClick={() => setBreakdownSide("ours")}
             >
-              Keep {oursLabel.toLowerCase()}
+              {tr("Keep {version}", { version: oursLabel })}
             </Button>
             <Button
               variant={breakdownSide === "theirs" ? "primary" : "secondary"}
               onClick={() => setBreakdownSide("theirs")}
             >
-              Keep {theirsLabel.toLowerCase()}
+              {theirsLabel === tr("Current specification")
+                ? tr("Keep current specification")
+                : tr("Keep {version}", { version: theirsLabel })}
             </Button>
           </div>
           <BreakdownProposal
@@ -139,7 +148,7 @@ export function ConflictResolver({
       )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button
           variant="secondary"
@@ -152,7 +161,7 @@ export function ConflictResolver({
             })
           }
         >
-          Discard my changes
+          {tr("Discard my changes")}
         </Button>
         <Button
           variant="secondary"
@@ -165,7 +174,7 @@ export function ConflictResolver({
             })
           }
         >
-          Keep all my changes
+          {tr("Keep all my changes")}
         </Button>
         <Button
           disabled={pending || !complete}
@@ -207,11 +216,13 @@ function ConflictChunk({
 }) {
   return (
     <div className="space-y-2 rounded-md border p-3">
-      <h3 className="text-sm font-medium">Conflict {number}</h3>
+      <h3 className="text-sm font-medium">
+        {tr("Conflict {number}", { number })}
+      </h3>
       <div className="grid gap-3 md:grid-cols-3">
         {(
           [
-            ["Base", chunk.base],
+            [tr("Base"), chunk.base],
             [oursLabel, chunk.ours],
             [theirsLabel, chunk.theirs],
           ] as const
@@ -221,7 +232,7 @@ function ConflictChunk({
               {label}
             </p>
             <pre className="overflow-auto rounded-md bg-muted/40 p-2 text-xs whitespace-pre-wrap">
-              {lines.length ? lines.join("\n") : "(removed)"}
+              {lines.length ? lines.join("\n") : tr("(removed)")}
             </pre>
           </div>
         ))}
@@ -232,33 +243,33 @@ function ConflictChunk({
           variant="secondary"
           onClick={() => onChange(chunk.ours)}
         >
-          Keep mine
+          {tr("Keep mine")}
         </Button>
         <Button
           size="sm"
           variant="secondary"
           onClick={() => onChange(chunk.theirs)}
         >
-          Keep theirs
+          {tr("Keep theirs")}
         </Button>
         <Button
           size="sm"
           variant="secondary"
           onClick={() => onChange([...chunk.ours, ...chunk.theirs])}
         >
-          Keep both
+          {tr("Keep both")}
         </Button>
         <Button
           size="sm"
           variant="ghost"
           onClick={() => onChange(value ?? chunk.ours)}
         >
-          Merge manually
+          {tr("Merge manually")}
         </Button>
       </div>
       {value !== undefined && (
         <Textarea
-          aria-label={`Resolved conflict ${number}`}
+          aria-label={tr("Resolved conflict {number}", { number })}
           className={`${field} font-mono`}
           rows={4}
           value={value.join("\n")}
@@ -309,7 +320,7 @@ export function SyncBranch({
     <div className="mt-2 space-y-2">
       <ErrorMessage message={error} />
       <DropdownSelect
-        aria-label="Bring in text from"
+        aria-label={tr("Bring in text from")}
         className="w-full"
         value={targetId}
         disabled={disabled}
@@ -332,11 +343,14 @@ export function SyncBranch({
           }
           render={<Button size="sm" variant="secondary" />}
         >
-          Compare & update
+          {tr("Compare & update")}
         </DialogTrigger>
         <DialogContent className="fixed inset-0 z-50 block h-auto max-h-none w-auto overflow-y-auto rounded-none bg-background/95 p-4 text-sm text-foreground shadow-none outline-none md:p-12">
           <DialogTitle className="sr-only">
-            Update {source.name} from {lineName(target)}
+            {tr("Update {source} from {target}", {
+              source: source.name,
+              target: lineName(target),
+            })}
           </DialogTitle>
           <div className="mx-auto max-w-5xl">
             {/* The page behind is inert while this is open: a refused update
@@ -351,7 +365,7 @@ export function SyncBranch({
                 ours={ours}
                 theirs={theirs}
                 pending={pending}
-                action="Save the update"
+                action={tr("Save the update")}
                 oursLabel={source.name}
                 theirsLabel={lineLabel(target)}
                 onCancel={() => setResolving(false)}

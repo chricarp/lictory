@@ -3,6 +3,7 @@ import { isCarriedApproval } from "@lictory/core/contracts/decomposition";
 import { useAnnounce } from "@lictory/platform/components/shell/announcer";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useShell } from "@lictory/platform/components/workspace/shell";
+import { tr } from "@lictory/core/i18n/text";
 
 type ReviewState = {
   revision: { id: string; number: number; authorId: string } | null;
@@ -43,7 +44,10 @@ export function reviewAnnouncements(
   )
     said.push({
       key: `revision:${revision.id}`,
-      text: `${names.member(revision.authorId)} saved revision ${revision.number}`,
+      text: tr("{name} saved revision {number}", {
+        name: names.member(revision.authorId),
+        number: revision.number,
+      }),
     });
   const outdated: string[] = [];
   const carried: string[] = [];
@@ -68,13 +72,19 @@ export function reviewAnnouncements(
       if (approval.reviewerId !== userId && !carriedBy.has(approval.reviewerId))
         said.push({
           key: `approval:${id}:granted`,
-          text: `${who} approved ${what}${revision ? ` on revision ${revision.number}` : ""}`,
+          text: revision
+            ? tr("{who} approved {what} on revision {number}", {
+                who,
+                what,
+                number: revision.number,
+              })
+            : tr("{who} approved {what}", { who, what }),
         });
     } else if (approval.status === "revoked" && before) {
       if (approval.reviewerId !== userId)
         said.push({
           key: `approval:${id}:revoked`,
-          text: `${who} withdrew the ${what} approval`,
+          text: tr("{who} withdrew the {what} approval", { who, what }),
         });
     } else if (approval.status === "stale" && before) {
       if (isCarriedApproval(approval.endReason)) {
@@ -90,15 +100,31 @@ export function reviewAnnouncements(
       key: `outdated:${revision?.id ?? "none"}:${outdated.join(",")}`,
       text:
         revision?.authorId === userId
-          ? `Revision ${revision.number} outdated earlier approvals: ${outdated.join(", ")} need${outdated.length === 1 ? "s" : ""} review again`
-          : `Approvals need review again: ${outdated.join(", ")}`,
+          ? tr(
+              {
+                one: "Revision {number} outdated earlier approvals: {reviews} needs review again",
+                other:
+                  "Revision {number} outdated earlier approvals: {reviews} need review again",
+              },
+              {
+                number: revision.number,
+                reviews: outdated.join(", "),
+                count: outdated.length,
+              },
+            )
+          : tr("Approvals need review again: {reviews}", {
+              reviews: outdated.join(", "),
+            }),
     });
   // Only the revision's author is told: for others nothing they must do
   // changed, and the new revision itself is announced above.
   if (carried.length && revision?.authorId === userId)
     said.push({
       key: `carried:${revision.id}:${carried.join(",")}`,
-      text: `Revision ${revision.number} kept the approvals: ${carried.join(", ")}`,
+      text: tr("Revision {number} kept the approvals: {reviews}", {
+        number: revision.number,
+        reviews: carried.join(", "),
+      }),
     });
   return said;
 }
@@ -141,7 +167,7 @@ function useAnnounceReview() {
     if (!previous || previous.signature === signature) return;
     const responsibility = (reviewId: string) => {
       const name = reviews.find((r) => r.id === reviewId)?.responsibility;
-      return name ? `${name} review` : "the review";
+      return name ? tr("{name} review", { name }) : tr("the review");
     };
     for (const { key, text } of reviewAnnouncements(
       previous.value,
@@ -161,7 +187,7 @@ function useAnnounceReview() {
         if (key.startsWith("outdated:"))
           requestAnimationFrame(() =>
             document
-              .querySelector('[aria-label="Item workflow"]')
+              .querySelector(`[aria-label="${tr("Item workflow")}"]`)
               ?.scrollIntoView({ block: "nearest" }),
           );
       } else announce(text, { key });

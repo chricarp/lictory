@@ -40,6 +40,7 @@ import {
   type EntityOf,
 } from "@lictory/core/contracts/protocol";
 import { Link } from "@lictory/platform/lib/navigation";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
 
 // Proposes adding a decision to a page (Lictory Spaces), loaded on demand.
 const AddDecisionToPage = lazy(() =>
@@ -175,12 +176,12 @@ export function Decisions() {
       thread.anchor?.quote ?? opening ?? thread.anchor?.section ?? "";
     return text.length > 80
       ? `${text.slice(0, 79)}…`
-      : text || "Resolved discussion";
+      : text || tr("Resolved discussion");
   };
-  // `context` says what already succeeded when a later step fails.
+  // `explain` says what already succeeded when a later step fails.
   const run = async (
     command: Parameters<typeof mutateConfirmed>[0],
-    context?: string,
+    explain = (reason: string) => reason,
   ) => {
     setPending(true);
     setError(undefined);
@@ -188,11 +189,7 @@ export function Decisions() {
       await mutateConfirmed(command);
       return true;
     } catch (e) {
-      const reason =
-        e instanceof Error ? e.message : "The decision was not saved.";
-      setError(
-        context ? `${context}: ${reason} Save again to record it.` : reason,
-      );
+      setError(explain(errorText(e, tr("The decision was not saved."))));
       return false;
     } finally {
       setPending(false);
@@ -202,7 +199,7 @@ export function Decisions() {
     <section className="space-y-3">
       <div className="flex items-center gap-2">
         <BookOpen className="size-3.5 text-muted-foreground" />
-        <SectionLabel>Decisions</SectionLabel>
+        <SectionLabel>{tr("Decisions")}</SectionLabel>
         {canRecord && (
           <Button
             size="sm"
@@ -210,7 +207,7 @@ export function Decisions() {
             className="ml-auto"
             onClick={() => setComposing(true)}
           >
-            <Plus className="size-3.5" /> Record decision
+            <Plus className="size-3.5" /> {tr("Record decision")}
           </Button>
         )}
       </div>
@@ -226,7 +223,7 @@ export function Decisions() {
                 {d.title}
                 {d.archivedAt && (
                   <span className="ml-2 text-xs text-muted-foreground">
-                    Archived
+                    {trc("feminine", "Archived")}
                   </span>
                 )}
               </h3>
@@ -234,8 +231,8 @@ export function Decisions() {
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label={`Add to a page: ${d.title}`}
-                  title="Add to a page"
+                  aria-label={tr("Add to a page: {title}", { title: d.title })}
+                  title={tr("Add to a page")}
                   onClick={() => setAddingToPage(d)}
                 >
                   <FilePlus2 className="size-3.5" />
@@ -246,7 +243,12 @@ export function Decisions() {
                   size="icon"
                   variant="ghost"
                   disabled={pending}
-                  aria-label={`${d.archivedAt ? "Restore" : "Archive"} decision: ${d.title}`}
+                  aria-label={tr(
+                    d.archivedAt
+                      ? "Restore decision: {title}"
+                      : "Archive decision: {title}",
+                    { title: d.title },
+                  )}
                   onClick={() =>
                     void run({
                       type: "setDecisionArchived",
@@ -269,9 +271,10 @@ export function Decisions() {
               {/* The revision the decision was reached on, which may
                   predate the text it now governs. */}
               {memberName(d.authorId)} ·{" "}
-              {d.sourceThreadId
-                ? `from a discussion on revision ${revisionNumber(d.revisionId) ?? "earlier"}`
-                : `recorded on revision ${revisionNumber(d.revisionId) ?? "earlier"}`}
+              <Origin
+                number={revisionNumber(d.revisionId)}
+                discussed={Boolean(d.sourceThreadId)}
+              />
             </p>
           </article>
         ))}
@@ -291,7 +294,7 @@ export function Decisions() {
             checked={showArchived}
             onCheckedChange={(checked) => setShowArchived(checked === true)}
           />
-          Show archived decisions
+          {tr("Show archived decisions")}
         </label>
       )}
       {composing && (
@@ -330,7 +333,11 @@ export function Decisions() {
                     ...(sourceThreadId ? { sourceThreadId } : {}),
                   },
                   resolving
-                    ? "The discussion was resolved, but the decision was not recorded"
+                    ? (reason) =>
+                        tr(
+                          "The discussion was resolved, but the decision was not recorded: {reason} Save again to record it.",
+                          { reason },
+                        )
                     : undefined,
                 )
               ) {
@@ -345,32 +352,32 @@ export function Decisions() {
           }}
         >
           <label className="block space-y-1 text-xs font-medium">
-            Conclusion
+            {tr("Conclusion")}
             <Input
               ref={titleRef}
-              aria-label="Decision title"
+              aria-label={tr("Decision title")}
               value={title}
               onValueChange={(value) => setTitle(value)}
               maxLength={240}
               required
               className="h-9 w-full rounded-md border bg-background px-2 text-sm"
-              placeholder="e.g. Retries reuse the original transaction ID"
+              placeholder={tr("e.g. Retries reuse the original transaction ID")}
             />
           </label>
           <MarkdownEditor
-            aria-label="Decision details"
+            aria-label={tr("Decision details")}
             value={body}
             onValueChange={setBody}
-            placeholder="What was agreed, why, and any limits…"
+            placeholder={tr("What was agreed, why, and any limits…")}
             compact
             minHeight="5rem"
             maxHeight="20rem"
           />
           {sources.length > 0 && (
             <label className="block space-y-1 text-xs font-medium">
-              Source discussion
+              {tr("Source discussion")}
               <DropdownSelect
-                aria-label="Decision source discussion"
+                aria-label={tr("Decision source discussion")}
                 value={sourceThreadId}
                 onValueChange={(value) => {
                   const threadId = value;
@@ -384,7 +391,9 @@ export function Decisions() {
                 className="w-full"
               >
                 <DropdownSelectOption value="">
-                  Current revision {current?.number}
+                  {tr("Current revision {number}", {
+                    number: current?.number ?? "",
+                  })}
                 </DropdownSelectOption>
                 {sources.map((t) => (
                   <DropdownSelectOption key={t.id} value={t.id}>
@@ -405,14 +414,16 @@ export function Decisions() {
                 setComposing(false);
               }}
             >
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               type="submit"
               size="sm"
               disabled={pending || !title.trim() || !body.trim()}
             >
-              {resolveSource ? "Resolve and save decision" : "Save decision"}
+              {resolveSource
+                ? tr("Resolve and save decision")
+                : tr("Save decision")}
             </Button>
           </div>
         </form>
@@ -427,6 +438,23 @@ export function Decisions() {
   );
 }
 
+// The revision a decision was reached on, when it is still known.
+function Origin({
+  number,
+  discussed,
+}: {
+  number: number | undefined;
+  discussed: boolean;
+}) {
+  if (number === undefined)
+    return discussed
+      ? tr("from a discussion on an earlier revision")
+      : tr("recorded on an earlier revision");
+  return discussed
+    ? tr("from a discussion on revision {number}", { number })
+    : tr("recorded on revision {number}", { number });
+}
+
 function RelatedKnowledge() {
   const { item } = useItem();
   const [query, setQuery] = useState("");
@@ -436,7 +464,7 @@ function RelatedKnowledge() {
   return (
     <Collapsible className="space-y-2">
       <CollapsibleTrigger render={<Button variant="ghost" size="sm" />}>
-        <Search className="size-3.5" /> Find related agreements
+        <Search className="size-3.5" /> {tr("Find related agreements")}
       </CollapsibleTrigger>
       <CollapsiblePanel className="space-y-2">
         <form
@@ -457,19 +485,17 @@ function RelatedKnowledge() {
             )
               .then((r) => setResults(r.results))
               .catch((e: unknown) =>
-                setError(
-                  e instanceof Error ? e.message : "Could not find agreements.",
-                ),
+                setError(errorText(e, tr("Could not find agreements."))),
               )
               .finally(() => setLoading(false));
           }}
         >
           <Input
-            aria-label="Search product agreements"
+            aria-label={tr("Search product agreements")}
             value={query}
             onValueChange={(value) => setQuery(value)}
             maxLength={200}
-            placeholder="Search decisions and specifications…"
+            placeholder={tr("Search decisions and specifications…")}
             className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
           />
           <Button
@@ -478,11 +504,11 @@ function RelatedKnowledge() {
             variant="secondary"
             disabled={loading}
           >
-            Search
+            {tr("Search")}
           </Button>
         </form>
         {results?.length === 0 && (
-          <p className="text-xs text-muted-foreground">No matches.</p>
+          <p className="text-xs text-muted-foreground">{tr("No matches.")}</p>
         )}
         {results?.map((r) => (
           <div key={`${r.kind}:${r.id}`} className="rounded-md border p-3">
@@ -490,12 +516,13 @@ function RelatedKnowledge() {
               {r.title}
             </Link>
             <p className="text-xs text-muted-foreground">
-              {r.key} · revision {r.revisionNumber} ·{" "}
+              {r.key} · {tr("revision {number}", { number: r.revisionNumber })}{" "}
+              ·{" "}
               {r.kind === "decision"
-                ? "Recorded conclusion"
+                ? tr("Recorded conclusion")
                 : r.kind === "delivered"
-                  ? "Recorded delivered scope"
-                  : "Approved intent"}
+                  ? tr("Recorded delivered scope")
+                  : tr("Approved intent")}
             </p>
             <p className="mt-1 line-clamp-3 text-xs text-muted-foreground">
               {r.excerpt}

@@ -39,7 +39,6 @@ import {
   PrStatusIcon,
   TabPanel,
   Tabs,
-  plural,
   type Step,
 } from "@lictory/platform/components/review/flow-ui";
 import { usePlacePeople } from "@lictory/platform/components/workspace/place";
@@ -63,6 +62,9 @@ import {
   type BranchScreen,
   type Commit,
 } from "@lictory/platform/components/review/branch/shared";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
+import { revisionSummary } from "@lictory/platform/lib/revision-summary";
 
 // "Propose breakdown" means: edit the delivery breakdown on a branch. Rather
 // than leaving the person on the branch list to name one, it reopens their
@@ -99,10 +101,9 @@ export function useProposeBreakdown(
     } catch (error) {
       // Say why, then offer the branch list to start one by hand.
       toast({
-        title: "Could not start a breakdown",
+        title: tr("Could not start a breakdown"),
         type: "error",
-        description:
-          error instanceof Error ? error.message : "The server refused it.",
+        description: errorText(error, tr("The server refused it.")),
         duration: 8000,
       });
       onNavigate({ kind: "branches" });
@@ -133,10 +134,9 @@ export function useSuggestChange(onNavigate: (screen: BranchScreen) => void) {
       onNavigate({ kind: "branch", id });
     } catch (error) {
       toast({
-        title: "Could not start a suggestion",
+        title: tr("Could not start a suggestion"),
         type: "error",
-        description:
-          error instanceof Error ? error.message : "The server refused it.",
+        description: errorText(error, tr("The server refused it.")),
         duration: 8000,
       });
     }
@@ -222,7 +222,7 @@ export function BranchEditor({
     return (
       <div className="rounded-lg border border-dashed px-6 py-10 text-center">
         <p className="text-sm font-medium">
-          This proposed change is unavailable.
+          {tr("This proposed change is unavailable.")}
         </p>
         <Button
           className="mt-3"
@@ -230,7 +230,7 @@ export function BranchEditor({
           size="sm"
           onClick={() => onNavigate({ kind: "branches" })}
         >
-          See all proposed changes
+          {tr("See all proposed changes")}
         </Button>
       </div>
     );
@@ -382,9 +382,7 @@ function BranchEditorBody({
         await then?.(outcome);
       })
       .catch((e: unknown) =>
-        setSealError(
-          e instanceof Error ? e.message : "The version could not be saved.",
-        ),
+        setSealError(errorText(e, tr("The version could not be saved."))),
       )
       .finally(() => setSealing(false));
   };
@@ -414,28 +412,33 @@ function BranchEditorBody({
   // the reviewed items are created.
   const breakdownStage = pr && !changed ? 2 : changed || ahead > 0 ? 1 : 0;
   const steps: Step[] = isBreakdown
-    ? ["Propose items", "Send for review", "Reviewed, then created"].map(
-        (label, i) => ({
-          label,
-          state:
-            i === breakdownStage
-              ? "current"
-              : i < breakdownStage
-                ? "done"
-                : "upcoming",
-        }),
-      )
-    : ["Edit", "Save a version", "Send for review", "Review & apply"].map(
-        (label, i) => ({
-          label,
-          state:
-            i === stage
-              ? "current"
-              : i < stage || (pr && i === 2)
-                ? "done"
-                : "upcoming",
-        }),
-      );
+    ? [
+        tr("Propose items"),
+        tr("Send for review"),
+        tr("Reviewed, then created"),
+      ].map((label, i) => ({
+        label,
+        state:
+          i === breakdownStage
+            ? "current"
+            : i < breakdownStage
+              ? "done"
+              : "upcoming",
+      }))
+    : [
+        tr("Edit"),
+        tr("Save a version"),
+        tr("Send for review"),
+        tr("Review & apply"),
+      ].map((label, i) => ({
+        label,
+        state:
+          i === stage
+            ? "current"
+            : i < stage || (pr && i === 2)
+              ? "done"
+              : "upcoming",
+      }));
   // Sends the proposed items for review in one step: saves the edits, if
   // any, and opens the review against main (the specification's reviewers
   // are asked). Later edits update the open review.
@@ -444,7 +447,7 @@ function BranchEditorBody({
     .filter((child) => !workItems.some((w) => w.id === child.workItemId));
   const openReview = async () => {
     const main = branches.find(isMain);
-    if (!main) throw new Error("The specification is still loading.");
+    if (!main) throw new Error(tr("The specification is still loading."));
     const id = crypto.randomUUID();
     await mutateConfirmed({
       type: "createPullRequest",
@@ -454,9 +457,10 @@ function BranchEditorBody({
       targetId: main.id,
       title: `Breakdown: ${item.title}`.slice(0, 120),
       // The items themselves are listed under it; the description says
-      // what is asked, not the list again.
+      // what is asked, not the list again. Everyone reads it, so it is
+      // written in English like the title.
       description: proposed.length
-        ? `Proposes ${plural(proposed.length, "new item")} to deliver ${item.title}.`
+        ? `Proposes ${proposed.length} new ${proposed.length === 1 ? "item" : "items"} to deliver ${item.title}.`
         : "Changes to the delivery breakdown.",
       draft: false,
     });
@@ -473,20 +477,18 @@ function BranchEditorBody({
       );
     if (!pr && ahead > 0)
       void openReview().catch((e: unknown) =>
-        setSealError(
-          e instanceof Error ? e.message : "The review could not be opened.",
-        ),
+        setSealError(errorText(e, tr("The review could not be opened."))),
       );
   };
   const openPrButton = (
     <Button
       variant={stage === 2 ? "primary" : "secondary"}
       disabled={!canEdit || pending || changed}
-      title={changed ? "Save or discard your edits first." : undefined}
+      title={changed ? tr("Save or discard your edits first.") : undefined}
       onClick={() => setOpening(true)}
     >
       <GitPullRequestCreate className="size-3.5" />
-      Send for review
+      {tr("Send for review")}
     </Button>
   );
   const viewPrButton = pr && (
@@ -498,62 +500,99 @@ function BranchEditorBody({
         status={pr.status}
         className={stage === 3 ? "text-current" : undefined}
       />
-      View review
+      {tr("View review")}
     </Button>
   );
-  const targetName = lineName(prTarget ?? main);
+  const applyTarget = prTarget ?? main;
+  const targetName = lineName(applyTarget);
+  const intoSpecification = isMain(applyTarget);
   const breakdownGuidance = !canEdit ? (
-    <NextStep title="You're viewing someone else's breakdown proposal.">
-      Ask {memberName(branch.authorId)} to invite you to edit it.
+    <NextStep title={tr("You're viewing someone else's breakdown proposal.")}>
+      {tr("Ask {name} to invite you to edit it.", {
+        name: memberName(branch.authorId),
+      })}
     </NextStep>
   ) : pr && !changed ? (
     <NextStep
-      title={`The breakdown is ${pr.status === "draft" ? "a draft" : "waiting for review"}.`}
+      title={
+        pr.status === "draft"
+          ? tr("The breakdown is a draft.")
+          : tr("The breakdown is waiting for review.")
+      }
       action={viewPrButton}
     >
-      Changes here update the review and ask reviewers again.
+      {tr("Changes here update the review and ask reviewers again.")}
     </NextStep>
   ) : (
-    <NextStep title="Propose the items that deliver this specification." />
+    <NextStep
+      title={tr("Propose the items that deliver this specification.")}
+    />
   );
   const guidance = isBreakdown ? (
     breakdownGuidance
   ) : !canEdit ? (
-    <NextStep title="You're viewing someone else's proposed change.">
-      Ask {memberName(branch.authorId)} to invite you to edit it.
+    <NextStep title={tr("You're viewing someone else's proposed change.")}>
+      {tr("Ask {name} to invite you to edit it.", {
+        name: memberName(branch.authorId),
+      })}
     </NextStep>
   ) : committed && !changed ? (
     <NextStep
       tone="success"
-      title={`Saved version “${committed}”.`}
+      title={tr("Saved version “{message}”.", { message: committed })}
       action={pr ? viewPrButton : openPrButton}
     >
       {pr
-        ? `Review “${pr.title}” now includes this version. Reviewers will be asked to approve again.`
-        : `Nothing changed in ${targetName} yet.`}
+        ? tr(
+            "Review “{title}” now includes this version. Reviewers will be asked to approve again.",
+            { title: pr.title },
+          )
+        : intoSpecification
+          ? tr("Nothing changed in the specification yet.")
+          : tr("Nothing changed in {branch} yet.", { branch: targetName })}
     </NextStep>
   ) : stage === 0 ? (
-    <NextStep title="Edit the specification below." />
+    <NextStep title={tr("Edit the specification below.")} />
   ) : stage === 1 ? (
-    <NextStep tone="warning" title="Your edits are not in a version yet.">
+    <NextStep tone="warning" title={tr("Your edits are not in a version yet.")}>
       {pr
-        ? `Save a version to update review “${pr.title}”. Reviewers will be asked to approve again.`
-        : "Only saved versions can be sent for review."}
+        ? tr(
+            "Save a version to update review “{title}”. Reviewers will be asked to approve again.",
+            { title: pr.title },
+          )
+        : tr("Only saved versions can be sent for review.")}
     </NextStep>
   ) : stage === 2 ? (
     <NextStep
-      title={`${plural(ahead, "saved version")} ${ahead === 1 ? "isn't" : "aren't"} in ${targetName} yet.`}
+      title={tr(
+        intoSpecification
+          ? {
+              one: "{count} saved version isn't in the specification yet.",
+              other: "{count} saved versions aren't in the specification yet.",
+            }
+          : {
+              one: "{count} saved version isn't in {branch} yet.",
+              other: "{count} saved versions aren't in {branch} yet.",
+            },
+        { count: ahead, branch: targetName },
+      )}
       action={openPrButton}
     />
   ) : (
     pr && (
       <NextStep
-        title={`Review “${pr.title}” is ${pr.status === "draft" ? "a draft" : "open"}.`}
+        title={
+          pr.status === "draft"
+            ? tr("Review “{title}” is a draft.", { title: pr.title })
+            : tr("Review “{title}” is open.", { title: pr.title })
+        }
         action={viewPrButton}
       >
         {pr.status === "draft"
-          ? "New versions are added to it automatically."
-          : "New versions are added to it and ask reviewers to approve again."}
+          ? tr("New versions are added to it automatically.")
+          : tr(
+              "New versions are added to it and ask reviewers to approve again.",
+            )}
       </NextStep>
     )
   );
@@ -565,11 +604,17 @@ function BranchEditorBody({
             <>
               <ItemScreenTitle className="flex items-center gap-2 text-lg">
                 <ListTree aria-hidden className="size-5 shrink-0" />
-                <span className="truncate">Breakdown of {item.title}</span>
+                <span className="truncate">
+                  {tr("Breakdown of {item}", { item: item.title })}
+                </span>
               </ItemScreenTitle>
               <p className="text-xs text-muted-foreground">
-                Proposed by {memberName(branch.authorId)} · saved{" "}
-                {relativeTime(head.createdAt)}
+                {[
+                  tr("Proposed by {name}", {
+                    name: memberName(branch.authorId),
+                  }),
+                  tr("saved {time}", { time: relativeTime(head.createdAt) }),
+                ].join(" · ")}
               </p>
             </>
           ) : (
@@ -579,11 +624,31 @@ function BranchEditorBody({
                 <span className="truncate">{branch.name}</span>
               </ItemScreenTitle>
               <p className="text-xs text-muted-foreground">
-                {memberName(branch.authorId)}&apos;s proposed change ·{" "}
-                {ahead
-                  ? `${plural(ahead, "version")} not in ${targetName} yet`
-                  : `matches ${targetName}`}{" "}
-                · last saved {relativeTime(head.createdAt)}
+                {[
+                  tr("{name}'s proposed change", {
+                    name: memberName(branch.authorId),
+                  }),
+                  ahead
+                    ? tr(
+                        intoSpecification
+                          ? {
+                              one: "{count} version not in the specification yet",
+                              other:
+                                "{count} versions not in the specification yet",
+                            }
+                          : {
+                              one: "{count} version not in {branch} yet",
+                              other: "{count} versions not in {branch} yet",
+                            },
+                        { count: ahead, branch: targetName },
+                      )
+                    : intoSpecification
+                      ? tr("matches the specification")
+                      : tr("matches {branch}", { branch: targetName }),
+                  tr("last saved {time}", {
+                    time: relativeTime(head.createdAt),
+                  }),
+                ].join(" · ")}
               </p>
             </>
           )}
@@ -593,12 +658,12 @@ function BranchEditorBody({
           {pr ? viewPrButton : !isBreakdown && stage !== 2 && openPrButton}
           {canDelete && (
             <DeletePrompt
-              name={`change ${branch.name}`}
+              title={tr("Delete change {name}", { name: branch.name })}
               detail={
                 pr
-                  ? "It is in review; apply or delete the review first."
+                  ? tr("It is in review; apply or delete the review first.")
                   : changed
-                    ? "Edits not in a version yet will be lost."
+                    ? tr("Edits not in a version yet will be lost.")
                     : undefined
               }
               onDelete={() =>
@@ -619,8 +684,8 @@ function BranchEditorBody({
                   variant="ghost"
                   size="icon"
                   className="size-8"
-                  aria-label="Delete change"
-                  title="Delete change"
+                  aria-label={tr("Delete change")}
+                  title={tr("Delete change")}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -642,13 +707,13 @@ function BranchEditorBody({
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px]">
             <Tabs
               className="min-w-0 space-y-4"
-              label="Change views"
+              label={tr("Change views")}
               value={tab}
               onChange={setTab}
               tabs={[
-                { id: "document", label: "Document" },
-                { id: "changes", label: "New edits", dot: changed },
-                { id: "commits", label: "Versions", count: history.length },
+                { id: "document", label: tr("Document") },
+                { id: "changes", label: tr("New edits"), dot: changed },
+                { id: "commits", label: tr("Versions"), count: history.length },
               ]}
             >
               {canEdit ? (
@@ -665,12 +730,11 @@ function BranchEditorBody({
                     line={{
                       headTitle: head.title,
                       headMarkdown: head.content,
-                      basedOn: "the latest version",
                       isMain: false,
                       branchName: branch.name,
                     }}
-                    label="Proposed specification"
-                    titleLabel="Proposed work item title"
+                    label={tr("Proposed specification")}
+                    titleLabel={tr("Proposed work item title")}
                     legacyText={legacy}
                     onLegacyKept={() => setLegacy(null)}
                     fileContext={{ organizationId, workItemId: itemId }}
@@ -701,7 +765,7 @@ function BranchEditorBody({
                         </div>
                         {tab === "changes" && breakdownChanged && (
                           <p className="text-sm text-muted-foreground">
-                            The proposed breakdown changed too.
+                            {tr("The proposed breakdown changed too.")}
                           </p>
                         )}
                         {confirmDiscard && (
@@ -710,9 +774,9 @@ function BranchEditorBody({
                             className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-sm"
                           >
                             <p className="min-w-0 flex-1 basis-60">
-                              Discard the edits not in a version yet, for
-                              everyone editing this change? Saved versions are
-                              kept.
+                              {tr(
+                                "Discard the edits not in a version yet, for everyone editing this change? Saved versions are kept.",
+                              )}
                             </p>
                             <Button
                               variant="secondary"
@@ -726,21 +790,24 @@ function BranchEditorBody({
                                     .discard()
                                     .catch((e: unknown) =>
                                       setSealError(
-                                        e instanceof Error
-                                          ? e.message
-                                          : "The changes could not be discarded.",
+                                        errorText(
+                                          e,
+                                          tr(
+                                            "The changes could not be discarded.",
+                                          ),
+                                        ),
                                       ),
                                     );
                               }}
                             >
-                              Discard changes
+                              {tr("Discard changes")}
                             </Button>
                             <Button
                               variant="ghost"
                               size="sm"
                               onClick={() => setConfirmDiscard(false)}
                             >
-                              Keep them
+                              {tr("Keep them")}
                             </Button>
                           </div>
                         )}
@@ -794,7 +861,7 @@ function BranchEditorBody({
                   </TabPanel>
                   <TabPanel value="changes">
                     <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                      No new edits.
+                      {tr("No new edits.")}
                     </p>
                   </TabPanel>
                 </>
@@ -805,11 +872,11 @@ function BranchEditorBody({
             </Tabs>
             <aside className="space-y-5 text-sm">
               <section className="space-y-2">
-                <SectionLabel>Latest version</SectionLabel>
+                <SectionLabel>{tr("Latest version")}</SectionLabel>
                 <p className="flex gap-2 font-medium">
                   <GitCommitHorizontal className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 wrap-break-word">
-                    {head.message}
+                    {revisionSummary(head.message)}
                   </span>
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -819,7 +886,7 @@ function BranchEditorBody({
               <section className="space-y-2">
                 <SectionLabel>
                   <span className="inline-flex items-center gap-1.5">
-                    <Users className="size-3" /> Collaborators
+                    <Users className="size-3" /> {tr("Collaborators")}
                   </span>
                 </SectionLabel>
                 <ul className="space-y-1.5">
@@ -830,14 +897,16 @@ function BranchEditorBody({
                         {memberName(id)}
                       </span>
                       {id === branch.authorId ? (
-                        <Badge>Author</Badge>
+                        <Badge>{tr("Author")}</Badge>
                       ) : (
                         branch.authorId === userId && (
                           <Button
                             variant="ghost"
                             size="sm"
                             disabled={pending}
-                            aria-label={`Remove ${memberName(id)}`}
+                            aria-label={tr("Remove {name}", {
+                              name: memberName(id),
+                            })}
                             onClick={() =>
                               void run({
                                 type: "setBranchCollaborator",
@@ -848,7 +917,7 @@ function BranchEditorBody({
                               })
                             }
                           >
-                            Remove
+                            {tr("Remove")}
                           </Button>
                         )
                       )}
@@ -857,8 +926,8 @@ function BranchEditorBody({
                 </ul>
                 {branch.authorId === userId && (
                   <DropdownSelect
-                    placeholder="Invite collaborator…"
-                    aria-label="Invite collaborator"
+                    placeholder={tr("Invite collaborator…")}
+                    aria-label={tr("Invite collaborator")}
                     className="w-full"
                     value=""
                     disabled={pending}
@@ -883,7 +952,7 @@ function BranchEditorBody({
                 )}
               </section>
               <section className="space-y-2">
-                <SectionLabel>Bring in newer text</SectionLabel>
+                <SectionLabel>{tr("Bring in newer text")}</SectionLabel>
                 <SyncBranch
                   source={branch}
                   targets={branches.filter((b) => b.id !== branch.id)}
@@ -917,7 +986,7 @@ function SendBreakdown({
 }) {
   return (
     <form
-      aria-label="Send breakdown for review"
+      aria-label={tr("Send breakdown for review")}
       className={cn(
         "sticky bottom-3 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 shadow-(--shadow-panel) max-sm:static max-sm:shadow-none",
         !changed && "shadow-none",
@@ -930,16 +999,19 @@ function SendBreakdown({
       <p className="min-w-0 flex-1 basis-60 text-xs text-muted-foreground">
         {inReview
           ? changed
-            ? "Your changes are not in the review yet."
-            : "The review has every change."
-          : plural(items, "proposed item")}
+            ? tr("Your changes are not in the review yet.")
+            : tr("The review has every change.")
+          : tr(
+              { one: "{count} proposed item", other: "{count} proposed items" },
+              { count: items },
+            )}
       </p>
       <Button variant="ghost" size="sm" disabled={!changed} onClick={onDiscard}>
-        Discard changes
+        {tr("Discard changes")}
       </Button>
       <Button type="submit" size="sm" disabled={disabled}>
         <Send aria-hidden className="size-3.5" />
-        {inReview ? "Update the review" : "Send for review"}
+        {inReview ? tr("Update the review") : tr("Send for review")}
       </Button>
     </form>
   );
@@ -969,7 +1041,7 @@ function CommitBox({
   const ready = !disabled && message.trim().length > 0;
   return (
     <form
-      aria-label="Save a version"
+      aria-label={tr("Save a version")}
       className={cn(
         // Sticky where there is room beside the fields; on phones the bar
         // would cover the field being edited, so it ends the form instead.
@@ -984,30 +1056,32 @@ function CommitBox({
       <div className="flex items-center gap-2 text-xs">
         <GitCommitHorizontal className="size-4 text-muted-foreground" />
         <span className="font-medium">
-          Save a version of <span className="font-mono">{branchName}</span>
+          {rich("Save a version of {branch}", {
+            branch: <span className="font-mono">{branchName}</span>,
+          })}
         </span>
         <span className="ml-auto text-muted-foreground">
           {changed ? (
             <span className="inline-flex items-center gap-1.5">
               <span className="size-1.5 rounded-full bg-warning" />
-              Not in a version yet
+              {tr("Not in a version yet")}
             </span>
           ) : (
-            "Nothing new to save"
+            tr("Nothing new to save")
           )}
         </span>
       </div>
       <Input
-        aria-label="What changed?"
+        aria-label={tr("What changed?")}
         className={`${field} h-8`}
         value={message}
         onValueChange={(value) => onMessage(value)}
-        placeholder="Summarize what changed and why"
+        placeholder={tr("Summarize what changed and why")}
         maxLength={500}
       />
       <div className="flex flex-wrap items-center gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-          {updatesPr && `Updates review “${updatesPr}”.`}
+          {updatesPr && tr("Updates review “{title}”.", { title: updatesPr })}
         </p>
         <Button
           variant="ghost"
@@ -1015,11 +1089,11 @@ function CommitBox({
           disabled={!changed}
           onClick={onDiscard}
         >
-          Discard changes
+          {tr("Discard changes")}
         </Button>
         <Button type="submit" size="sm" disabled={!ready}>
           <GitCommitHorizontal className="size-3.5" />
-          {conflicted ? "Resolve & save" : "Save version"}
+          {conflicted ? tr("Resolve & save") : tr("Save version")}
         </Button>
       </div>
     </form>

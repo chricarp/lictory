@@ -20,6 +20,7 @@ import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useOptionalWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useReferences } from "@lictory/platform/components/references/data";
 import { insertDecision } from "@lictory/platform/components/editor/commands";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // Finds a recorded decision to cite ("/" → Decision, or Insert → Decision):
 // a search field with its list at the caret, the open item's decisions
@@ -71,7 +72,7 @@ export function DecisionPicker({
       id: d.id,
       title: d.title,
       key: "",
-      detail: itemOf(d.workItemId)?.key ?? "This item",
+      detail: itemOf(d.workItemId)?.key ?? tr("This item"),
     }));
   const options = [
     ...local,
@@ -108,18 +109,17 @@ export function DecisionPicker({
                 key: r.key,
                 detail:
                   r.revisionNumber != null
-                    ? `${r.key} · revision ${r.revisionNumber}`
+                    ? tr("{key} · revision {number}", {
+                        key: r.key,
+                        number: r.revisionNumber,
+                      })
                     : r.key,
               })),
           );
         })
         .catch((e: unknown) => {
           if (live)
-            setError(
-              e instanceof Error
-                ? e.message
-                : "Decisions could not be searched.",
-            );
+            setError(errorText(e, tr("Decisions could not be searched.")));
         })
         .finally(() => {
           if (live) setLoading(false);
@@ -162,7 +162,7 @@ export function DecisionPicker({
     >
       <PopoverContent
         data-popover
-        aria-label="Find a decision"
+        aria-label={tr("Find a decision")}
         anchor={caret}
         side="bottom"
         align="start"
@@ -183,8 +183,8 @@ export function DecisionPicker({
         >
           <CommandInput
             ref={input}
-            aria-label="Find a decision"
-            placeholder="Find a decision…"
+            aria-label={tr("Find a decision")}
+            placeholder={tr("Find a decision…")}
             onKeyDown={(e) => {
               // Escape leaves the picker at once, even with text typed.
               if (e.key !== "Escape") return;
@@ -195,7 +195,7 @@ export function DecisionPicker({
             className="h-10 w-full shrink-0 border-b bg-transparent px-3 text-[13px] outline-none placeholder:text-muted-foreground touch:text-base"
           />
           <CommandList
-            aria-label="Decisions"
+            aria-label={tr("Decisions")}
             render={ownName}
             className="max-h-64 min-h-0 flex-1 overflow-y-auto p-1 outline-none"
           >
@@ -221,7 +221,9 @@ export function DecisionPicker({
           </CommandList>
           <CommandEmpty className="text-[13px] text-muted-foreground data-empty:px-3 data-empty:pb-2.5">
             {error ||
-              (loading ? "Searching decisions…" : "No matching decisions")}
+              (loading
+                ? tr("Searching decisions…")
+                : tr("No matching decisions"))}
           </CommandEmpty>
         </Command>
       </PopoverContent>

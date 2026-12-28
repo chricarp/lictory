@@ -29,6 +29,8 @@ import {
   useSpecDiscussions,
   type SuggestionDraft,
 } from "@lictory/platform/components/review/spec-discussions";
+import { errorText, listText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Suggested changes beside the specification (docs/internals/glossary.md, "Suggestion"): a
 // proposed text change someone allowed to accept it accepts or rejects;
@@ -191,7 +193,9 @@ export function SuggestionComposer({
     });
     if (!synced)
       throw new Error(
-        "The change was started but has not arrived yet. Open Proposed changes to send it for review.",
+        tr(
+          "The change was started but has not arrived yet. Open Proposed changes to send it for review.",
+        ),
       );
     await mutateConfirmed({
       type: "commitBranch",
@@ -213,8 +217,10 @@ export function SuggestionComposer({
       draft: false,
     });
     toast({
-      title: "Change sent for review",
-      description: `Becomes revision ${current.number + 1} once approved.`,
+      title: tr("Change sent for review"),
+      description: tr("Becomes revision {number} once approved.", {
+        number: current.number + 1,
+      }),
       type: "success",
     });
   };
@@ -223,15 +229,18 @@ export function SuggestionComposer({
     const replacement = replaceQuote(current.content, draft, text.trim());
     if (replacement === null) {
       setError(
-        "This passage has formatting or spans several blocks. Use Larger change.",
+        tr(
+          "This passage has formatting or spans several blocks. Use Larger change.",
+        ),
       );
       return;
     }
     if (replacement === current.content) {
-      setError("The text is unchanged.");
+      setError(tr("The text is unchanged."));
       return;
     }
     const suggestionId = crypto.randomUUID();
+    // Stored with the item for everyone, so not in the author's language.
     const title = short(`Change “${draft.quote}”`, 120);
     setPending(true);
     setError(undefined);
@@ -240,11 +249,7 @@ export function SuggestionComposer({
         await proposeReviewedChange(replacement, title);
         onClose();
       } catch (e) {
-        setError(
-          e instanceof Error
-            ? e.message
-            : "The change was not sent for review.",
-        );
+        setError(errorText(e, tr("The change was not sent for review.")));
       } finally {
         setPending(false);
       }
@@ -271,16 +276,14 @@ export function SuggestionComposer({
       discussions?.setActiveSuggestion(suggestionId);
       onClose();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The suggestion was not saved.",
-      );
+      setError(errorText(e, tr("The suggestion was not saved.")));
     } finally {
       setPending(false);
     }
   };
   return (
     <form
-      aria-label="Suggest a change"
+      aria-label={tr("Suggest a change")}
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
@@ -288,14 +291,14 @@ export function SuggestionComposer({
       className="space-y-2.5 rounded-xl border bg-card p-3 text-[13px] shadow-(--shadow-border)"
     >
       <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <PenLine aria-hidden className="size-3.5" /> Suggest a change
+        <PenLine aria-hidden className="size-3.5" /> {tr("Suggest a change")}
       </p>
       <blockquote className="border-l-2 border-destructive/50 pl-2.5 text-muted-foreground line-through decoration-destructive/60">
         {short(draft.quote, 280)}
       </blockquote>
       <div className="space-y-1">
         <label htmlFor={ids.text} className="text-xs font-medium">
-          Replace with
+          {tr("Replace with")}
         </label>
         <textarea
           id={ids.text}
@@ -319,8 +322,11 @@ export function SuggestionComposer({
       </div>
       <div className="space-y-1">
         <label htmlFor={ids.why} className="text-xs font-medium">
-          Why{" "}
-          <span className="font-normal text-muted-foreground">optional</span>
+          {rich("Why <span>optional</span>", {
+            span: (text) => (
+              <span className="font-normal text-muted-foreground">{text}</span>
+            ),
+          })}
         </label>
         <input
           id={ids.why}
@@ -333,7 +339,7 @@ export function SuggestionComposer({
       {!reviewed && (
         <div className="space-y-1">
           <span id={ids.who} className="text-xs font-medium">
-            Who accepts it
+            {tr("Who accepts it")}
           </span>
           {acceptors.length ? (
             <DropdownSelect
@@ -351,7 +357,7 @@ export function SuggestionComposer({
             </DropdownSelect>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Nobody else in this project can accept suggestions yet.
+              {tr("Nobody else in this project can accept suggestions yet.")}
             </p>
           )}
         </div>
@@ -363,10 +369,10 @@ export function SuggestionComposer({
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         <Button type="submit" size="sm" disabled={pending}>
-          {reviewed ? "Send for review" : "Suggest"}
+          {reviewed ? tr("Send for review") : tr("Suggest")}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         {onOpenEditor && (
           <Button
@@ -379,7 +385,8 @@ export function SuggestionComposer({
               onOpenEditor(draft.quote);
             }}
           >
-            <FilePenLine aria-hidden className="size-3.5" /> Larger change
+            <FilePenLine aria-hidden className="size-3.5" />{" "}
+            {tr("Larger change")}
           </Button>
         )}
       </div>
@@ -429,7 +436,7 @@ export function SuggestionCard({
     try {
       await action();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The change was refused.");
+      setError(errorText(e, tr("The change was refused.")));
     } finally {
       setPending(false);
     }
@@ -460,7 +467,9 @@ export function SuggestionCard({
         suggestionId: suggestion.id,
       });
       toast({
-        title: `Suggestion accepted as revision ${current.number + 1}`,
+        title: tr("Suggestion accepted as revision {number}", {
+          number: current.number + 1,
+        }),
         type: "success",
       });
     });
@@ -488,13 +497,21 @@ export function SuggestionCard({
     (isAuthor || canEdit) &&
     suggestionMachine.allows(suggestion.status, "close");
   const blocked = item.mainProtected
-    ? "The specification is ready. Suggest it again to send it for review."
+    ? tr("The specification is ready. Suggest it again to send it for review.")
     : state.outdated
-      ? `Outdated: written on revision ${revisionNumber(suggestion.revisionId) ?? "?"}.`
+      ? tr("Outdated: written on revision {number}.", {
+          number: revisionNumber(suggestion.revisionId) ?? "?",
+        })
       : state.blocking.length
-        ? `${state.blocking.length} blocking discussion${state.blocking.length > 1 ? "s" : ""} to resolve first.`
+        ? tr(
+            {
+              one: "{count} blocking discussion to resolve first.",
+              other: "{count} blocking discussions to resolve first.",
+            },
+            { count: state.blocking.length },
+          )
         : suggestion.status === "draft"
-          ? "Private draft"
+          ? tr("Private draft")
           : null;
   const waitingOn = state.reviewers
     .filter((r) => r.userId !== userId)
@@ -503,7 +520,9 @@ export function SuggestionCard({
     <article
       data-suggestion-id={suggestion.id}
       tabIndex={-1}
-      aria-label={`Suggested change by ${memberName(suggestion.authorId)}`}
+      aria-label={tr("Suggested change by {name}", {
+        name: memberName(suggestion.authorId),
+      })}
       onMouseEnter={() => discussions?.setActiveSuggestion(suggestion.id)}
       className={cn(
         "space-y-2 rounded-xl border bg-card p-3 text-[13px] focus-ring outline-none",
@@ -516,7 +535,9 @@ export function SuggestionCard({
           {memberName(suggestion.authorId)}
         </span>
         <span className="shrink-0 text-muted-foreground">
-          suggests · {relativeTime(suggestion.createdAt)}
+          {tr("suggests · {time}", {
+            time: relativeTime(suggestion.createdAt),
+          })}
         </span>
       </header>
       {suggestion.rationale && suggestion.rationale !== suggestion.title && (
@@ -529,19 +550,23 @@ export function SuggestionCard({
           compact
           before={target.content}
           after={suggestion.replacement}
-          beforeLabel={`revision ${target.number}`}
-          afterLabel="suggested"
+          beforeLabel={tr("revision {number}", {
+            number: target.number,
+          })}
+          afterLabel={tr("suggested")}
         />
       )}
       {blocked ? (
         <p className="text-xs text-muted-foreground">{blocked}</p>
       ) : isAcceptor && !readOnly ? null : waitingOn.length ? (
         <p className="text-xs text-muted-foreground">
-          Waiting for {waitingOn.join(" or ")} to accept it.
+          {tr("Waiting for {names} to accept it.", {
+            names: listText(waitingOn, "disjunction"),
+          })}
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Nobody is asked to accept it yet.
+          {tr("Nobody is asked to accept it yet.")}
         </p>
       )}
       {error && (
@@ -552,7 +577,7 @@ export function SuggestionCard({
       <div className="flex flex-wrap items-center gap-1.5">
         {isAcceptor && !readOnly && !blocked && (
           <Button size="sm" disabled={pending} onClick={() => void accept()}>
-            <Check aria-hidden className="size-3.5" /> Accept
+            <Check aria-hidden className="size-3.5" /> {tr("Accept")}
           </Button>
         )}
         {canClose && (
@@ -563,7 +588,7 @@ export function SuggestionCard({
             onClick={() => void close()}
           >
             <X aria-hidden className="size-3.5" />{" "}
-            {isAuthor ? "Withdraw" : "Reject"}
+            {isAuthor ? tr("Withdraw") : tr("Reject")}
           </Button>
         )}
         {isAuthor &&
@@ -572,9 +597,9 @@ export function SuggestionCard({
           acceptors.length > 0 &&
           suggestionMachine.allows(suggestion.status, "setReviewer") && (
             <DropdownSelect
-              aria-label="Ask someone to accept it"
+              aria-label={tr("Ask someone to accept it")}
               value=""
-              placeholder="Ask someone to accept it"
+              placeholder={tr("Ask someone to accept it")}
               onValueChange={(id) => id && void ask(id)}
               size="sm"
             >
@@ -590,18 +615,23 @@ export function SuggestionCard({
   );
 }
 
+const suggestedChanges = (count: number) =>
+  tr(
+    { one: "{count} suggested change", other: "{count} suggested changes" },
+    { count },
+  );
+
 // The suggested changes in the discussions panel, in the order made.
 export function SuggestionList() {
   const discussions = useSpecDiscussions();
   const open = useOpenSuggestions();
   if (!open.length) return null;
   return (
-    <section aria-label="Suggested changes" className="flex flex-col gap-2">
-      <SectionLabel>
-        {open.length === 1
-          ? "1 suggested change"
-          : `${open.length} suggested changes`}
-      </SectionLabel>
+    <section
+      aria-label={tr("Suggested changes")}
+      className="flex flex-col gap-2"
+    >
+      <SectionLabel>{suggestedChanges(open.length)}</SectionLabel>
       {open.map((s) => (
         <SuggestionCard
           key={s.id}
@@ -644,13 +674,14 @@ export function SuggestionsWaiting() {
     >
       <PenLine aria-hidden className="size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">
-        {open.length === 1
-          ? "1 suggested change"
-          : `${open.length} suggested changes`}
+        {suggestedChanges(open.length)}
         {mine > 0 && (
           <span className="text-muted-foreground">
             {" "}
-            · {mine === open.length ? "for you to accept" : `${mine} for you`}
+            ·{" "}
+            {mine === open.length
+              ? tr("for you to accept")
+              : tr("{count} for you", { count: mine })}
           </span>
         )}
       </span>

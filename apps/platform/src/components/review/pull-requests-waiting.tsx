@@ -6,6 +6,7 @@ import {
   useSearchParams,
 } from "@lictory/platform/lib/navigation";
 import { useItem } from "@lictory/platform/components/items/item-context";
+import { tr } from "@lictory/core/i18n/text";
 
 // Pull requests whose review is waiting on the viewer. The item page opens on
 // main, where a reviewer would otherwise find them only below the whole
@@ -35,13 +36,17 @@ export function PullRequestsWaiting() {
   };
   return (
     <section
-      aria-label="Proposed changes waiting for your review"
+      aria-label={tr("Proposed changes waiting for your review")}
       className="mb-5 rounded-lg border border-primary/25 bg-primary/5 p-3 text-[13px]"
     >
       <p className="mb-1.5 font-medium">
-        {waiting.length === 1
-          ? "A proposed change waits for your review"
-          : `${waiting.length} proposed changes wait for your review`}
+        {tr(
+          {
+            one: "A proposed change waits for your review",
+            other: "{count} proposed changes wait for your review",
+          },
+          { count: waiting.length },
+        )}
       </p>
       <ul className="space-y-1">
         {waiting.map((pr) => (
@@ -57,7 +62,7 @@ export function PullRequestsWaiting() {
               />
               <span className="min-w-0 flex-1 truncate">{pr.title}</span>
               <span className="inline-flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground group-hover:text-foreground">
-                Review <ArrowRight aria-hidden className="size-3" />
+                {tr("Review")} <ArrowRight aria-hidden className="size-3" />
               </span>
             </Link>
           </li>

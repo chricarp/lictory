@@ -24,6 +24,7 @@ import { cn } from "@lictory/core/lib/utils";
 import { statusToneClass } from "@lictory/ui/status-chip";
 import { ScrollStrip } from "@lictory/platform/components/shell/scroll-strip";
 import type { EntityOf } from "@lictory/core/contracts/protocol";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 export type CheckState =
   "success" | "failure" | "pending" | "running" | "neutral" | "skipped";
@@ -73,22 +74,27 @@ export function CheckIcon({
 type PrStatus = EntityOf<"pullRequest">["status"];
 export const prStatusMeta: Record<
   PrStatus,
-  { label: string; icon: typeof GitPullRequest; pill: string; text: string }
+  {
+    label: () => string;
+    icon: typeof GitPullRequest;
+    pill: string;
+    text: string;
+  }
 > = {
   draft: {
-    label: "Draft",
+    label: () => tr("Draft"),
     icon: GitPullRequestDraft,
     pill: "bg-muted text-muted-foreground ring-1 ring-foreground/8 ring-inset",
     text: "text-muted-foreground",
   },
   open: {
-    label: "In review",
+    label: () => tr("In review"),
     icon: GitPullRequest,
     pill: "bg-success/8 text-success ring-1 ring-success/20 ring-inset",
     text: "text-success",
   },
   merged: {
-    label: "Applied",
+    label: () => trc("feminine", "Applied"),
     icon: GitMerge,
     pill: `${statusToneClass.merged} ring-1 ring-inset`,
     text: "text-merged",
@@ -106,7 +112,7 @@ export function PrStatusIcon({
   const Icon = meta.icon;
   return (
     <Icon
-      aria-label={meta.label}
+      aria-label={meta.label()}
       className={cn("size-4 shrink-0", meta.text, className)}
     />
   );
@@ -204,7 +210,7 @@ export function Tabs<T extends string>({
               {t.dot && (
                 <span
                   role="img"
-                  aria-label="has uncommitted edits"
+                  aria-label={tr("has uncommitted edits")}
                   className="size-1.5 rounded-full bg-warning"
                 />
               )}
@@ -243,7 +249,7 @@ export type Step = { label: string; state: "done" | "current" | "upcoming" };
 export function FlowSteps({ steps }: { steps: Step[] }) {
   return (
     <ol
-      aria-label="Change progress"
+      aria-label={tr("Change progress")}
       className="flex flex-wrap items-center gap-x-1 gap-y-2 text-[12px]"
     >
       {steps.map((s, i) => (
@@ -277,13 +283,12 @@ export function FlowSteps({ steps }: { steps: Step[] }) {
               {s.state === "done" ? <Check className="size-2.5" /> : i + 1}
             </span>
             {s.label}
-            <span className="sr-only">
-              {s.state === "done"
-                ? " (done)"
-                : s.state === "current"
-                  ? " (current step)"
-                  : ""}
-            </span>
+            {s.state !== "upcoming" && (
+              <span className="sr-only">
+                {" "}
+                {s.state === "done" ? tr("(done)") : tr("(current step)")}
+              </span>
+            )}
           </span>
         </li>
       ))}
@@ -324,10 +329,6 @@ export function NextStep({
       {action}
     </div>
   );
-}
-
-export function plural(n: number, word: string, many = `${word}s`) {
-  return `${n} ${n === 1 ? word : many}`;
 }
 
 export function duration(from: string | null, to: string | null) {

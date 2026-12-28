@@ -28,6 +28,9 @@ import {
   type DiffView,
 } from "@lictory/platform/components/review/spec-diff";
 import { threadMarks } from "@lictory/platform/components/review/markdown-marks";
+import { errorText, tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
+import { revisionSummary } from "@lictory/platform/lib/revision-summary";
 
 // A specification's history, like a page's: Revisions (every revision with
 // who wrote it, why, the approvals given on it and the revisions accepted
@@ -56,13 +59,13 @@ export function HistoryNav({
 }) {
   return (
     <nav
-      aria-label="Specification history"
+      aria-label={tr("Specification history")}
       className="flex flex-wrap gap-5 border-b"
     >
       {(
         [
-          ["versions", "Revisions", onVersions],
-          ["branches", "Proposed changes", onBranches],
+          ["versions", tr("Revisions"), onVersions],
+          ["branches", tr("Proposed changes"), onBranches],
         ] as const
       ).map(([key, title, go]) => (
         <button
@@ -101,13 +104,18 @@ export function RevisionPanel({
   return (
     <section>
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Revision</SectionLabel>
+        <SectionLabel>{tr("Revision")}</SectionLabel>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {current.number} of {revisions.length}
+          {tr("{number} of {count}", {
+            number: current.number,
+            count: revisions.length,
+          })}
         </span>
       </div>
       <p className="text-[13px]">
-        <span className="font-medium">Revision {current.number}</span>
+        <span className="font-medium">
+          {tr("Revision {revisionNumber}", { revisionNumber: current.number })}
+        </span>
         <span className="text-muted-foreground">
           {" "}
           · {memberName(current.authorId)} · {relativeTime(current.createdAt)}
@@ -115,7 +123,7 @@ export function RevisionPanel({
       </p>
       {current.changeSummary && (
         <p className="mt-0.5 text-xs text-muted-foreground">
-          {current.changeSummary}
+          {revisionSummary(current.changeSummary)}
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-1">
@@ -127,8 +135,10 @@ export function RevisionPanel({
               onHistory({ revision: current.id, compare: previous.id })
             }
           >
-            <GitCompareArrows className="size-3.5" /> vs. revision{" "}
-            {previous.number}
+            <GitCompareArrows className="size-3.5" />{" "}
+            {tr("vs. revision {number}", {
+              number: previous.number,
+            })}
           </Button>
         )}
         {myLast && myLast.id !== previous?.id && (
@@ -139,7 +149,9 @@ export function RevisionPanel({
               onHistory({ revision: current.id, compare: myLast.id })
             }
           >
-            Since my approval (r{myLast.number})
+            {tr("Since my approval (r{number})", {
+              number: myLast.number,
+            })}
           </Button>
         )}
         <Button
@@ -147,7 +159,7 @@ export function RevisionPanel({
           variant="ghost"
           onClick={() => onHistory({ revision: null, compare: null })}
         >
-          <History className="size-3.5" /> History
+          <History className="size-3.5" /> {tr("History")}
         </Button>
       </div>
     </section>
@@ -162,15 +174,18 @@ function useRevisionApprovals(revisionId: string) {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .map((a) => {
       const responsibility =
-        reviews.find((r) => r.id === a.reviewId)?.responsibility ?? "Review";
+        reviews.find((r) => r.id === a.reviewId)?.responsibility ??
+        trc("noun", "Review");
       const state =
         a.status === "granted"
-          ? "valid"
+          ? tr("valid")
           : isCarriedApproval(a.endReason)
-            ? a.endReason!.toLowerCase()
-            : a.status === "stale"
-              ? `outdated (${a.endReason ?? "specification revised"})`
-              : "revoked";
+            ? trServer(a.endReason!).toLowerCase()
+            : a.status !== "stale"
+              ? tr("revoked")
+              : a.endReason
+                ? tr("outdated ({reason})", { reason: trServer(a.endReason) })
+                : tr("outdated (specification revised)");
       return {
         id: a.id,
         responsibility,
@@ -189,19 +204,24 @@ function Markers({ revision }: { revision: Revision }) {
     .map((a) => reviews.find((r) => r.id === a.reviewId)?.responsibility ?? "")
     .filter(Boolean);
   const markers: ReactNode[] = [];
-  if (revision.id === current?.id) markers.push(<Badge key="c">Current</Badge>);
+  if (revision.id === current?.id)
+    markers.push(<Badge key="c">{tr("Current")}</Badge>);
   if (revision.id === item.committedRevisionId)
-    markers.push(<Badge key="a">Accepted for delivery</Badge>);
+    markers.push(
+      <Badge key="a">{trc("feminine", "Accepted for delivery")}</Badge>,
+    );
   if (revision.id === item.deliveredRevisionId)
     markers.push(
       <Badge key="d" tone="good">
-        Delivered
+        {trc("feminine", "Delivered")}
       </Badge>,
     );
   if (granted.length)
     markers.push(
       <Badge key="g" tone="good">
-        Approved: {[...new Set(granted)].join(", ")}
+        {tr("Approved: {responsibilities}", {
+          responsibilities: [...new Set(granted)].join(", "),
+        })}
       </Badge>,
     );
   return markers.length ? (
@@ -286,11 +306,11 @@ export function SpecVersions({
     shown.id !== base.baseRevisionId;
   return (
     <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-      <section aria-label="Revisions">
-        <h2 className="mb-3 text-sm font-semibold">Revisions</h2>
+      <section aria-label={tr("Revisions")}>
+        <h2 className="mb-3 text-sm font-semibold">{tr("Revisions")}</h2>
         {/* Choosing the version on screen again reads it on its own. */}
         <ToggleGroup
-          aria-label="Revisions"
+          aria-label={tr("Revisions")}
           orientation="vertical"
           value={[shown.id]}
           onValueChange={([next]) => select(next ?? shown.id)}
@@ -315,8 +335,11 @@ export function SpecVersions({
                           : "text-muted-foreground italic",
                       )}
                     >
-                      {r.changeSummary ??
-                        (r.number === 1 ? "First revision" : "No summary")}
+                      {r.changeSummary
+                        ? revisionSummary(r.changeSummary)
+                        : r.number === 1
+                          ? tr("First revision")
+                          : tr("No summary")}
                     </span>
                   </span>
                   <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -326,7 +349,9 @@ export function SpecVersions({
                       suggestedBy.get(r.id) !== r.authorId && (
                         <>
                           <span aria-hidden>·</span>
-                          suggested by {memberName(suggestedBy.get(r.id))}
+                          {tr("suggested by {name}", {
+                            name: memberName(suggestedBy.get(r.id)),
+                          })}
                         </>
                       )}
                     <span aria-hidden>·</span>
@@ -344,19 +369,26 @@ export function SpecVersions({
           </ol>
         </ToggleGroup>
       </section>
-      <section aria-label="Selected revision" className="min-w-0 space-y-4">
+      <section
+        aria-label={tr("Selected revision")}
+        className="min-w-0 space-y-4"
+      >
         <div className="space-y-3 border-b pb-4">
           <div>
             {/* One line: a long summary is cut here and read in full in
                 the list of versions (and on pointing at it). */}
             <h2 className="flex min-w-0 items-baseline text-lg font-semibold tracking-tight">
-              <span className="shrink-0">Revision {shown.number}</span>
+              <span className="shrink-0">
+                {tr("Revision {revisionNumber}", {
+                  revisionNumber: shown.number,
+                })}
+              </span>
               {shown.changeSummary && (
                 <span
-                  title={shown.changeSummary}
+                  title={revisionSummary(shown.changeSummary)}
                   className="min-w-0 truncate font-normal text-muted-foreground"
                 >
-                  &nbsp;· {shown.changeSummary}
+                  &nbsp;· {revisionSummary(shown.changeSummary)}
                 </span>
               )}
             </h2>
@@ -368,7 +400,7 @@ export function SpecVersions({
               >
                 {relativeTime(shown.createdAt)}
               </time>
-              {shown.id === current.id && " · current"}
+              {shown.id === current.id && <> · {tr("current")}</>}
             </p>
           </div>
           {approvals.length > 0 && (
@@ -378,8 +410,17 @@ export function SpecVersions({
                   key={a.id}
                   className={a.granted ? "" : "text-muted-foreground"}
                 >
-                  <span className="font-medium">{a.responsibility}</span> ·{" "}
-                  {a.reviewer} approved revision {a.revision} · {a.state}
+                  {rich(
+                    "{responsibility} · {reviewer} approved revision {revision} · {state}",
+                    {
+                      responsibility: (
+                        <span className="font-medium">{a.responsibility}</span>
+                      ),
+                      reviewer: a.reviewer,
+                      revision: a.revision,
+                      state: a.state,
+                    },
+                  )}
                 </li>
               ))}
             </ul>
@@ -387,7 +428,7 @@ export function SpecVersions({
           <div className="flex flex-wrap items-center gap-2">
             {revisions.length > 1 && (
               <DropdownSelect
-                aria-label="Compare with"
+                aria-label={tr("Compare with")}
                 variant="secondary"
                 className="w-auto min-w-44"
                 value={compared?.id ?? "none"}
@@ -400,13 +441,15 @@ export function SpecVersions({
                 }
               >
                 <DropdownSelectOption value="none">
-                  Read this revision
+                  {tr("Read this revision")}
                 </DropdownSelectOption>
                 {revisions
                   .filter((r) => r.id !== shown.id)
                   .map((r) => (
                     <DropdownSelectOption key={r.id} value={r.id}>
-                      Compare with revision {r.number}
+                      {tr("Compare with revision {number}", {
+                        number: r.number,
+                      })}
                     </DropdownSelectOption>
                   ))}
               </DropdownSelect>
@@ -414,7 +457,9 @@ export function SpecVersions({
             {compared && <DiffViewToggle view={view} onChange={setView} />}
             {canRestore && !confirm && (
               <Button variant="secondary" onClick={() => setConfirm(true)}>
-                Restore revision {shown.number}
+                {tr("Restore revision {number}", {
+                  number: shown.number,
+                })}
               </Button>
             )}
           </div>
@@ -422,15 +467,18 @@ export function SpecVersions({
             item.mainProtected &&
             capabilities.editSpecifications && (
               <p className="text-sm text-muted-foreground">
-                This specification is protected. To restore earlier text,
-                propose it as a change.
+                {tr(
+                  "This specification is protected. To restore earlier text, propose it as a change.",
+                )}
               </p>
             )}
           {canRestore && confirm && (
             <div className="space-y-2 rounded-xl p-3 ring-1 ring-foreground/10">
               <p className="text-sm">
-                Restore revision {shown.number} as a new revision. Existing
-                approvals will need review again.
+                {tr(
+                  "Restore revision {number} as a new revision. Existing approvals will need review again.",
+                  { number: shown.number },
+                )}
               </p>
               {error && (
                 <p role="alert" className="text-sm text-destructive">
@@ -456,20 +504,18 @@ export function SpecVersions({
                         compare: null,
                       });
                     } catch (e) {
-                      setError(
-                        e instanceof Error
-                          ? e.message
-                          : "Could not restore revision.",
-                      );
+                      setError(errorText(e, tr("Could not restore revision.")));
                     } finally {
                       setRestoring(false);
                     }
                   }}
                 >
-                  Confirm restore revision {shown.number}
+                  {tr("Confirm restore revision {number}", {
+                    number: shown.number,
+                  })}
                 </Button>
                 <Button variant="ghost" onClick={() => setConfirm(false)}>
-                  Cancel
+                  {tr("Cancel")}
                 </Button>
               </div>
             </div>
@@ -481,17 +527,25 @@ export function SpecVersions({
             <SpecDiff
               before={compared.content}
               after={shown.content}
-              beforeLabel={`Revision ${compared.number}`}
-              afterLabel={`Revision ${shown.number}`}
+              beforeLabel={tr("Revision {revisionNumber}", {
+                revisionNumber: compared.number,
+              })}
+              afterLabel={tr("Revision {revisionNumber}", {
+                revisionNumber: shown.number,
+              })}
               view={view}
               onViewChange={setView}
             />
           </>
         ) : (
-          <article aria-label={`Revision ${shown.number}`}>
+          <article
+            aria-label={tr("Revision {revisionNumber}", {
+              revisionNumber: shown.number,
+            })}
+          >
             {thread && !marks && (
               <p className="mb-3 text-xs text-warning">
-                The quoted text is not in this revision.
+                {tr("The quoted text is not in this revision.")}
               </p>
             )}
             <div data-spec-root>

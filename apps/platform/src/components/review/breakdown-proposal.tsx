@@ -23,6 +23,7 @@ import { SectionLabel } from "@lictory/ui/primitives";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Markdown } from "@lictory/platform/components/items/markdown";
+import { tr } from "@lictory/core/i18n/text";
 
 export function BreakdownProposal({
   proposals,
@@ -63,11 +64,11 @@ export function BreakdownProposal({
   if (!pending.length && !changes.length && !onChange)
     return (
       <section
-        aria-label="Proposed breakdown"
+        aria-label={tr("Proposed breakdown")}
         className="flex items-center gap-2 rounded-lg border border-dashed px-4 py-2.5 text-[13px] text-muted-foreground"
       >
         <ListTree aria-hidden className="size-3.5 shrink-0" />
-        No children proposed.
+        {tr("No children proposed.")}
       </section>
     );
   const field =
@@ -75,22 +76,25 @@ export function BreakdownProposal({
   return (
     <section
       className="space-y-3 rounded-lg border bg-card p-4"
-      aria-label="Proposed breakdown"
+      aria-label={tr("Proposed breakdown")}
     >
       <div className="flex items-center gap-2">
         <SectionLabel>
-          {created ? "Created breakdown" : "Proposed breakdown"}
+          {created ? tr("Created breakdown") : tr("Proposed breakdown")}
         </SectionLabel>
         <span className="text-xs text-muted-foreground">
-          {pending.length} new {pending.length === 1 ? "item" : "items"}
+          {tr(
+            { one: "{count} new item", other: "{count} new items" },
+            { count: pending.length },
+          )}
           {changes.length > 0 &&
-            `, ${changes.length} ${changes.length === 1 ? "change" : "changes"}`}
+            `, ${tr({ one: "{count} change", other: "{count} changes" }, { count: changes.length })}`}
         </span>
       </div>
       {changes.length > 0 && (
         <ul
           className="divide-y rounded-md border"
-          aria-label="Changes to existing children"
+          aria-label={tr("Changes to existing children")}
         >
           {changes.map((change) => (
             <ChangeRow
@@ -119,7 +123,7 @@ export function BreakdownProposal({
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted-foreground">
-                    {delivery.types.get(child.typeId)?.name ?? "Item"}
+                    {delivery.types.get(child.typeId)?.name ?? tr("Item")}
                   </p>
                   <p className="text-sm font-medium">{child.title}</p>
                 </div>
@@ -127,7 +131,9 @@ export function BreakdownProposal({
                   <Button
                     size="icon"
                     variant="ghost"
-                    aria-label={`Remove proposed ${child.title}`}
+                    aria-label={tr("Remove proposed {title}", {
+                      title: child.title,
+                    })}
                     onClick={() =>
                       onChange(
                         proposals.filter(
@@ -148,9 +154,9 @@ export function BreakdownProposal({
       {onChange && types.length > 0 && (
         <div className="space-y-2">
           <label className="block space-y-1 text-xs font-medium">
-            Child type
+            {tr("Child type")}
             <DropdownSelect
-              aria-label="Proposed child type"
+              aria-label={tr("Proposed child type")}
               className="w-full"
               value={typeId}
               onValueChange={(value) => setTypeId(value)}
@@ -163,26 +169,26 @@ export function BreakdownProposal({
             </DropdownSelect>
           </label>
           <label className="block space-y-1 text-xs font-medium">
-            Title
+            {tr("Title")}
             <Input
-              aria-label="Proposed child title"
+              aria-label={tr("Proposed child title")}
               className={field}
               value={title}
               maxLength={240}
               onValueChange={(value) => setTitle(value)}
-              placeholder="A concrete piece of implementation work"
+              placeholder={tr("A concrete piece of implementation work")}
             />
           </label>
           <label className="block space-y-1 text-xs font-medium">
-            Description
+            {tr("Description")}
             <Textarea
-              aria-label="Proposed child description"
+              aria-label={tr("Proposed child description")}
               className={field}
               value={description}
               maxLength={200_000}
               rows={3}
               onValueChange={(value) => setDescription(value)}
-              placeholder="Behavior, scope and acceptance criteria…"
+              placeholder={tr("Behavior, scope and acceptance criteria…")}
             />
           </label>
           <Button
@@ -207,7 +213,7 @@ export function BreakdownProposal({
               setDescription("");
             }}
           >
-            <Plus className="size-3.5" /> Propose child
+            <Plus className="size-3.5" /> {tr("Propose child")}
           </Button>
         </div>
       )}
@@ -228,11 +234,11 @@ function useChildLabel() {
     const proposed = proposals
       .filter(isNewChild)
       .find((child) => child.workItemId === id);
-    if (proposed) return `proposed “${proposed.title}”`;
+    if (proposed) return tr("proposed “{title}”", { title: proposed.title });
     const row = items.find((child) => child.id === id);
     return row
       ? `${identifier(project, row.number)} ${row.title}`
-      : "an unavailable item";
+      : tr("an unavailable item");
   };
 }
 
@@ -251,13 +257,17 @@ function ChangeRow({
   const child = items.find((row) => row.id === change.workItemId);
   const name = child
     ? identifier(project, child.number)
-    : change.base.title || "Child";
+    : change.base.title || tr("Child");
   const what = [
-    change.title !== undefined && `Rename to “${change.title}”`,
-    change.description !== undefined && "Replace the description",
-    change.parentId === null && "Detach from this parent",
-    change.parentId && `Move under ${label(change.parentId, proposals)}`,
-    change.archive && "Archive",
+    change.title !== undefined &&
+      tr("Rename to “{title}”", { title: change.title }),
+    change.description !== undefined && tr("Replace the description"),
+    change.parentId === null && tr("Detach from this parent"),
+    change.parentId &&
+      tr("Move under {parent}", {
+        parent: label(change.parentId, proposals),
+      }),
+    change.archive && tr("Archive"),
   ].filter(Boolean);
   const stale = child && child.revisionId !== change.base.revisionId;
   return (
@@ -270,7 +280,10 @@ function ChangeRow({
           <p className="text-sm font-medium">{what.join(" · ")}</p>
           {stale && (
             <p className="text-xs text-destructive">
-              {name} changed since this was proposed. Propose the change again.
+              {tr(
+                "{name} changed since this was proposed. Propose the change again.",
+                { name },
+              )}
             </p>
           )}
         </div>
@@ -278,7 +291,7 @@ function ChangeRow({
           <Button
             size="icon"
             variant="ghost"
-            aria-label={`Drop the change to ${name}`}
+            aria-label={tr("Drop the change to {name}", { name })}
             onClick={onRemove}
           >
             <Trash2 className="size-3.5" />
@@ -354,17 +367,19 @@ function ChangeExisting({
         : true);
   return (
     <div className="space-y-2 border-t pt-3">
-      <p className="text-xs font-medium">Change an existing child</p>
+      <p className="text-xs font-medium">{tr("Change an existing child")}</p>
       <label className="block space-y-1 text-xs font-medium">
-        Child
+        {tr("Child")}
         <DropdownSelect
-          aria-label="Existing child"
+          aria-label={tr("Existing child")}
           className="w-full"
           value={childId}
           onValueChange={(value) => setChildId(value)}
-          placeholder="Choose a child…"
+          placeholder={tr("Choose a child…")}
         >
-          <DropdownSelectOption value="">Choose a child…</DropdownSelectOption>
+          <DropdownSelectOption value="">
+            {tr("Choose a child…")}
+          </DropdownSelectOption>
           {children.map((row) => (
             <DropdownSelectOption
               key={row.id}
@@ -377,30 +392,32 @@ function ChangeExisting({
         </DropdownSelect>
       </label>
       <label className="block space-y-1 text-xs font-medium">
-        Change
+        {tr("Change")}
         <DropdownSelect
-          aria-label="Change to the existing child"
+          aria-label={tr("Change to the existing child")}
           className="w-full"
           value={kind}
           onValueChange={(value) => setKind(value as ChangeKind)}
         >
           <DropdownSelectOption value="move">
-            Move under another item
+            {tr("Move under another item")}
           </DropdownSelectOption>
           <DropdownSelectOption value="detach">
-            Detach from this parent
+            {tr("Detach from this parent")}
           </DropdownSelectOption>
-          <DropdownSelectOption value="archive">Archive</DropdownSelectOption>
+          <DropdownSelectOption value="archive">
+            {tr("Archive")}
+          </DropdownSelectOption>
           <DropdownSelectOption value="rename" disabled={child && !plain}>
-            Rename (work without a specification)
+            {tr("Rename (work without a specification)")}
           </DropdownSelectOption>
         </DropdownSelect>
       </label>
       {kind === "rename" && (
         <label className="block space-y-1 text-xs font-medium">
-          New title
+          {tr("New title")}
           <Input
-            aria-label="New child title"
+            aria-label={tr("New child title")}
             className={field}
             value={title}
             maxLength={240}
@@ -410,16 +427,16 @@ function ChangeExisting({
       )}
       {kind === "move" && (
         <label className="block space-y-1 text-xs font-medium">
-          New parent
+          {tr("New parent")}
           <DropdownSelect
-            aria-label="New parent"
+            aria-label={tr("New parent")}
             className="w-full"
             value={parentId}
             onValueChange={(value) => setParentId(value)}
-            placeholder="Choose a parent…"
+            placeholder={tr("Choose a parent…")}
           >
             <DropdownSelectOption value="">
-              Choose a parent…
+              {tr("Choose a parent…")}
             </DropdownSelectOption>
             {parents.map((id) => (
               <DropdownSelectOption key={id} value={id}>
@@ -449,7 +466,7 @@ function ChangeExisting({
           setParentId("");
         }}
       >
-        <Plus className="size-3.5" /> Propose change
+        <Plus className="size-3.5" /> {tr("Propose change")}
       </Button>
     </div>
   );

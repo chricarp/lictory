@@ -33,7 +33,6 @@ import {
 } from "@lictory/core/lib/work-items";
 import {
   aiScoreBand,
-  INTELLIGENCE_REVIEW_ACTION,
   type AiActionPolicy,
   type AiFinding,
   type AiSeverity,
@@ -56,6 +55,15 @@ import {
   ContextCitations,
   GroundedIn,
 } from "@lictory/platform/components/intelligence/citations";
+import {
+  errorText,
+  msg,
+  tr,
+  trc,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Run = EntityOf<"aiRun">;
 
@@ -93,7 +101,7 @@ function useCommand() {
       await send(c);
       return true;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The request failed.");
+      setError(errorText(e, tr("The request failed.")));
       return false;
     } finally {
       setPending(false);
@@ -128,7 +136,10 @@ export function ScoreRing({
   return (
     <div
       role="img"
-      aria-label={`Lictory Intelligence readiness score ${score} out of 100`}
+      aria-label={tr(
+        "Lictory Intelligence readiness score {score} out of 100",
+        { score },
+      )}
       className={cn("relative grid shrink-0 place-items-center", className)}
       style={{ width: size, height: size }}
     >
@@ -171,18 +182,65 @@ export function ScoreRing({
 
 export const severityMeta: Record<
   AiSeverity,
-  { label: string; tone: "danger" | "warning" | "info" | "neutral" }
+  { label: Message; tone: "danger" | "warning" | "info" | "neutral" }
 > = {
-  blocker: { label: "Blocker", tone: "danger" },
-  major: { label: "Major", tone: "warning" },
-  minor: { label: "Minor", tone: "info" },
-  info: { label: "Note", tone: "neutral" },
+  blocker: { label: msg("Blocker"), tone: "danger" },
+  major: { label: msg("Major"), tone: "warning" },
+  minor: { label: msg("Minor"), tone: "info" },
+  info: { label: msg("Note"), tone: "neutral" },
 };
+const proposedSeverity: Record<AiSeverity, Message> = {
+  blocker: msg("Proposed blocker"),
+  major: msg("Proposed major"),
+  minor: msg("Proposed minor"),
+  info: msg("Proposed note"),
+};
+function severityCount(severity: AiSeverity, count: number) {
+  switch (severity) {
+    case "blocker":
+      return tr(
+        { one: "{count} blocker", other: "{count} blocker" },
+        { count },
+      );
+    case "major":
+      return tr({ one: "{count} major", other: "{count} major" }, { count });
+    case "minor":
+      return tr({ one: "{count} minor", other: "{count} minor" }, { count });
+    case "info":
+      return tr({ one: "{count} note", other: "{count} note" }, { count });
+  }
+}
 const kindMeta = {
-  validation: { label: "Validation", icon: ShieldAlert },
-  suggestion: { label: "Suggestion", icon: Lightbulb },
-  question: { label: "Question", icon: CircleHelp },
+  validation: {
+    label: msg("Validation"),
+    plural: msg("Validations"),
+    icon: ShieldAlert,
+  },
+  suggestion: {
+    label: msg("Suggestion"),
+    plural: msg("Suggestions"),
+    icon: Lightbulb,
+  },
+  question: {
+    label: msg("Question"),
+    plural: msg("Questions"),
+    icon: CircleHelp,
+  },
 } as const;
+const categoryLabels: Record<AiFinding["category"], Message> = {
+  missing_information: msg("missing information"),
+  ambiguity: msg("ambiguity"),
+  contradiction: msg("contradiction"),
+  acceptance_criteria: msg("acceptance criteria"),
+  failure_behavior: msg("failure behavior"),
+  edge_case: msg("edge case"),
+  dependency: msg("dependency"),
+  testability: msg("testability"),
+  decomposition: msg("decomposition"),
+  estimation: msg("estimation"),
+  security: msg("security"),
+  operability: msg("operability"),
+};
 const severityOrder: AiSeverity[] = ["blocker", "major", "minor", "info"];
 export const counts = (findings: AiFinding[]) =>
   severityOrder
@@ -217,14 +275,14 @@ export function AiReviewView({
       <div className="space-y-3">
         <BackButton onClose={onClose} />
         <p className="text-sm text-muted-foreground">
-          This Lictory Intelligence review is unavailable.
+          {tr("This Lictory Intelligence review is unavailable.")}
         </p>
       </div>
     );
   const itemOf = (id: string) => workspace.items.find((i) => i.id === id);
   const keyOf = (id: string) => {
     const i = itemOf(id);
-    return i ? identifier(ctx.project, i.number) : "Item";
+    return i ? identifier(ctx.project, i.number) : tr("Item");
   };
   const hrefOf = (id: string, pr?: string) => {
     const i = itemOf(id);
@@ -285,7 +343,7 @@ export function AiReviewView({
         results.push({
           workItemId,
           ok: false,
-          message: e instanceof Error ? e.message : "Not created.",
+          message: errorText(e, tr("Not created.")),
         });
       }
     }
@@ -302,6 +360,7 @@ export function AiReviewView({
       baseRevisionId: target.revisionId,
       threadId: crypto.randomUUID(),
       messageId: crypto.randomUUID(),
+      // Stored with the item for everyone, so not in the reader's language.
       body: `${f.question}\n\n_Raised by a Lictory Intelligence review: ${f.title}_`,
       blocking: false,
       section: f.edit?.section ?? "Lictory Intelligence review",
@@ -331,8 +390,10 @@ export function AiReviewView({
       <header className="rounded-[1.375rem] bg-tray p-1 ring-1 ring-border/70 ring-inset">
         <div className="flex flex-wrap items-center gap-2 px-3.5 pt-2 pb-2.5 text-xs font-semibold text-muted-foreground">
           <IntelligenceMark className="size-3.5 text-foreground" />
-          Lictory Intelligence · review
-          <StatusChip className="ml-auto">Proposal · people decide</StatusChip>
+          {tr("Lictory Intelligence · review")}
+          <StatusChip className="ml-auto">
+            {tr("Proposal · people decide")}
+          </StatusChip>
         </div>
         <div className="rounded-[1.125rem] bg-card p-4 shadow-(--shadow-border)">
           <div className="flex items-start gap-4">
@@ -340,13 +401,21 @@ export function AiReviewView({
               {/* The headline is what needs a human, not a grade. */}
               <ItemScreenTitle>
                 {run.findings.length === 0
-                  ? "No proposed concerns"
-                  : `${run.findings.length} proposed concern${run.findings.length === 1 ? "" : "s"}`}
+                  ? tr("No proposed concerns")
+                  : tr(
+                      {
+                        one: "{count} proposed concern",
+                        other: "{count} proposed concerns",
+                      },
+                      { count: run.findings.length },
+                    )}
               </ItemScreenTitle>
               <p className="mt-0.5 text-[13px] text-muted-foreground">
-                AI assessment of {identifier(ctx.project, ctx.item.number)} ·
-                requested by {ctx.memberName(run.requestedById)} ·{" "}
-                {relativeTime(run.completedAt ?? run.createdAt)}
+                {tr("AI assessment of {item} · requested by {name} · {time}", {
+                  item: identifier(ctx.project, ctx.item.number),
+                  name: ctx.memberName(run.requestedById),
+                  time: relativeTime(run.completedAt ?? run.createdAt),
+                })}
               </p>
             </div>
           </div>
@@ -356,7 +425,7 @@ export function AiReviewView({
           <ul className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t pt-3 text-[11.5px]">
             {assessed != null && (
               <li className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 font-mono text-[11px] ring-1 ring-foreground/8 ring-inset">
-                Read revision {assessed}
+                {tr("Read revision {number}", { number: assessed })}
               </li>
             )}
             <li
@@ -374,26 +443,37 @@ export function AiReviewView({
                   run.staleAt ? "bg-warning" : "bg-success",
                 )}
               />
-              {run.staleAt ? "Outdated" : "Current"}
+              {run.staleAt ? trc("feminine", "Outdated") : tr("Current")}
             </li>
             <li
-              title={run.model ? `Model: ${run.model}` : undefined}
+              title={
+                run.model
+                  ? tr("Model: {model}", { model: run.model })
+                  : undefined
+              }
               className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 ring-1 ring-foreground/8 ring-inset"
             >
-              {Object.keys(run.contextRevisions).length} item
-              {Object.keys(run.contextRevisions).length === 1 ? "" : "s"} read
+              {tr(
+                { one: "{count} item read", other: "{count} items read" },
+                { count: Object.keys(run.contextRevisions).length },
+              )}
             </li>
             {run.score != null && (
               // The model's reading of the text, not a readiness verdict:
               // neutral, and named for what it is.
               <li
-                title="How complete and unambiguous the model finds the text"
+                title={tr(
+                  "How complete and unambiguous the model finds the text",
+                )}
                 className="inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2.5 ring-1 ring-foreground/8 ring-inset"
               >
-                AI text assessment{" "}
-                <span className="font-mono text-[11px] tabular-nums">
-                  {run.score}/100
-                </span>
+                {rich("AI text assessment {score}", {
+                  score: (
+                    <span className="font-mono text-[11px] tabular-nums">
+                      {run.score}/100
+                    </span>
+                  ),
+                })}
               </li>
             )}
           </ul>
@@ -403,7 +483,11 @@ export function AiReviewView({
       {run.staleAt && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-[13px]">
           <AlertTriangle className="size-4 text-amber-600" />
-          <span className="min-w-0 flex-1">Outdated: {run.staleReason}.</span>
+          <span className="min-w-0 flex-1">
+            {tr("Outdated: {reason}.", {
+              reason: trServer(run.staleReason ?? ""),
+            })}
+          </span>
           <Button
             size="sm"
             variant="secondary"
@@ -416,7 +500,7 @@ export function AiReviewView({
               })
             }
           >
-            <RotateCcw className="size-3.5" /> Run a new review
+            <RotateCcw className="size-3.5" /> {tr("Run a new review")}
           </Button>
         </div>
       )}
@@ -433,7 +517,7 @@ export function AiReviewView({
               aria-hidden
               className="size-3 transition-transform group-data-open/works:rotate-90"
             />
-            What works · {run.strengths.length}
+            {tr("What works · {count}", { count: run.strengths.length })}
           </CollapsibleTrigger>
           <CollapsiblePanel
             render={<ul />}
@@ -448,7 +532,10 @@ export function AiReviewView({
           </CollapsiblePanel>
         </Collapsible>
       )}
-      <nav aria-label="Filter findings" className="flex flex-wrap gap-1.5">
+      <nav
+        aria-label={tr("Filter findings")}
+        className="flex flex-wrap gap-1.5"
+      >
         {(
           [
             ["all", run.findings.length] as const,
@@ -462,14 +549,16 @@ export function AiReviewView({
             onPressedChange={() => setFilter(k)}
             className={filterClass}
           >
-            {k === "all" ? "All" : kindMeta[k].label + "s"}
+            {k === "all" ? tr("All") : tr(kindMeta[k].plural)}
             <span className="text-muted-foreground tabular-nums">{n}</span>
           </Toggle>
         ))}
       </nav>
       {groups.length === 0 && (
         <p className="rounded-lg border p-6 text-center text-sm text-muted-foreground">
-          {run.findings.length ? "No findings of this kind." : "No gaps found."}
+          {run.findings.length
+            ? tr("No findings of this kind.")
+            : tr("No gaps found.")}
         </p>
       )}
       {groups.map((g) => {
@@ -493,8 +582,8 @@ export function AiReviewView({
                   href={hrefOf(g.id, pr) ?? "#"}
                   className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs text-primary hover:underline"
                 >
-                  <GitPullRequest className="size-3.5" /> Corrective pull
-                  request
+                  <GitPullRequest className="size-3.5" />{" "}
+                  {tr("Corrective pull request")}
                 </Link>
               )}
             </div>
@@ -515,12 +604,12 @@ export function AiReviewView({
                     >
                       {asked.has(f.id) ? (
                         <>
-                          <Check className="size-3.5" /> Asked
+                          <Check className="size-3.5" /> {tr("Asked")}
                         </>
                       ) : (
                         <>
-                          <MessageSquarePlus className="size-3.5" /> Ask the
-                          team
+                          <MessageSquarePlus className="size-3.5" />{" "}
+                          {tr("Ask the team")}
                         </>
                       )}
                     </Button>
@@ -542,7 +631,7 @@ export function AiReviewView({
               )}
               <span>
                 <b>{keyOf(o.workItemId)}</b>:{" "}
-                {o.ok ? "change sent for review." : o.message}
+                {o.ok ? tr("change sent for review.") : o.message}
               </span>
             </li>
           ))}
@@ -550,7 +639,9 @@ export function AiReviewView({
       )}
       {history.length > 1 && (
         <section>
-          <SectionLabel className="mb-1.5">Earlier reviews</SectionLabel>
+          <SectionLabel className="mb-1.5">
+            {tr("Earlier reviews")}
+          </SectionLabel>
           <ul className="space-y-1">
             {history
               .filter((h) => h.id !== run.id)
@@ -562,8 +653,16 @@ export function AiReviewView({
                     onClick={() => onOpenRun(h.id)}
                   >
                     <ScoreRing score={h.score ?? 0} size={28} />
-                    {h.findings.length} findings ·{" "}
-                    {relativeTime(h.completedAt ?? h.createdAt)}
+                    {tr(
+                      {
+                        one: "{count} finding · {time}",
+                        other: "{count} findings · {time}",
+                      },
+                      {
+                        count: h.findings.length,
+                        time: relativeTime(h.completedAt ?? h.createdAt),
+                      },
+                    )}
                   </button>
                 </li>
               ))}
@@ -573,12 +672,21 @@ export function AiReviewView({
       {chosen.length > 0 && (
         <div className="sticky bottom-4 z-10 flex flex-wrap items-center gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur">
           <p className="min-w-0 flex-1 text-[13px]">
-            <b>{chosen.length}</b> {chosen.length === 1 ? "change" : "changes"}{" "}
-            selected in {chosenItems.map(keyOf).join(", ")}. One pull request
-            per item.
+            {rich(
+              {
+                one: "<b>{count}</b> change selected in {items}. One pull request per item.",
+                other:
+                  "<b>{count}</b> changes selected in {items}. One pull request per item.",
+              },
+              {
+                b: (text) => <b>{text}</b>,
+                count: chosen.length,
+                items: chosenItems.map(keyOf).join(", "),
+              },
+            )}
           </p>
           <Button variant="ghost" onClick={() => setSelected(new Set())}>
-            Clear
+            {tr("Clear")}
           </Button>
           <Button disabled={creating} onClick={() => void createPullRequests()}>
             {creating ? (
@@ -586,10 +694,13 @@ export function AiReviewView({
             ) : (
               <GitPullRequest className="size-3.5" />
             )}
-            Propose{" "}
-            {chosenItems.length === 1
-              ? "a corrective change"
-              : "corrective changes"}
+            {tr(
+              {
+                one: "Propose a corrective change",
+                other: "Propose corrective changes",
+              },
+              { count: chosenItems.length },
+            )}
           </Button>
         </div>
       )}
@@ -600,7 +711,7 @@ export function AiReviewView({
 function BackButton({ onClose }: { onClose: () => void }) {
   return (
     <Button variant="ghost" size="sm" onClick={onClose}>
-      <ArrowLeft className="size-3.5" /> Back to specification
+      <ArrowLeft className="size-3.5" /> {tr("Back to specification")}
     </Button>
   );
 }
@@ -633,7 +744,9 @@ export function FindingCard({
           <Checkbox
             checked={Boolean(selected)}
             onCheckedChange={onToggle}
-            aria-label={`Include “${f.title}” in a corrective change`}
+            aria-label={tr("Include “{title}” in a corrective change", {
+              title: f.title,
+            })}
             className="mt-1"
           />
         )}
@@ -642,11 +755,11 @@ export function FindingCard({
             {/* Severity is the model's proposal; only people and readiness
                 checks block. */}
             <Badge tone={severityMeta[f.severity].tone}>
-              Proposed {severityMeta[f.severity].label.toLowerCase()}
+              {tr(proposedSeverity[f.severity])}
             </Badge>
             <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
-              <Kind className="size-3.5" /> {kindMeta[f.kind].label} ·{" "}
-              {f.category.replaceAll("_", " ")}
+              <Kind className="size-3.5" /> {tr(kindMeta[f.kind].label)} ·{" "}
+              {tr(categoryLabels[f.category])}
             </span>
           </div>
           <p className="text-[15px] leading-snug font-semibold tracking-[-0.01em]">
@@ -657,9 +770,13 @@ export function FindingCard({
               {f.detail}
             </p>
           )}
-          {f.question && <FindingRow label="Question">{f.question}</FindingRow>}
+          {f.question && (
+            <FindingRow label={tr("Question")}>{f.question}</FindingRow>
+          )}
           {!compact && f.recommendation && (
-            <FindingRow label="Proposed">{f.recommendation}</FindingRow>
+            <FindingRow label={trc("feminine", "Proposed")}>
+              {f.recommendation}
+            </FindingRow>
           )}
           {!compact && f.evidence.length > 0 && (
             // What the finding is grounded in, on demand: quoted text from
@@ -670,8 +787,13 @@ export function FindingCard({
                   aria-hidden
                   className="size-3 transition-transform group-data-open/evidence:rotate-90"
                 />
-                Evidence · {f.evidence.length} quote
-                {f.evidence.length === 1 ? "" : "s"} from the item
+                {tr(
+                  {
+                    one: "Evidence · {count} quote from the item",
+                    other: "Evidence · {count} quotes from the item",
+                  },
+                  { count: f.evidence.length },
+                )}
               </CollapsibleTrigger>
               <CollapsiblePanel className="mt-2 space-y-1.5">
                 {f.evidence.map((e) => (
@@ -689,7 +811,9 @@ export function FindingCard({
           {f.edit && (
             <div className="space-y-1">
               <p className="text-xs text-muted-foreground">
-                Proposed change under “{f.edit.section}”
+                {tr("Proposed change under “{section}”", {
+                  section: f.edit.section,
+                })}
               </p>
               <RevisionDiff
                 before={f.edit.find}
@@ -725,7 +849,7 @@ function Summary({ text }: { text: string }) {
           onClick={() => setOpen((v) => !v)}
           className="mt-1 text-[13px] font-medium text-muted-foreground underline decoration-border underline-offset-[3px] hover:text-foreground"
         >
-          {open ? "Show less" : "Read full summary"}
+          {open ? tr("Show less") : tr("Read full summary")}
         </button>
       )}
     </div>
@@ -755,10 +879,11 @@ function FindingRow({
 // annotations. The Lictory Intelligence review is the only action today.
 
 const policyCopy = {
-  on_request: "On request: runs when someone asks.",
-  advisory: "Advisory: reviews every new version; doesn't block applying.",
-  required:
+  on_request: msg("On request: runs when someone asks."),
+  advisory: msg("Advisory: reviews every new version; doesn't block applying."),
+  required: msg(
     "Required: applying waits for a review of the latest version. Blockers open blocking discussions.",
+  ),
 } as const;
 
 function useActionPolicy() {
@@ -779,29 +904,41 @@ export function actionCheck(
       state: "neutral",
       summary:
         policy === "on_request"
-          ? "Not run"
-          : "Starts when the change is ready for review.",
+          ? tr("Not run")
+          : tr("Starts when the change is ready for review."),
     };
   if (latest.status === "queued")
-    return { state: "pending", summary: "Queued for the latest version" };
+    return { state: "pending", summary: tr("Queued for the latest version") };
   if (latest.status === "running")
-    return { state: "running", summary: "Reviewing the latest version…" };
+    return { state: "running", summary: tr("Reviewing the latest version…") };
   if (latest.status === "failed")
-    return { state: "failure", summary: latest.error ?? "The run failed." };
+    return {
+      state: "failure",
+      summary: latest.error ? trServer(latest.error) : tr("The run failed."),
+    };
   if (latest.status === "superseded")
-    return { state: "skipped", summary: "Cancelled by a newer version" };
+    return { state: "skipped", summary: tr("Cancelled by a newer version") };
   if (latest.headCommitId !== sourceHeadId)
     return {
       state: "neutral",
-      summary: "Out of date: reviewed an earlier version",
+      summary: tr("Out of date: reviewed an earlier version"),
     };
   const blockers = latest.findings.filter((f) => f.severity === "blocker");
   return {
     state: blockers.length ? "failure" : "success",
     summary: `${latest.score ?? 0}/100 · ${
       blockers.length
-        ? `${blockers.length} blocking ${blockers.length === 1 ? "finding" : "findings"}`
-        : `${latest.findings.length} ${latest.findings.length === 1 ? "finding" : "findings"}`
+        ? tr(
+            {
+              one: "{count} blocking finding",
+              other: "{count} blocking findings",
+            },
+            { count: blockers.length },
+          )
+        : tr(
+            { one: "{count} finding", other: "{count} findings" },
+            { count: latest.findings.length },
+          )
     }`,
   };
 }
@@ -831,12 +968,12 @@ export function ActionCheckRow({
       <CheckIcon state={check.state} />
       <IntelligenceMark className="size-3.5 text-muted-foreground" />
       <p className="min-w-0 flex-1 truncate">
-        <span className="font-medium">{INTELLIGENCE_REVIEW_ACTION}</span>{" "}
+        <span className="font-medium">{tr("Lictory Intelligence review")}</span>{" "}
         <span className="text-muted-foreground">— {check.summary}</span>
       </p>
-      {policy === "required" && <Badge tone="info">Required</Badge>}
+      {policy === "required" && <Badge tone="info">{tr("Required")}</Badge>}
       <Button size="sm" variant="ghost" onClick={onDetails}>
-        Details
+        {tr("Details")}
       </Button>
     </div>
   );
@@ -880,25 +1017,27 @@ export function ActionChecksPanel({
       size="sm"
       variant="secondary"
       disabled={pending || busy}
-      title={busy ? "A run is already in progress." : undefined}
+      title={busy ? tr("A run is already in progress.") : undefined}
       onClick={rerun}
     >
       <RotateCcw className="size-3.5" />
-      {runs.length ? "Re-run" : `Run ${INTELLIGENCE_REVIEW_ACTION}`}
+      {runs.length ? tr("Re-run") : tr("Run Lictory Intelligence review")}
     </Button>
   );
   return (
-    <section aria-label="Checks" className="space-y-3">
-      <SectionLabel>Checks</SectionLabel>
+    <section aria-label={tr("Checks")} className="space-y-3">
+      <SectionLabel>{tr("Checks")}</SectionLabel>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <IntelligenceMark className="size-4 text-primary" />{" "}
-            {INTELLIGENCE_REVIEW_ACTION}
-            {policy === "required" && <Badge tone="info">Required</Badge>}
+            {tr("Lictory Intelligence review")}
+            {policy === "required" && (
+              <Badge tone="info">{tr("Required")}</Badge>
+            )}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {policyCopy[policy]}
+            {tr(policyCopy[policy])}
           </p>
         </div>
         {rerunButton}
@@ -911,12 +1050,12 @@ export function ActionChecksPanel({
       {!runs.length ? (
         <div className="rounded-lg border border-dashed px-6 py-10 text-center">
           <StateIllustration kind="knowledge" />
-          <p className="mt-2 text-sm font-medium">No runs yet</p>
+          <p className="mt-2 text-sm font-medium">{tr("No runs yet")}</p>
         </div>
       ) : (
         <div className="grid overflow-hidden rounded-lg border md:grid-cols-[220px_minmax(0,1fr)]">
           <ol
-            aria-label="Runs"
+            aria-label={tr("Runs")}
             className="max-h-130 overflow-y-auto border-b bg-muted/20 md:border-r md:border-b-0"
           >
             {runs.map((r) => {
@@ -938,7 +1077,9 @@ export function ActionChecksPanel({
                     />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-medium">
-                        Run #{ordinal.get(r.id)}
+                        {tr("Run #{number}", {
+                          number: ordinal.get(r.id) ?? 1,
+                        })}
                       </span>
                       <span className="block truncate text-[11px] text-muted-foreground">
                         <code>{r.headCommitId?.slice(0, 7)}</code> ·{" "}
@@ -1001,11 +1142,15 @@ function RunDetail({
   const statusLabel =
     r.status === "completed"
       ? current
-        ? "Completed"
-        : "Completed · earlier version"
+        ? tr("Completed")
+        : tr("Completed · earlier version")
       : r.status === "superseded"
-        ? "Cancelled · a newer version arrived"
-        : r.status[0]!.toUpperCase() + r.status.slice(1);
+        ? tr("Cancelled · a newer version arrived")
+        : r.status === "failed"
+          ? tr("Failed")
+          : r.status === "running"
+            ? tr("Running")
+            : tr("Queued");
   const ordered = [...r.findings].sort(
     (a, b) =>
       severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity),
@@ -1016,7 +1161,7 @@ function RunDetail({
         <CheckIcon state={state} className="mt-0.5 size-5" />
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold">
-            {INTELLIGENCE_REVIEW_ACTION} · Run #{number}
+            {tr("Lictory Intelligence review · Run #{number}", { number })}
           </h3>
           <p className="text-xs text-muted-foreground">{statusLabel}</p>
         </div>
@@ -1028,13 +1173,16 @@ function RunDetail({
         {(
           [
             [
-              "Version",
+              tr("Version"),
               <code key="c">{r.headCommitId?.slice(0, 7) ?? "—"}</code>,
             ],
-            ["Triggered by", requestedBy],
-            ["Started", relativeTime(r.startedAt ?? r.createdAt)],
+            [tr("Triggered by"), requestedBy],
             [
-              "Duration",
+              trc("feminine", "Started"),
+              relativeTime(r.startedAt ?? r.createdAt),
+            ],
+            [
+              tr("Duration"),
               duration(r.startedAt, r.completedAt) ??
                 (r.status === "running" || r.status === "queued" ? "…" : "—"),
             ],
@@ -1050,8 +1198,8 @@ function RunDetail({
         <p className="flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
           {r.status === "queued"
-            ? "Waiting to start…"
-            : "Reading the change against the specification…"}
+            ? tr("Waiting to start…")
+            : tr("Reading the change against the specification…")}
         </p>
       )}
       {r.status === "failed" && (
@@ -1059,19 +1207,19 @@ function RunDetail({
           role="alert"
           className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
         >
-          {r.error ?? "The run failed."}
+          {r.error ? trServer(r.error) : tr("The run failed.")}
         </p>
       )}
       {r.summary && (
         <section className="space-y-1">
-          <SectionLabel>Summary</SectionLabel>
+          <SectionLabel>{tr("Summary")}</SectionLabel>
           <p className="text-[13px] leading-5">{r.summary}</p>
         </section>
       )}
       <GroundedIn context={r.intelligenceContext} />
       {r.strengths.length > 0 && (
         <section className="space-y-1">
-          <SectionLabel>What the change gets right</SectionLabel>
+          <SectionLabel>{tr("What the change gets right")}</SectionLabel>
           <ul className="space-y-1 text-[13px]">
             {r.strengths.map((s) => (
               <li key={s} className="flex gap-2">
@@ -1085,23 +1233,24 @@ function RunDetail({
       {r.status === "completed" && (
         <section className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
-            <SectionLabel>Annotations</SectionLabel>
+            <SectionLabel>{tr("Annotations")}</SectionLabel>
             {counts(r.findings).map(([s, n]) => (
               <Badge key={s} tone={severityMeta[s].tone}>
-                {n} {severityMeta[s].label.toLowerCase()}
+                {severityCount(s, n)}
               </Badge>
             ))}
           </div>
           {!ordered.length ? (
             <p className="text-sm text-muted-foreground">
-              No findings on this commit.
+              {tr("No findings on this commit.")}
             </p>
           ) : (
             <>
               {!current && ordered.some((f) => f.edit) && (
                 <p className="text-xs text-muted-foreground">
-                  Suggestions from an earlier commit can&apos;t be applied.
-                  Re-run on the latest commit.
+                  {tr(
+                    "Suggestions from an earlier commit can't be applied. Re-run on the latest commit.",
+                  )}
                 </p>
               )}
               {ordered.map((f) => {
@@ -1113,17 +1262,21 @@ function RunDetail({
                     action={
                       !f.edit ? null : applied ? (
                         <span className="inline-flex items-center gap-1 text-xs text-success">
-                          <Check className="size-3" /> Saved to {sourceName}
+                          <Check className="size-3" />{" "}
+                          {tr("Saved to {sourceName}", { sourceName })}
                         </span>
                       ) : current && canCommit ? (
                         <Button
                           size="sm"
                           variant="secondary"
                           disabled={pending}
-                          title={`Saves a new version of ${sourceName}. Reviewers will need to approve again.`}
+                          title={tr(
+                            "Saves a new version of {sourceName}. Reviewers will need to approve again.",
+                            { sourceName },
+                          )}
                           onClick={() => onCommit(f.id)}
                         >
-                          Apply to the change
+                          {tr("Apply to the change")}
                         </Button>
                       ) : null
                     }
@@ -1135,7 +1288,9 @@ function RunDetail({
         </section>
       )}
       {r.model && (
-        <p className="text-[11px] text-muted-foreground">Model: {r.model}</p>
+        <p className="text-[11px] text-muted-foreground">
+          {tr("Model: {model}", { model: r.model })}
+        </p>
       )}
     </div>
   );
@@ -1155,12 +1310,16 @@ export function useActionGate(
   if (policy !== "required") return undefined;
   const [latest] = runs;
   if (!latest)
-    return `The ${INTELLIGENCE_REVIEW_ACTION} has not reviewed this change.`;
+    return tr("The Lictory Intelligence review has not reviewed this change.");
   if (latest.status === "queued" || latest.status === "running")
-    return `The ${INTELLIGENCE_REVIEW_ACTION} is still reviewing the latest version.`;
+    return tr(
+      "The Lictory Intelligence review is still reviewing the latest version.",
+    );
   if (latest.status === "failed")
-    return `The ${INTELLIGENCE_REVIEW_ACTION} failed. Re-run it.`;
+    return tr("The Lictory Intelligence review failed. Re-run it.");
   if (latest.headCommitId !== sourceHeadId)
-    return `The ${INTELLIGENCE_REVIEW_ACTION} has not reviewed the latest version.`;
+    return tr(
+      "The Lictory Intelligence review has not reviewed the latest version.",
+    );
   return undefined;
 }
