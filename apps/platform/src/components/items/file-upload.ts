@@ -4,6 +4,7 @@ import {
   MAX_FILE_SIZE,
   validateFile,
 } from "@lictory/core/storage/policy";
+import { tr } from "@lictory/core/i18n/text";
 export { ACCEPT_FILES, MAX_FILE_SIZE };
 
 // A file belongs to a work item, a Spaces page or a channel.
@@ -44,7 +45,7 @@ async function action(body: object): Promise<unknown> {
   if (!response.ok) {
     const parsed = z.object({ error: z.string() }).safeParse(result);
     throw new Error(
-      parsed.success ? parsed.data.error : "File request failed.",
+      parsed.success ? parsed.data.error : tr("File request failed."),
     );
   }
   return result;
@@ -74,7 +75,8 @@ export async function uploadFile(
     headers: started.headers,
     body: file,
   });
-  if (!put.ok) throw new Error("The file could not be uploaded to storage.");
+  if (!put.ok)
+    throw new Error(tr("The file could not be uploaded to storage."));
   await action({
     action: "finish",
     organizationId: context.organizationId,
@@ -103,7 +105,7 @@ export async function listFiles(context: FileContext): Promise<FileEntry[]> {
   for (const [name, value] of Object.entries(context))
     if (typeof value === "string") query.set(name, value);
   const response = await fetch(`/api/files?${query}`);
-  if (!response.ok) throw new Error("Attachments could not be loaded.");
+  if (!response.ok) throw new Error(tr("Attachments could not be loaded."));
   const result: unknown = await response.json();
   return z
     .array(

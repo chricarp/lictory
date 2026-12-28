@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { tr } from "@lictory/core/i18n/text";
 import {
   Bookmark,
   Bug,
@@ -74,12 +75,16 @@ export function TypeIcon({
 export const epicGlyph = {
   icon: "epic",
   color: "purple",
-  name: "Epics",
+  get name() {
+    return tr("Epics");
+  },
 } as const;
 export const storyGlyph = {
   icon: "story",
   color: "green",
-  name: "Work items",
+  get name() {
+    return tr("Work items");
+  },
 } as const;
 
 // Priority: stacked chevrons whose color, count, and weight encode

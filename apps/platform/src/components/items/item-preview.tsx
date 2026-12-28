@@ -45,6 +45,7 @@ import {
   MilestoneBadge,
 } from "@lictory/platform/components/items/labels";
 import { estimateLabel } from "@lictory/platform/components/delivery/card";
+import { tr } from "@lictory/core/i18n/text";
 
 // Hovering a row waits this long before previewing it; once a preview is
 // showing, moving to the next row swaps it at once.
@@ -202,11 +203,11 @@ function PreviewContent({
           <span className="truncate">· {type.name}</span>
           {item.archivedAt && (
             <span className="inline-flex items-center gap-1">
-              · <Archive className="size-3" /> Archived
+              · <Archive className="size-3" /> {tr("Archived")}
             </span>
           )}
           <span className="ml-auto shrink-0">
-            Updated {relativeTime(item.updatedAt)}
+            {tr("Updated {time}", { time: relativeTime(item.updatedAt) })}
           </span>
         </div>
         {parent && (
@@ -227,15 +228,17 @@ function PreviewContent({
       </div>
 
       <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5">
-        <Field label="Status">
+        <Field label={tr("Status")}>
           <StatusIcon category={status?.category} color={status?.color} />
-          <span className="truncate">{status?.name ?? "Unknown status"}</span>
+          <span className="truncate">
+            {status?.name ?? tr("Unknown status")}
+          </span>
         </Field>
-        <Field label="Priority">
+        <Field label={tr("Priority")}>
           <PriorityIcon priority={item.priority} />
-          <span>{priorityMeta[item.priority].label}</span>
+          <span>{tr(priorityMeta[item.priority].label)}</span>
         </Field>
-        <Field label="Assignee">
+        <Field label={tr("Assignee")}>
           {item.assigneeId ? (
             <>
               <Avatar
@@ -246,39 +249,44 @@ function PreviewContent({
               <span className="truncate">{memberName(item.assigneeId)}</span>
             </>
           ) : (
-            <span className="text-muted-foreground">Unassigned</span>
+            <span className="text-muted-foreground">{tr("Unassigned")}</span>
           )}
         </Field>
         {estimate && (
-          <Field label="Estimate">
-            {estimate}
-            {project?.estimateScale !== "tshirt" && " pts"}
+          <Field label={tr("Estimate")}>
+            {project?.estimateScale === "tshirt"
+              ? estimate
+              : tr("{points} pts", { points: estimate })}
           </Field>
         )}
         {iteration && (
           <Field
-            label={project?.iterationMode === "automatic" ? "Cycle" : "Sprint"}
+            label={
+              project?.iterationMode === "automatic"
+                ? tr("Cycle")
+                : tr("Sprint")
+            }
           >
             <span className="truncate">
               {iterationLabel(iteration, project?.iterationMode)}
             </span>
             {iteration.state === "active" && (
-              <span className="text-xs text-success">Active</span>
+              <span className="text-xs text-success">{tr("Active")}</span>
             )}
           </Field>
         )}
         {team && (
-          <Field label="Team">
+          <Field label={tr("Team")}>
             <span className="truncate">{team.name}</span>
           </Field>
         )}
         {milestone && (
-          <Field label="Milestone">
+          <Field label={tr("Milestone")}>
             <MilestoneBadge milestone={milestone} />
           </Field>
         )}
         {itemLabels.length > 0 && (
-          <Field label="Labels" wrap>
+          <Field label={tr("Labels")} wrap>
             {itemLabels.map((l) => (
               <LabelChip key={l.id} label={l} />
             ))}
@@ -290,21 +298,27 @@ function PreviewContent({
         <section className="space-y-2.5 rounded-lg bg-muted/50 p-2.5">
           <div className="flex items-center gap-1.5">
             <RefinementIcon state={spec} />
-            <span className="font-medium">{refinementMeta[spec].label}</span>
+            <span className="font-medium">
+              {tr(refinementMeta[spec].label)}
+            </span>
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              Revision {item.revisionNumber}
+              {tr("Revision {revisionNumber}", {
+                revisionNumber: item.revisionNumber,
+              })}
             </span>
           </div>
           {accepted != null && (
             <p className="text-xs text-muted-foreground">
               {accepted === item.revisionNumber
-                ? "Current revision accepted for delivery"
-                : `Revision ${accepted} accepted for delivery`}
+                ? tr("Current revision accepted for delivery")
+                : tr("Revision {number} accepted for delivery", {
+                    number: accepted,
+                  })}
             </p>
           )}
           {item.readinessTotal > 0 && (
             <Meter
-              label="Readiness checks"
+              label={tr("Readiness checks")}
               done={item.readinessPassed}
               total={item.readinessTotal}
               failing={item.blockingThreads > 0}
@@ -329,7 +343,7 @@ function PreviewContent({
                   </span>
                   {!review.required && (
                     <span className="text-xs text-muted-foreground">
-                      optional
+                      {tr("optional")}
                     </span>
                   )}
                   <span
@@ -343,10 +357,10 @@ function PreviewContent({
                     )}
                   >
                     {review.approved
-                      ? "Approved"
+                      ? tr("Approved")
                       : review.status === "changes_requested"
-                        ? "Changes requested"
-                        : "Awaiting review"}
+                        ? tr("Changes requested")
+                        : tr("Awaiting review")}
                   </span>
                 </li>
               ))}
@@ -359,22 +373,34 @@ function PreviewContent({
               {item.blockingThreads > 0 && (
                 <span className="inline-flex items-center gap-1 text-destructive">
                   <CircleAlert className="size-3" />
-                  {plural(item.blockingThreads, "blocker")}
+                  {tr(
+                    { one: "{count} blocker", other: "{count} blockers" },
+                    { count: item.blockingThreads },
+                  )}
                 </span>
               )}
               {item.openThreads > item.blockingThreads && (
                 <span className="inline-flex items-center gap-1 text-muted-foreground">
                   <MessageSquare className="size-3" />
-                  {plural(
-                    item.openThreads - item.blockingThreads,
-                    "open discussion",
+                  {tr(
+                    {
+                      one: "{count} open discussion",
+                      other: "{count} open discussions",
+                    },
+                    { count: item.openThreads - item.blockingThreads },
                   )}
                 </span>
               )}
               {item.openSuggestions > 0 && (
                 <span className="inline-flex items-center gap-1 text-muted-foreground">
                   <SquarePen className="size-3" />
-                  {plural(item.openSuggestions, "open suggestion")}
+                  {tr(
+                    {
+                      one: "{count} open suggestion",
+                      other: "{count} open suggestions",
+                    },
+                    { count: item.openSuggestions },
+                  )}
                 </span>
               )}
             </div>
@@ -384,21 +410,26 @@ function PreviewContent({
 
       {item.childCount > 0 && (
         <Meter
-          label={`Child items done${
-            organization.parts.work && item.childReadyCount
-              ? ` · ${item.childReadyCount} specification${item.childReadyCount === 1 ? "" : "s"} ready`
-              : ""
-          }`}
+          label={[
+            tr("Child items done"),
+            organization.parts.work &&
+              item.childReadyCount > 0 &&
+              tr(
+                {
+                  one: "{count} specification ready",
+                  other: "{count} specifications ready",
+                },
+                { count: item.childReadyCount },
+              ),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           done={item.childDoneCount}
           total={item.childCount}
         />
       )}
     </div>
   );
-}
-
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 function Field({

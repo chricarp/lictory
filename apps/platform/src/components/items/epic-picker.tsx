@@ -16,6 +16,7 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { cn } from "@lictory/core/lib/utils";
 import { searchEpics } from "@lictory/platform/data/lookups";
 import type { EpicSummary } from "@lictory/core/contracts/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 const PAGE_SIZE = 20;
 const NO_PARENT = "none";
@@ -66,7 +67,11 @@ export function EpicPicker({
       ? [current]
       : [];
   const parents = pinned.concat(epics);
-  const offersNone = !query || "no parent".includes(query.trim().toLowerCase());
+  const offersNone =
+    !query ||
+    ["No parent", tr("No parent")].some((text) =>
+      text.toLowerCase().includes(query.trim().toLowerCase()),
+    );
   const empty = parents.length === 0 && !offersNone;
   const identify = (epic: EpicSummary) =>
     `${projectKey ? `${projectKey}-` : ""}${epic.number}`;
@@ -115,8 +120,8 @@ export function EpicPicker({
         </span>
         <ComboboxInput
           ref={inputRef}
-          aria-label={`Parent: ${name ?? "None"}`}
-          placeholder="Search for a parent…"
+          aria-label={tr("Parent: {name}", { name: name ?? tr("None") })}
+          placeholder={tr("Search for a parent…")}
           autoComplete="off"
           spellCheck={false}
           className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-ellipsis outline-none placeholder:text-muted-foreground touch:text-base touch:placeholder:text-[13px]"
@@ -152,7 +157,7 @@ export function EpicPicker({
         className={cn(dropdownContentClass, "flex min-w-0 flex-col")}
       >
         <ComboboxEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
-          {loading ? "Searching…" : (error ?? "No parent items match.")}
+          {loading ? tr("Searching…") : (error ?? tr("No parent items match."))}
         </ComboboxEmpty>
         <ComboboxList
           className={cn(
@@ -163,10 +168,10 @@ export function EpicPicker({
           {offersNone && (
             <ComboboxItem
               value={NO_PARENT}
-              label="No parent"
+              label={tr("No parent")}
               className={dropdownItemClass}
             >
-              <span className="min-w-0 flex-1 truncate">No parent</span>
+              <span className="min-w-0 flex-1 truncate">{tr("No parent")}</span>
               <Chosen />
             </ComboboxItem>
           )}
@@ -209,7 +214,7 @@ export function EpicPicker({
             onClick={retry}
             className="w-full border-t px-3 py-2 text-left text-xs text-primary hover:bg-muted"
           >
-            Retry loading parents
+            {tr("Retry loading parents")}
           </button>
         )}
       </ComboboxContent>
@@ -274,7 +279,7 @@ function useEpicSearch(
       } catch (error) {
         if (request !== requestRef.current) return;
         if (error instanceof Error && error.name === "AbortError") return;
-        setError("Parent items could not be loaded.");
+        setError(tr("Parent items could not be loaded."));
         hasMoreRef.current = false;
         setHasMore(false);
         if (reset) setEpics([]);

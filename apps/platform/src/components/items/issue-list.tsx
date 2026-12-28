@@ -115,6 +115,7 @@ import {
   type BulkFailure,
   type SelectionState,
 } from "@lictory/platform/components/items/bulk-selection";
+import { msg, tr, trc, trServer, errorText } from "@lictory/core/i18n/text";
 
 export function IssueList({
   items,
@@ -125,7 +126,7 @@ export function IssueList({
   title,
   description,
   breadcrumbs,
-  emptyTitle = "No items",
+  emptyTitle = tr("No items"),
   emptyBody,
   emptyIllustration = "proposal",
   createKind,
@@ -288,7 +289,7 @@ export function IssueList({
     : undefined;
   const pageCounts = useItemPageCounts();
   const planned = organization.parts.work;
-  const one = planned ? "item" : "task";
+  const searchLabel = planned ? tr("Search items") : tr("Search tasks");
   const states = useWorkStates(
     project?.id,
     items,
@@ -361,7 +362,7 @@ export function IssueList({
       return turnGroups
         .map(({ turn, label }) => ({
           key: turn,
-          label,
+          label: tr(label),
           items: visible.filter((item) => states.turns.get(item.id) === turn),
         }))
         .filter((g) => g.items.length);
@@ -369,7 +370,7 @@ export function IssueList({
       return lifecycleStages
         .map((stage) => ({
           key: stage.id,
-          label: stage.label,
+          label: tr(stage.label),
           items: visible.filter(
             (item) => lifecycleStage(item, delivery) === stage.id,
           ),
@@ -397,11 +398,17 @@ export function IssueList({
       return [
         ...[...byResponsibility].map(([responsibility, items]) => ({
           key: `review-${responsibility}`,
-          label: `${responsibility} review`,
+          label: tr("{responsibility} review", { responsibility }),
           items,
         })),
         ...(proposed.length
-          ? [{ key: "proposed", label: "Proposed changes", items: proposed }]
+          ? [
+              {
+                key: "proposed",
+                label: tr("Proposed changes"),
+                items: proposed,
+              },
+            ]
           : []),
       ];
     }
@@ -409,7 +416,7 @@ export function IssueList({
       const refinementGroups = refinementOrder
         .map((state) => ({
           key: state,
-          label: refinementMeta[state].label,
+          label: tr(refinementMeta[state].label),
           items: visible.filter((item) => item.refinementState === state),
         }))
         .filter((g) => g.items.length);
@@ -417,14 +424,14 @@ export function IssueList({
       return [
         ...refinementGroups,
         ...(plain.length
-          ? [{ key: "plain", label: "Plain work", items: plain }]
+          ? [{ key: "plain", label: tr("Plain work"), items: plain }]
           : []),
       ];
     }
     const statusGroups = categoryOrder
       .map((status) => ({
         key: status,
-        label: categoryMeta[status].label,
+        label: tr(categoryMeta[status].label),
         status,
         items: visible.filter((item) => categoryFor(item) === status),
       }))
@@ -436,7 +443,7 @@ export function IssueList({
         ? [
             {
               key: "unknown-status",
-              label: "Unknown status",
+              label: tr("Unknown status"),
               items: unknown,
             },
           ]
@@ -544,10 +551,11 @@ export function IssueList({
               const item = targets[index]!;
               const reason =
                 result.reason instanceof MutationRejected
-                  ? result.reason.details.message
-                  : result.reason instanceof Error
-                    ? result.reason.message
-                    : "This change could not be saved.";
+                  ? trServer(result.reason.details.message)
+                  : errorText(
+                      result.reason,
+                      tr("This change could not be saved."),
+                    );
               failures.push({
                 id: item.id,
                 key: identifier(project, item.number),
@@ -597,7 +605,11 @@ export function IssueList({
   useEffect(() => {
     const open = selectedItems.length > 0;
     if (open && !barWasOpen.current)
-      announce(`${selectedItems.length} selected, bulk actions open`);
+      announce(
+        tr("{count} selected, bulk actions open", {
+          count: selectedItems.length,
+        }),
+      );
     // The bar unmounted under focus (Escape, Clear, a finished change):
     // focus returns to the row last checked, without scrolling the list.
     if (
@@ -778,8 +790,14 @@ export function IssueList({
           ref={searchButtonRef}
           type="button"
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground focus-ring transition-[background-color,color] duration-100 ease-out outline-none hover:bg-muted hover:text-foreground"
-          aria-label={searchOpen ? `Close ${one} search` : `Search ${one}s`}
-          title={searchOpen ? "Close search (Esc)" : `Search ${one}s`}
+          aria-label={
+            searchOpen
+              ? planned
+                ? tr("Close item search")
+                : tr("Close task search")
+              : searchLabel
+          }
+          title={searchOpen ? tr("Close search (Esc)") : searchLabel}
           aria-expanded={searchOpen}
           aria-controls={searchInputId}
           onClick={() => {
@@ -800,8 +818,8 @@ export function IssueList({
         <Input
           value={search}
           onValueChange={setSearch}
-          placeholder="Filter…"
-          aria-label="Filter by title or identifier"
+          placeholder={tr("Filter…")}
+          aria-label={tr("Filter by title or identifier")}
           className="h-7 w-32 rounded-md bg-muted/70 px-2 text-xs outline-none placeholder:text-placeholder focus:bg-muted max-sm:hidden touch:text-base"
         />
       )}
@@ -815,12 +833,14 @@ export function IssueList({
             size="sm"
             aria-label={
               activeFilterCount > 0
-                ? `Filters, ${activeFilterCount} active`
-                : "Filters"
+                ? tr("Filters, {count} active", {
+                    count: activeFilterCount,
+                  })
+                : tr("Filters")
             }
           >
             <Filter className="size-3.5" />
-            {!compact && <span className="max-sm:hidden">Filters</span>}
+            {!compact && <span className="max-sm:hidden">{tr("Filters")}</span>}
             {activeFilterCount > 0 && (
               // The count is in the button's name; drawn so the visible
               // label stays a part of that name (WCAG 2.5.3).
@@ -857,7 +877,7 @@ export function IssueList({
             {...props}
             variant="ghost"
             size="sm"
-            aria-label="Sort and group"
+            aria-label={tr("Sort and group")}
           >
             <ArrowUpDown className="size-3.5" />
           </Button>
@@ -865,10 +885,10 @@ export function IssueList({
       >
         <div className="p-1">
           <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
-            Sort by
+            {tr("Sort by")}
           </p>
           <RadioGroup<SortKey>
-            aria-label="Sort by"
+            aria-label={tr("Sort by")}
             value={sort}
             onValueChange={(next) => {
               if (next) setSort(next);
@@ -894,11 +914,11 @@ export function IssueList({
               >
                 {
                   {
-                    updated: "Last updated",
-                    created: "Created",
-                    priority: "Priority",
-                    status: "Status",
-                    number: "Identifier",
+                    updated: tr("Last updated"),
+                    created: tr("Created"),
+                    priority: tr("Priority"),
+                    status: tr("Status"),
+                    number: tr("Identifier"),
                   }[key]
                 }
               </Radio>
@@ -910,16 +930,15 @@ export function IssueList({
               checked={group}
               onCheckedChange={(checked) => setGroup(checked === true)}
             />{" "}
-            Group by{" "}
-            {groupBy === "lifecycle"
-              ? "lifecycle"
-              : groupBy === "refinement"
-                ? "refinement"
-                : groupBy === "review"
-                  ? "review"
-                  : groupBy === "turn"
-                    ? "who acts next"
-                    : "status"}
+            {
+              {
+                lifecycle: tr("Group by lifecycle"),
+                refinement: tr("Group by refinement"),
+                review: tr("Group by review"),
+                turn: tr("Group by who acts next"),
+                status: tr("Group by status"),
+              }[groupBy]
+            }
           </label>
           {showArchivedToggle && (
             <label className="flex items-center gap-2 px-2 py-1.5 text-[13px]">
@@ -927,7 +946,7 @@ export function IssueList({
                 checked={showArchived}
                 onCheckedChange={(checked) => setShowArchived(checked === true)}
               />{" "}
-              Show archived
+              {tr("Show archived")}
             </label>
           )}
         </div>
@@ -942,13 +961,16 @@ export function IssueList({
               projectId: project.id,
             })
           }
-          aria-label={createLabel ?? `New ${createKind}`}
+          aria-label={
+            createLabel ??
+            (createKind === "epic" ? tr("New epic") : tr("New story"))
+          }
           // Phones create from the bar's own button, which opens the same
           // dialog for this page (a proposal on Proposals): one "+" per bar.
           className={cn(!compact && "max-sm:hidden")}
         >
           <Plus className="size-3.5" />
-          {!compact && <span>{createLabel ?? "New item"}</span>}
+          {!compact && <span>{createLabel ?? tr("New item")}</span>}
         </Button>
       )}
     </>
@@ -1005,8 +1027,10 @@ export function IssueList({
                     e.stopPropagation();
                     closeSearch();
                   }}
-                  placeholder={`Search ${one}s…`}
-                  aria-label="Filter by title or identifier"
+                  placeholder={
+                    planned ? tr("Search items…") : tr("Search tasks…")
+                  }
+                  aria-label={tr("Filter by title or identifier")}
                   className="h-7 w-full min-w-0 rounded-md bg-muted/70 pr-2 pl-7 text-xs focus-ring-inset outline-none placeholder:text-placeholder focus:bg-muted touch:text-base"
                 />
               </div>
@@ -1024,8 +1048,15 @@ export function IssueList({
           meta={
             <>
               <span className="tabular-nums">
-                {visible.length} {one}
-                {visible.length === 1 ? "" : "s"}
+                {planned
+                  ? tr(
+                      { one: "{count} item", other: "{count} items" },
+                      { count: visible.length },
+                    )
+                  : tr(
+                      { one: "{count} task", other: "{count} tasks" },
+                      { count: visible.length },
+                    )}
               </span>
               {header}
             </>
@@ -1044,8 +1075,8 @@ export function IssueList({
           <Input
             value={search}
             onValueChange={setSearch}
-            placeholder="Filter…"
-            aria-label="Filter by title or identifier"
+            placeholder={tr("Filter…")}
+            aria-label={tr("Filter by title or identifier")}
             className="h-9 w-full rounded-md bg-muted/70 px-2.5 text-base outline-none placeholder:text-placeholder focus:bg-muted"
           />
         </div>
@@ -1063,7 +1094,7 @@ export function IssueList({
                 }))
               }
             >
-              <StatusIcon category={s} /> {categoryMeta[s].label}
+              <StatusIcon category={s} /> {tr(categoryMeta[s].label)}
             </Chip>
           ))}
           {filters.refinement?.map((r) => (
@@ -1076,7 +1107,7 @@ export function IssueList({
                 }))
               }
             >
-              <RefinementIcon state={r} /> {refinementMeta[r].label}
+              <RefinementIcon state={r} /> {tr(refinementMeta[r].label)}
             </Chip>
           ))}
           {filters.type?.map((t) => (
@@ -1089,7 +1120,7 @@ export function IssueList({
                 }))
               }
             >
-              {delivery.types.get(t)?.name ?? "Type"}
+              {delivery.types.get(t)?.name ?? tr("Type")}
             </Chip>
           ))}
           {filters.team?.map((t) => (
@@ -1103,8 +1134,8 @@ export function IssueList({
               }
             >
               {t === "none"
-                ? "No team"
-                : (delivery.teams.get(t)?.name ?? "Team")}
+                ? tr("No team")
+                : (delivery.teams.get(t)?.name ?? tr("Team"))}
             </Chip>
           ))}
           {filters.priority?.map((p) => (
@@ -1117,7 +1148,7 @@ export function IssueList({
                 }))
               }
             >
-              <PriorityIcon priority={p} /> {priorityMeta[p].label}
+              <PriorityIcon priority={p} /> {tr(priorityMeta[p].label)}
             </Chip>
           ))}
           {filters.assignee?.map((a) => (
@@ -1130,7 +1161,7 @@ export function IssueList({
                 }))
               }
             >
-              {a === "unassigned" ? "Unassigned" : memberName(a)}
+              {a === "unassigned" ? tr("Unassigned") : memberName(a)}
             </Chip>
           ))}
           {filters.parent?.map((p) => (
@@ -1144,7 +1175,7 @@ export function IssueList({
               }
             >
               {p === "none"
-                ? "No parent"
+                ? tr("No parent")
                 : identifier(
                     project,
                     epics.find((e) => e.id === p)?.number ?? 0,
@@ -1161,7 +1192,7 @@ export function IssueList({
                 }))
               }
             >
-              {allLabels.find((x) => x.id === l)?.name ?? "Label"}
+              {allLabels.find((x) => x.id === l)?.name ?? tr("Label")}
             </Chip>
           ))}
           {filters.milestone?.map((m) => (
@@ -1175,29 +1206,30 @@ export function IssueList({
               }
             >
               {m === "none"
-                ? "No milestone"
-                : (allMilestones.find((x) => x.id === m)?.name ?? "Milestone")}
+                ? tr("No milestone")
+                : (allMilestones.find((x) => x.id === m)?.name ??
+                  tr("Milestone"))}
             </Chip>
           ))}
           {filters.blocked && (
             <Chip
               onRemove={() => setFilters((f) => ({ ...f, blocked: false }))}
             >
-              Blocked
+              {tr("Blocked")}
             </Chip>
           )}
           {filters.needsReview && (
             <Chip
               onRemove={() => setFilters((f) => ({ ...f, needsReview: false }))}
             >
-              Needs review
+              {tr("Needs review")}
             </Chip>
           )}
           <button
             onClick={() => setFilters((f) => ({ search: f.search }))}
             className="ml-1 text-muted-foreground hover:text-foreground"
           >
-            Clear
+            {tr("Clear")}
           </button>
         </div>
       )}
@@ -1213,7 +1245,7 @@ export function IssueList({
       )}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {view.status === "hydrating" && items.length === 0 ? (
-          <LoadingState label="Opening work items" />
+          <LoadingState label={tr("Opening work items")} />
         ) : visible.length === 0 ? (
           <EmptyState
             illustration={
@@ -1225,7 +1257,9 @@ export function IssueList({
             }
             title={
               activeFilterCount || filters.search
-                ? `No matching ${one}s`
+                ? planned
+                  ? tr("No matching items")
+                  : tr("No matching tasks")
                 : emptyTitle
             }
             action={
@@ -1245,7 +1279,11 @@ export function IssueList({
                   }
                 >
                   <Plus className="size-3.5" />{" "}
-                  {createIntent === "proposal" ? "New proposal" : `New ${one}`}{" "}
+                  {createIntent === "proposal"
+                    ? tr("New proposal")
+                    : planned
+                      ? tr("New item")
+                      : tr("New task")}{" "}
                   {singleKey && <Kbd>C</Kbd>}
                 </Button>
               ) : undefined
@@ -1277,30 +1315,35 @@ export function IssueList({
                         className="ml-auto hidden items-center gap-2 font-normal text-muted-foreground md:flex"
                       >
                         {showEstimate && (
-                          <span className="w-7 text-center" title="Estimate">
-                            Est.
+                          <span
+                            className="w-7 text-center"
+                            title={tr("Estimate")}
+                          >
+                            {tr("Est.")}
                           </span>
                         )}
                         {planned && (
                           <>
                             <span
                               className="mr-3 w-36 @min-[65rem]/frame:w-52"
-                              title="Reviews and discussions of the current revision"
+                              title={tr(
+                                "Reviews and discussions of the current revision",
+                              )}
                             >
-                              Review
+                              {trc("noun", "Review")}
                             </span>
                             <span
                               className="w-16 @min-[65rem]/frame:w-24"
-                              title="Readiness checks that pass"
+                              title={tr("Readiness checks that pass")}
                             >
-                              Checks
+                              {tr("Checks")}
                             </span>
                           </>
                         )}
-                        <span className="sr-only">Assignee</span>
+                        <span className="sr-only">{tr("Assignee")}</span>
                         <span className="w-7" />
-                        <span className="hidden w-14 text-right sm:block">
-                          Updated
+                        <span className="hidden w-14 justify-end sm:flex">
+                          {tr("Updated")}
                         </span>
                       </span>
                     )}
@@ -1386,7 +1429,7 @@ function Chip({
       {children}
       <button
         onClick={onRemove}
-        aria-label="Remove filter"
+        aria-label={tr("Remove filter")}
         className="text-muted-foreground hover:text-foreground"
       >
         <X className="size-3" />
@@ -1440,10 +1483,10 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Status"
+        title={tr("Status")}
         options={categoryOrder.map((s) => ({
           value: s,
-          label: categoryMeta[s].label,
+          label: tr(categoryMeta[s].label),
           icon: <StatusIcon category={s} />,
         }))}
         value={filters.status ?? []}
@@ -1454,10 +1497,10 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Refinement"
+        title={tr("Refinement")}
         options={refinementOrder.map((r) => ({
           value: r,
-          label: refinementMeta[r].label,
+          label: tr(refinementMeta[r].label),
           icon: <RefinementIcon state={r} />,
         }))}
         value={filters.refinement ?? []}
@@ -1468,7 +1511,7 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Type"
+        title={tr("Type")}
         options={types.map((t) => ({
           value: t.id,
           label: t.name,
@@ -1482,10 +1525,10 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Team"
+        title={tr("Team")}
         options={[
           ...teams.map((t) => ({ value: t.id, label: t.name })),
-          { value: "none", label: "No team" },
+          { value: "none", label: tr("No team") },
         ]}
         value={filters.team ?? []}
         onSelect={(v) => toggle("team", v)}
@@ -1495,10 +1538,10 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Priority"
+        title={tr("Priority")}
         options={priorityOrder.map((p) => ({
           value: p,
-          label: priorityMeta[p].label,
+          label: tr(priorityMeta[p].label),
           icon: <PriorityIcon priority={p} />,
         }))}
         value={filters.priority ?? []}
@@ -1509,8 +1552,8 @@ function FilterPanel({
     return (
       <PeoplePicker
         multiple
-        title="Assignee"
-        none={{ value: "unassigned", label: "Unassigned" }}
+        title={tr("Assignee")}
+        none={{ value: "unassigned", label: tr("Unassigned") }}
         value={filters.assignee ?? []}
         onSelect={(v) => toggle("assignee", v)}
       />
@@ -1519,9 +1562,9 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Parent"
+        title={tr("Parent")}
         options={[
-          { value: "none", label: "No parent" },
+          { value: "none", label: tr("No parent") },
           ...epics.map((e) => ({
             value: e.id,
             label: e.title,
@@ -1536,7 +1579,7 @@ function FilterPanel({
     return (
       <Picker
         multiple
-        title="Labels"
+        title={tr("Labels")}
         options={labels.map((l) => ({
           value: l.id,
           label: l.name,
@@ -1544,16 +1587,16 @@ function FilterPanel({
         }))}
         value={filters.label ?? []}
         onSelect={(v) => toggle("label", v)}
-        emptyText="No labels"
+        emptyText={tr("No labels")}
       />
     );
   if (section === "milestone")
     return (
       <Picker
         multiple
-        title="Milestone"
+        title={tr("Milestone")}
         options={[
-          { value: "none", label: "No milestone" },
+          { value: "none", label: tr("No milestone") },
           ...milestones.map((m) => ({
             value: m.id,
             label: m.name,
@@ -1565,20 +1608,20 @@ function FilterPanel({
       />
     );
   const labelsFor: Record<Section, string> = {
-    status: "Status",
-    refinement: "Refinement",
-    type: "Type",
-    team: "Team",
-    priority: "Priority",
-    assignee: "Assignee",
-    parent: "Parent",
-    label: "Labels",
-    milestone: "Milestone",
+    status: tr("Status"),
+    refinement: tr("Refinement"),
+    type: tr("Type"),
+    team: tr("Team"),
+    priority: tr("Priority"),
+    assignee: tr("Assignee"),
+    parent: tr("Parent"),
+    label: tr("Labels"),
+    milestone: tr("Milestone"),
   };
   return (
     <div className="p-1">
       <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
-        Filter by
+        {tr("Filter by")}
       </p>
       {(
         [
@@ -1626,7 +1669,7 @@ function ReviewFilters({
             setFilters((f) => ({ ...f, blocked: checked === true }))
           }
         />{" "}
-        Blocked
+        {tr("Blocked")}
       </label>
       <label className="flex items-center gap-2 px-2 py-1.5 text-[13px]">
         <Checkbox
@@ -1635,7 +1678,7 @@ function ReviewFilters({
             setFilters((f) => ({ ...f, needsReview: checked === true }))
           }
         />{" "}
-        Review outstanding
+        {tr("Review outstanding")}
       </label>
     </>
   );
@@ -1643,11 +1686,11 @@ function ReviewFilters({
 
 // A Factory's tasks, by who has to act for them to go on.
 const turnGroups = [
-  { turn: "you", label: "Needs you" },
-  { turn: "agent", label: "Working" },
-  { turn: "others", label: "Waiting for someone else" },
-  { turn: "nobody", label: "No agent on it" },
-  { turn: "over", label: "Done" },
+  { turn: "you", label: msg("Needs you") },
+  { turn: "agent", label: msg("Working") },
+  { turn: "others", label: msg("Waiting for someone else") },
+  { turn: "nobody", label: msg("No agent on it") },
+  { turn: "over", label: msg("Done") },
 ] as const;
 
 const phoneQuery = "(max-width: 39.99rem)";

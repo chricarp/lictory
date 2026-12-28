@@ -22,6 +22,7 @@ import { ReviewSignal } from "@lictory/platform/components/items/signals";
 import { AssigneePicker } from "@lictory/platform/components/items/properties";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { useItem } from "@lictory/platform/components/items/item-context";
+import { tr } from "@lictory/core/i18n/text";
 
 // Children of an item (Stories in an Epic, Subtasks in a Task): compact,
 // editable in place, and creatable without leaving the parent. Order is manual:
@@ -114,20 +115,26 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
       {/* Wraps at 320px (WCAG 1.4.10): the actions take the next line
           rather than running past the edge. */}
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <SectionLabel>Children</SectionLabel>
+        <SectionLabel>{tr("Children")}</SectionLabel>
         {stories.length > 0 && (
           <span className="text-xs text-muted-foreground tabular-nums">
-            {done}/{stories.length} done
-            {specs.length > 0 && ` · ${ready}/${specs.length} ready`}
-            {item.childEstimate > 0 && ` · ${item.childEstimate} pts`}
+            {[
+              tr("{done}/{total} done", { done, total: stories.length }),
+              specs.length > 0 &&
+                tr("{ready}/{total} ready", { ready, total: specs.length }),
+              item.childEstimate > 0 &&
+                tr("{points} pts", { points: item.childEstimate }),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         )}
         {stale > 0 && (
           <span
             className="text-xs text-warning"
-            title="Check whether they still match the current revision"
+            title={tr("Check whether they still match the current revision")}
           >
-            {stale} from an earlier revision
+            {tr("{count} from an earlier revision", { count: stale })}
           </span>
         )}
         {/* Proposing the breakdown for review is the step a specification
@@ -139,12 +146,15 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
               size="sm"
               onClick={() => setComposing(true)}
             >
-              <Plus className="size-3.5" /> Add {childType.name.toLowerCase()}
+              <Plus className="size-3.5" />{" "}
+              {tr("Add {type}", {
+                type: childType.name.toLowerCase(),
+              })}
             </Button>
           )}
           {!readOnly && parentType.hasSpecification && onPropose && (
             <Button variant="secondary" size="sm" onClick={onPropose}>
-              <ListTree className="size-3.5" /> Propose breakdown
+              <ListTree className="size-3.5" /> {tr("Propose breakdown")}
             </Button>
           )}
         </div>
@@ -215,8 +225,10 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
               {canChangeProperties && (
                 <button
                   type="button"
-                  aria-label={`Reorder ${story.title} (Alt+Arrow keys)`}
-                  title="Drag to reorder · Alt+↑/↓"
+                  aria-label={tr("Reorder {title} (Alt+Arrow keys)", {
+                    title: story.title,
+                  })}
+                  title={tr("Drag to reorder · Alt+↑/↓")}
                   className="relative z-10 -ml-1 grid size-5 cursor-grab place-items-center rounded text-muted-foreground/50 opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing"
                   onKeyDown={(e) => {
                     if (
@@ -302,7 +314,9 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
                   <button
                     {...props}
                     type="button"
-                    aria-label={`Type: ${childType.name}`}
+                    aria-label={tr("Type: {type}", {
+                      type: childType.name,
+                    })}
                     className="grid size-7 place-items-center rounded-md hover:bg-muted"
                   >
                     <TypeIcon type={childType} />
@@ -310,7 +324,7 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
                 )}
               >
                 <Picker
-                  title="Type"
+                  title={tr("Type")}
                   options={childTypes.map((t) => ({
                     value: t.id,
                     label: t.name,
@@ -331,12 +345,21 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
                   setTitle("");
                 }
               }}
-              placeholder={`${childType?.name ?? "Item"} title — Enter to add another, Esc to finish`}
-              aria-label={`New ${childType?.name.toLowerCase() ?? "item"} title`}
+              placeholder={tr(
+                "{type} title — Enter to add another, Esc to finish",
+                { type: childType?.name ?? tr("Item") },
+              )}
+              aria-label={
+                childType
+                  ? tr("New {type} title", {
+                      type: childType.name.toLowerCase(),
+                    })
+                  : tr("New item title")
+              }
               className="h-7 flex-1 bg-transparent text-[13px] outline-none placeholder:text-placeholder touch:text-base"
             />
             <Button type="submit" size="sm" disabled={!title.trim()}>
-              Add
+              {tr("Add")}
             </Button>
             <Button
               type="button"
@@ -344,7 +367,7 @@ export function EpicStories({ onPropose }: { onPropose?: () => void }) {
               variant="ghost"
               onClick={() => setComposing(false)}
             >
-              Done
+              {tr("Done")}
             </Button>
           </form>
         )}

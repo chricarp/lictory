@@ -6,6 +6,8 @@ import { SectionLabel } from "@lictory/ui/primitives";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { categoryOf } from "@lictory/core/lib/work-items";
+import { tr, errorText } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Readiness qualifies a revision; accepting scope records the team's decision
 // to deliver it. Later amendments never silently replace that agreement.
@@ -52,9 +54,7 @@ export function DeliveryScope({
       await mutateConfirmed({ type: "acceptDeliveryScope", ...base });
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "The revision was not accepted for delivery.",
+        errorText(cause, tr("The revision was not accepted for delivery.")),
       );
     } finally {
       setPending(false);
@@ -65,18 +65,20 @@ export function DeliveryScope({
   const status = item.committedRevisionId ? (
     embedded ? null : (
       <p className="text-muted-foreground">
-        Accepted for delivery:{" "}
-        <span className="font-medium text-foreground">
-          revision {item.committedRevisionNumber ?? "—"}
-        </span>
+        {rich("Accepted for delivery: <strong>revision {number}</strong>", {
+          strong: (text) => (
+            <span className="font-medium text-foreground">{text}</span>
+          ),
+          number: item.committedRevisionNumber ?? "—",
+        })}
       </p>
     )
   ) : closed ? (
-    <p className="text-muted-foreground">No delivery scope recorded</p>
+    <p className="text-muted-foreground">{tr("No delivery scope recorded")}</p>
   ) : embedded && !early ? null : (
     // Embedded beside a ready revision, the card above already says that
     // delivery starts when a person accepts it; elsewhere say it once.
-    <p className="text-muted-foreground">Not accepted for delivery</p>
+    <p className="text-muted-foreground">{tr("Not accepted for delivery")}</p>
   );
   // Accepting before the checks pass is allowed by policy, but it is an
   // exception and must look like one.
@@ -89,8 +91,8 @@ export function DeliveryScope({
           variant="ghost"
           onClick={() => onCompare(item.committedRevisionId!, current.id)}
         >
-          <GitCompareArrows className="size-3.5" /> Compare with accepted
-          revision
+          <GitCompareArrows className="size-3.5" />{" "}
+          {tr("Compare with accepted revision")}
         </Button>
       )}
       {canAccept && (
@@ -108,15 +110,17 @@ export function DeliveryScope({
         >
           {exception && <TriangleAlert aria-hidden className="size-3.5" />}
           {pending
-            ? "Accepting…"
-            : `Accept revision ${current.number} for delivery`}
+            ? tr("Accepting…")
+            : tr("Accept revision {number} for delivery", {
+                number: current.number,
+              })}
         </Button>
       )}
     </div>
   );
   return (
-    <section className="space-y-2" aria-label="Delivery scope">
-      {!embedded && <SectionLabel>Delivery scope</SectionLabel>}
+    <section className="space-y-2" aria-label={tr("Delivery scope")}>
+      {!embedded && <SectionLabel>{tr("Delivery scope")}</SectionLabel>}
       <div
         className={
           embedded
@@ -130,7 +134,9 @@ export function DeliveryScope({
             {item.deliveredRevisionId && (
               <p className="flex items-center gap-1.5">
                 <CheckCheck className="size-3.5 text-success" />
-                Delivered: revision {item.deliveredRevisionNumber ?? "—"}
+                {tr("Delivered: revision {number}", {
+                  number: item.deliveredRevisionNumber ?? "—",
+                })}
               </p>
             )}
             {changed && (
@@ -140,10 +146,15 @@ export function DeliveryScope({
                   className="mt-px size-3.5 shrink-0 text-warning"
                 />
                 <span>
-                  Revision {current.number} changes the accepted specification.
                   {closed
-                    ? " It does not change what was delivered."
-                    : " Accept it to change what the team delivers."}
+                    ? tr(
+                        "Revision {number} changes the accepted specification. It does not change what was delivered.",
+                        { number: current.number },
+                      )
+                    : tr(
+                        "Revision {number} changes the accepted specification. Accept it to change what the team delivers.",
+                        { number: current.number },
+                      )}
                 </span>
               </p>
             )}
@@ -159,8 +170,12 @@ export function DeliveryScope({
             )}
           >
             {blocked
-              ? "Complete the readiness checks before accepting this revision."
-              : "Readiness checks are incomplete: accepting now records an exception."}
+              ? tr(
+                  "Complete the readiness checks before accepting this revision.",
+                )
+              : tr(
+                  "Readiness checks are incomplete: accepting now records an exception.",
+                )}
           </p>
         )}
         {error && (

@@ -2,6 +2,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@lictory/core/lib/utils";
 import { useItem } from "@lictory/platform/components/items/item-context";
+import { tr } from "@lictory/core/i18n/text";
 
 // Click or activate the title to edit it. Enter saves, Escape cancels. A title
 // change is part of the revision (approvals go stale), so the intent is shown
@@ -51,7 +52,7 @@ export function InlineTitle({
         value={value}
         rows={1}
         autoResize
-        aria-label="Title"
+        aria-label={tr("Title")}
         onValueChange={setValue}
         onBlur={() => void save()}
         onKeyDown={(e) => {
@@ -77,7 +78,7 @@ export function InlineTitle({
           ref={button}
           type="button"
           className="-mx-1 block w-[calc(100%+0.5rem)] cursor-text rounded px-1 text-left focus-ring outline-none hover:bg-muted/60"
-          title="Rename"
+          title={tr("Rename")}
           onClick={() => {
             setValue(item.title);
             setEditing(true);

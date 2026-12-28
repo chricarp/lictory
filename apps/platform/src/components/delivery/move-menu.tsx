@@ -13,12 +13,13 @@ import {
 import { cn } from "@lictory/core/lib/utils";
 import { pinRow } from "@lictory/ui/row-window";
 import type { RankMove } from "@lictory/platform/components/delivery/move";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
-const rankItems: { to: RankMove; label: string }[] = [
-  { to: "top", label: "Move to top" },
-  { to: "up", label: "Move up" },
-  { to: "down", label: "Move down" },
-  { to: "bottom", label: "Move to bottom" },
+const rankItems: { to: RankMove; label: Message }[] = [
+  { to: "top", label: msg("Move to top") },
+  { to: "up", label: msg("Move up") },
+  { to: "down", label: msg("Move down") },
+  { to: "bottom", label: msg("Move to bottom") },
 ];
 
 // The trigger of the card or row that moved, found again after it moved to
@@ -46,7 +47,7 @@ export function MoveMenu({
   count,
   where,
   columns,
-  columnsLabel = "Column",
+  columnsLabel = tr("Column"),
   column,
   onColumn,
   onRank,
@@ -78,8 +79,13 @@ export function MoveMenu({
             data-move-trigger={itemId}
             // The place is read with the name, so moving says where the
             // item went when focus comes back to this button.
-            aria-label={`Move ${label}, ${index + 1} of ${count} in ${where}`}
-            title={`Move ${label}`}
+            aria-label={tr("Move {key}, {index} of {count} in {where}", {
+              key: label,
+              index: index + 1,
+              count,
+              where,
+            })}
+            title={tr("Move {key}", { key: label })}
             className={cn(
               "relative z-[1] grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground pointer-coarse:size-8",
               className,
@@ -92,7 +98,7 @@ export function MoveMenu({
       <MenuContent
         align="end"
         width={208}
-        aria-label={`Move ${label}`}
+        aria-label={tr("Move {key}", { key: label })}
         finalFocus={() => moveTrigger(itemId)}
       >
         {columns && onColumn && (
@@ -121,7 +127,7 @@ export function MoveMenu({
             disabled={to === "top" || to === "up" ? first : last}
             onSelect={() => onRank(to)}
           >
-            {text}
+            {tr(text)}
           </MenuItem>
         ))}
       </MenuContent>

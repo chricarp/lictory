@@ -7,13 +7,15 @@ import type { CodePullRequestEntity } from "@lictory/core/code/entities";
 import { reviewState } from "@lictory/core/code/merge-rules";
 import type { StatusTone } from "@lictory/ui/status-chip";
 import type { Conversation } from "@lictory/platform/components/factory/conversation";
-import { changeNoun } from "@lictory/platform/lib/change-noun";
 import { firstName, sessionWait } from "@lictory/platform/lib/session-state";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
-const numbered = (change: WorkChange) => {
-  const noun = changeNoun(change.provider);
-  return `${noun[0]!.toUpperCase()}${noun.slice(1)} #${change.number}`;
-};
+const numbered = ({ provider, number }: WorkChange) =>
+  provider === "lictory"
+    ? tr("Change #{number}", { number })
+    : provider === "gitlab"
+      ? tr("Merge request #{number}", { number })
+      : tr("Pull request #{number}", { number });
 
 // Where a piece of work stands, in one sentence, and the one thing to do
 // next. The page's header says it, whatever tab is open.
@@ -139,7 +141,7 @@ export function workState<S extends WorkSession, C extends WorkChange>(
   const { conversation, change, status } = facts;
   if (facts.archived)
     return {
-      label: "Archived",
+      label: tr("Archived"),
       turn: "over",
       tone: "neutral",
       action: null,
@@ -156,13 +158,13 @@ export function workState<S extends WorkSession, C extends WorkChange>(
     parts.find((s) => s.status === "waiting" && !s.waitingForTasks);
   if (facts.question && !waiting?.approvals.length)
     return {
-      label: `${facts.question.from} has a question`,
+      label: tr("{name} has a question", { name: facts.question.from }),
       turn: mayDecide,
       detail: facts.question.on
-        ? `About ${facts.question.on}`
-        : "It waits for the answer",
+        ? tr("About {title}", { title: facts.question.on })
+        : tr("It waits for the answer"),
       tone: "attention",
-      action: { kind: "discuss", label: "Answer" },
+      action: { kind: "discuss", label: tr("Answer") },
       tab: "overview",
     };
   if (waiting) return waitingState(waiting, facts);
@@ -172,12 +174,12 @@ export function workState<S extends WorkSession, C extends WorkChange>(
   const kept = conversation?.latest;
   if (kept?.mayPublish)
     return {
-      label: "Work saved but not published",
+      label: tr("Work saved but not published"),
       turn: facts.mine(kept) ? "you" : "others",
-      detail: "The code host did not take the changes.",
+      detail: tr("The code host did not take the changes."),
       tone: "attention",
       action: facts.mine(kept)
-        ? { kind: "publish", label: "Publish again" }
+        ? { kind: "publish", label: tr("Publish again") }
         : null,
       tab: "activity",
       sessionId: kept.id,
@@ -209,13 +211,15 @@ export function workState<S extends WorkSession, C extends WorkChange>(
   if (change?.state === "open")
     return reviewing
       ? {
-          label: `${facts.agentName(reviewing)} is reviewing`,
+          label: tr("{name} is reviewing", {
+            name: facts.agentName(reviewing),
+          }),
           turn: "agent",
           detail: numbered(change),
           tone: "info",
           moving: true,
           action: facts.canReview
-            ? { kind: "review", label: "Review changes" }
+            ? { kind: "review", label: tr("Review changes") }
             : null,
           tab: "changes",
           changeId: change.id,
@@ -223,9 +227,12 @@ export function workState<S extends WorkSession, C extends WorkChange>(
       : openState(change, facts);
   if (change?.state === "merged" && (mergedSince || over))
     return {
-      label: "Merged",
+      label: tr("Merged"),
       turn: "over",
-      detail: `${numbered(change)} into ${change.baseBranch}`,
+      detail: tr("{change} into {branch}", {
+        change: numbered(change),
+        branch: change.baseBranch,
+      }),
       tone: "merged",
       action: null,
       tab: "overview",
@@ -241,20 +248,20 @@ export function workState<S extends WorkSession, C extends WorkChange>(
     };
   if (change?.state === "closed")
     return {
-      label: "Closed without merging",
+      label: tr("Closed without merging"),
       turn: "nobody",
       detail: numbered(change),
       tone: "neutral",
-      action: { kind: "review", label: "See the changes" },
+      action: { kind: "review", label: tr("See the changes") },
       tab: "overview",
       changeId: change.id,
     };
   if (latest) return finishedState(latest, facts);
   if (facts.heldBy)
     return {
-      label: `${facts.heldBy} is working`,
+      label: tr("{name} is working", { name: facts.heldBy }),
       turn: "agent",
-      detail: "Outside Lictory",
+      detail: tr("Outside Lictory"),
       tone: "info",
       moving: true,
       action: null,
@@ -269,13 +276,13 @@ export function workState<S extends WorkSession, C extends WorkChange>(
     };
   return {
     label: facts.agreed
-      ? "Ready to build"
+      ? tr("Ready to build")
       : status.category === "started"
         ? status.name
-        : "Not started",
+        : tr("Not started"),
     turn: "nobody",
     tone: "neutral",
-    action: facts.canStart ? { kind: "start", label: "Start agent" } : null,
+    action: facts.canStart ? { kind: "start", label: tr("Start agent") } : null,
     tab: "overview",
   };
 }
@@ -289,7 +296,10 @@ function waitingState<S extends WorkSession>(
   const place = { tab: "activity" as const, sessionId: session.id };
   if (!facts.mine(session))
     return {
-      label: `${name} waits for ${firstName(facts.decider(session))}`,
+      label: tr("{name} waits for {person}", {
+        name,
+        person: firstName(facts.decider(session)),
+      }),
       turn: "others",
       detail: ask?.title,
       tone: "attention",
@@ -298,22 +308,22 @@ function waitingState<S extends WorkSession>(
     };
   if (!ask)
     return {
-      label: `${name} waits for your reply`,
+      label: tr("{name} waits for your reply", { name }),
       turn: "you",
       tone: "attention",
-      action: { kind: "answer", label: "Reply" },
+      action: { kind: "answer", label: tr("Reply") },
       ...place,
     };
   return {
     label: asksPermission(ask.detail)
-      ? `${name} asks for your approval`
-      : `${name} asks you something`,
+      ? tr("{name} asks for your approval", { name })
+      : tr("{name} asks you something", { name }),
     turn: "you",
     detail: ask.title,
     tone: "attention",
     action: {
       kind: "answer",
-      label: asksPermission(ask.detail) ? "Decide" : "Answer",
+      label: asksPermission(ask.detail) ? tr("Decide") : tr("Answer"),
     },
     ...place,
   };
@@ -326,7 +336,7 @@ function workingState<S extends WorkSession>(
   const name = facts.agentName(session);
   const place = {
     action: facts.mine(session)
-      ? { kind: "stop" as const, label: "Stop" }
+      ? { kind: "stop" as const, label: tr("Stop") }
       : null,
     tab: "activity" as const,
     sessionId: session.id,
@@ -334,7 +344,7 @@ function workingState<S extends WorkSession>(
   if (session.status === "waiting" && session.waitingForTasks)
     return {
       ...place,
-      label: "Waiting for tasks",
+      label: tr("Waiting for tasks"),
       turn: "agent",
       tone: "info",
     };
@@ -347,7 +357,9 @@ function workingState<S extends WorkSession>(
   if (wait)
     return {
       ...place,
-      label: noMachine ? `No machine is online for ${name}` : wait.label,
+      label: noMachine
+        ? tr("No machine is online for {name}", { name })
+        : wait.label,
       turn: noMachine ? (facts.mine(session) ? "you" : "others") : "agent",
       detail: wait.text,
       tone: "attention",
@@ -363,7 +375,7 @@ function workingState<S extends WorkSession>(
   if (session.reason === "publish")
     return {
       ...place,
-      label: "Publishing saved work",
+      label: tr("Publishing saved work"),
       turn: "agent",
       tone: "info",
       moving: true,
@@ -372,15 +384,15 @@ function workingState<S extends WorkSession>(
     return {
       label:
         session.reason === "recovery" && session.saved
-          ? `${name} is continuing from the last save`
-          : `${name} is working`,
+          ? tr("{name} is continuing from the last save", { name })
+          : tr("{name} is working", { name }),
       turn: "agent",
       tone: "info",
       moving: true,
       ...place,
     };
   return {
-    label: `${name} is about to start`,
+    label: tr("{name} is about to start", { name }),
     turn: "agent",
     tone: "info",
     moving: true,
@@ -394,15 +406,19 @@ function stoppedState<S extends WorkSession>(
 ): WorkState {
   const failed = session.status === "failed";
   return {
-    label: failed ? `${facts.agentName(session)} failed` : "Stopped",
+    label: failed
+      ? tr("{name} failed", { name: facts.agentName(session) })
+      : tr("Stopped"),
     // A person stopped it: nothing asks for it any more.
     turn: !failed ? "nobody" : facts.mine(session) ? "you" : "others",
-    detail: failed ? firstLine(session.error) : undefined,
+    detail: failed
+      ? trServer(firstLine(session.error) ?? "") || undefined
+      : undefined,
     tone: failed ? "danger" : "neutral",
     action: facts.mine(session)
       ? session.startedByPolicy?.claimId
-        ? { kind: "queue", label: "Retry in the queue" }
-        : { kind: "retry", label: "Retry" }
+        ? { kind: "queue", label: tr("Retry in the queue") }
+        : { kind: "retry", label: tr("Retry") }
       : null,
     tab: "activity",
     sessionId: session.id,
@@ -422,24 +438,24 @@ function finishedState<S extends WorkSession>(
   const place = { tab: "activity" as const, sessionId: session.id };
   if (facts.opening)
     return {
-      label: `${name} finished`,
+      label: tr("{name} finished", { name }),
       turn: "agent",
-      detail: "Its pull request is being opened",
+      detail: tr("Its pull request is being opened"),
       tone: "info",
       moving: true,
       action: null,
       ...place,
     };
   return {
-    label: `${name} finished`,
+    label: tr("{name} finished", { name }),
     turn,
     detail: session.startedBySessionId
-      ? "Part of another task"
+      ? tr("Part of another task")
       : session.agentCount > 1
-        ? "No changes from the lead"
-        : "It changed no code",
+        ? tr("No changes from the lead")
+        : tr("It changed no code"),
     tone: "success",
-    action: { kind: "answer", label: "Read what it did" },
+    action: { kind: "answer", label: tr("Read what it did") },
     ...place,
   };
 }
@@ -448,17 +464,20 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
   const turn = facts.canReview ? "you" : "others";
   const place = { tab: "changes" as const, changeId: change.id };
   const look = facts.canReview
-    ? { kind: "review" as const, label: "Review changes" }
-    : { kind: "review" as const, label: "See the changes" };
+    ? { kind: "review" as const, label: tr("Review changes") }
+    : { kind: "review" as const, label: tr("See the changes") };
   const sendBack = (text: string) =>
     facts.canSendBack
-      ? { kind: "sendBack" as const, label: "Send back", text }
+      ? { kind: "sendBack" as const, label: tr("Send back"), text }
       : look;
   if (facts.merging)
     return {
-      label: "Merging",
+      label: tr("Merging"),
       turn: "agent",
-      detail: `${numbered(change)} into ${change.baseBranch}`,
+      detail: tr("{change} into {branch}", {
+        change: numbered(change),
+        branch: change.baseBranch,
+      }),
       tone: "info",
       moving: true,
       action: null,
@@ -466,7 +485,9 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
     };
   if (change.mergeable === false)
     return {
-      label: `Conflicts with ${change.baseBranch}`,
+      label: tr("Conflicts with {branch}", {
+        branch: change.baseBranch,
+      }),
       turn,
       tone: "danger",
       action: sendBack(
@@ -480,10 +501,12 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
       .map((run) => run.name);
     const names = failing.slice(0, 3).join(", ");
     return {
-      label: "Checks failed",
+      label: tr("Checks failed"),
       turn,
       detail:
-        failing.length > 3 ? `${names} and ${failing.length - 3} more` : names,
+        failing.length > 3
+          ? tr("{names} and {count} more", { names, count: failing.length - 3 })
+          : names,
       tone: "danger",
       action: sendBack(
         names
@@ -499,7 +522,7 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
       (r) => r.headSha === change.headSha && r.decision === "request_changes",
     );
     return {
-      label: "Changes requested",
+      label: tr("Changes requested"),
       turn,
       detail: firstLine(asked?.body),
       tone: "attention",
@@ -513,42 +536,45 @@ function openState(change: WorkChange, facts: WorkFacts): WorkState {
   }
   if (change.draft)
     return {
-      label: "Draft, not ready for review",
+      label: tr("Draft, not ready for review"),
       turn,
       tone: "neutral",
-      action: { kind: "review", label: "See the changes" },
+      action: { kind: "review", label: tr("See the changes") },
       ...place,
     };
   if (change.checks.state === "pending")
     return {
-      label: "Checks are running",
+      label: tr("Checks are running"),
       turn: "agent",
       tone: "info",
       moving: true,
       action: look,
       ...place,
     };
-  const noChecks = change.checks.state === "none" ? "No checks ran" : undefined;
+  const noChecks =
+    change.checks.state === "none" ? tr("No checks ran") : undefined;
   if (facts.autopilot)
     return {
-      label: "Waiting for Autopilot",
+      label: tr("Waiting for Autopilot"),
       turn: "agent",
-      detail: noChecks ?? "It merges once its rules are met",
+      detail: noChecks ?? tr("It merges once its rules are met"),
       tone: "info",
       action: look,
       ...place,
     };
   if (decision === "approved")
     return {
-      label: "Approved, ready to merge",
+      label: tr("Approved, ready to merge"),
       turn,
       detail: noChecks,
       tone: noChecks ? "attention" : "success",
-      action: facts.canReview ? { kind: "merge", label: "Merge" } : null,
+      action: facts.canReview ? { kind: "merge", label: tr("Merge") } : null,
       ...place,
     };
   return {
-    label: facts.canReview ? "Ready for your review" : "Ready for review",
+    label: facts.canReview
+      ? tr("Ready for your review")
+      : tr("Ready for review"),
     turn,
     detail: noChecks,
     tone: "attention",

@@ -36,6 +36,7 @@ import {
   type KnownListValues,
 } from "@lictory/platform/lib/saved-view-query";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr, errorText, trc } from "@lictory/core/i18n/text";
 
 // Saved views of the project item list (docs/internals/saved-views.md): a
 // name and the list's query string, personal or shared with the project.
@@ -145,7 +146,7 @@ const failed = (title: string) => (e: unknown) =>
   toast({
     title,
     type: "error",
-    description: e instanceof Error ? e.message : undefined,
+    description: errorText(e, "") || undefined,
     duration: 8000,
   });
 
@@ -229,14 +230,14 @@ export function SavedViewActions({ project }: { project: Project }) {
         <Button
           variant="ghost"
           size="sm"
-          aria-label="Reset view"
+          aria-label={tr("Reset view")}
           onClick={() => {
             focusNext.current = { to: "menu", viewId: view.id };
             reset();
           }}
         >
           <RotateCcw className="size-3.5" aria-hidden />
-          <span className="max-sm:hidden">Reset</span>
+          <span className="max-sm:hidden">{tr("Reset")}</span>
         </Button>
       )}
       {changed && current && (
@@ -244,11 +245,11 @@ export function SavedViewActions({ project }: { project: Project }) {
           id={saveId}
           variant="ghost"
           size="sm"
-          aria-label="Save view"
+          aria-label={tr("Save view")}
           onClick={() => setDialog("save")}
         >
           <BookmarkPlus className="size-3.5" aria-hidden />
-          <span className="max-sm:hidden">Save view</span>
+          <span className="max-sm:hidden">{tr("Save view")}</span>
         </Button>
       )}
       {view && (
@@ -262,7 +263,7 @@ export function SavedViewActions({ project }: { project: Project }) {
       )}
       {dialog === "save" && (
         <NameDialog
-          title="Save view"
+          title={tr("Save view")}
           initial=""
           onClose={() => setDialog(null)}
           onSaved={(viewId) => (focusNext.current = { to: "menu", viewId })}
@@ -272,7 +273,7 @@ export function SavedViewActions({ project }: { project: Project }) {
       )}
       {dialog === "rename" && view && (
         <NameDialog
-          title="Rename view"
+          title={tr("Rename view")}
           initial={view.name}
           onClose={() => backToMenu(view.id)}
           project={project}
@@ -300,10 +301,12 @@ export function SavedViewMeta({ project }: { project: Project }) {
     <>
       {view.shared && (
         <StatusChip tone="neutral" icon={<Users />}>
-          Shared
+          {trc("feminine", "Shared")}
         </StatusChip>
       )}
-      {changed && <StatusChip tone="neutral">Modified</StatusChip>}
+      {changed && (
+        <StatusChip tone="neutral">{trc("feminine", "Modified")}</StatusChip>
+      )}
     </>
   );
 }
@@ -345,7 +348,7 @@ function ViewMenu({
       .then(() => {
         if (!shared && view.ownerId !== userId) onLeave();
       })
-      .catch(failed(shared ? "View not shared" : "View still shared"));
+      .catch(failed(shared ? tr("View not shared") : tr("View still shared")));
   return (
     <Menu>
       <MenuTrigger
@@ -354,24 +357,24 @@ function ViewMenu({
             id={id}
             variant="ghost"
             size="sm"
-            aria-label={`View options: ${view.name}`}
+            aria-label={tr("View options: {name}", { name: view.name })}
           />
         }
       >
         <MoreHorizontal className="size-3.5" aria-hidden />
       </MenuTrigger>
       <MenuContent align="end" width={180}>
-        {canEdit && <MenuItem onSelect={onRename}>Rename…</MenuItem>}
+        {canEdit && <MenuItem onSelect={onRename}>{tr("Rename…")}</MenuItem>}
         {canShare && (
           <MenuItem onSelect={() => void setShared(!view.shared)}>
-            {view.shared ? "Stop sharing" : "Share with project"}
+            {view.shared ? tr("Stop sharing") : tr("Share with project")}
           </MenuItem>
         )}
         {canEdit && (
           <>
             <MenuSeparator className="mx-0" />
             <MenuItem destructive onSelect={onDelete}>
-              Delete…
+              {tr("Delete…")}
             </MenuItem>
           </>
         )}
@@ -436,7 +439,7 @@ function NameDialog({
       })
       .catch((e: unknown) => {
         setBusy(false);
-        setError(e instanceof Error ? e.message : "Not saved. Try again.");
+        setError(errorText(e, tr("Not saved. Try again.")));
       });
   };
   return (
@@ -448,17 +451,17 @@ function NameDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!trimmed || busy}>
-            Save
+            {tr("Save")}
           </Button>
         </>
       }
     >
       <div className="space-y-1.5">
         <label htmlFor={inputId} className="block text-xs font-medium">
-          Name
+          {tr("Name")}
         </label>
         <Input
           id={inputId}
@@ -509,24 +512,28 @@ function DeleteDialog({
       })
       .catch((e: unknown) => {
         setBusy(false);
-        failed("View not deleted")(e);
+        failed(tr("View not deleted"))(e);
       });
   };
   return (
     <Dialog
-      title={`Delete “${view.name}”?`}
+      title={tr("Delete “{name}”?", { name: view.name })}
       description={
-        view.shared ? `Removes it for everyone in ${project.name}.` : undefined
+        view.shared
+          ? tr("Removes it for everyone in {project}.", {
+              project: project.name,
+            })
+          : undefined
       }
       onClose={onClose}
       width="max-w-sm"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} data-autofocus>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button variant="danger" onClick={remove} disabled={busy}>
-            Delete
+            {tr("Delete")}
           </Button>
         </>
       }

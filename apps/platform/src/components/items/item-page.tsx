@@ -15,6 +15,7 @@ import {
 } from "@lictory/platform/components/workspace/sync-issue";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { ItemDetail } from "@lictory/platform/components/items/item-detail";
+import { tr } from "@lictory/core/i18n/text";
 
 // Accepts a human identifier (PAY-12) or an item UUID (used right after
 // creation, before the server confirms the number) and normalizes the URL.
@@ -94,20 +95,23 @@ export function ItemPage({ identifier: raw }: { identifier: string }) {
   ]);
   if (!item) {
     if (view.status === "hydrating")
-      return <LoadingState label={`Opening ${raw}`} />;
+      return <LoadingState label={tr("Opening {name}", { name: raw })} />;
     if (isSyncBlocked(view.status))
       return <SyncIssue status={view.status} error={view.error} />;
     return (
       <MissingState
         illustration="search"
         icon={FileSearch}
-        title={`${raw} was not found in ${project.name}`}
+        title={tr("{name} was not found in {project}", {
+          name: raw,
+          project: project.name,
+        })}
         action={
           <Button
             variant="secondary"
             render={<Link href={paths.items(organization.slug, project.key)} />}
           >
-            Back to all items
+            {tr("Back to all items")}
           </Button>
         }
       />

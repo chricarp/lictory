@@ -11,6 +11,7 @@ import {
   SyncIssue,
   isSyncBlocked,
 } from "@lictory/platform/components/workspace/sync-issue";
+import { tr } from "@lictory/core/i18n/text";
 
 export function ItemRedirect({ identifier: raw }: { identifier: string }) {
   const { items, projects, organization, view } = useWorkspace();
@@ -42,7 +43,7 @@ export function ItemRedirect({ identifier: raw }: { identifier: string }) {
   if (target || view.status === "hydrating")
     return (
       <div className="p-8 text-sm text-muted-foreground" role="status">
-        Opening {raw}…
+        {tr("Opening {name}…", { name: raw })}
       </div>
     );
   if (isSyncBlocked(view.status))
@@ -51,17 +52,19 @@ export function ItemRedirect({ identifier: raw }: { identifier: string }) {
     <MissingState
       illustration="search"
       icon={FileSearch}
-      title={`${raw} was not found`}
+      title={tr("{name} was not found", { name: raw })}
       action={
         <Button
           variant="secondary"
           render={<Link href={paths.inbox(organization.slug)} />}
         >
-          Go to Inbox
+          {tr("Go to Inbox")}
         </Button>
       }
     >
-      {parsed && !project ? `No project uses the key ${parsed.key}.` : null}
+      {parsed && !project
+        ? tr("No project uses the key {key}.", { key: parsed.key })
+        : null}
     </MissingState>
   );
 }

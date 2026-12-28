@@ -19,6 +19,7 @@ import {
   claimState,
   pullRequestStripPart,
 } from "@lictory/platform/components/claims/claim-state";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where the rail's delivery evidence lives, for the strip to open at.
 export type RailSection = "claim" | "done" | "code";
@@ -51,7 +52,7 @@ export function ItemStatusStrip({
   const pull = pullRequestStripPart(evaluation);
   return (
     <ul
-      aria-label="Delivery status"
+      aria-label={tr("Delivery status")}
       data-item-status-strip
       className={cn("flex flex-wrap gap-1.5", className)}
     >
@@ -59,17 +60,20 @@ export function ItemStatusStrip({
       {evaluation && checks.length > 0 && (
         <Part
           tone={passed === checks.length ? "success" : "neutral"}
-          hint={`: ${passed} of ${checks.length} Definition of Done checks pass. Show them`}
+          hint={`: ${tr(
+            "{passed} of {total} Definition of Done checks pass. Show them",
+            { passed, total: checks.length },
+          )}`}
           onClick={() => onOpen("done")}
         >
           {passed === checks.length ? <CircleCheck /> : <CircleDashed />}
-          Done {passed}/{checks.length}
+          {tr("Done {passed}/{total}", { passed, total: checks.length })}
         </Part>
       )}
       {pull && (
         <Part
           tone={pull.tone}
-          hint={`: ${pull.title}. Show the code`}
+          hint={`: ${tr("{status}. Show the code", { status: pull.title })}`}
           onClick={() => onOpen("code")}
         >
           <GitPullRequest />
@@ -99,7 +103,7 @@ function ClaimPart({
   return (
     <Part
       tone={claimState(claim, owner).tone}
-      hint="Show the agent's claim"
+      hint={tr("Show the agent's claim")}
       onClick={onOpen}
       data-claim={claimShownState(claim)}
     >

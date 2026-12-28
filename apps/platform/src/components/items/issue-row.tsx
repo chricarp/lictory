@@ -39,6 +39,7 @@ import {
   ItemMenuArea,
   type ItemMenu,
 } from "@lictory/platform/components/items/item-context-menu";
+import { tr } from "@lictory/core/i18n/text";
 
 export type IssueRowPatch = {
   statusId?: string;
@@ -134,7 +135,10 @@ export const IssueRow = memo(function IssueRow({
     >
       <Checkbox
         checked={checked}
-        aria-label={`Select ${itemKey} ${item.title}`}
+        aria-label={tr("Select {key} {title}", {
+          key: itemKey,
+          title: item.title,
+        })}
         onMouseDown={(event) => {
           if (event.shiftKey) event.preventDefault();
         }}
@@ -360,9 +364,19 @@ export const IssueRow = memo(function IssueRow({
       {planned && isTopLevel(type) && item.childCount > 0 && (
         <span
           className="text-xs text-muted-foreground tabular-nums"
-          title={`${item.childDoneCount} of ${item.childCount} children done, ${item.childReadyCount} specifications ready`}
+          title={tr(
+            "{done} of {total} children done, {ready} specifications ready",
+            {
+              done: item.childDoneCount,
+              total: item.childCount,
+              ready: item.childReadyCount,
+            },
+          )}
         >
-          {item.childDoneCount}/{item.childCount} done
+          {tr("{done}/{total} done", {
+            done: item.childDoneCount,
+            total: item.childCount,
+          })}
         </span>
       )}
       <PageCount
@@ -375,10 +389,12 @@ export const IssueRow = memo(function IssueRow({
           {item.estimate !== null && (
             <span
               className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums"
-              title={`Estimate: ${item.estimate}`}
+              title={tr("Estimate: {estimate}", { estimate: item.estimate })}
             >
               <span aria-hidden>{item.estimate}</span>
-              <span className="sr-only">Estimate {item.estimate}</span>
+              <span className="sr-only">
+                {tr("Estimate {estimate}", { estimate: item.estimate })}
+              </span>
             </span>
           )}
         </span>

@@ -22,6 +22,7 @@ import type {
 } from "@lictory/core/contracts/protocol";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { useDelivery } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 const tint: Record<LabelColor, string> = {
   gray: "text-muted-foreground",
@@ -83,7 +84,7 @@ export function IssueStatus({
 }) {
   const delivery = useDelivery();
   const status = delivery.statuses.get(statusId);
-  const label = status?.name ?? "Unknown status";
+  const label = status?.name ?? tr("Unknown status");
   const content: ReactNode = (
     <>
       <StatusIcon category={status?.category} color={status?.color} />
@@ -106,7 +107,7 @@ export function IssueStatus({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Status: ${label}`}
+          aria-label={tr("Status: {label}", { label })}
           className={cn(
             "inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] focus-ring outline-none hover:bg-muted disabled:pointer-events-none",
             compact ? "w-7 justify-center" : "px-1.5",
@@ -117,7 +118,7 @@ export function IssueStatus({
       )}
     >
       <Picker
-        title="Change status"
+        title={tr("Change status")}
         options={activeStatuses(delivery, projectId).map((x) => ({
           value: x.id,
           label: x.name,
@@ -125,7 +126,7 @@ export function IssueStatus({
           hint:
             x.category === "started" && hint
               ? hint
-              : categoryMeta[x.category].label,
+              : tr(categoryMeta[x.category].label),
         }))}
         value={statusId}
         onSelect={onChange}
@@ -174,7 +175,7 @@ export function RefinementStatus({
   const content = (
     <>
       <RefinementIcon state={state} />
-      <span>{refinementMeta[state].label}</span>
+      <span>{tr(refinementMeta[state].label)}</span>
     </>
   );
   if (!onChange)
@@ -190,7 +191,9 @@ export function RefinementStatus({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Refinement: ${refinementMeta[state].label}`}
+          aria-label={tr("Refinement: {label}", {
+            label: tr(refinementMeta[state].label),
+          })}
           className="inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13px] focus-ring outline-none hover:bg-muted disabled:pointer-events-none"
         >
           {content}
@@ -198,19 +201,19 @@ export function RefinementStatus({
       )}
     >
       <Picker
-        title="Refinement"
+        title={tr("Refinement")}
         options={refinementOrder
           .filter((x) => x !== "ready")
           .map((x) => ({
             value: x,
-            label: refinementMeta[x].label,
+            label: tr(refinementMeta[x].label),
             icon: <RefinementIcon state={x} />,
           }))}
         value={state === "ready" ? undefined : state}
         onSelect={onChange}
         footer={
           <p className="px-3 py-2 text-xs text-muted-foreground">
-            {readyHint ?? "Ready when every readiness check passes"}
+            {readyHint ?? tr("Ready when every readiness check passes")}
           </p>
         }
       />

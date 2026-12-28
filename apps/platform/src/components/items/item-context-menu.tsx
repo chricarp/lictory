@@ -65,6 +65,7 @@ import { StatusIcon } from "@lictory/platform/components/items/status";
 import type { BulkRun } from "@lictory/platform/components/items/bulk-action-bar";
 import { noIterationLabel } from "@lictory/platform/components/items/delivery-properties";
 import type { RankMove } from "@lictory/platform/components/delivery/move";
+import { tr } from "@lictory/core/i18n/text";
 
 // The row or card a right-click (or Shift+F10, or the menu key) opened the
 // menu on, with what its surface adds.
@@ -219,11 +220,15 @@ export function ItemContextMenu({
   const opener = useRef<Element | null>(null);
   const label = (target: ItemMenuTarget | undefined) => {
     if (target && menuScope(target.itemId, selection).length > 1)
-      return `Actions for ${selection!.items.length} selected items`;
+      return tr("Actions for {count} selected items", {
+        count: selection!.items.length,
+      });
     const item = target && items.find((i) => i.id === target.itemId);
-    if (!item) return "Item actions";
+    if (!item) return tr("Item actions");
     const project = projects.find((p) => p.id === item.projectId);
-    return `Actions for ${identifier(project, item.number)}`;
+    return tr("Actions for {name}", {
+      name: identifier(project, item.number),
+    });
   };
   return (
     <>
@@ -298,9 +303,10 @@ function copy(text: string, done: string) {
   const failed = () =>
     toast({
       type: "error",
-      title: "Not copied",
-      description:
+      title: tr("Not copied"),
+      description: tr(
         "The browser blocked the clipboard. Copy it from the item page.",
+      ),
     });
   if (!navigator.clipboard) return failed();
   void navigator.clipboard
@@ -354,10 +360,10 @@ function ItemMenuItems({
     refocus(item.id);
     if (!archived) return;
     const id = toast({
-      title: `Archived ${key}`,
+      title: tr("Archived {key}", { key }),
       duration: 8000,
       action: {
-        label: "Undo",
+        label: tr("Undo"),
         onAction: () => {
           toast.dismiss(id);
           void mutate({
@@ -383,7 +389,7 @@ function ItemMenuItems({
           .sort((a, b) => a.number - b.number)
       : undefined;
   const noIteration =
-    project?.iterationMode === "automatic" ? "No cycle" : "No sprint";
+    project?.iterationMode === "automatic" ? tr("No cycle") : tr("No sprint");
   const people = projectPeople(
     directory,
     item.projectId,
@@ -398,7 +404,7 @@ function ItemMenuItems({
           <MenuSub>
             <MenuSubTrigger>
               <CircleDashed aria-hidden />
-              Status
+              {tr("Status")}
             </MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup
@@ -423,7 +429,7 @@ function ItemMenuItems({
           <MenuSub>
             <MenuSubTrigger>
               <UserRound aria-hidden />
-              Assignee
+              {tr("Assignee")}
             </MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup
@@ -433,10 +439,10 @@ function ItemMenuItems({
                   if (assigneeId !== item.assigneeId) update({ assigneeId });
                 }}
               >
-                <MenuRadioItem value="none">Unassigned</MenuRadioItem>
+                <MenuRadioItem value="none">{tr("Unassigned")}</MenuRadioItem>
                 {people.map((m) => (
                   <MenuRadioItem key={m.id} value={m.id}>
-                    {m.id === userId ? `${m.name} (you)` : m.name}
+                    {m.id === userId ? `${m.name} ${tr("(you)")}` : m.name}
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
@@ -445,13 +451,13 @@ function ItemMenuItems({
           {item.assigneeId !== userId && (
             <MenuItem onSelect={() => update({ assigneeId: userId })}>
               <UserRoundCheck aria-hidden />
-              Assign to me
+              {tr("Assign to me")}
             </MenuItem>
           )}
           <MenuSub>
             <MenuSubTrigger>
               <SignalHigh aria-hidden />
-              Priority
+              {tr("Priority")}
             </MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup
@@ -463,7 +469,7 @@ function ItemMenuItems({
                 {priorityOrder.map((p) => (
                   <MenuRadioItem key={p} value={p}>
                     <PriorityIcon priority={p} />
-                    {priorityMeta[p].label}
+                    {tr(priorityMeta[p].label)}
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
@@ -473,7 +479,9 @@ function ItemMenuItems({
             <MenuSub>
               <MenuSubTrigger>
                 <Repeat aria-hidden />
-                {project.iterationMode === "automatic" ? "Cycle" : "Sprint"}
+                {project.iterationMode === "automatic"
+                  ? tr("Cycle")
+                  : tr("Sprint")}
               </MenuSubTrigger>
               <MenuSubContent>
                 <MenuRadioGroup
@@ -498,15 +506,15 @@ function ItemMenuItems({
             <MenuSub>
               <MenuSubTrigger>
                 <ArrowDownUp aria-hidden />
-                Move
+                {tr("Move")}
               </MenuSubTrigger>
               <MenuSubContent>
                 {(
                   [
-                    ["top", "Move to top"],
-                    ["up", "Move up"],
-                    ["down", "Move down"],
-                    ["bottom", "Move to bottom"],
+                    ["top", tr("Move to top")],
+                    ["up", tr("Move up")],
+                    ["down", tr("Move down")],
+                    ["bottom", tr("Move to bottom")],
                   ] as const
                 ).map(([to, text]) => (
                   <MenuItem
@@ -527,9 +535,9 @@ function ItemMenuItems({
           <MenuSeparator />
         </>
       )}
-      <MenuItem onSelect={() => copy(key, `${key} copied`)}>
+      <MenuItem onSelect={() => copy(key, tr("{key} copied", { key }))}>
         <Hash aria-hidden />
-        Copy ID
+        {tr("Copy ID")}
       </MenuItem>
       {project && (
         <MenuItem
@@ -539,12 +547,12 @@ function ItemMenuItems({
                 paths.item(organization.slug, project.key, key),
                 location.origin,
               ).href,
-              "Link copied",
+              tr("Link copied"),
             )
           }
         >
           <Link2 aria-hidden />
-          Copy link
+          {tr("Copy link")}
         </MenuItem>
       )}
       {canStartAgent && (
@@ -557,7 +565,7 @@ function ItemMenuItems({
           }}
         >
           <Bot aria-hidden />
-          Start agent…
+          {tr("Start agent…")}
         </MenuItem>
       )}
       {canChange && (
@@ -569,7 +577,7 @@ function ItemMenuItems({
             ) : (
               <Archive aria-hidden />
             )}
-            {item.archivedAt ? "Restore" : "Archive"}
+            {item.archivedAt ? tr("Restore") : tr("Archive")}
           </MenuItem>
         </>
       )}
@@ -654,7 +662,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
           <MenuSub>
             <MenuSubTrigger disabled={disabled}>
               <CircleDashed aria-hidden />
-              Status
+              {tr("Status")}
             </MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup
@@ -664,7 +672,9 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
                     active,
                     {
                       type: "status",
-                      label: delivery.statuses.get(statusId)?.name ?? "status",
+                      label:
+                        delivery.statuses.get(statusId)?.name ??
+                        tr("Unknown status"),
                     },
                     update({ statusId }),
                   )
@@ -682,7 +692,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
           <MenuSub>
             <MenuSubTrigger disabled={disabled}>
               <UserRound aria-hidden />
-              Assignee
+              {tr("Assignee")}
             </MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup
@@ -701,10 +711,10 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
                   );
                 }}
               >
-                <MenuRadioItem value="none">Unassigned</MenuRadioItem>
+                <MenuRadioItem value="none">{tr("Unassigned")}</MenuRadioItem>
                 {people.map((m) => (
                   <MenuRadioItem key={m.id} value={m.id}>
-                    {m.id === userId ? `${m.name} (you)` : m.name}
+                    {m.id === userId ? `${m.name} ${tr("(you)")}` : m.name}
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
@@ -713,7 +723,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
           <MenuSub>
             <MenuSubTrigger disabled={disabled}>
               <SignalHigh aria-hidden />
-              Priority
+              {tr("Priority")}
             </MenuSubTrigger>
             <MenuSubContent>
               <MenuRadioGroup
@@ -723,8 +733,9 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
                     active,
                     {
                       type: "priority",
-                      label:
+                      label: tr(
                         priorityMeta[priority as WorkItem["priority"]].label,
+                      ),
                     },
                     update({ priority: priority as WorkItem["priority"] }),
                   )
@@ -733,7 +744,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
                 {priorityOrder.map((p) => (
                   <MenuRadioItem key={p} value={p}>
                     <PriorityIcon priority={p} />
-                    {priorityMeta[p].label}
+                    {tr(priorityMeta[p].label)}
                   </MenuRadioItem>
                 ))}
               </MenuRadioGroup>
@@ -762,7 +773,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
                         label: iteration
                           ? iterationLabel(iteration, project.iterationMode)
                           : null,
-                        noun: iterationTitle.toLowerCase(),
+                        mode: project.iterationMode,
                       },
                       update({ iterationId }),
                     );
@@ -790,7 +801,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
             }
           >
             <Archive aria-hidden />
-            Archive
+            {tr("Archive")}
           </MenuItem>
         </>
       )}
@@ -806,7 +817,7 @@ function SelectionMenuItems({ selection }: { selection: ItemMenuSelection }) {
           }
         >
           <ArchiveRestore aria-hidden />
-          Restore
+          {tr("Restore")}
         </MenuItem>
       )}
     </>

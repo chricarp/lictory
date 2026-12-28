@@ -101,6 +101,7 @@ import type {
   RecoveredDraft,
 } from "@lictory/platform/components/spaces/editor/recovery";
 import "@lictory/platform/components/editor/document.css";
+import { tr, trServer, errorText } from "@lictory/core/i18n/text";
 
 // The live draft of a specification line
 // (docs/internals/specification-drafts.md): everyone allowed to edit the
@@ -116,8 +117,9 @@ export type LiveSpecificationLine = {
   // The line's head: what the draft's saved state is.
   headTitle: string;
   headMarkdown: string;
-  // "revision 3", "the latest commit": what the draft is based on.
-  basedOn: string;
+  // The revision the draft is based on; none on a branch, whose drafts are
+  // based on its latest version.
+  revision?: number;
   isMain: boolean;
   branchName?: string;
 };
@@ -269,7 +271,7 @@ export default function LiveSpecificationDraft(props: LiveSpecificationProps) {
   if (!session)
     return (
       <p aria-busy="true" className="text-xs text-muted-foreground">
-        Opening the live draft…
+        {tr("Opening the live draft…")}
       </p>
     );
   return (
@@ -353,14 +355,17 @@ function SourceConflict({
     >
       <p>
         <span className="font-medium">
-          Someone changed{" "}
-          {conflicts.length === 1
-            ? "this part"
-            : `these ${conflicts.length} parts`}{" "}
-          while you edited the Markdown.
+          {tr(
+            {
+              one: "Someone changed this part while you edited the Markdown.",
+              other:
+                "Someone changed these {count} parts while you edited the Markdown.",
+            },
+            { count: conflicts.length },
+          )}
         </span>{" "}
         <span className="text-muted-foreground">
-          Keep theirs (left) or yours (right).
+          {tr("Keep theirs (left) or yours (right).")}
         </span>
       </p>
       {conflicts.map((c, i) => (
@@ -372,17 +377,17 @@ function SourceConflict({
       ))}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" onClick={() => onChoose("mine")}>
-          Keep my version
+          {tr("Keep my version")}
         </Button>
         <Button
           size="sm"
           variant="secondary"
           onClick={() => onChoose("theirs")}
         >
-          Keep their version
+          {tr("Keep their version")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onKeepEditing}>
-          Keep editing Markdown
+          {tr("Keep editing Markdown")}
         </Button>
         <Button
           size="sm"
@@ -390,7 +395,7 @@ function SourceConflict({
           className="ml-auto"
           onClick={onDiscard}
         >
-          Discard my Markdown edits
+          {tr("Discard my Markdown edits")}
         </Button>
       </div>
     </div>
@@ -666,9 +671,8 @@ function DraftEditor({
       void insertFiles(editor, files, context, at)
         .catch((e: unknown) =>
           toast({
-            title: "The file was not added",
-            description:
-              e instanceof Error ? e.message : "The upload failed. Try again.",
+            title: tr("The file was not added"),
+            description: errorText(e, tr("The upload failed. Try again.")),
             type: "error",
           }),
         )
@@ -700,12 +704,12 @@ function DraftEditor({
         Placeholder.configure({
           placeholder:
             placeholder ??
-            "Write, or type / for blocks, # for a work item, [[ for a page",
+            tr("Write, or type / for blocks, # for a work item, [[ for a page"),
         }),
         suggestionExtension("slashMenu", {
           char: "/",
-          title: "Insert",
-          empty: "No matching blocks",
+          title: tr("Insert"),
+          empty: tr("No matching blocks"),
           store: menus.slash,
           items: (query) =>
             slashItems(query, {
@@ -718,8 +722,8 @@ function DraftEditor({
         }),
         suggestionExtension("workItemMenu", {
           char: "#",
-          title: "Work items",
-          empty: "No matching work items",
+          title: tr("Work items"),
+          empty: tr("No matching work items"),
           store: menus.items,
           items: (query) =>
             workItemItems(query, data.get().references.items(data.get().place)),
@@ -727,8 +731,8 @@ function DraftEditor({
         suggestionExtension("pageMenu", {
           char: "[[",
           allowSpaces: true,
-          title: "Pages",
-          empty: "No matching pages",
+          title: tr("Pages"),
+          empty: tr("No matching pages"),
           store: menus.pages,
           items: (query) =>
             pageItems(query, data.get().references.pages(data.get().place)),
@@ -950,7 +954,9 @@ function DraftEditor({
     async (build) => {
       if (applySource() === "conflict")
         throw new Error(
-          "Your Markdown overlaps someone else’s changes. Choose which to keep, then save again.",
+          tr(
+            "Your Markdown overlaps someone else’s changes. Choose which to keep, then save again.",
+          ),
         );
       await session.saved();
       const expectedSequence = await session.latestSequence();
@@ -960,7 +966,7 @@ function DraftEditor({
       } catch (e) {
         if (
           e instanceof MutationRejected &&
-          /^nothing to (save|commit)/i.test(e.message)
+          /^nothing to (save|commit)/i.test(e.details.message)
         )
           return "nothing";
         throw e;
@@ -1026,32 +1032,40 @@ function DraftEditor({
         <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
           <span aria-hidden className="size-1.5 rounded-full bg-primary" />
           {line.isMain
-            ? "Live draft"
-            : `Draft of ${line.branchName ?? "this change"}`}
+            ? tr("Live draft")
+            : line.branchName
+              ? tr("Draft of {name}", { name: line.branchName })
+              : tr("Draft of this change")}
         </span>
         <span aria-hidden>·</span>
-        <span>based on {line.basedOn}</span>
+        <span>
+          {line.revision === undefined
+            ? tr("based on the latest version")
+            : tr("based on revision {number}", { number: line.revision })}
+        </span>
         <span aria-hidden>·</span>
         <SaveIndicator
           id={stateId}
           snapshot={snapshot}
           uploading={uploading}
-          savedLabel="Draft saved"
-          savedTitle="Stored in the shared draft"
+          savedLabel={tr("Draft saved")}
+          savedTitle={tr("Stored in the shared draft")}
         />
         <span aria-hidden>·</span>
         {/* Unsaved edits are the normal state of writing, not a warning:
             plain text, so the status card keeps the only accent. */}
         <span className={cn(uncommitted && "text-foreground")}>
           {sourceDirty
-            ? "Markdown not applied yet"
+            ? tr("Markdown not applied yet")
             : uncommitted
               ? line.isMain
-                ? "Not saved as a revision yet"
-                : "Not saved as a version yet"
+                ? tr("Not saved as a revision yet")
+                : tr("Not saved as a version yet")
               : line.isMain
-                ? `Same as ${line.basedOn}`
-                : "Every edit is in a version"}
+                ? tr("Same as revision {number}", {
+                    number: line.revision ?? 1,
+                  })
+                : tr("Every edit is in a version")}
         </span>
         <Editors peers={snapshot.peers} />
       </div>
@@ -1067,7 +1081,7 @@ function DraftEditor({
           role="status"
           className="rounded-lg bg-muted px-3 py-2 text-[13px] text-muted-foreground"
         >
-          This draft was replaced. Opening the current draft…
+          {tr("This draft was replaced. Opening the current draft…")}
         </p>
       )}
       {state.kind === "failed" && (
@@ -1080,9 +1094,11 @@ function DraftEditor({
         >
           <CircleAlert className="size-4 shrink-0 text-warning" aria-hidden />
           <p className="min-w-0 flex-1 basis-60">
-            <span className="font-medium">Live editing is unavailable.</span>{" "}
+            <span className="font-medium">
+              {tr("Live editing is unavailable.")}
+            </span>{" "}
             <span className="text-muted-foreground">
-              The collaboration service cannot be reached.
+              {tr("The collaboration service cannot be reached.")}
             </span>
           </p>
           <Button
@@ -1090,13 +1106,13 @@ function DraftEditor({
             variant="secondary"
             onClick={() => location.reload()}
           >
-            <RefreshCw className="size-3.5" aria-hidden /> Retry
+            <RefreshCw className="size-3.5" aria-hidden /> {tr("Retry")}
           </Button>
         </div>
       )}
       {view === "changes" && sourceDirty && (
         <p className="text-[13px] text-muted-foreground">
-          Switch back to formatted text to see your Markdown edits here.
+          {tr("Switch back to formatted text to see your Markdown edits here.")}
         </p>
       )}
       {view === "changes" ? (
@@ -1104,7 +1120,7 @@ function DraftEditor({
           <RevisionDiff before={line.headMarkdown} after={markdown()} />
         ) : (
           <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-            No uncommitted edits
+            {tr("No uncommitted edits")}
           </p>
         )
       ) : (
@@ -1119,7 +1135,7 @@ function DraftEditor({
               <Toolbar
                 editor={editor}
                 disabled={!editable}
-                label={`${label} formatting`}
+                label={tr("{label} formatting", { label })}
                 onFile={fileContext ? pickFile : undefined}
                 onDecision={
                   references.organizationId
@@ -1149,7 +1165,7 @@ function DraftEditor({
               onValueChange={(text) => {
                 setSource((edit) => (edit ? { ...edit, text } : edit));
               }}
-              aria-label={`${label} (Markdown)`}
+              aria-label={tr("{label} (Markdown)", { label })}
               spellCheck
               disabled={!editable}
               style={{ minHeight }}
@@ -1172,7 +1188,7 @@ function DraftEditor({
               className="flex items-center gap-1.5 px-3 pb-2 text-xs text-muted-foreground"
             >
               <Loader className="size-3.5 animate-spin" aria-hidden />{" "}
-              Uploading…
+              {tr("Uploading…")}
             </p>
           )}
         </div>
@@ -1246,7 +1262,7 @@ function RecoveredText({
           <section
             key={entry.id}
             role="status"
-            aria-label="Unsaved text kept on this device"
+            aria-label={tr("Unsaved text kept on this device")}
             className="flex flex-wrap items-start gap-3 rounded-lg bg-muted px-3 py-2 text-[13px]"
           >
             <CircleAlert
@@ -1256,20 +1272,29 @@ function RecoveredText({
             <div className="min-w-0 flex-1 basis-60">
               <p className="font-medium">
                 {entry.id.startsWith(SOURCE_ENTRY)
-                  ? "Markdown you edited as text was not applied to the draft. Your text is kept on this device."
+                  ? tr(
+                      "Markdown you edited as text was not applied to the draft. Your text is kept on this device.",
+                    )
                   : entry.documentName === LEGACY_DOCUMENT
-                    ? "Edits from before live editing are kept on this device."
+                    ? tr(
+                        "Edits from before live editing are kept on this device.",
+                      )
                     : entry.documentName !== documentName
-                      ? "This draft was replaced while you had changes it did not keep. Your text is kept on this device."
-                      : "The editor closed before some of your changes reached the shared draft. Your text is kept on this device."}
+                      ? tr(
+                          "This draft was replaced while you had changes it did not keep. Your text is kept on this device.",
+                        )
+                      : tr(
+                          "The editor closed before some of your changes reached the shared draft. Your text is kept on this device.",
+                        )}
               </p>
               <p className="mt-1 line-clamp-3 break-words whitespace-pre-wrap text-muted-foreground">
                 {text}
               </p>
               {tooLarge && (
                 <p className="mt-1 text-muted-foreground">
-                  It is too large to insert at once. Copy it and paste it in
-                  smaller parts.
+                  {tr(
+                    "It is too large to insert at once. Copy it and paste it in smaller parts.",
+                  )}
                 </p>
               )}
             </div>
@@ -1279,17 +1304,17 @@ function RecoveredText({
                 variant="secondary"
                 onClick={() => {
                   void navigator.clipboard?.writeText(text).then(
-                    () => toast({ title: "Text copied", type: "success" }),
+                    () => toast({ title: tr("Text copied"), type: "success" }),
                     () =>
                       toast({
-                        title: "The text could not be copied",
-                        description: "Select and copy it by hand.",
+                        title: tr("The text could not be copied"),
+                        description: tr("Select and copy it by hand."),
                         type: "error",
                       }),
                   );
                 }}
               >
-                <Copy className="size-3.5" aria-hidden /> Copy text
+                <Copy className="size-3.5" aria-hidden /> {tr("Copy text")}
               </Button>
               {blocks && !tooLarge && (
                 <Button
@@ -1305,7 +1330,8 @@ function RecoveredText({
                     if (inserted) store.remove(entry.id);
                   }}
                 >
-                  <ListPlus className="size-3.5" aria-hidden /> Insert at end
+                  <ListPlus className="size-3.5" aria-hidden />{" "}
+                  {tr("Insert at end")}
                 </Button>
               )}
               <Button
@@ -1313,7 +1339,7 @@ function RecoveredText({
                 variant="ghost"
                 onClick={() => store.remove(entry.id)}
               >
-                <X className="size-3.5" aria-hidden /> Discard
+                <X className="size-3.5" aria-hidden /> {tr("Discard")}
               </Button>
             </div>
           </section>
@@ -1338,19 +1364,19 @@ function ClosedNotice({
       <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden />
       <p className="min-w-0 flex-1 basis-60 font-medium">
         {snapshot.closed
-          ? SPECIFICATION_CLOSE_REASONS[snapshot.closed]
-          : "The live draft closed."}
+          ? trServer(SPECIFICATION_CLOSE_REASONS[snapshot.closed])
+          : tr("The live draft closed.")}
       </p>
       {snapshot.closed === "signedOut" ? (
         <a
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
           className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
         >
-          Sign in
+          {tr("Sign in")}
         </a>
       ) : (
         <Button size="sm" variant="secondary" onClick={onClose}>
-          Back to the specification
+          {tr("Back to the specification")}
         </Button>
       )}
     </div>

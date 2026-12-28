@@ -28,6 +28,7 @@ import {
   originLink,
   useLifecycleQueues,
 } from "@lictory/platform/components/items/queues";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 type ListPanel = {
   collapsed: boolean;
@@ -49,7 +50,7 @@ export function WorkItemListToggle() {
   const panel = useContext(ListPanelContext);
   if (!panel) return null;
   const hidden = panel.collapsed || panel.aside;
-  const label = hidden ? "Show work item list" : "Hide work item list";
+  const label = hidden ? tr("Show work item list") : tr("Hide work item list");
   return (
     <Button
       variant="ghost"
@@ -69,7 +70,7 @@ export function WorkItemListToggle() {
 // A quarter of the frame by default, so titles stay readable wherever it fits.
 const listPane: PaneSpec = {
   pane: "work-item-list",
-  label: "work item list",
+  label: msg("work item list"),
   edge: "end",
   min: 240,
   max: 560,
@@ -214,12 +215,12 @@ export function SplitView({ children }: { children: ReactNode }) {
               }
               createLabel={
                 origin === "proposals" || origin === "refinement"
-                  ? "New proposal"
+                  ? tr("New proposal")
                   : organization.parts.work
-                    ? "New item"
-                    : "New task"
+                    ? tr("New item")
+                    : tr("New task")
               }
-              emptyTitle="Nothing else here"
+              emptyTitle={tr("Nothing else here")}
               groupBy={
                 origin
                   ? "refinement"

@@ -46,7 +46,6 @@ import { track } from "@lictory/core/lib/analytics/client";
 import {
   identifier,
   enabledTypes,
-  refinementMeta,
   typeOf,
   type Project,
 } from "@lictory/core/lib/work-items";
@@ -175,6 +174,8 @@ import {
   LittoConcerns,
   LittoLauncher,
 } from "@lictory/platform/components/intelligence/dock/launcher";
+import { msg, tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export type DetailMode =
   | { kind: "read" }
@@ -599,8 +600,8 @@ export function ItemDetail({
     item.refinementState !== "ready" &&
     project.readinessPolicy !== "off"
       ? project.readinessPolicy === "block"
-        ? "Blocked until the specification is ready"
-        : "Specification not ready yet"
+        ? tr("Blocked until the specification is ready")
+        : tr("Specification not ready yet")
       : undefined;
   // Without the "change properties" capability the panel is informative only;
   // the server rejects the command regardless of what the UI renders.
@@ -611,7 +612,7 @@ export function ItemDetail({
   );
   const properties = (
     <div className="space-y-1">
-      <Property label="Status">
+      <Property label={tr("Status")}>
         <IssueStatus
           projectId={item.projectId}
           statusId={item.statusId}
@@ -620,7 +621,7 @@ export function ItemDetail({
         />
       </Property>
       {type.hasSpecification && item.refinementState && (
-        <Property label="Refinement">
+        <Property label={tr("Refinement")}>
           <RefinementStatus
             state={item.refinementState}
             onChange={
@@ -630,22 +631,28 @@ export function ItemDetail({
             }
             readyHint={
               item.refinementState === "ready"
-                ? "Every readiness check passes"
+                ? tr("Every readiness check passes")
                 : failing.length
-                  ? `${refinementMeta.ready.label} when ${failing.length} failing check${failing.length > 1 ? "s pass" : " passes"}`
+                  ? tr(
+                      {
+                        one: "Ready when {count} failing check passes",
+                        other: "Ready when {count} failing checks pass",
+                      },
+                      { count: failing.length },
+                    )
                   : undefined
             }
           />
         </Property>
       )}
-      <Property label="Type">
+      <Property label={tr("Type")}>
         <TypePicker
           item={item}
           onChange={canChange ? (typeId) => update({ typeId }) : undefined}
         />
       </Property>
       {parts.work && (
-        <Property label="Team">
+        <Property label={tr("Team")}>
           <TeamPicker
             projectId={item.projectId}
             teamId={item.teamId}
@@ -655,7 +662,9 @@ export function ItemDetail({
       )}
       {parts.work && project.iterationMode !== "off" && (
         <Property
-          label={project.iterationMode === "automatic" ? "Cycle" : "Sprint"}
+          label={
+            project.iterationMode === "automatic" ? tr("Cycle") : tr("Sprint")
+          }
         >
           <IterationPicker
             item={item}
@@ -666,7 +675,7 @@ export function ItemDetail({
         </Property>
       )}
       {parts.work && project.estimateScale !== "none" && (
-        <Property label="Estimate">
+        <Property label={tr("Estimate")}>
           <EstimatePicker
             item={item}
             onChange={
@@ -675,13 +684,13 @@ export function ItemDetail({
           />
         </Property>
       )}
-      <Property label="Priority">
+      <Property label={tr("Priority")}>
         <IssuePriority
           priority={item.priority}
           onChange={canChange ? (priority) => update({ priority }) : undefined}
         />
       </Property>
-      <Property label="Assignee">
+      <Property label={tr("Assignee")}>
         <OwnerField
           itemId={item.id}
           projectId={item.projectId}
@@ -696,7 +705,7 @@ export function ItemDetail({
           enabledTypes(workspace.delivery, item.projectId).some(
             (candidate) => candidate.level > type.level,
           ))) && (
-        <Property label="Parent">
+        <Property label={trc("property", "Parent")}>
           {canChange ? (
             <ParentPicker
               parentId={item.parentId}
@@ -709,13 +718,13 @@ export function ItemDetail({
             <span className="truncate px-1.5 text-[13px]">
               {parent
                 ? `${identifier(project, parent.number)} ${parent.title}`
-                : "No parent"}
+                : tr("No parent")}
             </span>
           )}
         </Property>
       )}
       {parts.work && (
-        <Property label="Milestone">
+        <Property label={tr("Milestone")}>
           {canChange ? (
             <MilestonePicker
               projectId={item.projectId}
@@ -726,12 +735,12 @@ export function ItemDetail({
             <MilestoneBadge milestone={milestone} />
           ) : (
             <span className="px-1.5 text-[13px] text-muted-foreground">
-              None
+              {tr("None")}
             </span>
           )}
         </Property>
       )}
-      <Property label="Labels">
+      <Property label={tr("Labels")}>
         {canChange ? (
           <LabelPicker
             projectId={item.projectId}
@@ -745,7 +754,9 @@ export function ItemDetail({
             ))}
           </div>
         ) : (
-          <span className="px-1.5 text-[13px] text-muted-foreground">None</span>
+          <span className="px-1.5 text-[13px] text-muted-foreground">
+            {tr("None")}
+          </span>
         )}
       </Property>
     </div>
@@ -768,12 +779,12 @@ export function ItemDetail({
       (item.committedRevisionId !== null && (ctx.current?.number ?? 1) > 1));
   // Who works on it, once an agent of ours does, is the header's to say.
   const claimHere = work.enabled && parts.work && !work.conversation;
-  const details = ctx.reviewable ? "Review & details" : "Details";
+  const details = ctx.reviewable ? tr("Review & details") : tr("Details");
   // Properties lead, readiness follows, then the review and the rest.
   const panel = (
     <div className="space-y-6 p-4">
       <section>
-        <SectionLabel className="mb-2">Properties</SectionLabel>
+        <SectionLabel className="mb-2">{tr("Properties")}</SectionLabel>
         {properties}
       </section>
       {/* Who may take it and the evidence that it is done sit beside
@@ -817,7 +828,7 @@ export function ItemDetail({
               )}
               <WorkItemListToggle />
               <nav
-                aria-label="Breadcrumb"
+                aria-label={tr("Breadcrumb")}
                 className="flex min-w-0 items-center gap-1 text-muted-foreground"
               >
                 <Link
@@ -854,7 +865,7 @@ export function ItemDetail({
               </nav>
               {/* The header below says it too, where there is one. */}
               {item.archivedAt && (!work.enabled || focusScreen) && (
-                <Badge tone="warning">Archived</Badge>
+                <Badge tone="warning">{tr("Archived")}</Badge>
               )}
               {!pendingCreate && <Presence itemId={item.id} />}
               <div className="ml-auto flex items-center gap-1">
@@ -881,20 +892,22 @@ export function ItemDetail({
                     onClick={() => setMode({ kind: "read" })}
                   >
                     <X className="size-3.5" aria-hidden />
-                    <span className="max-sm:sr-only">Close history</span>
+                    <span className="max-sm:sr-only">
+                      {tr("Close history")}
+                    </span>
                   </Button>
                 ) : (
                   compareRevisions && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      title="Compare revisions"
+                      title={tr("Compare revisions")}
                       className="max-sm:hidden"
                       onClick={compareRevisions}
                     >
                       <GitCompareArrows className="size-3.5" />
                       <span className="max-sm:sr-only @max-[62rem]/frame:sr-only">
-                        Compare revisions
+                        {tr("Compare revisions")}
                       </span>
                     </Button>
                   )
@@ -915,7 +928,7 @@ export function ItemDetail({
                       {...props}
                       variant="ghost"
                       size="icon"
-                      aria-label="More actions"
+                      aria-label={tr("More actions")}
                     >
                       <MoreHorizontal className="size-4" />
                     </Button>
@@ -934,11 +947,14 @@ export function ItemDetail({
                             aria-hidden
                           />
                           <span className="min-w-0 truncate">
-                            Parent ·{" "}
-                            <span className="font-mono text-xs">
-                              {identifier(project, parent.number)}
-                            </span>{" "}
-                            {parent.title}
+                            {rich("Parent · {key} {title}", {
+                              key: (
+                                <span className="font-mono text-xs">
+                                  {identifier(project, parent.number)}
+                                </span>
+                              ),
+                              title: parent.title,
+                            })}
                           </span>
                         </DropdownItem>
                       )}
@@ -954,7 +970,7 @@ export function ItemDetail({
                             className="size-3.5 text-muted-foreground"
                             aria-hidden
                           />
-                          Compare revisions
+                          {tr("Compare revisions")}
                         </DropdownItem>
                       )}
                       {!pendingCreate && (
@@ -975,14 +991,14 @@ export function ItemDetail({
                         }}
                       >
                         <Link2 className="size-3.5 text-muted-foreground" />{" "}
-                        Copy link
+                        {tr("Copy link")}
                       </DropdownItem>
                       <DropdownItem
                         disabled={!ctx.capabilities.changeProperties}
                         title={
                           ctx.capabilities.changeProperties
                             ? undefined
-                            : "Your roles cannot archive or restore items."
+                            : tr("Your roles cannot archive or restore items.")
                         }
                         onClick={() => {
                           close();
@@ -998,7 +1014,7 @@ export function ItemDetail({
                         ) : (
                           <Archive className="size-3.5 text-muted-foreground" />
                         )}
-                        {item.archivedAt ? "Restore" : "Archive"}
+                        {item.archivedAt ? tr("Restore") : tr("Archive")}
                       </DropdownItem>
                     </div>
                   )}
@@ -1171,8 +1187,9 @@ export function ItemDetail({
                             {/* Named like the item's other screens (branches, a
                           pull request); the tabs below say it visibly. */}
                             <ItemScreenTitle className="sr-only">
-                              Version history of{" "}
-                              {identifier(project, item.number)}
+                              {tr("Version history of {key}", {
+                                key: identifier(project, item.number),
+                              })}
                             </ItemScreenTitle>
                             <HistoryNav
                               current="versions"
@@ -1234,7 +1251,7 @@ export function ItemDetail({
                           {parts.work && !ctx.reviewable && (
                             <section
                               id="item-comments"
-                              aria-label="Discussions"
+                              aria-label={tr("Discussions")}
                               className="mt-10 scroll-mt-4"
                             >
                               <Discussions
@@ -1245,7 +1262,7 @@ export function ItemDetail({
                           )}
                           <section
                             data-item-breakdown
-                            aria-label="Breakdown"
+                            aria-label={tr("Breakdown")}
                             className="mt-10 scroll-mt-4"
                           >
                             <Breakdown onNavigate={setMode} />
@@ -1284,7 +1301,7 @@ export function ItemDetail({
                                 )
                               ) : (
                                 <DiscussionSheet
-                                  label="Discussions"
+                                  label={tr("Discussions")}
                                   onClose={() =>
                                     discussions.setPanelOpen(false)
                                   }
@@ -1323,7 +1340,7 @@ export function ItemDetail({
                       {/* Room for the Intelligence dock at the bottom. */}
                       <section className="mt-10 mb-24">
                         <Activity
-                          title={work.enabled ? "History" : undefined}
+                          title={work.enabled ? tr("History") : undefined}
                         />
                       </section>
                     </div>
@@ -1340,7 +1357,7 @@ export function ItemDetail({
                         ref={discussionsRef}
                         id="item-discussions"
                         data-discussions
-                        aria-label="Discussions"
+                        aria-label={tr("Discussions")}
                         // While dragging, the resizer writes --pane-w itself; this
                         // value is where the drag starts and what it settles to.
                         style={
@@ -1366,7 +1383,7 @@ export function ItemDetail({
                       <aside
                         id={rail.pane.id}
                         ref={attachMeasuredRail}
-                        aria-label="Details"
+                        aria-label={tr("Details")}
                         style={rail.pane.style}
                         data-desktop-item-panel
                         className={cn(
@@ -1406,7 +1423,7 @@ export function ItemDetail({
                           {details}
                         </DrawerTitle>
                         <DrawerClose
-                          aria-label="Close details"
+                          aria-label={tr("Close details")}
                           className="grid size-8 place-items-center rounded-md bg-transparent text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
                         >
                           <X className="size-4" aria-hidden />
@@ -1448,7 +1465,7 @@ const ROOMY = 640;
 // the text keeps its readable minimum.
 const discussionsPaneSpec: PaneSpec = {
   pane: "discussions",
-  label: "discussions",
+  label: msg("discussions"),
   edge: "start",
   min: DISCUSSIONS_WIDTH,
   max: 640,
@@ -1461,7 +1478,7 @@ const discussionsPaneSpec: PaneSpec = {
 // Review & details beside the document: 18rem, 20rem on large frames.
 const railPane: PaneSpec = {
   pane: "review-rail",
-  label: "review and details",
+  label: msg("review and details"),
   edge: "start",
   min: 256,
   max: 560,
@@ -1503,11 +1520,17 @@ function ChangedSince({
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-[13px]">
       <GitCompareArrows className="size-4 text-primary" />
       <span>
-        Changed since you last looked: revision {changed.from.number} →{" "}
-        {changed.to.number}
-        {" · "}
-        <span className="text-success">+{changed.added}</span>{" "}
-        <span className="text-destructive">−{changed.removed}</span> lines
+        {rich(
+          "Changed since you last looked: revision {from} → {to} · {added} {removed} lines",
+          {
+            from: changed.from.number,
+            to: changed.to.number,
+            added: <span className="text-success">+{changed.added}</span>,
+            removed: (
+              <span className="text-destructive">−{changed.removed}</span>
+            ),
+          },
+        )}
       </span>
       <Button
         size="sm"
@@ -1515,7 +1538,7 @@ function ChangedSince({
         className="ml-auto"
         onClick={onShow}
       >
-        View changes
+        {tr("View changes")}
       </Button>
     </div>
   );

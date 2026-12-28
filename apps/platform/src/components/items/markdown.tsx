@@ -17,6 +17,7 @@ import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { cn } from "@lictory/core/lib/utils";
 import { ReferenceChip } from "@lictory/platform/components/references/chips";
 import { AppLink } from "@lictory/platform/components/references/app-link";
+import { tr } from "@lictory/core/i18n/text";
 
 function textContent(value: ReactNode): string {
   return Children.toArray(value)
@@ -219,7 +220,7 @@ const components: Components = {
         checked={Boolean(checked)}
         disabled={disabled}
         readOnly
-        aria-label={checked ? "Done" : "Not done"}
+        aria-label={checked ? tr("Done") : tr("Not done")}
       />
     ) : null,
   // Strikethrough reads muted; words a diff marks as removed keep their
@@ -253,7 +254,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         <span>{language ?? "text"}</span>
         <button
           type="button"
-          aria-label={copied ? "Copied" : "Copy code"}
+          aria-label={copied ? tr("Copied") : tr("Copy code")}
           onClick={() => {
             void navigator.clipboard.writeText(text).then(() => {
               setCopied(true);
@@ -267,7 +268,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
           ) : (
             <Copy className="size-3" aria-hidden />
           )}
-          {copied ? "Copied" : "Copy"}
+          {copied ? tr("Copied") : tr("Copy")}
         </button>
       </div>
       <pre className="overflow-x-auto p-3 font-mono text-[12.5px] leading-6">
@@ -329,7 +330,7 @@ function remarkLegacyPageLinks() {
         out.push({
           type: "link",
           url: `page:${match[1]}`,
-          children: [{ type: "text", value: "Linked page" }],
+          children: [{ type: "text", value: tr("Linked page") }],
         });
         last = match.index + match[0].length;
       }

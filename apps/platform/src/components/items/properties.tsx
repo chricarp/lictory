@@ -12,6 +12,7 @@ import {
 import type { WorkItemPriority } from "@lictory/core/contracts/protocol";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 export function IssuePriority({
   priority,
@@ -25,14 +26,14 @@ export function IssuePriority({
   const content = (
     <>
       <PriorityIcon priority={priority} />
-      {!compact && <span>{priorityMeta[priority].label}</span>}
+      {!compact && <span>{tr(priorityMeta[priority].label)}</span>}
     </>
   );
   if (!onChange)
     return (
       <span
         className="inline-flex items-center gap-1.5 text-[13px]"
-        title={priorityMeta[priority].label}
+        title={tr(priorityMeta[priority].label)}
       >
         {content}
       </span>
@@ -44,7 +45,9 @@ export function IssuePriority({
         <button
           {...props}
 
-          aria-label={`Priority: ${priorityMeta[priority].label}`}
+          aria-label={tr("Priority: {label}", {
+            label: tr(priorityMeta[priority].label),
+          })}
           className={cn(
             "inline-flex h-7 items-center gap-1.5 rounded-md text-[13px] focus-ring outline-none hover:bg-muted",
             compact ? "w-7 justify-center" : "px-1.5",
@@ -55,10 +58,10 @@ export function IssuePriority({
       )}
     >
       <Picker
-        title="Set priority"
+        title={tr("Set priority")}
         options={priorityOrder.map((p) => ({
           value: p,
-          label: priorityMeta[p].label,
+          label: tr(priorityMeta[p].label),
           icon: <PriorityIcon priority={p} />,
         }))}
         value={priority}

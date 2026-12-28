@@ -2,6 +2,7 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@lictory/core/lib/utils";
 import { identifier, type Project } from "@lictory/core/lib/work-items";
+import { tr } from "@lictory/core/i18n/text";
 
 export function IssueIdentifier({
   project,
@@ -30,7 +31,7 @@ export function IssueIdentifier({
   return (
     <button
       type="button"
-      title="Copy identifier"
+      title={tr("Copy identifier")}
       onClick={async () => {
         await navigator.clipboard?.writeText(id);
         setCopied(true);

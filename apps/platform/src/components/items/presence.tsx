@@ -7,6 +7,7 @@ import {
 } from "@lictory/platform/data/signals";
 import { Avatar } from "@lictory/ui/primitives";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // "Anna and Marco are viewing this Story." Best-effort and ephemeral: it never
 // affects correctness, and disappears when heartbeats stop.
@@ -37,10 +38,16 @@ export function Presence({ itemId }: { itemId: string }) {
   const names = viewers.map((id) => memberName(id));
   const text =
     names.length === 1
-      ? `${names[0]} is viewing`
+      ? tr("{name} is viewing", { name: names[0]! })
       : names.length === 2
-        ? `${names[0]} and ${names[1]} are viewing`
-        : `${names[0]} and ${names.length - 1} others are viewing`;
+        ? tr("{first} and {second} are viewing", {
+            first: names[0]!,
+            second: names[1]!,
+          })
+        : tr("{name} and {count} others are viewing", {
+            name: names[0]!,
+            count: names.length - 1,
+          });
   return (
     <span
       className="inline-flex min-w-0 items-center gap-1 text-xs text-muted-foreground"

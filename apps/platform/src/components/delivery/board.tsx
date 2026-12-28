@@ -104,13 +104,14 @@ import {
   type RankMove,
 } from "@lictory/platform/components/delivery/move";
 import { StatusChip, StatusDot } from "@lictory/ui/status-chip";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 type Lane = "none" | "assignee" | "parent" | "priority";
-const laneLabel: Record<Lane, string> = {
-  none: "No swimlanes",
-  assignee: "Assignee",
-  parent: "Parent",
-  priority: "Priority",
+const laneLabel: Record<Lane, Message> = {
+  none: msg("No swimlanes"),
+  assignee: msg("Assignee"),
+  parent: msg("Parent"),
+  priority: msg("Priority"),
 };
 const choiceRowClass = cn(
   dropdownItemClass,
@@ -180,17 +181,17 @@ export function TeamFilterPicker({
         <Button {...props} variant="ghost" size="sm">
           <Users className="size-3.5" />
           {filter.value === "none"
-            ? "No team"
-            : (filter.team?.name ?? "All teams")}
+            ? tr("No team")
+            : (filter.team?.name ?? tr("All teams"))}
         </Button>
       )}
     >
       <Picker
-        title="Team"
+        title={tr("Team")}
         options={[
-          { value: "all", label: "All teams" },
+          { value: "all", label: tr("All teams") },
           ...filter.teams.map((t) => ({ value: t.id, label: t.name })),
-          { value: "none", label: "No team" },
+          { value: "none", label: tr("No team") },
         ]}
         value={filter.value ?? "all"}
         onSelect={(v) => filter.setTeam(v === "all" ? undefined : v)}
@@ -320,13 +321,13 @@ function ProjectBoard({ project }: { project: Project }) {
       label:
         lane === "assignee"
           ? key === "none"
-            ? "Unassigned"
+            ? tr("Unassigned")
             : memberName(key)
           : lane === "parent"
             ? key === "none"
-              ? "No parent"
-              : (items.find((i) => i.id === key)?.title ?? "Parent")
-            : priorityMeta[key as WorkItemPriority].label,
+              ? tr("No parent")
+              : (items.find((i) => i.id === key)?.title ?? tr("Parent"))
+            : tr(priorityMeta[key as WorkItemPriority].label),
       items: scoped.filter((i) => keyOf(i) === key),
     }));
   }, [lane, scoped, items, memberName]);
@@ -357,7 +358,10 @@ function ProjectBoard({ project }: { project: Project }) {
     const label = identifier(projectOf(item), item.number);
     if (blocker?.policy === "block") {
       toast(
-        `${label} is not ready to start: ${blocker.detail}. ${project.name} requires a ready specification.`,
+        tr(
+          "{key} is not ready to start: {detail}. {project} requires a ready specification.",
+          { key: label, detail: blocker.detail, project: project.name },
+        ),
       );
       return;
     }
@@ -395,7 +399,10 @@ function ProjectBoard({ project }: { project: Project }) {
       });
     if (blocker?.policy === "warn")
       toast(
-        `${label} started before its specification is ready (${blocker.detail}).`,
+        tr("{key} started before its specification is ready ({detail}).", {
+          key: label,
+          detail: blocker.detail,
+        }),
       );
   };
   const drop = (laneKey: string, statusId: string, index: number) => {
@@ -554,11 +561,17 @@ function ProjectBoard({ project }: { project: Project }) {
         ).length
       : 0;
   const assigneeSummary = assignees.length
-    ? `${assignees.length} ${assignees.length === 1 ? "person" : "people"}`
-    : "Anyone";
+    ? tr(
+        { one: "{count} person", other: "{count} people" },
+        { count: assignees.length },
+      )
+    : tr("Anyone");
   const typeSummary = typeFilter.length
-    ? `${typeFilter.length} ${typeFilter.length === 1 ? "type" : "types"}`
-    : "All types";
+    ? tr(
+        { one: "{count} type", other: "{count} types" },
+        { count: typeFilter.length },
+      )
+    : tr("All types");
   const toggle = (key: string, list: string[], v: string) =>
     setParam(
       key,
@@ -567,8 +580,8 @@ function ProjectBoard({ project }: { project: Project }) {
   const assigneePicker = (
     <PeoplePicker
       multiple
-      title="Assignee"
-      none={{ value: "unassigned", label: "Unassigned" }}
+      title={tr("Assignee")}
+      none={{ value: "unassigned", label: tr("Unassigned") }}
       value={assignees}
       onSelect={(v) => toggle("assignee", assignees, v)}
     />
@@ -576,7 +589,7 @@ function ProjectBoard({ project }: { project: Project }) {
   const typePicker = (
     <Picker
       multiple
-      title="Types"
+      title={tr("Types")}
       options={enabledTypes(delivery, project.id)
         .filter((t) => !isTopLevel(t))
         .map((t) => ({
@@ -590,11 +603,11 @@ function ProjectBoard({ project }: { project: Project }) {
   );
   const teamPicker = (
     <Picker
-      title="Team"
+      title={tr("Team")}
       options={[
-        { value: "all", label: "All teams" },
+        { value: "all", label: tr("All teams") },
         ...teamFilter.teams.map((t) => ({ value: t.id, label: t.name })),
-        { value: "none", label: "No team" },
+        { value: "none", label: tr("No team") },
       ]}
       value={teamFilter.value ?? "all"}
       onSelect={(v) => teamFilter.setTeam(v === "all" ? undefined : v)}
@@ -603,10 +616,10 @@ function ProjectBoard({ project }: { project: Project }) {
   const boardOptions = (
     <div className="p-1">
       <p className="px-2 pt-1 pb-1 text-xs font-semibold text-muted-foreground">
-        Swimlanes
+        {tr("Swimlanes")}
       </p>
       <RadioGroup<Lane>
-        aria-label="Swimlanes"
+        aria-label={tr("Swimlanes")}
         value={lane}
         onValueChange={(next) => {
           if (next) setParam("lanes", next === "none" ? undefined : next);
@@ -615,7 +628,7 @@ function ProjectBoard({ project }: { project: Project }) {
       >
         {(Object.keys(laneLabel) as Lane[]).map((key) => (
           <Radio key={key} value={key} className={choiceRowClass}>
-            {laneLabel[key]}
+            {tr(laneLabel[key])}
           </Radio>
         ))}
       </RadioGroup>
@@ -625,7 +638,7 @@ function ProjectBoard({ project }: { project: Project }) {
           checked={showCanceled}
           onCheckedChange={(checked) => setShowCanceled(checked === true)}
         />
-        Show canceled column
+        {tr("Show canceled column")}
       </label>
     </div>
   );
@@ -646,7 +659,7 @@ function ProjectBoard({ project }: { project: Project }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <PageHeader
-        title="Board"
+        title={tr("Board")}
         icon={<KanbanSquare />}
         breadcrumbs={[
           {
@@ -657,12 +670,16 @@ function ProjectBoard({ project }: { project: Project }) {
         meta={
           // Counts per column sit in the column headers; this is the total.
           <span className="tabular-nums">
-            {scoped.length} {planned ? "item" : "task"}
-            {scoped.length === 1 ? "" : "s"}
+            {tr(
+              planned
+                ? { one: "{count} item", other: "{count} items" }
+                : { one: "{count} task", other: "{count} tasks" },
+              { count: scoped.length },
+            )}
             {planned &&
               project.estimateScale !== "none" &&
               points > 0 &&
-              ` · ${points} pts`}
+              ` · ${tr("{points} pts", { points })}`}
           </span>
         }
         actions={
@@ -683,7 +700,7 @@ function ProjectBoard({ project }: { project: Project }) {
                     <span className="min-w-0 truncate">
                       {iteration
                         ? iterationLabel(iteration, project?.iterationMode)
-                        : "All work"}
+                        : tr("All work")}
                     </span>
                     {iteration?.state === "active" && (
                       <StatusChip
@@ -691,7 +708,7 @@ function ProjectBoard({ project }: { project: Project }) {
                         icon={<StatusDot />}
                         className="shrink-0 max-sm:hidden"
                       >
-                        Active
+                        {tr("Active")}
                       </StatusChip>
                     )}
                   </Button>
@@ -699,14 +716,16 @@ function ProjectBoard({ project }: { project: Project }) {
               >
                 <Picker
                   title={
-                    project.iterationMode === "automatic" ? "Cycle" : "Sprint"
+                    project.iterationMode === "automatic"
+                      ? tr("Cycle")
+                      : tr("Sprint")
                   }
                   options={[
-                    { value: "all", label: "All work" },
+                    { value: "all", label: tr("All work") },
                     ...iterations.map((i) => ({
                       value: i.id,
                       label: iterationLabel(i, project?.iterationMode),
-                      hint: i.state === "active" ? "Active" : shortRange(i),
+                      hint: i.state === "active" ? tr("Active") : shortRange(i),
                     })),
                   ]}
                   value={iterationId ?? "all"}
@@ -727,30 +746,30 @@ function ProjectBoard({ project }: { project: Project }) {
                   ...(teamFilter.teams.length || teamFilter.value
                     ? {
                         team: {
-                          label: "Team",
+                          label: tr("Team"),
                           value:
                             teamFilter.value === "none"
-                              ? "No team"
-                              : (teamFilter.team?.name ?? "All teams"),
+                              ? tr("No team")
+                              : (teamFilter.team?.name ?? tr("All teams")),
                           content: teamPicker,
                         },
                       }
                     : {}),
                   assignee: {
-                    label: "Assignee",
+                    label: tr("Assignee"),
                     value: assigneeSummary,
                     content: assigneePicker,
                   },
                   ...(planned && {
                     type: {
-                      label: "Types",
+                      label: tr("Types"),
                       value: typeSummary,
                       content: typePicker,
                     },
                   }),
                   options: {
-                    label: "Swimlanes",
-                    value: laneLabel[lane],
+                    label: tr("Swimlanes"),
+                    value: tr(laneLabel[lane]),
                     content: boardOptions,
                   },
                 }}
@@ -767,7 +786,8 @@ function ProjectBoard({ project }: { project: Project }) {
                       ? [
                           {
                             label:
-                              delivery.teams.get(createTeamId)?.name ?? "Team",
+                              delivery.teams.get(createTeamId)?.name ??
+                              tr("Team"),
                             teamId: createTeamId,
                           },
                         ]
@@ -820,7 +840,7 @@ function ProjectBoard({ project }: { project: Project }) {
                     {...props}
                     variant="ghost"
                     size="sm"
-                    aria-label="Board options"
+                    aria-label={tr("Board options")}
                   >
                     <Rows3 className="size-3.5" />
                   </Button>
@@ -832,8 +852,8 @@ function ProjectBoard({ project }: { project: Project }) {
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label="Workflow settings"
-                  title="Workflow settings"
+                  aria-label={tr("Workflow settings")}
+                  title={tr("Workflow settings")}
                   render={
                     <Link
                       href={paths.projectSettings(
@@ -857,7 +877,11 @@ function ProjectBoard({ project }: { project: Project }) {
       !scoped.length ? (
         <EmptyState
           illustration="planning"
-          title={`No active ${project.iterationMode === "automatic" ? "cycle" : "sprint"}`}
+          title={
+            project.iterationMode === "automatic"
+              ? tr("No active cycle")
+              : tr("No active sprint")
+          }
           action={
             <Button
               variant="secondary"
@@ -871,12 +895,12 @@ function ProjectBoard({ project }: { project: Project }) {
                 />
               }
             >
-              Plan in the backlog
+              {tr("Plan in the backlog")}
             </Button>
           }
         >
           {project.iterationMode === "automatic" &&
-            "The next cycle starts automatically."}
+            tr("The next cycle starts automatically.")}
         </EmptyState>
       ) : (
         <BoardScroller startAt={firstFilled} columns={columnCounts}>
@@ -884,7 +908,7 @@ function ProjectBoard({ project }: { project: Project }) {
             {lanes.map((l) => (
               <section
                 key={l.key}
-                aria-label={l.label || "Board"}
+                aria-label={l.label || tr("Board")}
                 className={cn(lanes.length === 1 && "flex flex-1 flex-col")}
               >
                 {lane !== "none" && (
@@ -926,16 +950,25 @@ function ProjectBoard({ project }: { project: Project }) {
             <EmptyState
               illustration={filtered ? "search" : "planning"}
               title={
-                filtered ? "No matching work" : "No work on this board yet"
+                filtered
+                  ? tr("No matching work")
+                  : tr("No work on this board yet")
               }
             >
               {teamFilter.team && !assignees.length && !typeFilter.length
                 ? teamless > 0 &&
-                  `${teamless} ${teamless === 1 ? "item has" : "items have"} no team: choose “No team” to see ${teamless === 1 ? "it" : "them"}.`
+                  tr(
+                    {
+                      one: "{count} item has no team: choose “No team” to see it.",
+                      other:
+                        "{count} items have no team: choose “No team” to see them.",
+                    },
+                    { count: teamless },
+                  )
                 : !filtered &&
                   (planned
-                    ? "Accept a ready specification, or create a task."
-                    : "Start a task and it will appear here.")}
+                    ? tr("Accept a ready specification, or create a task.")
+                    : tr("Start a task and it will appear here."))}
             </EmptyState>
           )}
         </BoardScroller>
@@ -1124,13 +1157,13 @@ function ColumnHeader({
       <span className="text-muted-foreground tabular-nums">{count}</span>
       {points !== undefined && points > 0 && (
         <span className="text-muted-foreground tabular-nums">
-          · {points} pts
+          {`· ${tr("{points} pts", { points })}`}
         </span>
       )}
       {onCreate && (
         <button
           onClick={onCreate}
-          aria-label={`New item in ${status.name}`}
+          aria-label={tr("New item in {status}", { status: status.name })}
           className="ml-auto grid size-6 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
           <Plus className="size-3.5" />
@@ -1274,7 +1307,7 @@ function BoardScroller({
     <div className="relative flex min-h-0 flex-1 flex-col">
       <ScrollStrip className="shrink-0 border-b sm:hidden">
         <ul
-          aria-label="Board columns"
+          aria-label={tr("Board columns")}
           className="flex [scrollbar-width:none] gap-1 overflow-x-auto px-3 py-1.5"
         >
           {columns.map(({ status, count }) => (
@@ -1325,8 +1358,8 @@ function BoardScroller({
             aria-hidden={!more[side] || undefined}
             aria-label={
               side === "left"
-                ? "Scroll to earlier columns"
-                : "Scroll to later columns"
+                ? tr("Scroll to earlier columns")
+                : tr("Scroll to later columns")
             }
             onClick={() => step(side)}
             className={cn(
@@ -1370,7 +1403,11 @@ function BoardFilters({
           {...props}
           variant="ghost"
           size="icon"
-          aria-label={active ? `Filters (${active} set)` : "Filters"}
+          aria-label={
+            active
+              ? tr("Filters ({count} set)", { count: active })
+              : tr("Filters")
+          }
           className="relative"
         >
           <ListFilter className="size-4" />
@@ -1391,12 +1428,12 @@ function BoardFilters({
             className="flex h-9 shrink-0 items-center gap-1.5 border-b px-2.5 text-[13px] text-muted-foreground focus-ring-inset outline-none hover:text-foreground"
           >
             <ArrowLeft aria-hidden className="size-3.5" />
-            Filters
+            {tr("Filters")}
           </button>
           <div className="min-h-0 overflow-y-auto">{view.content}</div>
         </div>
       ) : (
-        <ul aria-label="Filters" className="p-1">
+        <ul aria-label={tr("Filters")} className="p-1">
           {Object.entries(views).map(([key, v]) => (
             <li key={key}>
               <button
