@@ -2,6 +2,7 @@
 
 The terms code, APIs, UI copy and docs use. Say **project**, never
 _product_, for the work area inside an organization.
+The Italian terms are in [Languages](languages.md#italian).
 
 - **Organization:** Company or workspace containing people, agents, projects, teams, channels, spaces, integrations and policies.
 - **Part:** What an organization uses Lictory for: **Work & Spaces** (`work`) or the **Factory** (`factory`), one or both; an administrator switches them and nothing is deleted. See [parts](parts.md).

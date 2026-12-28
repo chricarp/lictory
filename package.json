@@ -27,7 +27,7 @@
     "format:check": "prettier --check --cache --cache-strategy content .",
     "knip": "knip --no-progress",
     "check": "bun scripts/check.ts",
-    "check:rest": "bun run format:check && bun run knip && bun test packages/core/src/release/suppressions.test.ts packages/core/src/release/casts.test.ts packages/core/src/release/css-important.test.ts && bun scripts/check-pr-assets.ts && bun scripts/configuration-reference.ts --check && bun scripts/mcp-reference.ts --check && bun scripts/state-charts.ts --check && bun scripts/feature-map.ts --check",
+    "check:rest": "bun run format:check && bun run knip && bun test packages/core/src/release/suppressions.test.ts packages/core/src/release/casts.test.ts packages/core/src/release/css-important.test.ts && bun scripts/check-pr-assets.ts && bun scripts/messages.ts --check && bun scripts/configuration-reference.ts --check && bun scripts/mcp-reference.ts --check && bun scripts/state-charts.ts --check && bun scripts/feature-map.ts --check",
     "engine": "bun engine/build.ts",
     "engine:pin": "bun scripts/engine-pin.ts",
     "workspace:client": "bun scripts/workspace-client.ts",
