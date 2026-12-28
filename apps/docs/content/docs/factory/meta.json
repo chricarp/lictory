@@ -1,14 +1,12 @@
 {
-  "title": "Factory",
+  "title": "Build with agents",
   "pages": [
     "index",
     "agents",
     "crew",
-    "responsibilities",
     "machines",
     "models",
-    "spend",
-    "environment",
-    "autonomy"
+    "autonomy",
+    "responsibilities"
   ]
 }

@@ -1,4 +1,6 @@
 {
-  "title": "Knowledge links",
-  "pages": ["index", "in-work", "in-pages", "context-pages"]
+  "title": "Knowledge",
+  "pages": [
+    "index"
+  ]
 }

@@ -1,14 +1,8 @@
 {
-  "title": "Deliver",
+  "title": "Delivery",
   "pages": [
     "index",
     "breakdown",
-    "board",
-    "backlog",
-    "iterations",
-    "reports",
-    "relations",
-    "teams",
-    "organize"
+    "iterations"
   ]
 }

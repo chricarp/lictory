@@ -1,14 +1,9 @@
 {
-  "title": "Refine specifications",
+  "title": "Specifications",
   "pages": [
     "index",
-    "proposals",
     "editor",
-    "live-drafts",
-    "history",
     "discussions",
-    "branches",
-    "suggestions",
-    "decisions"
+    "branches"
   ]
 }
