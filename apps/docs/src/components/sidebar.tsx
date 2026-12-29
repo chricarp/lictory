@@ -117,24 +117,33 @@ function Section({
 
 /**
  * On a phone the navigation is a drawer over the page: Escape closes it, the
- * keyboard starts inside it, and the page behind does not scroll.
+ * keyboard starts and stays inside it, and the page behind does not scroll.
  */
 function useDrawer() {
   const { open, setOpen, mode } = useSidebar();
   const ref = useRef<HTMLElement>(null);
   const shown = open && mode === "drawer";
   useEffect(() => {
-    if (!shown || !ref.current?.closest("#nd-sidebar-mobile")) return;
-    const opener = document.activeElement as HTMLElement | null;
+    const drawer = ref.current?.closest<HTMLElement>("#nd-sidebar-mobile");
+    if (!shown || !drawer) return;
+    const opener = document.querySelector<HTMLElement>(
+      '#nd-subnav [aria-controls="nd-sidebar-mobile"]',
+    );
+    const covered = behind(drawer);
+    for (const element of covered) element.inert = true;
     const { overflow } = document.documentElement.style;
     document.documentElement.style.overflow = "hidden";
-    const current = ref.current.querySelector<HTMLElement>("[aria-current]");
-    // The drawer is hidden, and takes no focus, until its first frame.
-    const frame = requestAnimationFrame(() =>
-      (current ?? ref.current?.querySelector("a"))?.focus({
-        preventScroll: true,
-      }),
-    );
+    const first =
+      drawer.querySelector<HTMLElement>("nav [aria-current]") ??
+      drawer.querySelector<HTMLElement>("nav a");
+    // It takes no focus until it is visible, a frame or two from now.
+    let frame = 0;
+    const enter = () => {
+      first?.focus({ preventScroll: true });
+      if (first && document.activeElement !== first)
+        frame = requestAnimationFrame(enter);
+    };
+    enter();
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
@@ -143,10 +152,30 @@ function useDrawer() {
       document.documentElement.style.overflow = overflow;
       document.removeEventListener("keydown", escape);
       cancelAnimationFrame(frame);
+      for (const element of covered) element.inert = false;
       opener?.focus({ preventScroll: true });
     };
   }, [shown, setOpen]);
   return ref;
+}
+
+/** All that lies outside the drawer, but not its shade: a tap there closes it. */
+function behind(drawer: HTMLElement) {
+  const found: HTMLElement[] = [];
+  for (
+    let element: HTMLElement = drawer;
+    element !== document.body && element.parentElement;
+    element = element.parentElement
+  )
+    for (const other of element.parentElement.children)
+      if (
+        other instanceof HTMLElement &&
+        other !== element &&
+        !other.matches("[data-state]") &&
+        !other.inert
+      )
+        found.push(other);
+  return found;
 }
 
 function Navigation({ children }: { children: ReactNode }) {

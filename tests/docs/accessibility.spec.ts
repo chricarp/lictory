@@ -110,12 +110,24 @@ test("on a phone the navigation is a drawer the keyboard can enter and leave", a
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // Without the animation the drawer is not visible in its first frame.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/factory/autonomy");
   const open = page.getByRole("button", { name: "Open Sidebar" });
   await open.press("Enter");
   const drawer = page.locator("#nd-sidebar-mobile");
   await expect(drawer.locator('a[aria-current="page"]')).toBeFocused();
   await expectNoAccessibilityViolations(page, "navigation drawer");
+  // Everything behind it is out of reach.
+  await drawer.getByRole("link").last().focus();
+  await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(
+      () =>
+        document.activeElement === document.body ||
+        !!document.activeElement?.closest("#nd-sidebar-mobile"),
+    ),
+  ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
   await expect(open).toBeFocused();
