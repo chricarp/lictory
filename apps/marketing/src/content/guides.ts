@@ -57,19 +57,19 @@ Someone drags the card to *Ready*, and it stays there whatever happens next. The
 
 Treat the column as a summary. The checks are the evidence.
 
-## Example: is PAY-2 ready?
+## Example: is BIL-42 ready?
 
-The story is “Retry failed card payments”. The product manager moved it to *Ready* on Monday.
+The story is “Retry failed payments”. The product manager moved it to *Ready* on Monday.
 
 | Check | What the story says | Ready? |
 | --- | --- | --- |
 | Goal | Customers with a temporary card problem keep their order | Yes |
-| Behavior | Retry up to four times, waiting longer each time | Yes |
+| Behavior | Try three times, waiting longer each time | Yes |
 | Failure | Nothing about a bank that answers after our timeout | **No** |
 | Questions | “Can we charge twice?” is open | **No** |
 | Review | Engineering approved on Friday; the text changed on Monday | **No** |
 
-One conversation closes all three. The team adds two sentences: *Retries reuse the first payment key, so the customer is never charged twice. A late answer is recorded and does not change a failed order.* Engineering and QA read that version and approve it. Now it is ready.
+One conversation closes all three. The team adds two sentences: *Every attempt uses the same payment ID, so the customer is charged only once. A late answer is recorded and does not change a failed order.* Engineering and QA read that version and approve it. Now it is ready.
 
 Found in the middle of the sprint, the same gap costs a rewrite.
 
@@ -136,21 +136,21 @@ You can do all of this with a document and discipline. The table tells you what 
 | Security | Who can do this, and how could it be abused? |
 | Operations | How do we release it, watch it and turn it off? |
 
-## Example: one sentence in PAY-2
+## Example: one word in BIL-42
 
-The specification “Retry failed card payments” says, in version 2:
+The specification “Retry failed payments” says, in version 2:
 
-> When a card payment fails for a temporary reason, we try again.
+> A payment is tried a few times before it fails.
 
-**QA asks, blocking:** “What if the bank answers after our timeout? We could charge twice.”
+**QA asks, blocking:** “How many is a few? And if the bank answers late, do we charge twice?”
 
 **Engineering suggests** new wording, and the author accepts it. Version 3 says:
 
-> When a card payment fails for a temporary reason, we try again up to four times. Every attempt uses the same payment key, so the customer is never charged twice.
+> A payment is tried three times before it fails. The customer is charged only once.
 
-QA resolves the question. Product approved version 2, so product gets a short diff to read: one sentence. It takes a minute, and everybody has now agreed to the same text.
+QA resolves the question. Product approved version 2, so product gets a short diff to read: two sentences. It takes a minute, and everybody has now agreed to the same text.
 
-The conclusion is worth keeping apart from the thread: *Retries reuse the first payment key.* Write it down as a decision, with the reason. In six months somebody will ask.
+The conclusion is worth keeping apart from the thread: *Three attempts: the bank blocks a card after the fourth.* Write it down as a decision, with the reason. In six months somebody will ask.
 
 ## Mistakes to avoid
 
@@ -180,7 +180,7 @@ This is how a specification works in Lictory. Every change is a revision with a 
 
 | Weak | Why it fails | Better |
 | --- | --- | --- |
-| User can retry a payment | Repeats the title | A failed card payment is retried up to four times |
+| User can retry a payment | Repeats the title | A payment is tried three times before it fails |
 | Retries are fast | No number | The first retry starts within one minute |
 | Payment data is secure | No rule | Only administrators can see the reason a card was refused |
 | Add a retry queue table | Describes the solution | A retry still happens after the server restarts |
@@ -191,7 +191,7 @@ If two people could argue about the result, rewrite it.
 
 **A list of rules** works for most stories:
 
-- A failed card payment is retried up to four times.
+- A payment is tried three times before it fails.
 - The customer is charged at most once for an order.
 
 **Given, when, then** helps when the order of events matters:
@@ -210,14 +210,14 @@ Go through this list for every story. Most answers are “does not apply”, and
 - [ ] **Twice at once.** What if two people do it together, or the same request arrives twice?
 - [ ] **What exists.** Do old data, old clients and integrations keep working?
 
-## Example: PAY-2, retry failed card payments
+## Example: BIL-42, retry failed payments
 
 The story started with one criterion: *failed payments are retried*. After ten minutes with engineering and QA it had six.
 
-1. A payment that fails for a temporary reason is retried up to four times.
-2. The wait grows: one minute, ten minutes, one hour, one day.
+1. A payment that fails for a temporary reason is tried three times in all.
+2. The wait grows: one minute, then one hour.
 3. A refused card is not retried.
-4. Every attempt uses the same payment key, so the customer is charged at most once.
+4. Every attempt uses the same payment ID, so the customer is charged only once.
 5. If the bank answers after our 30-second timeout, the answer is recorded and does not change a failed order.
 6. After the last attempt, the owner of the order gets one email.
 
@@ -271,13 +271,13 @@ Two days for a review is enough. After that, ask someone else instead of waiting
 
 If one is missing, you get the usual failure: a comment feed nobody can follow, and a meeting to sort it out.
 
-## Example: PAY-2 without a meeting
+## Example: BIL-42 without a meeting
 
-**Monday.** Product writes four lines under “Retry failed card payments”. It does not say how often to retry.
+**Monday.** Product writes four lines under “Retry failed payments”. It does not say how often to retry.
 
 **Tuesday.** Engineering asks on that sentence: “How many times, and how long apart?” QA asks on another: “Could we charge twice?” and marks it as blocking.
 
-**Thursday.** Product answers both in the text: up to four times, with a longer wait each time. Engineering proposes the sentence about the payment key, and product accepts it.
+**Thursday.** Product answers both in the text: three attempts, with a longer wait each time. Engineering proposes the sentence about the payment ID, and product accepts it.
 
 **Friday.** Engineering and QA read only what changed, and approve. The team then splits the item into two pieces of work.
 
@@ -357,7 +357,7 @@ Start with the first. Move on when reviews find little to correct. Deciding what
 
 ## Example on a build server
 
-The team has approved PAY-2, “Retry failed card payments”.
+The team has approved BIL-42, “Retry failed payments”.
 
 1. A person gives the task to one agent. The build server picks it up and starts a clean container.
 2. The agent reads the specification, changes the code and runs the payment tests.
