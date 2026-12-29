@@ -1,6 +1,7 @@
-import type { StaticImageData } from "next/image";
-
 import { cn } from "@lictory/core/lib/utils";
+
+/** An imported image file, as Next.js gives it. */
+type Art = { src: string; width: number; height: number };
 
 /**
  * A picture made of dots: a hand, a server, a book. The art is cobalt or
@@ -18,8 +19,8 @@ export function Dots({
   first = false,
   className,
 }: {
-  art: StaticImageData;
-  phone?: StaticImageData;
+  art: Art;
+  phone?: Art;
   alt?: string;
   /** In the first screen: load it at once. */
   first?: boolean;

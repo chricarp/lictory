@@ -3,11 +3,13 @@
 import { execFileSync } from "node:child_process";
 
 const media = /\.(png|jpe?g|gif|webp|mp4|mov|webm)$/i;
-// Shipped assets live in each workspace's public/static directories and the
-// website's file-convention icons.
+// Shipped assets live in each workspace's public/static directories, the
+// website's file-convention icons, and the websites' dot pictures.
 const allowed = [
   /^(apps|packages)\/[^/]+\/(public|static)\//,
   /^apps\/marketing\/src\/app\//,
+  /^apps\/marketing\/src\/lib\/card-art\//,
+  /^packages\/ui\/src\/dots\//,
   /^tests\//,
   /^\.agents\/skills\//,
 ];
