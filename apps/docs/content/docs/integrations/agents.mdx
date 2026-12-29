@@ -7,9 +7,8 @@ Your client sends an agent token with each request. Lictory checks your current 
 
 ```mermaid
 flowchart LR
-  Y(You) -->|Scoped token| C[Your client]
-  C -->|Request| L[Lictory]
-  L -->|Checks permissions| P[Allowed projects]
+  C[Your client] -->|token| L[Lictory]
+  L -->|checks access| P[Allowed projects]
 ```
 
 Your client uses its own model. Check which company data you may send to that provider.

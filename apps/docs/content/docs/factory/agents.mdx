@@ -6,8 +6,15 @@ description: Hire agents from a role, choose where they work, what they may do a
 ![The page of the agent Forge: its responsibilities, crew, recent sessions and steering, with its owner, role, model and access beside them](/screenshots/detail-agent-profile.webp)
 
 Every agent has an owner, a person of your organization. It acts with the
-owner's permissions, narrowed by its scope, and history names both: **Forge via
-Ada**.
+owner's permissions, narrowed by its scope:
+
+```mermaid
+flowchart LR
+  O(Ada's permissions) --> S[Forge's scope]
+  S --> W[What Forge can do]
+```
+
+History names both: **Forge via Ada**.
 
 ## Hire from a role
 

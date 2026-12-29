@@ -5,6 +5,13 @@ description: Install the stable release on Linux and create the first instance a
 
 Check the [server requirements](/self-hosting#requirements). Point a dedicated DNS name at the server and open TCP 80 and 443, or [use your own proxy](/self-hosting/reverse-proxy).
 
+```mermaid
+flowchart LR
+  B[Bootstrap] --> P(You answer prompts)
+  P --> M[Migrate and sync]
+  M --> A(First administrator)
+```
+
 Run both commands on the server. The first adds `deploy` to the Docker group, giving it root-equivalent access. The second starts guided setup.
 
 <Cli command={["bootstrap", "install"]} />
