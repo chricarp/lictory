@@ -20,8 +20,13 @@ import {
   type MarkdownEditorProps,
 } from "@lictory/platform/components/editor/markdown-editor";
 import type { MenuItem } from "@lictory/platform/components/editor/suggestions";
+import { usePlace } from "@lictory/platform/components/workspace/place";
 import { useReferences } from "@lictory/platform/components/references/data";
-import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { mayName } from "@lictory/platform/components/workspace/readers";
+import {
+  useWorkspace,
+  useWorkspacePeople,
+} from "@lictory/platform/components/workspace/provider";
 import { canWrite } from "@lictory/platform/data/connection";
 import { DraftFiles, type AgentFiles } from "./agent-files";
 
@@ -36,13 +41,15 @@ const MOST_MORE = 5;
 function useMoreReferences() {
   const { organization } = useWorkspace();
   const { list } = useChannels();
+  const { directory } = useWorkspacePeople();
   const { pages } = useReferences();
+  const place = usePlace();
   return useMemo(
     () =>
       (query: string): MenuItem[] => {
         const q = query.trim().toLowerCase();
         return [
-          ...pageItems(query, pages())
+          ...pageItems(query, pages(place))
             .slice(0, MOST_MORE)
             .map((item) => ({
               ...item,
@@ -56,6 +63,7 @@ function useMoreReferences() {
                 c.kind !== "direct" &&
                 c.name &&
                 !c.archivedAt &&
+                mayName(directory, place, c.projectId) &&
                 c.name.toLowerCase().includes(q),
             )
             .sort(
@@ -93,7 +101,7 @@ function useMoreReferences() {
             })),
         ];
       },
-    [list, pages, organization.slug],
+    [list, pages, place, directory, organization.slug],
   );
 }
 

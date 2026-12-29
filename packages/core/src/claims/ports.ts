@@ -31,6 +31,18 @@ export type FactoryAgent = {
   runnable: boolean;
 };
 
+// What an agent is called to the readers of a project: one that works only
+// in others is not named there (docs/internals/project-access.md#agents).
+export const agentNameIn = (
+  agents: FactoryAgent[],
+  agentId: string,
+  projectId: string,
+) =>
+  agents.find(
+    (a) =>
+      a.id === agentId && (!a.projectIds || a.projectIds.includes(projectId)),
+  )?.name;
+
 export type AgentDirectory = {
   // `now`: the caller's clock, for whether a runner is online (`runnable`).
   agents(tx: Tx, organizationId: string, now?: Date): Promise<FactoryAgent[]>;

@@ -13,6 +13,7 @@ import { Button } from "@lictory/ui/button";
 import { MissingState } from "@lictory/ui/status-page";
 import { paths } from "@lictory/core/lib/paths";
 import type { Project } from "@lictory/core/lib/work-items";
+import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   SyncIssue,
@@ -66,7 +67,7 @@ export function ProjectGate({ children }: { children: ReactNode }) {
   }
   return (
     <ProjectContext.Provider value={project}>
-      {children}
+      <Place projectId={project.id}>{children}</Place>
     </ProjectContext.Provider>
   );
 }

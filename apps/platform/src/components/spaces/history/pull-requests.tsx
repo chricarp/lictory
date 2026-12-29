@@ -31,6 +31,7 @@ import {
 } from "@lictory/platform/components/review/merge-box";
 import { DocumentDiff, RenderedDocumentDiff } from "./document-diff";
 import { Markdown } from "@lictory/platform/components/items/markdown";
+import { usePlacePeople } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useSpace } from "@lictory/platform/components/spaces/space-gate";
 import { usePageActions } from "@lictory/platform/components/spaces/page-actions";
@@ -99,7 +100,8 @@ export function PullRequests({
 }) {
   const { pullRequests, branches, commits } = usePageHistory(pageId);
   const { origins } = usePageWork(pageId);
-  const { userId, directory } = useWorkspace();
+  const { userId } = useWorkspace();
+  const people = usePlacePeople();
   const space = useSpace();
   const { canEdit } = usePageActions();
   const [source, setSource] = useState(initialSource ?? "");
@@ -261,7 +263,7 @@ export function PullRequests({
                   ? "Choose a reviewer"
                   : "No review"}
               </DropdownSelectOption>
-              {directory.members
+              {people
                 .filter((m) => m.id !== userId)
                 .map((m) => (
                   <DropdownSelectOption key={m.id} value={m.id}>

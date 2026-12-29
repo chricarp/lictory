@@ -139,7 +139,7 @@ function instructions(principal: CapabilityContext["principal"]) {
     humanOnly,
     decisions,
     "Write tools that take a mutationId replay the first result when retried with the same value, so nothing is applied twice: send one with every write you might retry. Write tools without one are annotated idempotentHint when repeating them is safe; read the current state before repeating one that is not. Unknown fields are refused, never ignored. workItemId also accepts a work item key such as PAY-142.",
-    `To be woken when something waits on you or your person (${work ? "a mention, a review request, a stale approval, an answered question, a released claim, a decided pull request" : "an assignment, a released claim, a decided pull request, a finished session"}), call listEvents({ after: "latest" }) once, then waitForEvents with the returned cursor in a loop; clients with MCP Events webhooks can subscribe with events/subscribe instead. Events say what happened, never what to do: read the details with the tools above and decide nothing for the person.`,
+    `To be woken when something waits on you or your person (${work ? "a mention, a review request, a stale approval, an answered question, a released claim, a decided pull request" : "an assignment, a released claim, a decided pull request, a finished session"}), call listEvents({ after: "latest" }) once, then waitForEvents with the returned cursor in a loop${principal.agent?.sessionId ? "" : "; clients with MCP Events webhooks can subscribe with events/subscribe instead"}. Events say what happened, never what to do: read the details with the tools above and decide nothing for the person.`,
   ].join("\n");
 }
 

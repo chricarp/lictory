@@ -3,6 +3,7 @@ import { agentSession } from "@lictory/core/contracts/state-machines";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { requireStep } from "@lictory/core/domain/errors";
+import { agentOpenToAll } from "@lictory/core/domain/project-access";
 import { writeDirectoryProjection } from "@lictory/core/domain/projections";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { assertPerson } from "@lictory/core/factory/authority";
@@ -141,6 +142,66 @@ async function stop(tx: Tx, session: SessionRow, text: string, byId: string) {
   });
 }
 
+// Sends these back to the queue with their work, until the Factory is on
+// again (`setOrganizationParts`).
+export async function pauseSessions(
+  tx: Tx,
+  userId: string,
+  organizationId: string,
+  sessionIds: string[],
+) {
+  const text = `The Factory was turned off by ${await memberName(tx, userId)}.`;
+  for (const id of sessionIds.toSorted()) {
+    const session = await lockSession(tx, organizationId, id);
+    if (
+      !session ||
+      !(agentSession.steps.requeue.from as readonly string[]).includes(
+        session.status,
+      ) ||
+      session.status === "queued"
+    )
+      continue;
+    const row = await stop(tx, session, text, userId);
+    await projectSession(
+      tx,
+      await updateSession(tx, row, { waitingFor: null }),
+    );
+  }
+}
+
+// How many of these an entry of the organization's log may count: the
+// sessions of no members-only project, nor of an agent that works only in
+// such.
+async function countOpen(tx: Tx, organizationId: string, ids: string[]) {
+  if (!ids.length) return 0;
+  const rows = await tx
+    .select({ id: s.agentSession.id })
+    .from(s.agentSession)
+    .leftJoin(
+      s.project,
+      and(
+        eq(s.project.organizationId, s.agentSession.organizationId),
+        eq(s.project.id, s.agentSession.projectId),
+      ),
+    )
+    .innerJoin(
+      s.agent,
+      and(
+        eq(s.agent.organizationId, s.agentSession.organizationId),
+        eq(s.agent.id, s.agentSession.agentId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.agentSession.organizationId, organizationId),
+        inArray(s.agentSession.id, ids),
+        sql`${s.project.visibility} is distinct from 'members'`,
+        agentOpenToAll,
+      ),
+    );
+  return rows.length;
+}
+
 export const stopAllAgents = (
   db: Database,
   actor: SessionActor,
@@ -186,15 +247,20 @@ export const stopAllAgents = (
         await projectSession(tx, row);
         changed.push(row);
       }
+      const sessions = await countOpen(
+        tx,
+        organizationId,
+        working.map((x) => x.id),
+      );
       await recordAuditEvent(tx, {
         organizationId,
         actor: { id: actor.userId },
         action: "organization.agents_stopped",
-        detail: { sessions: working.length },
+        detail: { sessions },
       });
       await writeDirectoryProjection(tx, organizationId);
       await signalFactory(tx, { organizationId });
-      return { stopped: true, sessions: working.length };
+      return { stopped: true, sessions };
     },
   );
 
@@ -233,14 +299,19 @@ export const resumeAgents = (
             await updateSession(tx, session, { waitingFor: null }),
           );
       }
+      const sessions = await countOpen(
+        tx,
+        organizationId,
+        held.map((x) => x.id),
+      );
       await recordAuditEvent(tx, {
         organizationId,
         actor: { id: actor.userId },
         action: "organization.agents_resumed",
-        detail: { sessions: held.length },
+        detail: { sessions },
       });
       await writeDirectoryProjection(tx, organizationId);
       await signalFactory(tx, { organizationId });
-      return { stopped: false, sessions: held.length };
+      return { stopped: false, sessions };
     },
   );

@@ -116,14 +116,17 @@ export async function dispatchNotificationEmails(
         ),
       )
       .where(
-        and(eq(s.notification.id, row.notificationId), notificationReadable),
+        and(
+          eq(s.notification.id, row.notificationId),
+          notificationReadable(row.userId),
+        ),
       );
     if (!n || n.notification.archivedAt || !n.email) {
       await settle({
         status: "skipped",
         lastError: n
           ? null
-          : "Recipient is no longer a member or can no longer read the space or channel.",
+          : "Recipient is no longer a member or can no longer read what it is about.",
       });
       outcome.skipped++;
       continue;

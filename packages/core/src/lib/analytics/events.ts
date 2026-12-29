@@ -17,6 +17,7 @@ export const commandEvents = {
   updateProject: "project_updated",
   publishReadinessChecks: "readiness_checks_published",
   archiveProject: "project_archive_changed",
+  setProjectVisibility: "project_visibility_set",
   setProjectMember: "project_member_changed",
   setTerminalAccess: "terminal_access_changed",
   createDiscipline: "discipline_created",

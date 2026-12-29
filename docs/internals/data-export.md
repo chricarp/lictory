@@ -50,7 +50,9 @@ storing archives in object storage are possible follow-ups.
 ## What is included
 
 Everything that is the organization's record, read by organization id in
-every query:
+every query. A members-only project is included only when the person who
+started the export is in it ([project access](project-access.md)); the page
+says so to everyone, without telling whether one was left out:
 
 - the organization (`organization.json`), its logos (`organization/`) and
   its brand color;

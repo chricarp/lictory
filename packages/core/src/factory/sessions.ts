@@ -16,6 +16,11 @@ import {
   agentApproval,
   agentSession,
 } from "@lictory/core/contracts/state-machines";
+import {
+  projectReaders,
+  sessionOpenTo,
+  sessionReadable,
+} from "@lictory/core/domain/project-access";
 import { requireWorkModel } from "@lictory/core/gateway/models";
 import {
   DomainError,
@@ -114,9 +119,16 @@ import {
   updateSession,
   type SessionRow,
 } from "@lictory/core/factory/store";
+import {
+  requireSessionReaders,
+  sessionProjectOf,
+} from "@lictory/core/factory/session-project";
 import { firstLine } from "@lictory/core/factory/title";
 import { sessionCardId, stableId } from "@lictory/core/factory/thread-ids";
-import { readChannelAccess } from "@lictory/core/channels/access";
+import {
+  channelHearsProject,
+  readChannelAccess,
+} from "@lictory/core/channels/access";
 import { limitsOf } from "@lictory/core/factory/task-limits";
 import {
   checkReopen,
@@ -200,16 +212,39 @@ export function answersFor(
 }
 
 // Who may talk to a session, answer it and open its workspace: whoever
-// answers for it, the members of its project and organization administrators.
+// answers for it, the members of its project and organization administrators,
+// as long as the session exists for them (`readsSession`).
 export async function canSteer(
   tx: Tx,
-  session: Pick<SessionRow, "requestedById" | "organizationId" | "projectId">,
+  session: Pick<
+    SessionRow,
+    "id" | "requestedById" | "organizationId" | "projectId"
+  >,
   agent: Pick<typeof s.agent.$inferSelect, "ownerId">,
   membership: { userId: string; role: string },
 ) {
   const { userId } = membership;
+  if (!(await readsSession(tx, session, userId))) return false;
   if (answersFor(session, agent, userId) || isAdmin(membership)) return true;
   return !!(await projectMembership(tx, session, userId));
+}
+
+export async function readsSession(
+  tx: Tx | Database,
+  session: Pick<SessionRow, "id" | "organizationId">,
+  userId: string,
+) {
+  const [row] = await tx
+    .select({ id: s.agentSession.id })
+    .from(s.agentSession)
+    .where(
+      and(
+        eq(s.agentSession.organizationId, session.organizationId),
+        eq(s.agentSession.id, session.id),
+        sessionReadable(userId),
+      ),
+    );
+  return !!row;
 }
 
 export async function projectMembership(
@@ -243,7 +278,8 @@ export async function steerable(
 ) {
   const membership = await authorize(tx, actor.userId, organizationId);
   const session = await lockSession(tx, organizationId, sessionId);
-  if (!session) throw notFound();
+  if (!session || !(await readsSession(tx, session, actor.userId)))
+    throw notFound();
   const agent = await agentOf(tx, session);
   assertAgentProject(actor.agent, session.projectId);
   const only = options.only ?? (actor.agent ? "responsible" : null);
@@ -430,6 +466,8 @@ async function workingSessions(
   tx: Tx,
   organizationId: string,
   agentId: string,
+  // Those every reader of this project reads.
+  openTo: string | null,
 ) {
   const [row] = await tx
     .select({ count: sql<number>`count(*)::int` })
@@ -439,6 +477,7 @@ async function workingSessions(
         eq(s.agentSession.organizationId, organizationId),
         eq(s.agentSession.agentId, agentId),
         inArray(s.agentSession.status, [...SLOT_STATUSES]),
+        sessionOpenTo(openTo),
       ),
     );
   return row?.count ?? 0;
@@ -515,7 +554,7 @@ export async function startSession(
   db: Database,
   actor: SessionActor,
   input: StartSessionInput,
-  options: { trustedChannel?: boolean } = {},
+  options: { trustedChannel?: boolean; projectId?: string | null } = {},
 ) {
   return writeAndPublish(db, input.organizationId, (tx, publish) =>
     startSessionIn(tx, actor, input, publish, options),
@@ -537,6 +576,9 @@ export async function startSessionIn(
     trustedChannel?: boolean;
     // The item is the task, and the prompt only what the person adds.
     onItem?: boolean;
+    // The project it comes from without a work item (a responsibility's, an
+    // earlier session's), which holds it when that is members-only.
+    projectId?: string | null;
     inheritedCrew?: SessionRow["crew"];
     inheritedModel?: ModelChoice | null;
     steeredBy?: string[];
@@ -661,6 +703,10 @@ export async function startSessionIn(
         item.projectId,
       );
       assertAgentProject(actor.agent, item.projectId);
+      await requireSessionReaders(tx, organizationId, item.projectId, {
+        requesterId: actor.userId,
+        ownerId: agent.ownerId,
+      });
     } else if (actor.agent?.projectIds) assertAgentProject(actor.agent, null);
     const repositoryUrl = present(input.repositoryUrl);
     const hosted = agent.kind === "hosted";
@@ -713,7 +759,31 @@ export async function startSessionIn(
         "That base branch name is not valid.",
       );
     // No channel to report to while Work & Spaces is off.
-    const channelId = parts.work ? present(input.channelId) : null;
+    let channelId = parts.work ? present(input.channelId) : null;
+    const projectId =
+      item?.projectId ??
+      (await sessionProjectOf(
+        tx,
+        organizationId,
+        {
+          projectId: options.projectId ?? task?.lead.projectId,
+          channelId,
+          repositoryId: present(input.repositoryId),
+          repositoryUrl,
+        },
+        { requesterId: actor.userId, ownerId: agent.ownerId },
+      ));
+    if (
+      channelId &&
+      !(await channelHearsProject(tx, organizationId, channelId, projectId))
+    ) {
+      if (!options.trustedChannel)
+        throw new DomainError(
+          "validation",
+          "Work in a members-only project is reported in the project's own channels. Choose one of them.",
+        );
+      channelId = null;
+    }
     let threadRootMessageId = present(input.threadRootMessageId);
     if (channelId) {
       // A session posts its card and its agent's replies in this thread,
@@ -775,7 +845,7 @@ export async function startSessionIn(
     if (!hosted)
       await sessionRepositoryAddress(tx, {
         organizationId,
-        projectId: item?.projectId ?? null,
+        projectId,
         repositoryId: present(input.repositoryId),
         repositoryUrl,
       });
@@ -793,7 +863,7 @@ export async function startSessionIn(
     );
     const briefing = await composeBriefing(tx, {
       agent,
-      item: item ? { projectId: item.projectId, teamId: item.teamId } : null,
+      item: projectId ? { projectId, teamId: item?.teamId ?? null } : null,
       context,
     });
     const retries =
@@ -820,7 +890,7 @@ export async function startSessionIn(
             ? []
             : (input.crew ?? options.inheritedCrew ?? agent.crew),
       },
-      item?.projectId ?? null,
+      projectId,
       input.readOnly,
       input.crew === undefined ? missing : undefined,
     );
@@ -879,7 +949,7 @@ export async function startSessionIn(
         startedByPolicy: input.startedByPolicy ?? null,
         startedByResponsibility: input.startedByResponsibility ?? null,
         workItemId: item?.id ?? null,
-        projectId: item?.projectId ?? null,
+        projectId,
         repositoryUrl,
         repositoryId: present(input.repositoryId),
         baseBranch,
@@ -922,10 +992,11 @@ export async function startSessionIn(
         ? `${starter} continued an earlier session.`
         : `${starter} started the session.`;
     // Held by its agent's limit of sessions at once
-    // (docs/internals/factory.md#limits): it says why it waits.
+    // (docs/internals/factory.md#limits): it says why it waits, unless that
+    // tells of a session in a members-only project.
     const atLimit =
       agent.kind === "runner" &&
-      (await workingSessions(tx, organizationId, agent.id)) >=
+      (await workingSessions(tx, organizationId, agent.id, row!.projectId)) >=
         agent.maxConcurrentSessions;
     const sequence = await appendEvents(tx, row!, [
       policy || duty || task
@@ -1597,7 +1668,8 @@ export async function continueSessionIn(
       "agent_scope",
     );
   const parent = await lockSession(tx, organizationId, input.sessionId);
-  if (!parent) throw notFound();
+  if (!parent || !(await readsSession(tx, parent, actor.userId)))
+    throw notFound();
   assertAgentProject(actor.agent, parent.projectId);
   const agent = await agentOf(tx, parent);
   await assertCanStart(
@@ -1709,6 +1781,7 @@ export async function continueSessionIn(
     publish,
     {
       trustedChannel: Boolean(server.channel),
+      projectId: parent.projectId,
       inheritedCrew: parent.crew,
       inheritedModel: parent.chosenModel,
       // The continuation quotes the earlier task and conversation, even
@@ -2002,6 +2075,7 @@ export async function readable(
       and(
         eq(s.agentSession.organizationId, organizationId),
         eq(s.agentSession.id, sessionId),
+        sessionReadable(actor.userId),
       ),
     );
   if (!session) throw notFound();
@@ -2110,6 +2184,7 @@ export async function listSessions(
     .where(
       and(
         eq(s.agentSession.organizationId, input.organizationId),
+        sessionReadable(actor.userId),
         input.status?.length
           ? inArray(s.agentSession.status, input.status)
           : undefined,
@@ -2204,11 +2279,16 @@ export async function ownerRemains(
   const owner = await authorize(tx, agent.ownerId, agent.organizationId).catch(
     () => null,
   );
-  if (owner) return true;
+  const [reads] = owner
+    ? await projectReaders(tx, agent.organizationId, session.projectId, [
+        agent.ownerId,
+      ])
+    : [];
+  if (reads) return true;
   if (onMachine(session)) await expireApprovals(tx, session.id);
   const error = [
     await unfinishedTasks(tx, session),
-    `${agent.name}'s owner is no longer a member of the organization.`,
+    `${agent.name}'s owner is no longer a member of the ${owner ? "project" : "organization"}.`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -3192,6 +3272,7 @@ export async function waitingOn(
         eq(s.agentSession.organizationId, organizationId),
         eq(s.agentSession.status, "waiting"),
         isNull(s.agentSession.taskWait),
+        sessionReadable(userId),
         or(
           eq(s.agentSession.requestedById, userId),
           eq(s.agent.ownerId, userId),

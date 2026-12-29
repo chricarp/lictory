@@ -104,6 +104,7 @@ async function organization() {
       organizationId,
       command: {
         type: "createProject",
+        visibility: "organization",
         projectId: crypto.randomUUID(),
         name: "Payments",
         key: "PAY",

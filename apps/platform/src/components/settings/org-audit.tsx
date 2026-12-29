@@ -50,8 +50,9 @@ type Page = { entries: AuditEntry[]; nextCursor: string | null };
 
 const time = absoluteTime;
 
-function query(filters: Filters) {
+function query(filters: Filters, projectId: string | undefined) {
   return {
+    projectId: projectId ?? null,
     category: filters.category === "all" ? null : filters.category,
     actorId: filters.actorId === "anyone" ? null : filters.actorId,
     from: filters.from || null,
@@ -79,7 +80,8 @@ export function OrganizationAudit() {
   return <AuditLog />;
 }
 
-function AuditLog() {
+// The organization's, or what concerns one project.
+export function AuditLog({ projectId }: { projectId?: string }) {
   const { organization, directory } = useWorkspace();
   const [filters, setFilters] = useState<Filters>({
     category: "all",
@@ -95,7 +97,7 @@ function AuditLog() {
     let current = true;
     callCapability<Page>("listAuditLog", {
       organizationId: organization.id,
-      ...query(filters),
+      ...query(filters, projectId),
     })
       .then((result) => {
         if (!current) return;
@@ -110,7 +112,7 @@ function AuditLog() {
     return () => {
       current = false;
     };
-  }, [organization.id, filters]);
+  }, [organization.id, filters, projectId]);
 
   const loadMore = async () => {
     if (!page?.nextCursor) return;
@@ -119,7 +121,7 @@ function AuditLog() {
     try {
       const next = await callCapability<Page>("listAuditLog", {
         organizationId: organization.id,
-        ...query(filters),
+        ...query(filters, projectId),
         cursor: page.nextCursor,
       });
       setPage({
@@ -135,7 +137,7 @@ function AuditLog() {
 
   const exportUrl = () => {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries(query(filters)))
+    for (const [key, value] of Object.entries(query(filters, projectId)))
       if (value) params.set(key, value);
     const search = params.toString();
     return `/api/organizations/${encodeURIComponent(organization.id)}/audit-log.csv${search ? `?${search}` : ""}`;

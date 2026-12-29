@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { agentEventSubscription as machine } from "@lictory/core/contracts/state-machines";
 import { applicationRoleOf } from "@lictory/core/contracts/protocol";
@@ -10,6 +10,10 @@ import {
 } from "@lictory/core/lib/credentials";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import {
+  agentReadable,
+  projectReadable,
+} from "@lictory/core/domain/project-access";
 import {
   authorize,
   lock,
@@ -32,6 +36,7 @@ import {
 } from "@lictory/core/agent-events/catalog";
 import {
   AGENT_EVENT_RETENTION_MS,
+  agentEventReadable,
   decodeCursor,
   encodeCursor,
   latestCursor,
@@ -293,24 +298,61 @@ function viewOf(row: Row, pending: number): SubscriptionView {
   };
 }
 
+// Only what the destination would be sent: an event its person may no longer
+// read is not counted either.
 async function pendingCount(db: Database | Tx, row: Row) {
-  const [result] = await db.execute<{ n: number }>(sql`
-    select count(*)::int as n from (
-      select 1 from ${s.agentEvent} e
-      where e.user_id = ${row.userId}
-        and e.seq > ${row.cursorSeq}
-        ${row.organizationId ? sql`and e.organization_id = ${row.organizationId}` : sql``}
-        ${
-          row.eventTypes.length
-            ? sql`and e.type in (${sql.join(
-                row.eventTypes.map((t) => sql`${t}`),
-                sql`, `,
-              )})`
-            : sql``
-        }
-      limit 101) pending`);
+  const agent = row.agentId
+    ? await agentScopeOf(db, row.agentId, row.userId)
+    : null;
+  if (row.agentId && !agent) return 0;
+  const e = s.agentEvent;
+  const waiting = db
+    .select({ id: e.id })
+    .from(e)
+    .where(
+      and(
+        eq(e.userId, row.userId),
+        gt(e.seq, row.cursorSeq),
+        row.organizationId
+          ? eq(e.organizationId, row.organizationId)
+          : undefined,
+        row.eventTypes.length ? inArray(e.type, row.eventTypes) : undefined,
+        row.projectIds?.length
+          ? inArray(e.projectId, row.projectIds)
+          : undefined,
+        agentEventReadable({ userId: row.userId, agent }),
+      ),
+    )
+    .limit(101)
+    .as("waiting");
+  const [result] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(waiting);
   return Number(result?.n ?? 0);
 }
+
+// The projects a subscription is limited to, as its person sees them: one
+// that does not exist for them (any more) is not named.
+async function shownProjects(db: Database | Tx, row: Row) {
+  if (!row.projectIds?.length) return row.projectIds;
+  const rows = await db
+    .select({ id: s.project.id })
+    .from(s.project)
+    .where(
+      and(
+        inArray(s.project.id, row.projectIds),
+        projectReadable(row.userId, s.project.organizationId, s.project.id),
+      ),
+    );
+  const known = new Set(rows.map((r) => r.id));
+  return row.projectIds.filter((id) => known.has(id));
+}
+
+const shown = async (db: Database | Tx, row: Row) =>
+  viewOf(
+    { ...row, projectIds: await shownProjects(db, row) },
+    await pendingCount(db, row),
+  );
 
 export async function listSubscriptions(db: Database, userId: string) {
   const rows = await db
@@ -320,13 +362,19 @@ export async function listSubscriptions(db: Database, userId: string) {
       agentOrganizationId: s.agent.organizationId,
     })
     .from(s.agentEventSubscription)
-    .leftJoin(s.agent, eq(s.agent.id, s.agentEventSubscription.agentId))
+    .leftJoin(
+      s.agent,
+      and(
+        eq(s.agent.id, s.agentEventSubscription.agentId),
+        agentReadable(userId),
+      ),
+    )
     .where(eq(s.agentEventSubscription.userId, userId))
     .orderBy(desc(s.agentEventSubscription.createdAt));
   const views: SubscriptionView[] = [];
   for (const { row, agentName, agentOrganizationId } of rows)
     views.push({
-      ...viewOf(row, await pendingCount(db, row)),
+      ...(await shown(db, row)),
       agent:
         row.agentId && agentName && agentOrganizationId
           ? { name: agentName, organizationId: agentOrganizationId }
@@ -600,7 +648,7 @@ export async function updateWebhook(
       .set(values)
       .where(eq(s.agentEventSubscription.id, row.id))
       .returning();
-    return viewOf(updated!, await pendingCount(tx, updated!));
+    return shown(tx, updated!);
   });
 }
 
@@ -630,7 +678,7 @@ export async function setSubscriptionState(
       )
       .where(eq(s.agentEventSubscription.id, row.id))
       .returning();
-    return viewOf(updated!, await pendingCount(tx, updated!));
+    return shown(tx, updated!);
   });
 }
 
@@ -1001,6 +1049,13 @@ export async function subscribeMcp(
   options: { now?: Date; resolve?: Resolver } = {},
 ) {
   const now = options.now ?? new Date();
+  // A subscription outlives the session and is delivered as the agent, who
+  // reads more than the session's readers do.
+  if (principal.agent?.sessionId)
+    throw new EventsProtocolError(
+      "forbidden",
+      "An agent's session can't subscribe. Call waitForEvents instead.",
+    );
   const name = params.name;
   if (typeof name !== "string" || !isAgentEventType(name))
     throw new EventsProtocolError(

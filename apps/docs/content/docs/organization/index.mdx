@@ -31,13 +31,13 @@ The recipient signs in with the invited address and chooses **Accept invitation*
 
 ## Choose a role
 
-| Role                | Authority                                                                                                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Organization member | Read every project, discuss work, propose specification edits on a branch and edit organization spaces by default.                                                                                                 |
-| Project member      | View the project’s live agent workspaces. Edit project spaces by default. Team membership adds that team’s spaces. [Restricted spaces](/spaces) have their own access lists.                                       |
-| Project admin       | Manage one project’s [settings](/organization/projects), including members, teams and disciplines.                                                                                                                 |
-| Organization admin  | Manage all projects, even without membership. Choose the [parts](/getting-started) in **Organization settings → General**. Use **Make admin** or **Make member** in **Members**. You cannot demote the last admin. |
-| Owner               | All administrator powers, plus organization deletion and resets of other owners’ two-factor authentication. The creator owns the organization. Add new owners in the [admin console](/organization/instance).      |
+| Role                | Authority                                                                                                                                                                                                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organization member | Read projects open to everyone, discuss work, propose specification edits on a branch and edit organization spaces by default.                                                                                                                                                                                    |
+| Project member      | View the project’s live agent workspaces. Edit project spaces by default. Team membership adds that team’s spaces. [Restricted spaces](/spaces) have their own access lists.                                                                                                                                      |
+| Project admin       | Manage one project’s [settings](/organization/projects), including members, teams and disciplines.                                                                                                                                                                                                                |
+| Organization admin  | Manage every project they can see. A [members-only project](/organization/projects#who-can-see-a-project) stays hidden until they are in it. Choose the [parts](/getting-started) in **Organization settings → General**. Use **Make admin** or **Make member** in **Members**. You cannot demote the last admin. |
+| Owner               | All administrator powers, plus organization deletion and resets of other owners’ two-factor authentication. The creator owns the organization. Add new owners in the [admin console](/organization/instance).                                                                                                     |
 
 ### Add people to a project
 
@@ -86,8 +86,8 @@ Lowering [autonomy](/factory/autonomy#autonomy-levels) leaves existing claims in
 
 ## Troubleshooting
 
-| You see                                             | Do this                                                                                                                                                                                  |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Invitation accepted without a project or discipline | The invitation named something no longer available. Add the person under **Project settings → Members**.                                                                                 |
-| An admin can’t edit a specification                 | Assign a discipline with **Edit specifications** in that project.                                                                                                                        |
-| No option to remove an organization member          | Removing project access leaves all projects readable. To block access across the installation, ask an [instance administrator](/organization/instance#people) to deactivate the account. |
+| You see                                             | Do this                                                                                                                                                                                               |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Invitation accepted without a project or discipline | The invitation named something no longer available. Add the person under **Project settings → Members**.                                                                                              |
+| An admin can’t edit a specification                 | Assign a discipline with **Edit specifications** in that project.                                                                                                                                     |
+| No option to remove an organization member          | Removing project access leaves projects open to everyone readable. To block access across the installation, ask an [instance administrator](/organization/instance#people) to deactivate the account. |

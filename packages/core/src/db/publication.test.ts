@@ -19,8 +19,15 @@ const published = new Set([
   "channel_reaction",
   "channel_thread_participant",
   "code_entity",
+  // What only the readers of a members-only project are told about an entity
+  // several projects share; read through that project.
+  "entity_scope",
   "factory_entity",
   "member",
+  // Who reads which project, for the queries' access checks. No query returns
+  // them (docs/internals/project-access.md).
+  "project",
+  "project_member",
   // A saved view's name and list query string; the savedViews query
   // returns only the person's own views and shared ones (no secrets).
   "saved_view",
@@ -32,6 +39,8 @@ const published = new Set([
 // Tables published with a column list: exactly these columns reach browsers.
 const columns: Record<string, string[]> = {
   member: ["id", "organization_id", "user_id", "role"],
+  project: ["id", "organization_id", "visibility"],
+  project_member: ["organization_id", "project_id", "user_id"],
 };
 
 // Column names that never leave the server.

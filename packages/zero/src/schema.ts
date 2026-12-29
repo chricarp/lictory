@@ -18,7 +18,8 @@ import type {
 // The Zero schema covers exactly the replicated publication `lictory_zero`
 // (drizzle/0018_zero_publication.sql, 0035_spaces_zero_publication.sql and
 // the Factory's and Channels' publication migrations): read projections, the
-// membership columns that authorize every synced query, Lictory Spaces'
+// membership columns that authorize every synced query (of organizations and
+// of projects), Lictory Spaces'
 // projections and effective access, Code projections, Factory projections and session events,
 // Lictory Channels' synchronization-shaped rows and saved views. Other domain tables are
 // never synced.
@@ -32,12 +33,45 @@ const member = table("member")
   })
   .primaryKey("id");
 
+// Who reads which project (drizzle/0099, column lists): a project's
+// visibility and its members, never its name or settings
+// (docs/internals/project-access.md).
+const project = table("project")
+  .columns({
+    id: string(),
+    organizationId: string().from("organization_id"),
+    visibility: string(),
+  })
+  .primaryKey("id");
+
+const projectMember = table("projectMember")
+  .from("project_member")
+  .columns({
+    organizationId: string().from("organization_id"),
+    projectId: string().from("project_id"),
+    userId: string().from("user_id"),
+  })
+  .primaryKey("projectId", "userId");
+
+// What only one project's readers may know of an entity several projects
+// share (agents, repositories, pull requests, issues).
+const entityScope = table("entityScope")
+  .from("entity_scope")
+  .columns({
+    key: string(),
+    organizationId: string().from("organization_id"),
+    projectId: string().from("project_id"),
+    data: json<Readonly<Record<string, ReadonlyJSONValue>>>(),
+  })
+  .primaryKey("key", "projectId");
+
 const syncEntity = table("syncEntity")
   .from("sync_entity")
   .columns({
     key: string(),
     organizationId: string().from("organization_id"),
     projectId: string().from("project_id").optional(),
+    otherProjectId: string().from("other_project_id").optional(),
     workItemId: string().from("work_item_id").optional(),
     type: string(),
     data: json<Readonly<Record<string, ReadonlyJSONValue>>>(),
@@ -79,8 +113,8 @@ const spaceReader = table("spaceReader")
 
 // Factory projections (agents, runners, session summaries) and the agent
 // session event log, an append-only table shaped for synchronization
-// (docs/internals/factory.md#synchronization). Every member of the
-// organization reads them.
+// (docs/internals/factory.md#synchronization). Members of the organization
+// read those of the projects they read.
 const factoryEntity = table("factoryEntity")
   .from("factory_entity")
   .columns({
@@ -88,6 +122,8 @@ const factoryEntity = table("factoryEntity")
     key: string(),
     organizationId: string().from("organization_id"),
     type: string(),
+    projectId: string().from("project_id").optional(),
+    scopeKey: string().from("scope_key").optional(),
     workItemId: string().from("work_item_id").optional(),
     data: json<Readonly<Record<string, ReadonlyJSONValue>>>(),
     updatedAt: number().from("updated_at"),
@@ -218,6 +254,7 @@ const channelPromotion = table("channelPromotion")
     messageId: string().from("message_id"),
     kind: string(),
     workItemId: string().from("work_item_id"),
+    projectId: string().from("project_id").optional(),
     decisionId: string().from("decision_id").optional(),
     threadId: string().from("thread_id").optional(),
     cardMessageId: string().from("card_message_id").optional(),
@@ -271,8 +308,37 @@ const toOrgMembers = {
   destSchema: member,
   destField: ["organizationId"],
 } as const;
-const channelRelationships = relationships(channel, ({ many }) => ({
+// A row's project, for the project's own access (`readableProject`).
+const toProject = {
+  sourceField: ["organizationId", "projectId"],
+  destSchema: project,
+  destField: ["organizationId", "id"],
+} as const;
+// The projects a shared row is told to, and what each is told.
+const toScopes = {
+  sourceField: ["organizationId", "key"],
+  destSchema: entityScope,
+  destField: ["organizationId", "key"],
+} as const;
+const toAudience = {
+  sourceField: ["organizationId", "scopeKey"],
+  destSchema: entityScope,
+  destField: ["organizationId", "key"],
+} as const;
+const projectRelationships = relationships(project, ({ many }) => ({
+  members: many({
+    sourceField: ["organizationId", "id"],
+    destSchema: projectMember,
+    destField: ["organizationId", "projectId"],
+  }),
+}));
+const entityScopeRelationships = relationships(entityScope, ({ one }) => ({
+  project: one(toProject),
+}));
+
+const channelRelationships = relationships(channel, ({ many, one }) => ({
   orgMembers: many(toOrgMembers),
+  project: one(toProject),
   members: many({
     sourceField: ["id"],
     destSchema: channelMember,
@@ -332,6 +398,7 @@ const channelPromotionRelationships = relationships(
   channelPromotion,
   ({ many, one }) => ({
     orgMembers: many(toOrgMembers),
+    project: one(toProject),
     channel: one({
       sourceField: ["channelId"],
       destSchema: channel,
@@ -354,6 +421,7 @@ const codeEntity = table("codeEntity")
     workItemId: string().from("work_item_id").optional(),
     type: string(),
     facet: string().optional(),
+    scopeKey: string().from("scope_key").optional(),
     data: json<Readonly<Record<string, ReadonlyJSONValue>>>(),
     updatedAt: number().from("updated_at"),
   })
@@ -396,7 +464,8 @@ const savedView = table("savedView")
   })
   .primaryKey("id");
 
-const savedViewRelationships = relationships(savedView, ({ many }) => ({
+const savedViewRelationships = relationships(savedView, ({ many, one }) => ({
+  project: one(toProject),
   members: many({
     sourceField: ["organizationId"],
     destSchema: member,
@@ -413,7 +482,13 @@ const memberRelationships = relationships(member, ({ many }) => ({
   }),
 }));
 
-const syncEntityRelationships = relationships(syncEntity, ({ many }) => ({
+const syncEntityRelationships = relationships(syncEntity, ({ many, one }) => ({
+  project: one(toProject),
+  otherProject: one({
+    sourceField: ["organizationId", "otherProjectId"],
+    destSchema: project,
+    destField: ["organizationId", "id"],
+  }),
   // Every synced query requires the current user's membership through this
   // relationship, so removing a member removes rows from open subscriptions.
   members: many({
@@ -423,20 +498,24 @@ const syncEntityRelationships = relationships(syncEntity, ({ many }) => ({
   }),
 }));
 
-const spaceEntityRelationships = relationships(spaceEntity, ({ many }) => ({
-  // Spaces queries require both a reader row of the row's space and an
-  // organization membership, so revoking either removes the rows.
-  readers: many({
-    sourceField: ["organizationId", "spaceId"],
-    destSchema: spaceReader,
-    destField: ["organizationId", "spaceId"],
+const spaceEntityRelationships = relationships(
+  spaceEntity,
+  ({ many, one }) => ({
+    project: one(toProject),
+    // Spaces queries require both a reader row of the row's space and an
+    // organization membership, so revoking either removes the rows.
+    readers: many({
+      sourceField: ["organizationId", "spaceId"],
+      destSchema: spaceReader,
+      destField: ["organizationId", "spaceId"],
+    }),
+    members: many({
+      sourceField: ["organizationId"],
+      destSchema: member,
+      destField: ["organizationId"],
+    }),
   }),
-  members: many({
-    sourceField: ["organizationId"],
-    destSchema: member,
-    destField: ["organizationId"],
-  }),
-}));
+);
 
 const spaceReaderRelationships = relationships(spaceReader, ({ many }) => ({
   members: many({
@@ -446,17 +525,18 @@ const spaceReaderRelationships = relationships(spaceReader, ({ many }) => ({
   }),
 }));
 
-const factoryEntityRelationships = relationships(factoryEntity, ({ many }) => ({
-  members: many({
-    sourceField: ["organizationId"],
-    destSchema: member,
-    destField: ["organizationId"],
-  }),
-}));
-
-const agentSessionEventRelationships = relationships(
-  agentSessionEvent,
-  ({ many }) => ({
+const factoryEntityRelationships = relationships(
+  factoryEntity,
+  ({ many, one }) => ({
+    project: one(toProject),
+    scopes: many(toScopes),
+    audience: many(toAudience),
+    // A session's member reads through the session's own row.
+    session: many({
+      sourceField: ["organizationId", "sessionId"],
+      destSchema: factoryEntity,
+      destField: ["organizationId", "sessionId"],
+    }),
     members: many({
       sourceField: ["organizationId"],
       destSchema: member,
@@ -465,9 +545,29 @@ const agentSessionEventRelationships = relationships(
   }),
 );
 
-const codeEntityRelationships = relationships(codeEntity, ({ many }) => ({
-  // Code rows are organization-wide, like work items: every query requires
-  // the current user's membership through this relationship.
+const agentSessionEventRelationships = relationships(
+  agentSessionEvent,
+  ({ many }) => ({
+    // The session's own row, whose readers read its log.
+    session: many({
+      sourceField: ["organizationId", "sessionId"],
+      destSchema: factoryEntity,
+      destField: ["organizationId", "sessionId"],
+    }),
+    members: many({
+      sourceField: ["organizationId"],
+      destSchema: member,
+      destField: ["organizationId"],
+    }),
+  }),
+);
+
+const codeEntityRelationships = relationships(codeEntity, ({ many, one }) => ({
+  project: one(toProject),
+  scopes: many(toScopes),
+  audience: many(toAudience),
+  // Every query requires the current user's membership through this
+  // relationship, and the project's access through the ones above.
   members: many({
     sourceField: ["organizationId"],
     destSchema: member,
@@ -478,6 +578,9 @@ const codeEntityRelationships = relationships(codeEntity, ({ many }) => ({
 export const schema = createSchema({
   tables: [
     member,
+    project,
+    projectMember,
+    entityScope,
     syncEntity,
     spaceEntity,
     spaceReader,
@@ -496,6 +599,8 @@ export const schema = createSchema({
   ],
   relationships: [
     memberRelationships,
+    projectRelationships,
+    entityScopeRelationships,
     syncEntityRelationships,
     spaceEntityRelationships,
     spaceReaderRelationships,

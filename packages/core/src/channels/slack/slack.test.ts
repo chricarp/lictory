@@ -89,7 +89,7 @@ before(async () => {
   await migrate(db, { migrationsFolder: "drizzle" });
   registerAgentDirectory({
     agents: async (_tx, _org, ids) => agents.filter((a) => ids.includes(a.id)),
-    search: async (_tx, _org, prefix, limit) =>
+    search: async (_tx, _org, _user, prefix, limit) =>
       agents.filter((a) => a.handle.startsWith(prefix)).slice(0, limit),
     actingAgent: async () => null,
     mentioned: async (_tx, event) => {
@@ -1356,10 +1356,13 @@ void test("a link can import a bounded number of earlier Slack messages once", a
 void test("while channels are off nothing is stored from Slack or sent to it, and the sync goes on when they are back", async () => {
   const f = await connected();
   const work = (on: boolean) =>
-    setOrganizationParts(db, f.owner.id, f.organizationId, {
-      work: on,
-      factory: true,
-    });
+    setOrganizationParts(
+      db,
+      f.owner.id,
+      f.organizationId,
+      { work: on, factory: true },
+      () => Promise.resolve(),
+    );
   const say = async (text: string) => {
     await f.fake.say({ channel: f.slackChannel, user: "UADA", text });
     await f.fake.settled();

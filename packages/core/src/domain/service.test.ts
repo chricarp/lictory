@@ -106,6 +106,7 @@ async function fixture() {
   const projectId = crypto.randomUUID();
   await command({
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
@@ -1395,6 +1396,7 @@ void test("work item numbering, hierarchy validation and epic readiness over sto
   await assert.rejects(
     f.command({
       type: "createProject",
+      visibility: "organization",
       projectId: crypto.randomUUID(),
       name: "Other",
       key: "PAY",
@@ -1477,6 +1479,7 @@ void test("labels, milestones and manual ordering are project-scoped, non-materi
   const otherProject = crypto.randomUUID();
   await f.command({
     type: "createProject",
+    visibility: "organization",
     projectId: otherProject,
     name: "Other",
     key: "OTH",
@@ -2725,6 +2728,7 @@ void test("teams are optional groupings inside a project: moving keeps key, stat
   const other = crypto.randomUUID();
   await f.command({
     type: "createProject",
+    visibility: "organization",
     projectId: other,
     name: "Billing",
     key: "BIL",
@@ -3744,6 +3748,7 @@ void test("projects start configured; project roles and disciplines are scoped t
     f.command(
       {
         type: "createProject",
+        visibility: "organization",
         projectId: crypto.randomUUID(),
         name: "Other",
         key: "OTH",
@@ -3757,6 +3762,7 @@ void test("projects start configured; project roles and disciplines are scoped t
   const billing = crypto.randomUUID();
   await f.command({
     type: "createProject",
+    visibility: "organization",
     projectId: billing,
     name: "Billing",
     key: "BIL",

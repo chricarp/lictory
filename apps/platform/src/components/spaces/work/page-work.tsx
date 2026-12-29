@@ -65,7 +65,7 @@ const PAGE = 6;
 export function PageWorkPanel({ pageId }: { pageId: string }) {
   const work = usePageWork(pageId);
   const facts = useWorkFacts();
-  const { projects, delivery } = useWorkspace();
+  const { projects, items, delivery } = useWorkspace();
   const pathname = usePathname();
   const [visible, setVisible] = useState(PAGE);
 
@@ -107,9 +107,10 @@ export function PageWorkPanel({ pageId }: { pageId: string }) {
   const origins = useMemo(
     () =>
       work.origins
+        .filter((o) => items.some((i) => i.id === o.workItemId))
         .map((o) => ({ origin: o, fact: facts.get(o.workItemId) }))
         .sort((a, b) => b.origin.createdAt.localeCompare(a.origin.createdAt)),
-    [work.origins, facts],
+    [work.origins, items, facts],
   );
 
   const contexts = useMemo(() => {

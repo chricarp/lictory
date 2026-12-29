@@ -13,6 +13,7 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectReadable } from "@lictory/core/domain/project-access";
 
 export const placementSchema = z.object({
   projectId: z.string().min(1).max(160),
@@ -41,14 +42,6 @@ export async function validateInvitationPlacement(
     placement.disciplineIds.length ? "work" : undefined,
   );
   const roster = await directory(db, actorId, organizationId);
-  if (
-    !isAdmin(membership) ||
-    !canManageProject(roster, actorId, isAdmin(membership), placement.projectId)
-  )
-    throw new DomainError(
-      "forbidden",
-      "You must be allowed to invite and administer this project.",
-    );
   const project = roster.projects.find(
     (p) => p.id === placement.projectId && !p.archivedAt,
   );
@@ -64,6 +57,14 @@ export async function validateInvitationPlacement(
     throw new DomainError(
       "validation",
       "Choose a project and disciplines in this organization.",
+    );
+  if (
+    !isAdmin(membership) ||
+    !canManageProject(roster, actorId, isAdmin(membership), project.id)
+  )
+    throw new DomainError(
+      "forbidden",
+      "You must be allowed to invite and administer this project.",
     );
 }
 
@@ -114,12 +115,19 @@ export async function storeInvitationPlacement(
           set: values,
         });
     } else {
+      // A project the sender cannot see was chosen by someone who can: they
+      // are not told of it, and it stays.
       await tx
         .delete(s.invitationPlacement)
         .where(
           and(
             eq(s.invitationPlacement.invitationId, invitationId),
             eq(s.invitationPlacement.organizationId, intent.organizationId),
+            projectReadable(
+              intent.inviterId,
+              intent.organizationId,
+              s.invitationPlacement.projectId,
+            ),
           ),
         );
     }

@@ -5,6 +5,11 @@ import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { partOn } from "@lictory/core/domain/part-filter";
 import { DomainError, partOffError } from "@lictory/core/domain/errors";
 import {
+  agentReadable,
+  connectorReadable,
+  readableProjectIds,
+} from "@lictory/core/domain/project-access";
+import {
   authorize,
   isAdmin,
   lock,
@@ -225,8 +230,24 @@ function viewOf(
   };
 }
 
+// The agents this person knows.
+async function knownAgentIds(
+  db: Database | Tx,
+  userId: string,
+  organizationId: string,
+) {
+  const rows = await db
+    .select({ id: s.agent.id })
+    .from(s.agent)
+    .where(
+      and(eq(s.agent.organizationId, organizationId), agentReadable(userId)),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
 async function viewsOf(
   db: Database | Tx,
+  userId: string,
   organizationId: string,
   rows: ConnectorRow[],
   admin: boolean,
@@ -248,15 +269,30 @@ async function viewsOf(
       n: sql<number>`count(*)::int`,
     })
     .from(s.agentConnector)
+    .innerJoin(s.agent, eq(s.agent.id, s.agentConnector.agentId))
     .where(
       and(
         eq(s.agentConnector.organizationId, organizationId),
         inArray(s.agentConnector.connectorId, ids),
+        agentReadable(userId),
       ),
     )
     .groupBy(s.agentConnector.connectorId);
   const count = new Map(counts.map((c) => [c.connectorId, Number(c.n)]));
-  return rows.map((row) => viewOf(row, tools, count.get(row.id) ?? 0, admin));
+  const projects = await readableProjectIds(db, userId, organizationId);
+  const agents = await knownAgentIds(db, userId, organizationId);
+  return rows.map((row) =>
+    viewOf(
+      {
+        ...row,
+        projectIds: row.projectIds?.filter((id) => projects.has(id)) ?? null,
+        agentIds: row.agentIds?.filter((id) => agents.has(id)) ?? null,
+      },
+      tools,
+      count.get(row.id) ?? 0,
+      admin,
+    ),
+  );
 }
 
 // The organization's connectors, for any member: names, hosts and tools
@@ -281,13 +317,19 @@ export async function listConnectors(
   const rows = await db
     .select()
     .from(s.connector)
-    .where(eq(s.connector.organizationId, organizationId))
+    .where(
+      and(
+        eq(s.connector.organizationId, organizationId),
+        connectorReadable(userId),
+      ),
+    )
     .orderBy(asc(s.connector.name));
-  return viewsOf(db, organizationId, rows, isAdmin(membership));
+  return viewsOf(db, userId, organizationId, rows, isAdmin(membership));
 }
 
 async function connectorView(
   db: Database | Tx,
+  userId: string,
   organizationId: string,
   connectorId: string,
 ) {
@@ -298,11 +340,12 @@ async function connectorView(
       and(
         eq(s.connector.organizationId, organizationId),
         eq(s.connector.id, connectorId),
+        connectorReadable(userId),
       ),
     );
   if (!row)
     throw new DomainError("not_found", "This connector no longer exists.");
-  const [view] = await viewsOf(db, organizationId, [row], true);
+  const [view] = await viewsOf(db, userId, organizationId, [row], true);
   return view!;
 }
 
@@ -324,6 +367,8 @@ async function requireAdmin(
 
 async function lockConnector(
   tx: Tx,
+  // Null: the worker, which refreshes every connector.
+  userId: string | null,
   organizationId: string,
   connectorId: string,
 ) {
@@ -334,6 +379,7 @@ async function lockConnector(
       and(
         eq(s.connector.organizationId, organizationId),
         eq(s.connector.id, connectorId),
+        userId === null ? undefined : connectorReadable(userId),
       ),
     )
     .for("update");
@@ -434,47 +480,46 @@ function cleanHeader(header: string) {
 async function validProjects(
   tx: Tx,
   organizationId: string,
+  userId: string,
   projectIds: string[] | null | undefined,
+  // The limits it has: the ones this person does not know of stay.
+  current: string[] | null = null,
 ) {
   if (!projectIds?.length) return null;
-  const found = await tx
-    .select({ id: s.project.id })
-    .from(s.project)
-    .where(
-      and(
-        eq(s.project.organizationId, organizationId),
-        inArray(s.project.id, projectIds),
-      ),
-    );
-  if (found.length !== new Set(projectIds).size)
+  const readable = await readableProjectIds(tx, userId, organizationId);
+  if (projectIds.some((id) => !readable.has(id)))
     throw new DomainError(
       "validation",
       "One of the chosen projects is unavailable.",
     );
-  return [...new Set(projectIds)];
+  return [
+    ...new Set([
+      ...projectIds,
+      ...(current?.filter((id) => !readable.has(id)) ?? []),
+    ]),
+  ];
 }
 
 async function validAgents(
   tx: Tx,
   organizationId: string,
+  userId: string,
   agentIds: string[] | null | undefined,
+  current: string[] | null = null,
 ) {
   if (!agentIds?.length) return null;
-  const found = await tx
-    .select({ id: s.agent.id })
-    .from(s.agent)
-    .where(
-      and(
-        eq(s.agent.organizationId, organizationId),
-        inArray(s.agent.id, agentIds),
-      ),
-    );
-  if (found.length !== new Set(agentIds).size)
+  const known = await knownAgentIds(tx, userId, organizationId);
+  if (agentIds.some((id) => !known.has(id)))
     throw new DomainError(
       "validation",
       "One of the chosen agents is unavailable.",
     );
-  return [...new Set(agentIds)];
+  return [
+    ...new Set([
+      ...agentIds,
+      ...(current?.filter((id) => !known.has(id)) ?? []),
+    ]),
+  ];
 }
 
 // ---------------------------------------------------------------- commands
@@ -545,10 +590,16 @@ export async function createConnector(
               secret,
             )
           : null,
-        agentIds: await validAgents(tx, input.organizationId, input.agentIds),
+        agentIds: await validAgents(
+          tx,
+          input.organizationId,
+          userId,
+          input.agentIds,
+        ),
         projectIds: await validProjects(
           tx,
           input.organizationId,
+          userId,
           input.projectIds,
         ),
         createdById: userId,
@@ -561,7 +612,7 @@ export async function createConnector(
       target: target(row!),
       detail: { host: url.host, auth: input.auth.kind, key },
     });
-    return connectorView(tx, input.organizationId, row!.id);
+    return connectorView(tx, userId, input.organizationId, row!.id);
   });
 }
 
@@ -594,6 +645,7 @@ export async function updateConnector(
     await requireAdmin(tx, userId, input.organizationId);
     const current = await lockConnector(
       tx,
+      userId,
       input.organizationId,
       input.connectorId,
     );
@@ -630,13 +682,21 @@ export async function updateConnector(
         secret: sealed,
         ...(input.enabled !== undefined && { enabled: input.enabled }),
         ...(input.agentIds !== undefined && {
-          agentIds: await validAgents(tx, input.organizationId, input.agentIds),
+          agentIds: await validAgents(
+            tx,
+            input.organizationId,
+            userId,
+            input.agentIds,
+            current.agentIds,
+          ),
         }),
         ...(input.projectIds !== undefined && {
           projectIds: await validProjects(
             tx,
             input.organizationId,
+            userId,
             input.projectIds,
+            current.projectIds,
           ),
         }),
         // A new server is checked again.
@@ -663,11 +723,11 @@ export async function updateConnector(
         }),
         ...(input.enabled !== undefined &&
           input.enabled !== current.enabled && { enabled: input.enabled }),
-        ...(input.agentIds !== undefined && { agentIds: row!.agentIds }),
-        ...(input.projectIds !== undefined && { projectIds: row!.projectIds }),
+        ...(input.agentIds !== undefined && { agentIds: input.agentIds }),
+        ...(input.projectIds !== undefined && { projectIds: input.projectIds }),
       },
     });
-    return connectorView(tx, input.organizationId, row!.id);
+    return connectorView(tx, userId, input.organizationId, row!.id);
   });
 }
 
@@ -683,26 +743,22 @@ export async function deleteConnector(
     await requireAdmin(tx, userId, input.organizationId);
     const current = await lockConnector(
       tx,
+      userId,
       input.organizationId,
       input.connectorId,
     );
     const assigned = await tx
       .select({ agentId: s.agentConnector.agentId })
       .from(s.agentConnector)
+      .innerJoin(s.agent, eq(s.agent.id, s.agentConnector.agentId))
       .where(
         and(
           eq(s.agentConnector.organizationId, input.organizationId),
           eq(s.agentConnector.connectorId, current.id),
+          agentReadable(userId),
         ),
       );
-    await tx
-      .delete(s.connector)
-      .where(
-        and(
-          eq(s.connector.organizationId, input.organizationId),
-          eq(s.connector.id, current.id),
-        ),
-      );
+    // Its project is found from its row, which goes next.
     await recordAuditEvent(tx, {
       organizationId: input.organizationId,
       actor: { id: userId },
@@ -713,6 +769,14 @@ export async function deleteConnector(
         agents: assigned.map((a) => a.agentId),
       },
     });
+    await tx
+      .delete(s.connector)
+      .where(
+        and(
+          eq(s.connector.organizationId, input.organizationId),
+          eq(s.connector.id, current.id),
+        ),
+      );
     return { removed: true };
   });
 }
@@ -735,6 +799,7 @@ export async function setConnectorTool(
     await requireAdmin(tx, userId, input.organizationId);
     const connector = await lockConnector(
       tx,
+      userId,
       input.organizationId,
       input.connectorId,
     );
@@ -761,7 +826,7 @@ export async function setConnectorTool(
     const enabled = input.enabled ?? tool.enabled;
     const asksFirst = input.asksFirst ?? tool.asksFirst;
     if (enabled === tool.enabled && asksFirst === tool.asksFirst)
-      return connectorView(tx, input.organizationId, connector.id);
+      return connectorView(tx, userId, input.organizationId, connector.id);
     await tx
       .update(s.connectorTool)
       .set({
@@ -787,7 +852,7 @@ export async function setConnectorTool(
         ...(asksFirst !== tool.asksFirst && { asksFirst }),
       },
     });
-    return connectorView(tx, input.organizationId, connector.id);
+    return connectorView(tx, userId, input.organizationId, connector.id);
   });
 }
 
@@ -1005,7 +1070,12 @@ export async function testConnector(
   );
   return {
     result,
-    connector: await connectorView(db, input.organizationId, input.connectorId),
+    connector: await connectorView(
+      db,
+      userId,
+      input.organizationId,
+      input.connectorId,
+    ),
   };
 }
 
@@ -1077,6 +1147,7 @@ export async function refreshDueConnectors(
 
 async function agentRow(
   db: Database | Tx,
+  userId: string,
   organizationId: string,
   agentId: string,
 ) {
@@ -1084,7 +1155,11 @@ async function agentRow(
     .select()
     .from(s.agent)
     .where(
-      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.id, agentId),
+        agentReadable(userId),
+      ),
     );
   if (!row) throw new DomainError("not_found", "This agent does not exist.");
   return row;
@@ -1110,11 +1185,16 @@ export async function listAgentConnectors(
   input: { organizationId: string; agentId: string },
 ) {
   await authorizeConnectors(db, userId, input.organizationId);
-  const agent = await agentRow(db, input.organizationId, input.agentId);
+  const agent = await agentRow(db, userId, input.organizationId, input.agentId);
   const rows = await db
     .select()
     .from(s.connector)
-    .where(eq(s.connector.organizationId, input.organizationId))
+    .where(
+      and(
+        eq(s.connector.organizationId, input.organizationId),
+        connectorReadable(userId),
+      ),
+    )
     .orderBy(asc(s.connector.name));
   const assigned = new Set(
     (
@@ -1177,7 +1257,12 @@ export async function setAgentConnectors(
   return db.transaction(async (tx) => {
     await lock(tx, input.organizationId);
     await authorizeConnectors(tx, userId, input.organizationId);
-    const agent = await agentRow(tx, input.organizationId, input.agentId);
+    const agent = await agentRow(
+      tx,
+      userId,
+      input.organizationId,
+      input.agentId,
+    );
     if (agent.ownerId !== userId)
       throw new DomainError(
         "forbidden",
@@ -1201,6 +1286,7 @@ export async function setAgentConnectors(
             and(
               eq(s.connector.organizationId, input.organizationId),
               inArray(s.connector.id, wanted),
+              connectorReadable(userId),
             ),
           )
       : [];
@@ -1209,13 +1295,16 @@ export async function setAgentConnectors(
         "validation",
         "One of the chosen connectors is unavailable.",
       );
+    // One the owner cannot see any more is left as it is.
     const current = await tx
       .select({ connectorId: s.agentConnector.connectorId })
       .from(s.agentConnector)
+      .innerJoin(s.connector, eq(s.connector.id, s.agentConnector.connectorId))
       .where(
         and(
           eq(s.agentConnector.organizationId, input.organizationId),
           eq(s.agentConnector.agentId, agent.id),
+          connectorReadable(userId),
         ),
       );
     const had = new Set(current.map((c) => c.connectorId));

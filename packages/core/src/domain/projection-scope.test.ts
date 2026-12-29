@@ -171,6 +171,7 @@ void test("a relation into another project is projected and removed from either 
   const otherProject = crypto.randomUUID();
   await f.apply({
     type: "createProject",
+    visibility: "organization",
     projectId: otherProject,
     name: "Other",
     key: `O${f.organizationId
@@ -312,6 +313,7 @@ void test("ranking places an item between its neighbours and never reuses a rank
   const elsewhere = crypto.randomUUID();
   await f.apply({
     type: "createProject",
+    visibility: "organization",
     projectId: elsewhere,
     name: "Elsewhere",
     key: `E${f.organizationId

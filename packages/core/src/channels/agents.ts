@@ -47,17 +47,28 @@ export type ThreadReplyEvent = {
   agentIds: string[];
 };
 
+// Whom an agent is named to: these people, each of them, or a channel. An
+// agent that works only in projects some of them are not in does not exist
+// there (docs/internals/project-access.md#agents).
+export type AgentAudience =
+  { userIds: readonly string[] } | { channelId: string };
+
 export interface AgentDirectory {
-  /** Agents of the organization with these ids; unknown ids are left out. */
+  /**
+   * Agents of the organization with these ids that the audience knows;
+   * other ids are left out.
+   */
   agents(
     tx: Tx,
     organizationId: string,
     ids: readonly string[],
+    audience: AgentAudience,
   ): Promise<ChannelAgent[]>;
-  /** Agents whose handle starts with `prefix`, for the mention picker. */
+  /** Agents the person knows whose handle starts with `prefix`. */
   search(
     tx: Tx,
     organizationId: string,
+    userId: string,
     prefix: string,
     limit: number,
   ): Promise<ChannelAgent[]>;
@@ -88,7 +99,8 @@ export interface AgentDirectory {
   replied?(tx: Tx, event: ThreadReplyEvent): Promise<void>;
   /**
    * Whether this person may address (start work for) this agent: the
-   * Factory's rule is an active agent the person owns, or a shared one.
+   * Factory's rule is an active agent the person owns, or a shared one they
+   * know.
    * Consulted for messages from linked external channels (Slack), where a
    * mention only reaches the agent when its author maps to such a person.
    * Without it, only the agent's owner may address it.
@@ -128,7 +140,7 @@ export async function addressableAgent(
   const directory = agentDirectory();
   const normalized = handle.toLowerCase();
   const agent = (
-    await directory.search(tx, organizationId, normalized, 10)
+    await directory.search(tx, organizationId, userId, normalized, 10)
   ).find((a) => a.handle.toLowerCase() === normalized);
   if (!agent) return null;
   return (await mayAddressAgent(tx, organizationId, userId, agent))

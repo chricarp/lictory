@@ -6,6 +6,7 @@ import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Button } from "@lictory/ui/button";
 import { Input } from "@lictory/ui/input";
 import { Link } from "@lictory/platform/lib/navigation";
+import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   usePageHistory,
@@ -35,7 +36,8 @@ export function AddDecisionToPage({
   revisionId: string;
   onClose: () => void;
 }) {
-  const { organization, mutateConfirmed } = useWorkspace();
+  const { organization, items, directory, mutateConfirmed } = useWorkspace();
+  const projectId = items.find((i) => i.id === workItemId)?.projectId;
   const { index, levelOf } = useSpaces();
   const [query, setQuery] = useState("");
   const [pageId, setPageId] = useState<string>();
@@ -54,6 +56,8 @@ export function AddDecisionToPage({
           space &&
           !space.archivedAt &&
           !p.archivedAt &&
+          // The page tells its readers what was decided.
+          mayName(directory, space.projectId, projectId) &&
           spaceLevelAtLeast(levelOf(space.id), "edit") &&
           (!q || p.title.toLowerCase().includes(q))
         );
@@ -61,7 +65,7 @@ export function AddDecisionToPage({
       .sort((a, b) => a.title.localeCompare(b.title))
       .slice(0, LIMIT)
       .map((p) => ({ page: p, space: index.spaceById.get(p.spaceId)! }));
-  }, [index, levelOf, query]);
+  }, [index, levelOf, query, directory, projectId]);
   const chosen = pages.find((p) => p.page.id === pageId) ?? null;
   const head = history.head;
 

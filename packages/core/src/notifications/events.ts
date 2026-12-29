@@ -3,6 +3,7 @@ import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
 import { allParts } from "@lictory/core/contracts/parts";
 import type { QueuedNotice } from "@lictory/core/db/notification-schema";
+import { projectReaders } from "@lictory/core/domain/project-access";
 import { signalWork } from "@lictory/core/jobs/signal";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
@@ -11,6 +12,7 @@ import {
   type NotificationKind,
   type PreferenceRule,
 } from "@lictory/core/notifications/catalog";
+import { mayBeTold, namesMore } from "@lictory/core/notifications/readable";
 import {
   isAgentOnlyKind,
   partOfNotice,
@@ -155,7 +157,7 @@ async function digestConversations(
 const INSERT_CHUNK = 1000;
 
 // Writes one event's notifications. Recipients are current organization
-// members (and, for Spaces notifications, current readers of the space) whose
+// members who read the notice's project (and its space or channel) now, whose
 // preferences keep the kind on; the actor is never notified of their own
 // action, and nobody of a part of Lictory the organization has off. Of several notices naming a person for the same item, the first
 // one they can receive wins.
@@ -264,13 +266,29 @@ async function fanOut(tx: Tx, event: typeof s.notificationEvent.$inferSelect) {
         ).map((r) => `${r.spaceId}:${r.userId}`)
       : [],
   );
+  // The readers now of every project a notice or its channel belongs to.
+  const projectReaderIds = new Map<string, ReadonlySet<string>>();
+  const readersOf = async (projectId: string) => {
+    let readers = projectReaderIds.get(projectId);
+    if (!readers) {
+      readers = new Set(
+        await projectReaders(tx, organizationId, projectId, userIds),
+      );
+      projectReaderIds.set(projectId, readers);
+    }
+    return readers;
+  };
   // Channel notifications reach only people who can read the channel now.
   const channelIds = [
     ...new Set(drafts.flatMap((d) => (d.channelId ? [d.channelId] : []))),
   ];
   const channelRows = channelIds.length
     ? await tx
-        .select({ id: s.channel.id, kind: s.channel.kind })
+        .select({
+          id: s.channel.id,
+          kind: s.channel.kind,
+          projectId: s.channel.projectId,
+        })
         .from(s.channel)
         .where(
           and(
@@ -279,6 +297,7 @@ async function fanOut(tx: Tx, event: typeof s.notificationEvent.$inferSelect) {
           ),
         )
     : [];
+  const channelProjects = new Map(channelRows.map((c) => [c.id, c.projectId]));
   const publicChannels = new Set(
     channelRows.filter((c) => c.kind === "public").map((c) => c.id),
   );
@@ -334,6 +353,20 @@ async function fanOut(tx: Tx, event: typeof s.notificationEvent.$inferSelect) {
       d.channelId &&
       !publicChannels.has(d.channelId) &&
       !channelReaders.has(`${d.channelId}:${d.userId}`)
+    )
+      continue;
+    const inProjects = [
+      d.projectId,
+      d.channelId && channelProjects.get(d.channelId),
+    ].filter((id): id is string => !!id);
+    let reads = true;
+    for (const projectId of inProjects)
+      reads &&= (await readersOf(projectId)).has(d.userId);
+    if (!reads) continue;
+    // A session, or an item of another project: few people are told of one.
+    if (
+      namesMore(d.detail) &&
+      !(await mayBeTold(tx, d.userId, organizationId, d))
     )
       continue;
     addressed.push(d);

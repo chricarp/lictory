@@ -48,7 +48,7 @@ export function AdminHealthCard() {
 }
 
 function Health() {
-  const { organization, projects } = useWorkspace();
+  const { organization, directory } = useWorkspace();
   const { parts } = organization;
   const { runners, sessions, agentById } = useFactory();
   const { connections } = useCodeHosts();
@@ -148,8 +148,9 @@ function Health() {
     ),
     ...server.map((problem, index) => {
       const project = problem.projectId
-        ? projects.find((p) => p.id === problem.projectId)
+        ? directory.projects.find((p) => p.id === problem.projectId)
         : undefined;
+      if (problem.projectId && !project) return null;
       return (
         <ListRow
           key={`server:${problem.key}:${problem.projectId ?? index}`}

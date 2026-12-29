@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  projectVisibilities,
+  type ProjectVisibility,
+} from "@lictory/core/contracts/protocol";
 import { organizationPartsSchema } from "@lictory/core/contracts/parts";
 
 // Browser-only setup progress, partitioned by user and organization. Setup
@@ -28,6 +32,7 @@ export const draftSchema = z.object({
   name: z.string().max(120),
   key: z.string().max(10),
   keyTouched: z.boolean(),
+  visibility: z.enum(projectVisibilities).default("members"),
   invites: z.array(z.string().max(320)).max(50),
   // The discipline each invited person starts with in the new project, by
   // its default name ("" for none); setup resolves names to the project's
@@ -44,6 +49,7 @@ export const emptyDraft: Draft = {
   name: "",
   key: "",
   keyTouched: false,
+  visibility: "members",
   invites: [],
   inviteDisciplines: {},
 };
@@ -54,7 +60,7 @@ export const draftKey = (userId: string, organizationId: string) =>
 export function seedSetupDraft(
   userId: string,
   organizationId: string,
-  project: { name: string; key: string },
+  project: { name: string; key: string; visibility: ProjectVisibility },
 ) {
   try {
     sessionStorage.setItem(

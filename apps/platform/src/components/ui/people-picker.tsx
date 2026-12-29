@@ -14,6 +14,11 @@ import { matchesPerson } from "@lictory/core/lib/handles";
 import { cn } from "@lictory/core/lib/utils";
 import { searchMembers } from "@lictory/platform/data/lookups";
 import type { DirectoryMember } from "@lictory/core/contracts/protocol";
+import { usePlace } from "@lictory/platform/components/workspace/place";
+import {
+  isMembersOnly,
+  peopleIn,
+} from "@lictory/platform/components/workspace/readers";
 import {
   useWorkspace,
   useWorkspacePeople,
@@ -36,6 +41,7 @@ export function PeoplePicker({
   excludeIds,
   memberValue = memberId,
   multiple = false,
+  projectId,
 }: {
   value?: string | string[] | null;
   onSelect: (value: string) => void;
@@ -47,11 +53,16 @@ export function PeoplePicker({
   excludeIds?: string[];
   memberValue?: (member: DirectoryMember) => string;
   multiple?: boolean;
+  // Only people who read this project are offered; by default the project of
+  // the place around the picker, null for everyone in the organization.
+  projectId?: string | null;
 }) {
   const { organization } = useWorkspace();
+  const place = usePlace();
   const [query, setQuery] = useState("");
   const { members, loading, hasMore, loadMore, search } = useMemberSearch(
     organization.id,
+    projectId === undefined ? place : projectId,
     excludeIds,
   );
   const options = usePeopleOptions({
@@ -176,10 +187,12 @@ export function PersonTrigger({
 
 export function AssigneePicker({
   assigneeId,
+  projectId,
   onChange,
   compact = false,
 }: {
   assigneeId: string | null;
+  projectId: string;
   onChange?: (assigneeId: string | null) => void;
   compact?: boolean;
 }) {
@@ -218,6 +231,7 @@ export function AssigneePicker({
       >
         <PeoplePicker
           title="Assign to"
+          projectId={projectId}
           value={assigneeId ?? "none"}
           none={unassignedOption}
           onSelect={(v) => onChange(v === "none" ? null : v)}
@@ -226,6 +240,7 @@ export function AssigneePicker({
     );
   return (
     <PersonCombobox
+      projectId={projectId}
       name={name}
       value={assigneeId ?? "none"}
       onSelect={(v) => onChange(v === "none" ? null : v)}
@@ -241,10 +256,12 @@ const unassignedOption: PickerOption<string> = {
 
 // The assignee as a field: typing searches people, the list opens under it.
 function PersonCombobox({
+  projectId,
   name,
   value,
   onSelect,
 }: {
+  projectId: string;
   name: string | null;
   value: string;
   onSelect: (value: string) => void;
@@ -255,7 +272,7 @@ function PersonCombobox({
   const [field, setField] = useState<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const { members, loading, hasMore, loadMore, search, start, reset } =
-    useMemberSearch(organization.id, undefined, true);
+    useMemberSearch(organization.id, projectId, undefined, true);
   const options = usePeopleOptions({
     members,
     query,
@@ -425,14 +442,25 @@ function memberOption(
 }
 
 // Pages of people for a query. A `manual` search loads nothing until
-// `start()` (a list opening) and forgets its results at `reset()`.
+// `start()` (a list opening) and forgets its results at `reset()`. The people
+// of a members-only project are all here already; the search knows everyone.
 function useMemberSearch(
   organizationId: string,
+  projectId: string | null,
   excludeIds?: string[],
   manual = false,
 ) {
   const { userId, directory } = useWorkspacePeople();
   const excluded = useMemo(() => new Set(excludeIds ?? []), [excludeIds]);
+  const within = useMemo(
+    () =>
+      isMembersOnly(directory, projectId)
+        ? peopleIn(directory, projectId).sort((a, b) =>
+            compareMembers(a, b, userId),
+          )
+        : null,
+    [directory, projectId, userId],
+  );
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
@@ -456,13 +484,15 @@ function useMemberSearch(
       const controller = new AbortController();
       abortRef.current = controller;
       try {
-        const page = await searchMembers(
-          organizationId,
-          queryRef.current,
-          offset,
-          PAGE_SIZE,
-          controller.signal,
-        );
+        const page = within
+          ? pageOf(within, queryRef.current, offset)
+          : await searchMembers(
+              organizationId,
+              queryRef.current,
+              offset,
+              PAGE_SIZE,
+              controller.signal,
+            );
         if (request !== requestRef.current) return;
         const next = page.members.filter((member) => !excluded.has(member.id));
         offsetRef.current = offset + page.members.length;
@@ -491,7 +521,7 @@ function useMemberSearch(
         }
       }
     },
-    [directory.members, excluded, organizationId, userId],
+    [directory.members, excluded, organizationId, userId, within],
   );
   // A search waiting out its pause runs the loader of the moment it fires:
   // the people to leave out may have changed meanwhile.
@@ -540,6 +570,14 @@ function useMemberSearch(
     setHasMore(false);
   }, []);
   return { members, loading, hasMore, loadMore, search, start, reset };
+}
+
+function pageOf(members: DirectoryMember[], query: string, offset: number) {
+  const found = members.filter((member) => matchesMember(member, query));
+  return {
+    members: found.slice(offset, offset + PAGE_SIZE),
+    hasMore: found.length > offset + PAGE_SIZE,
+  };
 }
 
 function mergeMembers(current: DirectoryMember[], next: DirectoryMember[]) {

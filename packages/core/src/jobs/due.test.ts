@@ -71,6 +71,7 @@ async function organization() {
   const projectId = crypto.randomUUID();
   const command: Command = {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",

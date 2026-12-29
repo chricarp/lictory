@@ -145,11 +145,23 @@ export const aiRunStatus = pgEnum("ai_run_status", [
   "superseded",
 ]);
 
+// Who a project exists for (docs/internals/project-access.md): its members,
+// or every member of the organization. Only its members, unless a person says
+// otherwise; the database's own default is what the release before this
+// column meant by a project.
+export const projectVisibility = pgEnum("project_visibility", [
+  "members",
+  "organization",
+]);
 export const project = pgTable(
   "project",
   {
     id: id(),
     organizationId: organizationId(),
+    visibility: projectVisibility("visibility")
+      .default("organization")
+      .$defaultFn(() => "members")
+      .notNull(),
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     // Short uppercase identifier prefix for work items, e.g. PAY in PAY-142.
@@ -188,7 +200,8 @@ export const project = pgTable(
 );
 
 // Project administrators manage the project's configuration; members do the
-// work. Organization administrators manage every project without a row here.
+// work. Organization administrators manage every project open to the
+// organization without a row here; a members-only one only its members reach.
 export const projectRole = pgEnum("project_role", ["admin", "member"]);
 export const projectMember = pgTable(
   "project_member",

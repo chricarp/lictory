@@ -52,8 +52,7 @@ async function project(tx: Tx, row: typeof table.$inferSelect) {
     "sessionMember",
     `${row.sessionId}:${row.generation}:${row.memberId}`,
     memberEntity(row),
-    null,
-    row.sessionId,
+    { sessionId: row.sessionId },
   );
 }
 

@@ -186,6 +186,7 @@ async function audit(
 ) {
   await tx.insert(s.configurationAudit).values({
     organizationId: ctx.organizationId,
+    projectId: view.projectId,
     actorId: ctx.userId,
     action: command.type,
     detail: { command: { ...command, projectId: view.projectId }, previous },

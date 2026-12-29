@@ -211,6 +211,7 @@ async function fixture() {
   const projectId = crypto.randomUUID();
   await run(owner!, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",

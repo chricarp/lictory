@@ -21,7 +21,12 @@ import {
 } from "@lictory/core/lib/analytics/client";
 import { statusChangeBlocker } from "@lictory/core/contracts/preflight";
 import type { Entities } from "@lictory/core/contracts/optimistic";
-import { organizationProfileKey } from "@lictory/core/contracts/projection";
+import {
+  joinDirectory,
+  organizationProfileKey,
+  projectDirectoryType,
+  type ProjectDirectory,
+} from "@lictory/core/contracts/projection";
 import {
   PROTOCOL,
   applicationRoleOf,
@@ -255,7 +260,17 @@ export function WorkspaceProvider({
   const profileRow = rows.find(
     (r) => r.key === organizationProfileKey(membership.id),
   );
-  const projection = directoryRow?.data as DirectoryProjection | undefined;
+  const projection = useMemo(
+    () =>
+      directoryRow &&
+      joinDirectory(
+        directoryRow.data as DirectoryProjection,
+        rows
+          .filter((r) => r.type === projectDirectoryType)
+          .map((r) => r.data as ProjectDirectory),
+      ),
+    [directoryRow, rows],
+  );
   const profile = profileRow?.data as OrganizationProfile | undefined;
   // Unchanged content keeps its identity across row updates.
   const directory = useStableValue<Directory>(

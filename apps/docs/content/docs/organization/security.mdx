@@ -64,6 +64,7 @@ For a security monitoring system, export regularly and deduplicate by **Entry**.
 - Rows include ISO 8601 UTC time, category, action, summary, target and JSON details. The actor is Lictory or the person’s name, ID and email at the time.
 - Entries never expire. Even administrators cannot edit or delete individual entries.
 - Account deletion removes that person’s agent call records. Other entries retain their recorded name and email.
+- The log leaves out [members-only projects](/organization/projects#who-can-see-a-project) you are not in. Their administrators read them in **Project settings → Audit log**.
 - The log excludes sign-ins, personal account settings, credentials and specification text.
 
 ## Export the data
@@ -82,6 +83,7 @@ An organization administrator can export a snapshot containing sensitive materia
 | Automation   | AI runs and context, agent session records, usage, code links and local reviews                                                                                                                      |
 | Excluded     | Credentials, personal notifications and preferences, private Litto chats, host mirrors and previous message bodies. Machine session files, conversation archives and unpublished code also stay out. |
 
+- Members-only projects are included only if you are in them.
 - One export runs at a time. Lictory logs requests and downloads.
 - Archives occupy database space for seven days. Export history stays.
 - Lictory cannot import these archives. Keep [server backups](/self-hosting/backups) for recovery.
@@ -95,11 +97,11 @@ Only an owner can schedule or cancel deletion. **Scheduling locks the organizati
 3. Enter the organization’s handle.
 4. Choose **Schedule deletion**.
 
-| When                              | What remains possible                                                                                                                                                                                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Grace period (30 days by default) | Owners can still export or **Cancel deletion** to reopen the organization. Others see the lock and date. Queued work finishes. Nothing new starts.                                                                                                                      |
-| Sole owner deletes their account  | Deletion still runs. Nobody can cancel it. Instance administrators cannot cancel or accelerate deletion.                                                                                                                                                                |
-| Deadline passes                   | Lictory permanently deletes the organization, all work and history, attachments, stored credentials and audit log. Accounts and other organizations remain. [Instance history](/organization/instance#history) records who scheduled deletion and what Lictory removed. |
+| When                              | What remains possible                                                                                                                                                                                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grace period (30 days by default) | Owners can still export or **Cancel deletion** to reopen the organization. Others see the lock and date. Queued work finishes. Nothing new starts.                                                                                                                                                  |
+| Sole owner deletes their account  | Deletion still runs. Nobody can cancel it. Instance administrators cannot cancel or accelerate deletion.                                                                                                                                                                                            |
+| Deadline passes                   | Lictory permanently deletes the organization, all work and history (members-only projects too), attachments, stored credentials and audit log. Accounts and other organizations remain. [Instance history](/organization/instance#history) records who scheduled deletion and what Lictory removed. |
 
 ## Name, handle and branding
 

@@ -74,7 +74,13 @@ async function addItem(world: World) {
       protocol: PROTOCOL,
       id: crypto.randomUUID(),
       organizationId: world.organizationId,
-      command: { type: "createProject", projectId, name: "Shop", key: "SHP" },
+      command: {
+        type: "createProject",
+        visibility: "organization",
+        projectId,
+        name: "Shop",
+        key: "SHP",
+      },
     },
   );
   const task = (await call(world, "startTask", {

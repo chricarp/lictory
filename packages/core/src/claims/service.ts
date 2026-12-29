@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, not, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import {
   PROTOCOL,
@@ -30,7 +30,7 @@ import {
   type DoneCheckDefinition,
 } from "@lictory/core/claims/contracts";
 import { autopilotMergeCandidate } from "@lictory/core/claims/definition-of-done";
-import { claimPorts } from "@lictory/core/claims/ports";
+import { agentNameIn, claimPorts } from "@lictory/core/claims/ports";
 import {
   claimOrganizationEntities,
   doneSubjects,
@@ -56,6 +56,13 @@ import {
   requireStep,
 } from "@lictory/core/domain/errors";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
+import { channelHearsProject } from "@lictory/core/channels/access";
+import {
+  agentReadable,
+  projectReadable,
+  readableProjectIds,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import { writeProjections } from "@lictory/core/domain/projections";
 import {
   applyMutation,
@@ -387,6 +394,8 @@ export async function projectFacts(
       return type ? isTopLevel(type) : false;
     },
     blockers: (id) => blockersOf.get(id) ?? [],
+    membersOnly: (id) =>
+      roster.projects.find((p) => p.id === id)?.visibility !== "organization",
     liveClaim: (id) => live.get(id),
     hasStartedStatus: roster.statuses.some(
       (x) =>
@@ -1541,7 +1550,7 @@ export async function setAutonomyPolicy(
           "Only a person can start a task in the sample project.",
         );
       const project = roster.projects.find((p) => p.id === projectId)!;
-      const agents = await claimPorts().agents.agents(tx, organizationId);
+      const agents = await knownAgents(tx, actor.userId, organizationId);
       for (const agentId of policy.implementerAgentIds) {
         const agent = agents.find((a) => a.id === agentId);
         if (!agent)
@@ -1567,7 +1576,15 @@ export async function setAutonomyPolicy(
       }
       if (
         policy.reviewerAgentId &&
-        !agents.some((a) => a.id === policy.reviewerAgentId)
+        !agents.some(
+          (a) =>
+            a.id === policy.reviewerAgentId &&
+            // It reads what its owner reads.
+            (project.visibility === "organization" ||
+              roster.projectMembers.some(
+                (m) => m.projectId === projectId && m.userId === a.ownerId,
+              )),
+        )
       )
         throw new DomainError(
           "validation",
@@ -1601,6 +1618,7 @@ export async function setAutonomyPolicy(
           organizationId,
           actor.userId,
           reportingChannelId,
+          projectId,
         );
       const version = current?.version ?? 0;
       if (
@@ -1637,6 +1655,7 @@ export async function setAutonomyPolicy(
       const previous = effectiveAutonomy(current);
       await tx.insert(s.configurationAudit).values({
         organizationId,
+        projectId,
         actorId: actor.userId,
         action: "setAutonomyPolicy",
         detail: {
@@ -1668,6 +1687,7 @@ async function requireReportingChannel(
   organizationId: string,
   userId: string,
   channelId: string,
+  projectId: string,
 ) {
   const [channel] = await tx
     .select({
@@ -1680,6 +1700,7 @@ async function requireReportingChannel(
       and(
         eq(s.channel.organizationId, organizationId),
         eq(s.channel.id, channelId),
+        rowReadable(userId, organizationId, s.channel.projectId),
       ),
     );
   const member =
@@ -1708,6 +1729,36 @@ async function requireReportingChannel(
       "validation",
       `#${channel.name} is archived. Restore it or choose another channel to report to.`,
     );
+  if (!(await channelHearsProject(tx, organizationId, channelId, projectId)))
+    throw new DomainError(
+      "validation",
+      "Work in a members-only project is reported in the project's own channels. Choose one of them.",
+    );
+}
+
+// The agents the Factory offers, as this person knows them.
+async function knownAgents(tx: Tx, userId: string, organizationId: string) {
+  const hidden = new Set(
+    (
+      await tx
+        .select({ id: s.agent.id })
+        .from(s.agent)
+        .where(
+          and(
+            eq(s.agent.organizationId, organizationId),
+            not(agentReadable(userId)),
+          ),
+        )
+    ).map((a) => a.id),
+  );
+  const projects = await readableProjectIds(tx, userId, organizationId);
+  const agents = await claimPorts().agents.agents(tx, organizationId);
+  return agents
+    .filter((a) => !hidden.has(a.id))
+    .map((a) => ({
+      ...a,
+      projectIds: a.projectIds?.filter((id) => projects.has(id)) ?? null,
+    }));
 }
 
 // The project's policy with what an administrator needs to set it: the
@@ -1793,7 +1844,7 @@ export async function autonomyPolicyOf(
               eq(s.autonomyPolicy.projectId, input.projectId),
             ),
           ),
-        claimPorts().agents.agents(tx, input.organizationId),
+        knownAgents(tx, userId, input.organizationId),
         tx
           .select()
           .from(s.configurationAudit)
@@ -1935,6 +1986,7 @@ export async function setDefinitionOfDone(
         });
       await tx.insert(s.configurationAudit).values({
         organizationId,
+        projectId,
         actorId: actor.userId,
         action: "setDefinitionOfDone",
         detail: {
@@ -2393,7 +2445,7 @@ async function requestAutopilotMerge(
     ? {
         id: effective.reviewerAgentId,
         name:
-          agents.find((a) => a.id === effective.reviewerAgentId)?.name ??
+          agentNameIn(agents, effective.reviewerAgentId, entity.projectId) ??
           "The reviewer agent",
       }
     : null;
@@ -2564,12 +2616,22 @@ export async function listClaimable(
     async (tx) => {
       await authorize(tx, userId, input.organizationId);
       const roster = await organizationDirectory(tx, input.organizationId);
+      const readable = await readableProjectIds(
+        tx,
+        userId,
+        input.organizationId,
+      );
       const projects = roster.projects.filter(
-        (p) => !p.archivedAt && (!input.projectId || p.id === input.projectId),
+        (p) =>
+          readable.has(p.id) &&
+          !p.archivedAt &&
+          (!input.projectId || p.id === input.projectId),
       );
       if (
         input.projectId &&
-        !roster.projects.some((p) => p.id === input.projectId)
+        !roster.projects.some(
+          (p) => p.id === input.projectId && readable.has(p.id),
+        )
       )
         throw new DomainError("not_found", "This project is unavailable.");
       const now = new Date();
@@ -2634,13 +2696,35 @@ export async function listLiveClaims(
   return db.transaction(
     async (tx) => {
       await authorize(tx, actor.userId, input.organizationId);
-      const claims = (
-        await claimOrganizationEntities(
-          tx,
-          input.organizationId,
-          input.projectId,
-        )
-      ).filter((e): e is ClaimEntity => e.type === "claim");
+      const projects = await tx
+        .selectDistinct({ id: s.workItemClaim.projectId })
+        .from(s.workItemClaim)
+        .where(
+          and(
+            eq(s.workItemClaim.organizationId, input.organizationId),
+            inArray(s.workItemClaim.state, ["starting", "active", "waiting"]),
+            input.projectId
+              ? eq(s.workItemClaim.projectId, input.projectId)
+              : undefined,
+            projectReadable(
+              actor.userId,
+              input.organizationId,
+              s.workItemClaim.projectId,
+            ),
+          ),
+        );
+      const claims: ClaimEntity[] = [];
+      for (const project of projects)
+        claims.push(
+          ...(
+            await claimOrganizationEntities(
+              tx,
+              input.organizationId,
+              project.id,
+              "claims",
+            )
+          ).filter((e): e is ClaimEntity => e.type === "claim"),
+        );
       return {
         claims: input.mine
           ? claims.filter(

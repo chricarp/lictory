@@ -102,12 +102,14 @@ async function fixture() {
   const ops = crypto.randomUUID();
   await command({
     type: "createProject",
+    visibility: "organization",
     projectId: pay,
     name: "Payments",
     key: "PAY",
   });
   await command({
     type: "createProject",
+    visibility: "organization",
     projectId: ops,
     name: "Operations",
     key: "OPS",
@@ -398,6 +400,57 @@ void test("webhooks: good signatures are stored once, replays change nothing, re
   ]);
   assert.ok(pay1.every((l) => l.source === "key"));
   assert.deepEqual(await codeProjectionDrift(db, f.organizationId), []);
+});
+
+void test("a repository that a hidden project uses is new to whoever links it", async () => {
+  const f = await fixture();
+  const run = (userId: string, command: Command) =>
+    executeMutation(
+      db,
+      { userId },
+      {
+        protocol: PROTOCOL,
+        id: crypto.randomUUID(),
+        organizationId: f.organizationId,
+        command,
+      },
+    );
+  await run(f.owner, {
+    type: "setProjectMember",
+    projectId: f.ops,
+    userId: f.outsider,
+    role: "admin",
+  });
+  await db
+    .update(s.member)
+    .set({ role: "admin" })
+    .where(eq(s.member.userId, f.outsider));
+  await db
+    .update(s.codeRepository)
+    .set({ lastSyncedAt: new Date(0), lastSyncError: "Refused." })
+    .where(eq(s.codeRepository.id, f.repositoryId));
+  await run(f.owner, {
+    type: "setProjectVisibility",
+    projectId: f.pay,
+    visibility: "members",
+  });
+  await f.service.linkRepository(
+    { userId: f.outsider },
+    {
+      organizationId: f.organizationId,
+      connectionId: f.connectionId,
+      repository: "acme/pay",
+      projectId: f.ops,
+    },
+  );
+  const [repository] = await db
+    .select()
+    .from(s.codeRepository)
+    .where(eq(s.codeRepository.id, f.repositoryId));
+  assert.deepEqual(
+    [repository!.lastSyncedAt, repository!.lastSyncError],
+    [null, null],
+  );
 });
 
 void test("mirrors are the host's: older data never overwrites newer, commands never edit them", async () => {

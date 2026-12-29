@@ -17,7 +17,7 @@ const metadataKeys = [
 ] as const;
 
 // Provider metadata removed, reasoning text kept for the person to read.
-function withoutProviderMetadata(parts: ChatMessage["parts"]) {
+export function withoutProviderMetadata(parts: ChatMessage["parts"]) {
   return parts.map((part) => {
     if (!metadataKeys.some((key) => key in part)) return part;
     const copy: Record<string, unknown> = { ...part };

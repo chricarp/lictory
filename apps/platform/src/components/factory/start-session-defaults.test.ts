@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Claimability } from "@lictory/core/claims/claimability";
 import type { CodeRepositoryEntity } from "@lictory/core/code/entities";
+import type { Directory } from "@lictory/core/contracts/protocol";
 import type { AgentEntity } from "@lictory/core/factory/entities";
 import {
   chosenRepository,
@@ -95,6 +96,26 @@ void test("startableAgents keeps owned or shared runner and hosted agents that a
   assert.deepEqual(
     startableAgents(list, "ada").map((a) => a.id),
     ["mine-runner", "mine-hosted", "shared"],
+  );
+  // A members-only project offers its members' agents, and those of other
+  // members-only projects nowhere else.
+  const directory = {
+    projects: [
+      { id: "closed", visibility: "members" },
+      { id: "other", visibility: "members" },
+    ] as Directory["projects"],
+    projectMembers: [
+      { projectId: "closed", userId: "ada", role: "member" },
+    ] as Directory["projectMembers"],
+    members: [{ id: "ada" }, { id: "ben" }] as Directory["members"],
+  };
+  const elsewhere = agent({ id: "elsewhere", projectIds: ["other"] });
+  assert.deepEqual(
+    startableAgents([...list, elsewhere], "ada", {
+      directory,
+      projectId: "closed",
+    }).map((a) => a.id),
+    ["mine-runner", "mine-hosted"],
   );
 });
 

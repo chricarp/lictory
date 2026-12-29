@@ -16,6 +16,7 @@ import * as s from "@lictory/core/db/schema";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { DomainError } from "@lictory/core/domain/errors";
 import { partOn } from "@lictory/core/domain/part-filter";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import type { Database } from "@lictory/core/domain/service";
 import {
   isNotificationKind,
@@ -23,6 +24,7 @@ import {
   partOfKind,
   waitingKinds,
 } from "@lictory/core/notifications/catalog";
+import { toldReadable } from "@lictory/core/notifications/readable";
 
 const kind = z
   .string()
@@ -155,11 +157,9 @@ export type NotificationItem = {
   createdAt: string;
 };
 
-// A Spaces notification (one naming a space) is readable only while its
-// recipient holds effective access to that space, and a Channels
-// notification (one naming a channel) only while they can read the channel
-// (it is public, or they are its member); others need nothing more than the
-// member join. Those of a part of Lictory the organization has off stay
+// A notification is read only while its recipient may still read what it is
+// about: its project, space, channel, session and whatever else it names
+// (`toldReadable`). Those of a part of Lictory the organization has off stay
 // hidden until it is on again.
 const partKinds = (part: Part) =>
   sql.join(
@@ -168,18 +168,10 @@ const partKinds = (part: Part) =>
       .map((kind) => sql`${kind}`),
     sql`, `,
   );
-export const notificationReadable = sql`(${s.notification.spaceId} is null or exists (
-  select 1 from ${s.spaceReader}
-  where ${s.spaceReader.organizationId} = ${s.notification.organizationId}
-    and ${s.spaceReader.spaceId} = ${s.notification.spaceId}
-    and ${s.spaceReader.userId} = ${s.notification.userId}))
-  and (${s.notification.channelId} is null or exists (
-  select 1 from ${s.channel} c
-  where c.organization_id = ${s.notification.organizationId}
-    and c.id = ${s.notification.channelId}
-    and (c.kind = 'public' or exists (
-      select 1 from ${s.channelMember} cm
-      where cm.channel_id = c.id and cm.user_id = ${s.notification.userId}))))
+export const notificationReadable = (userId: string) => sql`${toldReadable(
+  userId,
+  s.notification,
+)}
   and (${s.notification.kind} not in (${partKinds("work")})
     or ${partOn(s.notification.organizationId, "work")})
   and (${s.notification.kind} not in (${partKinds("factory")})
@@ -281,7 +273,7 @@ export function createNotificationService(db: Database) {
       const q = notificationQuerySchema.parse(input);
       const where: (SQL | undefined)[] = [
         eq(s.notification.userId, userId),
-        notificationReadable,
+        notificationReadable(userId),
       ];
       if (q.organizationId)
         where.push(eq(s.notification.organizationId, q.organizationId));
@@ -373,7 +365,7 @@ export function createNotificationService(db: Database) {
             unreadNow,
             isNull(s.notification.archivedAt),
             notInArray(s.notification.kind, [...waitingKinds]),
-            notificationReadable,
+            notificationReadable(userId),
           ),
         )
         .groupBy(s.notification.organizationId);
@@ -394,6 +386,7 @@ export function createNotificationService(db: Database) {
           and(
             eq(s.notificationPreference.userId, userId),
             eq(s.notificationPreference.organizationId, organizationId),
+            scopeReadable(userId, organizationId),
           ),
         );
       return { rules: rules.filter((r) => isNotificationKind(r.kind)) };
@@ -411,6 +404,7 @@ export function createNotificationService(db: Database) {
           and(
             eq(s.workItem.organizationId, organizationId),
             eq(s.workItem.id, workItemId),
+            projectReadable(userId, organizationId, s.workItem.projectId),
           ),
         );
       if (!item)
@@ -475,7 +469,10 @@ export function createNotificationService(db: Database) {
       const a = notificationActionSchema.parse(input);
       switch (a.action) {
         case "markRead": {
-          const where = [eq(s.notification.userId, userId)];
+          const where = [
+            eq(s.notification.userId, userId),
+            notificationReadable(userId),
+          ];
           if (a.ids) where.push(inArray(s.notification.id, a.ids));
           else where.push(isNull(s.notification.readAt));
           if (a.organizationId)
@@ -502,6 +499,7 @@ export function createNotificationService(db: Database) {
               and(
                 eq(s.notification.userId, userId),
                 inArray(s.notification.id, a.ids),
+                notificationReadable(userId),
               ),
             )
             .returning({ id: s.notification.id });
@@ -510,7 +508,7 @@ export function createNotificationService(db: Database) {
         case "setPreferences":
         case "resetScope": {
           await requireMember(userId, a.organizationId);
-          await requireScope(db, a.organizationId, a.scope, a.scopeId);
+          await requireScope(db, userId, a.organizationId, a.scope, a.scopeId);
           const key = and(
             eq(s.notificationPreference.userId, userId),
             eq(s.notificationPreference.organizationId, a.organizationId),
@@ -565,6 +563,7 @@ export function createNotificationService(db: Database) {
               and(
                 eq(s.workItem.organizationId, a.organizationId),
                 eq(s.workItem.id, a.workItemId),
+                projectReadable(userId, a.organizationId, s.workItem.projectId),
               ),
             );
           if (!item)
@@ -600,8 +599,27 @@ export function createNotificationService(db: Database) {
   };
 }
 
+// A rule for a project the person no longer reads, or one of its teams, is
+// kept for their return but not told.
+const scopeReadable = (userId: string, organizationId: string) =>
+  or(
+    eq(s.notificationPreference.scope, "organization"),
+    and(
+      eq(s.notificationPreference.scope, "project"),
+      projectReadable(userId, organizationId, s.notificationPreference.scopeId),
+    ),
+    and(
+      eq(s.notificationPreference.scope, "team"),
+      sql`exists (select 1 from ${s.team}
+        where ${s.team.organizationId} = ${organizationId}
+          and ${s.team.id} = ${s.notificationPreference.scopeId}
+          and ${projectReadable(userId, organizationId, s.team.projectId)})`,
+    ),
+  );
+
 async function requireScope(
   db: Database,
+  userId: string,
   organizationId: string,
   scope: "organization" | "project" | "team",
   scopeId: string,
@@ -618,6 +636,7 @@ async function requireScope(
                 and(
                   eq(s.project.organizationId, organizationId),
                   eq(s.project.id, scopeId),
+                  projectReadable(userId, organizationId, s.project.id),
                 ),
               )
           ).length > 0
@@ -629,6 +648,7 @@ async function requireScope(
                 and(
                   eq(s.team.organizationId, organizationId),
                   eq(s.team.id, scopeId),
+                  projectReadable(userId, organizationId, s.team.projectId),
                 ),
               )
           ).length > 0;

@@ -4,6 +4,10 @@ import {
   listenerUrl,
   type WorkListener,
 } from "@lictory/core/jobs/listener";
+import {
+  SPACES_ACCESS_CHANNEL,
+  spacesAccessSignalSchema,
+} from "@lictory/core/spaces/signals";
 
 // Ephemeral signals for the /api/events stream: presence and "refetch your
 // inbox". Data synchronization goes through Zero, never through this hub.
@@ -25,11 +29,13 @@ const notificationSignalSchema = z.object({
   userIds: z.array(z.string()),
 });
 export type NotificationSignal = z.infer<typeof notificationSignalSchema>;
+type AccessListener = (userIds: readonly string[]) => void;
 type NotificationListener = (event: NotificationSignal) => void;
 type PresenceListener = (event: PresenceEvent) => void;
 // Keyed by shape version so a hot-reloaded module never reuses an older hub.
 const globalHub = globalThis as {
-  realtimeHubV6?: {
+  realtimeHubV7?: {
+    subscribeAccess: (listener: AccessListener) => Promise<() => void>;
     subscribeReconnects: (listener: () => void) => () => void;
     subscribePresence: (listener: PresenceListener) => Promise<() => void>;
     subscribeNotifications: (
@@ -42,16 +48,22 @@ const globalHub = globalThis as {
 function createHub() {
   const presenceListeners = new Set<PresenceListener>();
   const notificationListeners = new Set<NotificationListener>();
+  const accessListeners = new Set<AccessListener>();
   const reconnectListeners = new Set<() => void>();
-  // Both channels ride the process's shared LISTEN connection
+  // The channels ride the process's shared LISTEN connection
   // (jobs/listener.ts), opened on the first subscriber and kept: it
   // reconnects with backoff and tells after every reconnect.
-  let channels: { presence: WorkListener; notification: WorkListener } | null =
-    null;
+  let channels: {
+    presence: WorkListener;
+    notification: WorkListener;
+    access: WorkListener;
+  } | null = null;
   let waiting: { resolve: () => void; reject: (error: unknown) => void }[] = [];
   const listening = () =>
     Boolean(
-      channels?.presence.listening() && channels.notification.listening(),
+      channels?.presence.listening() &&
+      channels.notification.listening() &&
+      channels.access.listening(),
     );
   const settle = (error?: unknown) => {
     if (!error && !listening()) return;
@@ -96,6 +108,20 @@ function createHub() {
         onListening: () => settle(),
         onLost: () => undefined,
       }),
+      access: listenForSignals(url, SPACES_ACCESS_CHANNEL, {
+        onSignal(payload) {
+          try {
+            const { userIds } = spacesAccessSignalSchema.parse(
+              JSON.parse(payload),
+            );
+            for (const callback of accessListeners) callback(userIds);
+          } catch {
+            /* ignore malformed signals */
+          }
+        },
+        onListening: () => settle(),
+        onLost: () => undefined,
+      }),
     };
   };
   const connect = () => {
@@ -126,6 +152,14 @@ function createHub() {
         notificationListeners.delete(listener);
       };
     },
+    // Whose access to spaces, items or drafts may have changed.
+    async subscribeAccess(listener: AccessListener) {
+      await connect();
+      accessListeners.add(listener);
+      return () => {
+        accessListeners.delete(listener);
+      };
+    },
     // Resolves once LISTEN is active, so signals sent afterwards arrive.
     connect,
     // Graceful shutdown: drop the channels (and the shared connection when
@@ -133,8 +167,12 @@ function createHub() {
     async close() {
       const open = channels;
       channels = null;
-      await Promise.all([open?.presence.close(), open?.notification.close()]);
+      await Promise.all([
+        open?.presence.close(),
+        open?.notification.close(),
+        open?.access.close(),
+      ]);
     },
   };
 }
-export const realtime = (globalHub.realtimeHubV6 ??= createHub());
+export const realtime = (globalHub.realtimeHubV7 ??= createHub());

@@ -12,6 +12,7 @@ import { MissingState } from "@lictory/ui/status-page";
 import { LoadingState } from "@lictory/ui/spinner";
 import { Link, useParams } from "@lictory/platform/lib/navigation";
 import type { Space } from "@lictory/platform/data/spaces";
+import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   useSpaceBySlug,
@@ -48,7 +49,9 @@ export function SpaceGate({ children }: { children: ReactNode }) {
   }
   return (
     <SpaceContext.Provider value={space}>
-      <PageActionsProvider space={space}>{children}</PageActionsProvider>
+      <Place projectId={space.projectId}>
+        <PageActionsProvider space={space}>{children}</PageActionsProvider>
+      </Place>
     </SpaceContext.Provider>
   );
 }

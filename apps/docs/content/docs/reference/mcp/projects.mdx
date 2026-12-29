@@ -128,15 +128,16 @@ What publishing these readiness rules would do to the project's items, without c
 
 Organization administrators: create a project (a product area). `key` prefixes item identifiers, e.g. PAY. The project starts with the default workflow, every active type and the Product, Engineering and QA disciplines; the creator becomes its administrator. Optional `setup` records onboarding decisions.
 
-| Field            | Type   | Required | Description                                                                                                                      |
-| ---------------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                                                                            |
-| `mutationId`     | id     |          | Idempotency key. Retrying with the same value never applies the command twice.                                                   |
-| `projectId`      | id     |          | Identifier for the new entity. Omit to have one assigned.                                                                        |
-| `name`           | string | Yes      | Project name.                                                                                                                    |
-| `key`            | string | Yes      | Prefix of the project's work item keys: 2-10 letters or digits starting with a letter, such as PAY (items become PAY-1, PAY-2…). |
-| `description`    | string |          | What the project is about.                                                                                                       |
-| `setup`          | object |          | First-run settings of the project; omitted: Lictory's defaults.                                                                  |
+| Field            | Type                          | Required | Description                                                                                                                      |
+| ---------------- | ----------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string                        | Yes      | Exact organization id or slug from listOrganizations.                                                                            |
+| `mutationId`     | id                            |          | Idempotency key. Retrying with the same value never applies the command twice.                                                   |
+| `projectId`      | id                            |          | Identifier for the new entity. Omit to have one assigned.                                                                        |
+| `name`           | string                        | Yes      | Project name.                                                                                                                    |
+| `key`            | string                        | Yes      | Prefix of the project's work item keys: 2-10 letters or digits starting with a letter, such as PAY (items become PAY-1, PAY-2…). |
+| `description`    | string                        |          | What the project is about.                                                                                                       |
+| `visibility`     | `"members"`, `"organization"` |          | members (default): the project exists only for its members; organization: every member of the organization sees it.              |
+| `setup`          | object                        |          | First-run settings of the project; omitted: Lictory's defaults.                                                                  |
 
 ```json title="createProject arguments"
 {
@@ -144,6 +145,28 @@ Organization administrators: create a project (a product area). `key` prefixes i
   "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
   "name": "payments",
   "key": "PAY"
+}
+```
+
+### `setProjectVisibility`
+
+**Set who sees a project.** Command · retry key `mutationId` · destructive · **a person's decision**: refused to agents (the person decides in Project settings → Members)
+
+Project administrators: make the project exist only for its members (`members`), or show it to everyone in the organization (`organization`).
+
+| Field            | Type                          | Required | Description                                                                                              |
+| ---------------- | ----------------------------- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string                        | Yes      | Exact organization id or slug from listOrganizations.                                                    |
+| `mutationId`     | id                            |          | Idempotency key. Retrying with the same value never applies the command twice.                           |
+| `projectId`      | string                        | Yes      | Project id (from getWorkspace).                                                                          |
+| `visibility`     | `"members"`, `"organization"` | Yes      | members: only its members see it or anything in it; organization: every member of the organization does. |
+
+```json title="setProjectVisibility arguments"
+{
+  "organizationId": "acme",
+  "mutationId": "6f1d2c3b-8a9e-4f70-b1c2-d3e4f5a6b7c8",
+  "projectId": "3b0f6c1e-5d2a-4e8b-9f61-2a7c4d9e8b10",
+  "visibility": "members"
 }
 ```
 
@@ -206,7 +229,7 @@ Project administrators: publish the next version of the project's Definition of 
 
 **Archive project.** Command · retry key `mutationId` · destructive
 
-Organization administrators: archive (archived: true) or restore a project. Archived projects are read-only; history is kept.
+Organization administrators, or a members-only project's own: archive (archived: true) or restore a project. Archived projects are read-only; history is kept.
 
 | Field            | Type    | Required | Description                                                                    |
 | ---------------- | ------- | -------- | ------------------------------------------------------------------------------ |

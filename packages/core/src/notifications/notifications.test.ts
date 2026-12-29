@@ -91,6 +91,7 @@ async function fixture() {
     projectId,
     name: "Payments",
     key: "PAY",
+    visibility: "organization",
   });
   const teamId = crypto.randomUUID();
   await command({ type: "createTeam", projectId, teamId, name: "Checkout" });
@@ -859,7 +860,26 @@ void test("projections equal a rebuild from the domain", async () => {
 
 void test("an agent's question waits in Waiting on you; Updates lists and counts only its outcome", async () => {
   const f = await fixture();
+  const agentId = crypto.randomUUID();
+  await db.insert(s.agent).values({
+    id: agentId,
+    organizationId: f.organizationId,
+    ownerId: f.reviewerId,
+    createdById: f.reviewerId,
+    kind: "external",
+    name: "Forge",
+    handle: "forge",
+  });
   const sessionId = crypto.randomUUID();
+  await db.insert(s.agentSession).values({
+    id: sessionId,
+    organizationId: f.organizationId,
+    agentId,
+    requestedById: f.reviewerId,
+    title: "Fix refunds",
+    prompt: "Fix refunds",
+    status: "waiting",
+  });
   await db.transaction((tx) =>
     queueNotifications(tx, f.organizationId, [
       {

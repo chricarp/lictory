@@ -10,6 +10,7 @@ import {
   factoryWorkInProgress,
   setOrganizationParts as setParts,
 } from "@lictory/core/domain/parts";
+import { pauseSessions } from "@lictory/core/factory/stop";
 
 const humanOnly = {
   reason: "membership",
@@ -32,6 +33,8 @@ const setOrganizationParts = defineCapability({
       ctx.principal.userId,
       input.organizationId,
       { work: input.work, factory: input.factory },
+      (tx, ids) =>
+        pauseSessions(tx, ctx.principal.userId, input.organizationId, ids),
     );
     if (result.changed)
       ctx.effects.track("organization_parts_changed", {

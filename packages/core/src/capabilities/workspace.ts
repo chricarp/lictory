@@ -315,8 +315,15 @@ const commandDocs: Record<CommandType, CommandDoc> = {
   archiveProject: {
     title: "Archive project",
     description:
-      "Organization administrators: archive (archived: true) or restore a project. Archived projects are read-only; history is kept.",
+      "Organization administrators, or a members-only project's own: archive (archived: true) or restore a project. Archived projects are read-only; history is kept.",
     destructive: true,
+  },
+  setProjectVisibility: {
+    title: "Set who sees a project",
+    description:
+      "Project administrators: make the project exist only for its members (`members`), or show it to everyone in the organization (`organization`).",
+    destructive: true,
+    decision: true,
   },
   setProjectMember: {
     title: "Set project member",

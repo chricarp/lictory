@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@rocicorp/zero/react";
 import {
   ArrowUpRight,
@@ -10,7 +10,6 @@ import {
 import { queries } from "@lictory/zero/queries";
 import type { ReadinessCheck } from "@lictory/core/contracts/protocol";
 import type { ReferenceTarget } from "@lictory/core/contracts/references";
-import { callCapability } from "@lictory/core/capabilities/client";
 import {
   absoluteTime,
   refinementMeta,
@@ -32,6 +31,8 @@ import {
   type ItemReference,
   type PageReference,
 } from "@lictory/platform/components/references/data";
+import { useDecision } from "@lictory/platform/components/spaces/blocks/decisions";
+import { useOptionalWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   HoverCard,
   HoverCardAnchor,
@@ -39,9 +40,8 @@ import {
 
 // Live references to work items, pages and decisions, the same in page
 // content, the specification reader, discussions and every editor. A chip
-// shows its target as I can read it now; a target I cannot read shows only
-// the label stored in the content (a page without one: "Unavailable page"),
-// and no card.
+// shows its target as I can read it now; a target I cannot read is the label
+// stored in the content, as plain text.
 //
 // `mode`: "link" chips navigate (readers); "static" chips sit inside an
 // editor, where a click selects the reference, and their card's "Open"
@@ -64,8 +64,6 @@ type ChipProps = {
 // target 24px tall (WCAG 2.5.8).
 const chip =
   "after:absolute after:inset-x-0 after:-inset-y-px after:content-[''] relative -top-px -my-0.5 inline-flex h-[1.375rem] max-w-full items-center gap-1.5 rounded-md bg-muted/80 pr-1.5 pl-[0.3125rem] align-middle text-[0.875em] leading-none font-medium text-foreground no-underline shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_7%,transparent)] outline-none focus-ring hover:bg-accent motion-safe:transition-[background-color] motion-safe:duration-150";
-const plainChip =
-  "font-mono text-[0.85em] text-muted-foreground [overflow-wrap:anywhere]";
 const titleClass = "min-w-0 max-w-[28ch] truncate";
 const keyClass =
   "shrink-0 font-mono text-xs font-normal text-muted-foreground tabular-nums";
@@ -120,7 +118,7 @@ function Anchor({
 
 function Plain({ children, kind }: { children: ReactNode; kind: string }) {
   return (
-    <span className={plainChip} data-reference={kind} data-resolved="false">
+    <span data-reference={kind} data-resolved="false">
       {children}
     </span>
   );
@@ -347,8 +345,7 @@ export function PageChip({
   selected,
 }: ChipProps & { id: string; commitId?: string | null }) {
   const page = useReferences().page(id);
-  if (!page)
-    return <Plain kind="page">{stored(label, "Unavailable page")}</Plain>;
+  if (!page) return <Plain kind="page">{stored(label, "Page")}</Plain>;
   return commitId ? (
     <PinnedPageChip
       page={page}
@@ -546,71 +543,59 @@ function PageCard({
 
 // -------------------------------------------------------------- decisions
 
-// Decisions outside the open item are looked up by id when a card opens
-// (getDecisions authorizes on the server and also finds archived or renamed
-// decisions); kept for the tab.
-const fetched = new Map<string, Promise<DecisionReference | null>>();
-function lookupDecision(organizationId: string, id: string) {
-  const key = `${organizationId}:${id}`;
-  let pending = fetched.get(key);
-  if (!pending) {
-    pending = callCapability<{
-      decisions: {
-        id: string;
-        title: string;
-        key: string | null;
-        href: string | null;
-        revisionNumber: number | null;
-      }[];
-    }>("getDecisions", { organizationId, decisionIds: [id] })
-      .then(({ decisions }) => {
-        const found = decisions.find((d) => d.id === id);
-        return found
-          ? {
-              id,
-              title: found.title,
-              itemKey: found.key,
-              itemHref: found.href,
-              revisionNumber: found.revisionNumber ?? null,
-            }
-          : null;
-      })
-      .catch(() => {
-        fetched.delete(key);
-        return null;
-      });
-    fetched.set(key, pending);
-  }
-  return pending;
+// A decision outside the open item is looked up by id (getDecisions
+// authorizes on the server and also finds archived or renamed decisions).
+export function DecisionChip(props: ChipProps & { id: string }) {
+  const local = useLocalDecision(props.id);
+  const workspace = useOptionalWorkspace();
+  if (local) return <DecisionChipView {...props} decision={local} />;
+  if (workspace)
+    return (
+      <RemoteDecisionChip
+        {...props}
+        userId={workspace.userId}
+        organizationId={workspace.organization.id}
+      />
+    );
+  return <Plain kind="decision">{stored(props.label, "Decision")}</Plain>;
 }
 
-export function DecisionChip({
-  id,
-  label,
+function RemoteDecisionChip({
+  userId,
+  organizationId,
+  ...props
+}: ChipProps & { id: string; userId: string; organizationId: string }) {
+  const entry = useDecision(userId, organizationId, props.id);
+  if (entry.state !== "ready")
+    return <Plain kind="decision">{stored(props.label, "Decision")}</Plain>;
+  const { decision } = entry;
+  return (
+    <DecisionChipView
+      {...props}
+      decision={{
+        id: decision.id,
+        title: decision.title,
+        itemKey: decision.key,
+        itemHref: decision.href,
+        revisionNumber: decision.revisionNumber,
+      }}
+    />
+  );
+}
+
+function DecisionChipView({
+  decision,
   mode = "link",
   selected,
-}: ChipProps & { id: string }) {
-  const local = useLocalDecision(id);
-  const { organizationId } = useReferences();
-  const fallback = stored(label, "Decision");
-  if (!organizationId) return <Plain kind="decision">{fallback}</Plain>;
-  const title = local?.title ?? fallback;
+}: ChipProps & { decision: DecisionReference }) {
   return (
     <HoverCard
       forceOpen={selected}
-      content={() => (
-        <DecisionCard
-          id={id}
-          label={fallback}
-          local={local}
-          organizationId={organizationId}
-          mode={mode}
-        />
-      )}
+      content={() => <DecisionCard decision={decision} mode={mode} />}
     >
       <Anchor
         mode={mode}
-        href={local?.itemHref ?? undefined}
+        href={decision.itemHref ?? undefined}
         spoken=""
         data={{ "data-reference": "decision" }}
       >
@@ -619,60 +604,34 @@ export function DecisionChip({
           aria-hidden
         />
         <span className="sr-only">Decision: </span>
-        <span className={titleClass}>{title}</span>
+        <span className={titleClass}>{decision.title}</span>
       </Anchor>
     </HoverCard>
   );
 }
 
 function DecisionCard({
-  id,
-  label,
-  local,
-  organizationId,
+  decision,
   mode,
 }: {
-  id: string;
-  label: string;
-  local: DecisionReference | undefined;
-  organizationId: string;
+  decision: DecisionReference;
   mode: ChipMode;
 }) {
-  const [remote, setRemote] = useState<DecisionReference | null | undefined>(
-    local ? null : undefined,
-  );
-  useEffect(() => {
-    if (local) return;
-    let live = true;
-    void lookupDecision(organizationId, id).then((found) => {
-      if (live) setRemote(found);
-    });
-    return () => {
-      live = false;
-    };
-  }, [local, organizationId, id]);
-  const decision = local ?? remote ?? null;
   return (
     <div className="space-y-2 p-3">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Scale className="size-3.5" aria-hidden /> Recorded decision
       </p>
       <p className="line-clamp-3 text-[14px] leading-snug font-semibold break-words">
-        {decision?.title ?? label}
+        {decision.title}
       </p>
-      {decision ? (
-        <p className="text-xs text-muted-foreground">
-          {decision.itemKey ? `On ${decision.itemKey}` : "On a work item"}
-          {decision.revisionNumber != null
-            ? ` · recorded at revision ${decision.revisionNumber}`
-            : ""}
-        </p>
-      ) : remote === undefined ? (
-        <p className="text-xs text-muted-foreground" aria-busy="true">
-          Looking up the decision…
-        </p>
-      ) : null}
-      {decision?.itemHref && (
+      <p className="text-xs text-muted-foreground">
+        {decision.itemKey ? `On ${decision.itemKey}` : "On a work item"}
+        {decision.revisionNumber != null
+          ? ` · recorded at revision ${decision.revisionNumber}`
+          : ""}
+      </p>
+      {decision.itemHref && (
         <div className="flex justify-end">
           <CardLink href={decision.itemHref} mode={mode}>
             Open {decision.itemKey ?? "work item"}

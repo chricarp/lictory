@@ -1,4 +1,15 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import { diffLines } from "@lictory/core/contracts/diff";
 import { mergeBase } from "@lictory/core/contracts/merge";
@@ -53,12 +64,12 @@ export async function itemReviewContext(
   organizationId: string,
   workItemId: string,
 ) {
-  const items = await tx
-    .select()
-    .from(s.workItem)
-    .where(eq(s.workItem.organizationId, organizationId));
-  const byId = new Map(items.map((i) => [i.id, i]));
-  const target = byId.get(workItemId);
+  const itemsWhere = (which: SQL) =>
+    tx
+      .select()
+      .from(s.workItem)
+      .where(and(eq(s.workItem.organizationId, organizationId), which));
+  const [target] = await itemsWhere(eq(s.workItem.id, workItemId));
   if (!target) throw new Error("The reviewed item no longer exists.");
   const [project] = await tx
     .select()
@@ -69,6 +80,9 @@ export async function itemReviewContext(
         eq(s.project.id, target.projectId),
       ),
     );
+  // A hierarchy stays within its project.
+  const items = await itemsWhere(eq(s.workItem.projectId, target.projectId));
+  const byId = new Map(items.map((i) => [i.id, i]));
   const ancestors: ItemRow[] = [];
   for (
     let p = target.parentId ? byId.get(target.parentId) : undefined;
@@ -133,16 +147,64 @@ export async function itemReviewContext(
         )
         .orderBy(asc(s.threadMessage.createdAt))
     : [];
-  const relations = (
-    await tx
-      .select()
-      .from(s.workItemRelation)
-      .where(eq(s.workItemRelation.organizationId, organizationId))
-  ).filter((r) => ids.includes(r.fromId) || ids.includes(r.toId));
+  // The review is read by everyone who reads the item, so a relation to work
+  // only some of them know of is left out.
+  const from = alias(s.workItem, "from_item");
+  const to = alias(s.workItem, "to_item");
+  const fromProject = alias(s.project, "from_project");
+  const toProject = alias(s.project, "to_project");
+  const tellable = (p: typeof fromProject | typeof toProject) =>
+    or(eq(p.visibility, "organization"), eq(p.id, target.projectId));
+  const relations = await tx
+    .select({
+      kind: s.workItemRelation.kind,
+      from: sql<string>`${fromProject.key} || '-' || ${from.number}`,
+      to: sql<string>`${toProject.key} || '-' || ${to.number}`,
+    })
+    .from(s.workItemRelation)
+    .innerJoin(
+      from,
+      and(
+        eq(from.organizationId, s.workItemRelation.organizationId),
+        eq(from.id, s.workItemRelation.fromId),
+      ),
+    )
+    .innerJoin(
+      to,
+      and(
+        eq(to.organizationId, s.workItemRelation.organizationId),
+        eq(to.id, s.workItemRelation.toId),
+      ),
+    )
+    .innerJoin(
+      fromProject,
+      and(
+        eq(fromProject.organizationId, from.organizationId),
+        eq(fromProject.id, from.projectId),
+      ),
+    )
+    .innerJoin(
+      toProject,
+      and(
+        eq(toProject.organizationId, to.organizationId),
+        eq(toProject.id, to.projectId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.workItemRelation.organizationId, organizationId),
+        or(
+          inArray(s.workItemRelation.fromId, ids),
+          inArray(s.workItemRelation.toId, ids),
+        ),
+        tellable(fromProject),
+        tellable(toProject),
+      ),
+    );
   const key = (i: ItemRow) => `${project?.key ?? "ITEM"}-${i.number}`;
-  const keyOf = (id: string) => {
-    const i = byId.get(id);
-    return i ? key(i) : id;
+  const parentKeyOf = (i: ItemRow) => {
+    const parent = i.parentId ? byId.get(i.parentId) : undefined;
+    return parent ? key(parent) : null;
   };
   const contextRevisions: Record<string, string> = {};
   for (const i of included) {
@@ -169,7 +231,7 @@ export async function itemReviewContext(
             : ancestors.includes(i)
               ? "ancestor"
               : "descendant",
-        parentKey: i.parentId ? keyOf(i.parentId) : null,
+        parentKey: parentKeyOf(i),
         type: type?.name ?? "Item",
         hasSpecification: type?.hasSpecification ?? false,
         status: status ? `${status.name} (${status.category})` : null,
@@ -197,11 +259,7 @@ export async function itemReviewContext(
           })),
       };
     }),
-    relations: relations.map((r) => ({
-      from: keyOf(r.fromId),
-      kind: r.kind,
-      to: keyOf(r.toId),
-    })),
+    relations: relations.map((r) => ({ from: r.from, kind: r.kind, to: r.to })),
     truncated: descendants.length >= MAX_ITEMS,
   };
   const keys = new Map(included.map((i) => [key(i), i.id]));

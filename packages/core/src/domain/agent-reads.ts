@@ -24,10 +24,19 @@ import * as s from "@lictory/core/db/schema";
 import { isTopLevel } from "@lictory/core/lib/work-items";
 import {
   directoryKey,
+  joinDirectory,
   organizationProfileKey,
+  projectDirectoryType,
   type DirectoryProjection,
   type OrganizationProfile,
+  type ProjectDirectory,
 } from "@lictory/core/contracts/projection";
+import {
+  projectDirectoryRow,
+  projectReadableBy,
+  projectReadableText,
+  viewerValues,
+} from "@lictory/core/domain/project-access";
 import type { Entity, EntityOf } from "@lictory/core/contracts/protocol";
 
 import { DomainError } from "@lictory/core/domain/errors";
@@ -47,7 +56,9 @@ import {
 // history, children and relations, never the rest of its project.
 //
 // Every statement names the organization in its predicates, projection rows
-// included (rule 1 of AGENTS.md): a key alone never reads a row.
+// included (rule 1 of AGENTS.md): a key alone never reads a row. Rows of a
+// project also need the person to read that project (`project-access.ts`), so
+// a project or item that exists only for others answers as one that does not.
 
 // A membership the capability registry has already checked for this call
 // (`invoke`): the person belongs to the organization, its two-factor
@@ -93,6 +104,26 @@ async function memberRole(
 type Placeholders = Record<string, Placeholder>;
 type KeyedPart = { part: number; key: string | null; data: unknown };
 
+// The parameters every statement starts with, and the conditions on them:
+// $1 the organization, $2 the directory's keys, $3 and $4 who reads
+// (`viewerValues`).
+const reader = {
+  organization: "$1",
+  viewer: "$3",
+  viewerProject: "$4",
+} as const;
+const readerParams = (
+  organizationId: string,
+  keys: string[],
+  userId: string,
+) => {
+  const { viewer, viewerProject } = viewerValues(userId);
+  return [organizationId, keys, viewer, viewerProject];
+};
+const readableProject = (column: string) => projectReadableText(column, reader);
+const readableRow = (alias: string) =>
+  `(${alias}.other_project_id is null or ${readableProject(`${alias}.other_project_id`)})`;
+
 // The stored directory, with this server's AI configuration as `directory()`
 // reports it (the stored copy records the configuration of the process that
 // wrote it last).
@@ -101,8 +132,16 @@ function directoryOf(rows: KeyedPart[], organizationId: string) {
     (r) => r.part === 0 && r.key === directoryKey(organizationId),
   )?.data as DirectoryProjection | undefined;
   if (!stored) throw directoryMissing();
-  return stored;
+  return joinDirectory(
+    stored,
+    rows
+      .filter((r) => r.part === 7)
+      .map((r) => r.data as ProjectDirectory)
+      .sort(byProjectName),
+  );
 }
+const byProjectName = (a: ProjectDirectory, b: ProjectDirectory) =>
+  (a.projects[0]?.name ?? "").localeCompare(b.projects[0]?.name ?? "");
 
 // Every organization has both rows from its creation on (`seedOrganization`
 // and the Better Auth hooks write them); a missing one is a projection to
@@ -116,7 +155,13 @@ const directoryMissing = () =>
 const directoryParts = `
   select 0 as part, se.key, se.data
     from sync_entity se
-   where se.organization_id = $1 and se.key = any($2::text[])`;
+   where se.organization_id = $1 and se.key = any($2::text[])
+  union all
+  select 7, se.key, se.data
+    from sync_entity se
+   where se.organization_id = $1 and se.work_item_id is null
+     and se.type = '${projectDirectoryType}'
+     and ${readableProject("se.project_id")}`;
 
 // The organization's directory and profile, as synchronized.
 const directoryText = `/* agent reads: directory */ ${directoryParts}`;
@@ -127,10 +172,15 @@ export async function readStoredDirectory(
   verified?: VerifiedMembership,
 ) {
   const role = await memberRole(db, userId, organizationId, verified);
-  const rows = await query<KeyedPart>(db, directoryText, [
-    organizationId,
-    [directoryKey(organizationId), organizationProfileKey(organizationId)],
-  ]);
+  const rows = await query<KeyedPart>(
+    db,
+    directoryText,
+    readerParams(
+      organizationId,
+      [directoryKey(organizationId), organizationProfileKey(organizationId)],
+      userId,
+    ),
+  );
   const profile = rows.find(
     (r) => r.key === organizationProfileKey(organizationId),
   )?.data as OrganizationProfile | undefined;
@@ -172,6 +222,7 @@ const itemParts = `
   union all
   select 3, se.key, se.data from target t
     join sync_entity se on se.organization_id = $1 and se.work_item_id = t.id
+     and ${readableRow("se")}
   union all
   select 4, se.key, se.data from target t
     join work_item c on c.organization_id = $1 and c.parent_id = t.id
@@ -181,16 +232,19 @@ const itemParts = `
   select 5, se.key, se.data from target t
     join work_item_relation r on r.organization_id = $1 and (r.from_id = t.id or r.to_id = t.id)
     join sync_entity se on se.organization_id = $1 and se.key = 'relation:' || r.id
-     and se.work_item_id is null and se.project_id = t.project_id`;
+     and se.work_item_id is null and se.project_id = t.project_id
+     and ${readableRow("se")}`;
 const itemByIdText = `/* agent reads: item */ with target as materialized (
   select w.id, w.project_id from work_item w
-   where w.organization_id = $1 and w.id = $3
+   where w.organization_id = $1 and w.id = $5
+     and ${readableProject("w.project_id")}
 ) ${itemParts}`;
 const itemByKeyText = `/* agent reads: item by key */ with target as materialized (
   select w.id, p.id as project_id from project p
     left join work_item w on w.organization_id = p.organization_id
-     and w.project_id = p.id and w.number = $4
-   where p.organization_id = $1 and upper(p.key) = $3
+     and w.project_id = p.id and w.number = $6
+   where p.organization_id = $1 and upper(p.key) = $5
+     and ${readableProject("p.id")}
    limit 1
 ) ${itemParts}`;
 
@@ -212,19 +266,18 @@ export async function readItem(
   verified?: VerifiedMembership,
 ): Promise<ItemRead> {
   await memberRole(db, userId, organizationId, verified);
-  const keys = [directoryKey(organizationId)];
+  const from = readerParams(
+    organizationId,
+    [directoryKey(organizationId)],
+    userId,
+  );
   const [projectKey, number] =
     "key" in by ? by.key.toUpperCase().split("-") : [];
   const rows =
     "workItemId" in by
-      ? await query<KeyedPart>(db, itemByIdText, [
-          organizationId,
-          keys,
-          by.workItemId,
-        ])
+      ? await query<KeyedPart>(db, itemByIdText, [...from, by.workItemId])
       : await query<KeyedPart>(db, itemByKeyText, [
-          organizationId,
-          keys,
+          ...from,
           projectKey,
           Number(number),
         ]);
@@ -262,13 +315,15 @@ const projectRowsText = `/* agent reads: project rows */
   union all
   select 1, se.key, se.data from sync_entity se
    where se.organization_id = $1 and se.work_item_id is null
-     and se.project_id = $3 and se.type = any($4::text[])`;
+     and se.project_id = $5 and se.type = any($6::text[])
+     and ${readableProject("se.project_id")} and ${readableRow("se")}`;
 const organizationRowsText = `/* agent reads: organization rows */
   ${directoryParts}
   union all
   select 1, se.key, se.data from sync_entity se
    where se.organization_id = $1 and se.work_item_id is null
-     and se.project_id is not null and se.type = any($3::text[])`;
+     and se.type = any($5::text[])
+     and ${readableProject("se.project_id")} and ${readableRow("se")}`;
 
 export async function readProjectRows(
   db: Database | Tx,
@@ -283,9 +338,10 @@ export async function readProjectRows(
   const rows = await query<KeyedPart>(
     db,
     projectId === undefined ? organizationRowsText : projectRowsText,
-    projectId === undefined
-      ? [organizationId, [directoryKey(organizationId)], types]
-      : [organizationId, [directoryKey(organizationId)], projectId, types],
+    [
+      ...readerParams(organizationId, [directoryKey(organizationId)], userId),
+      ...(projectId === undefined ? [types] : [projectId, types]),
+    ],
   );
   const directory = directoryOf(rows, organizationId);
   // As `readWorkspace`: a project outside the directory is not found.
@@ -327,7 +383,10 @@ export type ItemFilters = {
 // the page's summaries are read. Statement texts depend only on which
 // filters are present.
 function itemConditions(f: ItemFilters, params: unknown[]) {
-  const where: string[] = ["w.organization_id = $1"];
+  const where: string[] = [
+    "w.organization_id = $1",
+    readableProject("w.project_id"),
+  ];
   const add = (condition: (n: string) => string, value: unknown) => {
     params.push(value);
     where.push(condition(`$${params.length}`));
@@ -419,7 +478,8 @@ export async function readItemTitles(
   verified?: VerifiedMembership,
 ) {
   await memberRole(db, userId, organizationId, verified);
-  const params: unknown[] = [organizationId];
+  // $2 is not used here: a parameter still needs a type.
+  const params: unknown[] = readerParams(organizationId, [], userId);
   const conditions = itemConditions(
     { ...filters, offset: 0, limit: 0 },
     params,
@@ -428,7 +488,7 @@ export async function readItemTitles(
   if (!text) {
     text = `/* agent reads: item titles */ select w.id, w.number, w.title,
   (select p.key from project p where p.organization_id = w.organization_id and p.id = w.project_id) as "projectKey"
-  from work_item w where ${conditions}`;
+  from work_item w where $2::text[] is not null and ${conditions}`;
     searchTexts.set(conditions, text);
   }
   return query<{
@@ -446,8 +506,12 @@ export async function readItemPage(
   filters: ItemFilters,
   verified?: VerifiedMembership,
 ) {
-  const params: unknown[] = [organizationId, [directoryKey(organizationId)]];
-  // $2 is the directory's key; conditions number from $3.
+  // The conditions' own parameters number from $5.
+  const params: unknown[] = readerParams(
+    organizationId,
+    [directoryKey(organizationId)],
+    userId,
+  );
   const conditions = itemConditions(filters, params);
   const text = pageText(conditions, params.length);
   await memberRole(db, userId, organizationId, verified);
@@ -478,7 +542,10 @@ export async function readItemPage(
 // may sit in another project) and dispatch backoffs.
 function claimableReads(oneProject: boolean) {
   const inScope = (projectId: AnyPgColumn, p: Placeholders) =>
-    oneProject ? eq(projectId, p.projectId!) : isNotNull(projectId);
+    and(
+      oneProject ? eq(projectId, p.projectId!) : isNotNull(projectId),
+      projectReadableBy(p, projectId),
+    );
   const blocks = (q: QueryBuilder, p: Placeholders) =>
     q
       .select({
@@ -513,6 +580,18 @@ function claimableReads(oneProject: boolean) {
           ),
         ),
     ),
+    compiledRead(`claimable.${tag}.projectDirectories`, (q, p) =>
+      q
+        .select({ data: s.syncEntity.data })
+        .from(s.syncEntity)
+        .where(
+          and(
+            eq(s.syncEntity.organizationId, p.organizationId!),
+            projectDirectoryRow(),
+            projectReadableBy(p, s.syncEntity.projectId),
+          ),
+        ),
+    ),
     compiledRead(`claimable.${tag}.rows`, (q, p) =>
       q
         .select({ data: s.syncEntity.data })
@@ -534,6 +613,7 @@ function claimableReads(oneProject: boolean) {
         .where(
           and(
             eq(s.workItem.organizationId, p.organizationId!),
+            projectReadableBy(p, s.workItem.projectId),
             inArray(
               s.workItem.id,
               q
@@ -588,20 +668,25 @@ export async function readClaimable(
 ) {
   const { organizationId } = input;
   await memberRole(db, userId, organizationId, verified);
-  const [stored, rows, blocks, blockerRows, backoffs] = await readAll(
-    db,
-    input.projectId === undefined
-      ? organizationClaimableReads
-      : projectClaimableReads,
-    {
-      organizationId,
-      projectId: input.projectId,
-      directoryKey: directoryKey(organizationId),
-      types: ["workItem", "claim"],
-    },
-  );
+  const [stored, projectDirectories, rows, blocks, blockerRows, backoffs] =
+    await readAll(
+      db,
+      input.projectId === undefined
+        ? organizationClaimableReads
+        : projectClaimableReads,
+      {
+        organizationId,
+        projectId: input.projectId,
+        directoryKey: directoryKey(organizationId),
+        types: ["workItem", "claim"],
+        ...viewerValues(userId),
+      },
+    );
   if (!stored[0]) throw directoryMissing();
-  const roster = stored[0].data as DirectoryProjection;
+  const roster = joinDirectory(
+    stored[0].data as DirectoryProjection,
+    projectDirectories.map((r) => r.data as ProjectDirectory),
+  );
   const projects = roster.projects.filter(
     (p) => !p.archivedAt && (!input.projectId || p.id === input.projectId),
   );
@@ -646,7 +731,8 @@ export async function readClaimable(
           archivedAt: row.archivedAt?.toISOString() ?? null,
         });
     const blockersOf = new Map<string, string[]>();
-    for (const b of blocking)
+    // Work the person cannot see does not hold the item back for them.
+    for (const b of blocking.filter((x) => byId.has(x.fromId)))
       blockersOf.set(b.toId, [...(blockersOf.get(b.toId) ?? []), b.fromId]);
     const live = new Map(claims.map((c) => [c.workItemId, c]));
     const facts: ClaimabilityFacts = {
@@ -661,6 +747,9 @@ export async function readClaimable(
         return type ? isTopLevel(type) : false;
       },
       blockers: (id) => blockersOf.get(id) ?? [],
+      // Read as this person: a project missing here is hidden from them.
+      membersOnly: (id) =>
+        roster.projects.find((p) => p.id === id)?.visibility !== "organization",
       liveClaim: (id) => live.get(id),
       hasStartedStatus: roster.statuses.some(
         (x) =>

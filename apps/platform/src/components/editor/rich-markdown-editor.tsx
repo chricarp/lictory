@@ -27,6 +27,7 @@ import {
 } from "@lictory/core/editor/markdown";
 import { useAttachmentsAvailable } from "@lictory/platform/lib/session";
 import { ACCEPT_FILES } from "@lictory/platform/components/items/file-upload";
+import { usePlace } from "@lictory/platform/components/workspace/place";
 import { useReferences } from "@lictory/platform/components/references/data";
 import { withNodeViews } from "@lictory/platform/components/editor/node-views";
 import {
@@ -246,6 +247,7 @@ const RichMarkdownEditor = forwardRef<
     ? requestedFileContext
     : undefined;
   const resolver = useReferences();
+  const place = usePlace();
   const [uploading, setUploading] = useState(0);
   const [uploadError, setUploadError] = useState("");
   const [source, setSource] = useState(false);
@@ -269,6 +271,7 @@ const RichMarkdownEditor = forwardRef<
     onBlur,
     mentions,
     resolver,
+    place,
     fileContext,
     moreReferences,
     atMenu,
@@ -283,6 +286,7 @@ const RichMarkdownEditor = forwardRef<
       onBlur,
       mentions,
       resolver,
+      place,
       fileContext,
       moreReferences,
       atMenu,
@@ -382,7 +386,7 @@ const RichMarkdownEditor = forwardRef<
                 items: (query) => {
                   const items = workItemItems(
                     query,
-                    latest.current.resolver.items(),
+                    latest.current.resolver.items(latest.current.place),
                   );
                   const more = latest.current.moreReferences?.(query);
                   return more
@@ -400,7 +404,10 @@ const RichMarkdownEditor = forwardRef<
                 empty: "No matching pages",
                 store: menus.pages,
                 items: (query) =>
-                  pageItems(query, latest.current.resolver.pages()),
+                  pageItems(
+                    query,
+                    latest.current.resolver.pages(latest.current.place),
+                  ),
               }),
             ]
           : []),

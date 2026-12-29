@@ -8,6 +8,10 @@ import * as s from "@lictory/core/db/schema";
 import { noEffects } from "@lictory/core/capabilities/core";
 import { invoke } from "@lictory/core/capabilities/registry";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import {
+  hiddenProject,
+  mark,
+} from "@lictory/core/domain/hidden-project.test-helper";
 import type { AdministratorProblem } from "@lictory/core/domain/administrator-health";
 
 const adminUrl =
@@ -136,4 +140,85 @@ void test("administrators see the server's checks of their organization's backgr
     ["replication"],
   );
   assert.match(instance[0]!.detail, /No logical replication slot/);
+});
+
+void test("trouble with work of a members-only project is told to its administrators only", async () => {
+  const f = await hiddenProject(db);
+  const { organizationId } = f;
+  const hourAgo = new Date(Date.now() - 60 * 60_000);
+  await db
+    .delete(s.notificationEvent)
+    .where(eq(s.notificationEvent.organizationId, organizationId));
+  await db.delete(s.aiRun).where(eq(s.aiRun.organizationId, organizationId));
+  // Each place a notice can be about, on its own.
+  const places = [
+    { projectId: f.projectId },
+    { spaceId: f.ids.spaceId },
+    { channelId: f.ids.channelId },
+    { detail: { sessionId: f.ids.sessionId } },
+  ];
+  for (const place of places) {
+    await db.insert(s.notificationEvent).values({
+      organizationId,
+      notices: [
+        { userIds: [f.cleo], kind: "comment", actorId: null, ...place },
+      ],
+      nextAttemptAt: hourAgo,
+    });
+    for (const status of ["failed", "pending"] as const) {
+      const [notice] = await db
+        .insert(s.notification)
+        .values({ organizationId, userId: f.cleo, kind: "comment", ...place })
+        .returning({ id: s.notification.id });
+      await db.insert(s.notificationEmail).values({
+        notificationId: notice!.id,
+        organizationId,
+        userId: f.cleo,
+        status,
+        nextAttemptAt: hourAgo,
+        lastError: `${mark} failed`,
+      });
+    }
+  }
+  const run = {
+    organizationId,
+    workItemId: f.ids.workItemId!,
+    kind: "item_review" as const,
+    requestedById: f.cleo,
+    createdAt: hourAgo,
+  };
+  await db.insert(s.aiRun).values([
+    { ...run, status: "queued" },
+    { ...run, status: "running", startedAt: hourAgo },
+    { ...run, status: "failed", error: `${mark} failed` },
+  ]);
+
+  // Olga owns the organization and is not in the project: all is well.
+  assert.deepEqual(await health(f.olga, organizationId), []);
+  assert.deepEqual(
+    (await health(f.ada, organizationId)).map((p) => [
+      p.key,
+      /^\d+/.exec(p.detail)?.[0] ?? p.title,
+    ]),
+    [
+      ["background_work", "9"],
+      ["email_failed", "4 notification emails could not be sent"],
+      ["intelligence_failed", "1"],
+    ],
+  );
+
+  // What fails in a project she reads is still told, and nothing beside it.
+  await db.insert(s.aiRun).values({
+    ...run,
+    workItemId: f.open.itemId,
+    status: "failed",
+    error: "Provider refused",
+    createdAt: new Date(hourAgo.getTime() - 1_000),
+  });
+  const [problem, ...rest] = await health(f.olga, organizationId);
+  assert.deepEqual(rest, []);
+  assert.match(
+    problem!.detail,
+    /^1 failed in the last day; the latest error: Provider refused/,
+  );
 });

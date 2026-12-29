@@ -328,10 +328,7 @@ function useSendBackOffer(
         (latest.status === "completed" &&
           latest.headSha &&
           latest.headSha !== pr.headSha)),
-    offered:
-      canWork &&
-      pr.state === "open" &&
-      Boolean(pr.agentSessionId ?? pr.agentId),
+    offered: canWork && pr.state === "open" && Boolean(agent ?? latest),
     refusal: sendBackRefusal({
       sessions: conversation?.sessions ?? [],
       agentName: agent?.name ?? "The agent",

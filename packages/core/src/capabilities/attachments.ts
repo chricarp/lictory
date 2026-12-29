@@ -2,6 +2,10 @@ import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import * as s from "@lictory/core/db/schema";
 import { requirePart } from "@lictory/core/domain/parts";
+import {
+  projectReadable,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import { assertOrganizationAccess } from "@lictory/core/domain/organization-access";
 import { spaceLevelAtLeast } from "@lictory/core/contracts/protocol";
 import { pageAccess } from "@lictory/core/spaces/access";
@@ -170,6 +174,17 @@ const oneOwnerMessage = {
     "Name one owner: a work item (workItemId), a page (pageId) or a channel (channelId).",
 };
 
+// A work item's file is its project's; a page's and a channel's follow theirs,
+// checked above.
+const fileReadable = (userId: string) =>
+  rowReadable(userId, s.fileObject.organizationId, s.fileObject.projectId);
+const itemOf = (organizationId: string, userId: string, workItemId: string) =>
+  and(
+    eq(s.workItem.organizationId, organizationId),
+    eq(s.workItem.id, workItemId),
+    projectReadable(userId, organizationId, s.workItem.projectId),
+  );
+
 async function fileOf(
   ctx: CapabilityContext,
   organizationId: string,
@@ -182,6 +197,7 @@ async function fileOf(
       and(
         eq(s.fileObject.id, fileId),
         eq(s.fileObject.organizationId, organizationId),
+        fileReadable(ctx.principal.userId),
       ),
     );
   if (!file) throw new CapabilityError("not_found", "File not found.");
@@ -221,12 +237,7 @@ const listAttachments = defineCapability({
       const [item] = await ctx.db
         .select({ id: s.workItem.id })
         .from(s.workItem)
-        .where(
-          and(
-            eq(s.workItem.organizationId, input.organizationId),
-            eq(s.workItem.id, input.workItemId!),
-          ),
-        );
+        .where(itemOf(input.organizationId, userId, input.workItemId!));
       if (!item) throw new CapabilityError("not_found", "Work item not found.");
     }
     const files = await ctx.db.query.fileObject.findMany({
@@ -348,12 +359,7 @@ const startAttachmentUpload = defineCapability({
               const [item] = await tx
                 .select()
                 .from(s.workItem)
-                .where(
-                  and(
-                    eq(s.workItem.organizationId, input.organizationId),
-                    eq(s.workItem.id, input.workItemId!),
-                  ),
-                );
+                .where(itemOf(input.organizationId, userId, input.workItemId!));
               if (!item || item.archivedAt)
                 throw new CapabilityError("not_found", "Work item not found.");
               return {
@@ -613,7 +619,11 @@ const getAttachmentDownloadUrl = defineCapability({
       .select()
       .from(s.fileObject)
       .where(
-        and(eq(s.fileObject.id, input.fileId), isNotNull(s.fileObject.readyAt)),
+        and(
+          eq(s.fileObject.id, input.fileId),
+          isNotNull(s.fileObject.readyAt),
+          fileReadable(ctx.principal.userId),
+        ),
       );
     if (!file || file.removedAt)
       throw new CapabilityError("not_found", "File not found.");

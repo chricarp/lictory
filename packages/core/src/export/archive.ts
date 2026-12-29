@@ -20,6 +20,11 @@ import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { csvLine } from "@lictory/core/lib/csv";
 import type { ObjectStorage } from "@lictory/core/storage/s3";
+import {
+  columnsTold,
+  rowTold,
+  type ExportReader,
+} from "@lictory/core/export/hidden";
 import { tarEnd, tarHeader, tarPadding } from "@lictory/core/export/tar";
 
 // The organization export archive: a gzip-compressed tar of JSON Lines (one
@@ -313,8 +318,10 @@ async function* keyset<T>(
 function tableRows(
   tx: Tx,
   spec: (typeof entities)[number],
-  organizationId: string,
+  reader: ExportReader,
 ) {
+  const { organizationId } = reader;
+  const told = rowTold(spec.table, reader, spec.omit);
   if (spec.table === s.usageTotal) {
     // Unlike the other tables, the unique dimensions include nulls. JSON
     // null sorts consistently on both sides of the page boundary.
@@ -328,6 +335,7 @@ function tableRows(
           .where(
             and(
               eq(u.organizationId, organizationId),
+              told,
               after ? sql`${key} > ${after}::jsonb` : undefined,
             ),
           )
@@ -346,7 +354,9 @@ function tableRows(
   }
   const columns = getTableColumns(spec.table) as Record<string, PgColumn>;
   const selected = Object.fromEntries(
-    Object.entries(columns).filter(([key]) => !spec.omit?.includes(key)),
+    Object.entries({ ...columns, ...columnsTold(spec.table, reader) }).filter(
+      ([key]) => !spec.omit?.includes(key),
+    ),
   );
   const config = getTableConfig(spec.table);
   const primary = config.primaryKeys[0]?.columns ?? [
@@ -364,6 +374,7 @@ function tableRows(
         .where(
           and(
             eq(columns.organizationId!, organizationId),
+            told,
             after
               ? sql`(${sql.join(primary, sql`, `)}) > (${sql.join(
                   after.map((v) => sql`${v}`),
@@ -454,7 +465,7 @@ const workItemCsvHeader = [
   "Archived (UTC)",
 ];
 
-function workItemCsvRows(tx: Tx, organizationId: string) {
+function workItemCsvRows(tx: Tx, { organizationId, hidden }: ExportReader) {
   const at = (column: string) =>
     sql.raw(`to_char(${column}, 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`);
   return keyset<string>(
@@ -487,6 +498,7 @@ function workItemCsvRows(tx: Tx, organizationId: string) {
           and parent.id = w.parent_id
         left join project pp on pp.id = parent.project_id
         where w.organization_id = ${organizationId}
+          and not (w.project_id = any(${sql.param(hidden)}::text[]))
           ${after ? sql`and w.id > ${after}` : sql``}
         order by w.id
         limit ${PAGE}`),
@@ -575,9 +587,16 @@ const jsonLine = (row: Row) =>
 export async function writeSnapshot(
   tx: Tx,
   writer: ArchiveWriter,
-  organizationId: string,
+  reader: ExportReader,
   heartbeat: () => Promise<void>,
 ): Promise<Omit<ExportSummary, "attachments">> {
+  const { organizationId } = reader;
+  // Room for the ids of what is left out, compared with every row, and none
+  // of the seconds PostgreSQL would take to compile that comparison.
+  if (reader.hidden.length)
+    await tx.execute(
+      sql`select set_config('work_mem', '64MB', true), set_config('jit', 'off', true)`,
+    );
   const [organization] = await tx
     .select({
       id: s.organization.id,
@@ -631,7 +650,7 @@ export async function writeSnapshot(
         writer,
         path,
         "",
-        () => tableRows(tx, spec, organizationId),
+        () => tableRows(tx, spec, reader),
         jsonLine,
         heartbeat,
       ),
@@ -641,7 +660,7 @@ export async function writeSnapshot(
     writer,
     summary.workItemsCsv.file,
     csvLine(workItemCsvHeader),
-    () => workItemCsvRows(tx, organizationId),
+    () => workItemCsvRows(tx, reader),
     workItemCsvLine,
     heartbeat,
   );
@@ -663,7 +682,7 @@ export async function writeSnapshot(
 export async function writeAttachments(
   db: Database,
   writer: ArchiveWriter,
-  organizationId: string,
+  reader: ExportReader,
   storage: ObjectStorage | null,
   heartbeat: () => Promise<void>,
   signal?: AbortSignal,
@@ -687,7 +706,8 @@ export async function writeAttachments(
         .from(s.fileObject)
         .where(
           and(
-            eq(s.fileObject.organizationId, organizationId),
+            eq(s.fileObject.organizationId, reader.organizationId),
+            rowTold(s.fileObject, reader),
             isNotNull(s.fileObject.readyAt),
             isNull(s.fileObject.removedAt),
             after ? gt(s.fileObject.id, after) : undefined,

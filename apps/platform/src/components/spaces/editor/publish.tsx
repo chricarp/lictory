@@ -5,6 +5,7 @@ import { Textarea as TextareaPrimitive } from "@ui-sdk/react/textarea";
 import { Button } from "@lictory/ui/button";
 import { Popover, usePopover } from "@lictory/ui/popover";
 import { MutationRejected } from "@lictory/platform/data/mutations";
+import { usePlacePeople } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import type { DraftSession } from "@lictory/platform/components/spaces/editor/session";
 import { touchTarget } from "@lictory/platform/components/spaces/touch";
@@ -105,7 +106,8 @@ function PublishForm({
   ) => void;
 }) {
   const labelId = usePopover()?.labelId;
-  const { mutateConfirmed, userId, directory } = useWorkspace();
+  const { mutateConfirmed, userId } = useWorkspace();
+  const people = usePlacePeople();
   const messageId = useId();
   const reviewerId = useId();
   const [message, setMessage] = useState("");
@@ -277,7 +279,7 @@ function PublishForm({
             onValueChange={(value) => setReviewer(value)}
           >
             <DropdownSelectOption value="">Ask nobody yet</DropdownSelectOption>
-            {directory.members
+            {people
               .filter((m) => m.id !== userId)
               .map((m) => (
                 <DropdownSelectOption key={m.id} value={m.id}>

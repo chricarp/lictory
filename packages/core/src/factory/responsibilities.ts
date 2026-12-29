@@ -5,6 +5,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -26,11 +27,20 @@ import {
   responsibility as machine,
   responsibilityState,
 } from "@lictory/core/contracts/state-machines";
-import { readChannelAccess } from "@lictory/core/channels/access";
+import {
+  channelHearsProject,
+  readChannelAccess,
+} from "@lictory/core/channels/access";
 import { modelForWork } from "@lictory/core/gateway/models";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
 import { partOn } from "@lictory/core/domain/part-filter";
+import {
+  agentReadable,
+  isMembersOnly,
+  projectReadable,
+  rowReadable,
+} from "@lictory/core/domain/project-access";
 import {
   authorize,
   type Database,
@@ -52,6 +62,7 @@ import {
   factoryWrite,
   projectResponsibility,
 } from "@lictory/core/factory/store";
+import { sessionProjectOf } from "@lictory/core/factory/session-project";
 import { stableId } from "@lictory/core/factory/thread-ids";
 import { queueNotifications } from "@lictory/core/notifications/events";
 
@@ -133,7 +144,11 @@ async function ownedAgent(
     .select()
     .from(s.agent)
     .where(
-      and(eq(s.agent.organizationId, organizationId), eq(s.agent.id, agentId)),
+      and(
+        eq(s.agent.organizationId, organizationId),
+        eq(s.agent.id, agentId),
+        agentReadable(actor.userId),
+      ),
     );
   if (!agent) throw new DomainError("not_found", "This agent does not exist.");
   if (agent.ownerId !== actor.userId)
@@ -144,10 +159,29 @@ async function ownedAgent(
   return agent;
 }
 
+// By its project, and one that belongs to none, by its agent.
+const responsibilityReadable = (userId: string) =>
+  and(
+    rowReadable(
+      userId,
+      s.agentResponsibility.organizationId,
+      s.agentResponsibility.projectId,
+    ),
+    or(
+      isNotNull(s.agentResponsibility.projectId),
+      sql`exists (select 1 from ${s.agent}
+        where ${s.agent.organizationId} = ${s.agentResponsibility.organizationId}
+          and ${s.agent.id} = ${s.agentResponsibility.agentId}
+          and ${agentReadable(userId)})`,
+    ),
+  )!;
+
 async function lockResponsibility(
   tx: Tx,
   organizationId: string,
   responsibilityId: string,
+  // The person who asks; none: Lictory itself.
+  userId?: string,
 ) {
   const [row] = await tx
     .select()
@@ -156,6 +190,7 @@ async function lockResponsibility(
       and(
         eq(s.agentResponsibility.organizationId, organizationId),
         eq(s.agentResponsibility.id, responsibilityId),
+        userId ? responsibilityReadable(userId) : undefined,
       ),
     )
     .for("update");
@@ -214,7 +249,26 @@ async function validate(
       "validation",
       `Allow between 1 and ${RESPONSIBILITY_MAX_PER_HOUR} runs an hour.`,
     );
-  const projectId = input.projectId ?? null;
+  const listens =
+    trigger.kind === "event"
+      ? trigger
+      : { channelId: null, repositoryId: null };
+  // What it listens to or reports in may belong to a members-only project,
+  // which then holds the responsibility.
+  const people = { requesterId: agent.ownerId, ownerId: agent.ownerId };
+  const held = async (from: Parameters<typeof sessionProjectOf>[2]) =>
+    sessionProjectOf(tx, organizationId, from, people);
+  const apart = [
+    await held({ channelId: listens.channelId }),
+    await held({ repositoryId: listens.repositoryId }),
+    await held({ channelId: input.reportChannelId }),
+  ].filter((id): id is string => !!id);
+  const projectId = input.projectId ?? apart[0] ?? null;
+  if (apart.some((id) => id !== projectId))
+    throw new DomainError(
+      "validation",
+      "A responsibility listens and reports in one members-only project. Choose that project's channel and repository.",
+    );
   if (projectId) {
     const [project] = await tx
       .select({ id: s.project.id })
@@ -224,6 +278,7 @@ async function validate(
           eq(s.project.organizationId, organizationId),
           eq(s.project.id, projectId),
           isNull(s.project.archivedAt),
+          projectReadable(agent.ownerId, organizationId, s.project.id),
         ),
       );
     if (!project)
@@ -271,6 +326,18 @@ async function validate(
       throw new DomainError(
         "validation",
         "Join the channel (and make sure it is not archived) to report there.",
+      );
+    if (
+      !(await channelHearsProject(
+        tx,
+        organizationId,
+        reportChannelId,
+        projectId,
+      ))
+    )
+      throw new DomainError(
+        "validation",
+        "Work in a members-only project is reported in the project's own channels. Choose one of them.",
       );
   }
   return {
@@ -389,6 +456,7 @@ export async function updateResponsibility(
       tx,
       organizationId,
       input.responsibilityId,
+      actor.userId,
     );
     const agent = await ownedAgent(tx, actor, organizationId, current.agentId);
     requireStep(machine, responsibilityState(current), "edit");
@@ -414,6 +482,15 @@ export async function updateResponsibility(
       maxPerHour: input.maxPerHour ?? current.maxPerHour,
     };
     const values = await validate(tx, agent, merged, current.reportChannelId);
+    // Its record of runs stays with the members-only project it is of.
+    if (
+      values.projectId !== current.projectId &&
+      (await isMembersOnly(tx, organizationId, current.projectId))
+    )
+      throw new DomainError(
+        "conflict",
+        "This responsibility belongs to a members-only project and stays there. Create another one instead.",
+      );
     const changed =
       values.title !== current.title ||
       values.task !== current.task ||
@@ -471,6 +548,7 @@ export async function setResponsibilityPaused(
       tx,
       organizationId,
       input.responsibilityId,
+      actor.userId,
     );
     await ownedAgent(tx, actor, organizationId, current.agentId);
     const state = responsibilityState(current);
@@ -516,6 +594,7 @@ export async function setResponsibilityArchived(
       tx,
       organizationId,
       input.responsibilityId,
+      actor.userId,
     );
     await ownedAgent(tx, actor, organizationId, current.agentId);
     const state = responsibilityState(current);
@@ -570,6 +649,7 @@ export async function listResponsibilities(
     .where(
       and(
         eq(s.agentResponsibility.organizationId, organizationId),
+        responsibilityReadable(userId),
         options.agentId
           ? eq(s.agentResponsibility.agentId, options.agentId)
           : undefined,
@@ -619,6 +699,10 @@ export async function listResponsibilityFirings(
           s.agentResponsibilityFiring.responsibilityId,
           input.responsibilityId,
         ),
+        sql`exists (select 1 from ${s.agentResponsibility}
+          where ${s.agentResponsibility.organizationId} = ${s.agentResponsibilityFiring.organizationId}
+            and ${s.agentResponsibility.id} = ${s.agentResponsibilityFiring.responsibilityId}
+            and ${responsibilityReadable(userId)})`,
       ),
     )
     .orderBy(desc(s.agentResponsibilityFiring.createdAt))
@@ -639,6 +723,7 @@ export async function runResponsibilityNow(
       tx,
       organizationId,
       input.responsibilityId,
+      actor.userId,
     );
     await ownedAgent(tx, actor, organizationId, current.agentId);
     requireStep(machine, responsibilityState(current), "run");
@@ -959,6 +1044,7 @@ async function startFiring(
           setById: row.updatedById,
         },
       },
+      { projectId: row.projectId },
     );
     return settle(db, firing, { status: "started", sessionId: session.id });
   } catch (error) {
@@ -1109,6 +1195,46 @@ function matches(row: ResponsibilityRow, event: TriggerEventRow) {
   }
 }
 
+// What happens in a members-only project fires only that project's own
+// responsibilities: the others tell their runs to people outside it.
+async function mayHear(tx: Tx, row: ResponsibilityRow, event: TriggerEventRow) {
+  const [heard] = await tx.execute<{ ok: boolean }>(sql`
+    with about as (
+      select p.id from project p
+      where p.organization_id = ${event.organizationId}
+        and p.visibility = 'members' and p.id in (
+          select ${event.projectId}::text
+          union all select w.project_id from work_item w
+            where w.organization_id = p.organization_id
+              and w.id = ${event.workItemId}
+          union all select c.project_id from channel c
+            where c.organization_id = p.organization_id
+              and c.id = ${event.channelId}
+          union all select n.project_id from agent_session n
+            where n.organization_id = p.organization_id
+              and n.id = ${event.subject.sessionId ?? null}::text
+        )
+    ), shared as (
+      select e.key from code_entity e
+      where e.organization_id = ${event.organizationId}
+        and e.scope_key = e.key and e.key in (
+          ${`codeRepository:${event.repositoryId ?? ""}`},
+          ${`codePullRequest:${event.subject.pullRequestId ?? ""}`},
+          ${`codeIssue:${event.subject.issueId ?? ""}`}
+        )
+    )
+    select not exists (
+        select 1 from about where id is distinct from ${row.projectId}
+      ) and not exists (
+        select 1 from shared h where not exists (
+          select 1 from entity_scope es
+          where es.organization_id = ${event.organizationId}
+            and es.key = h.key and es.project_id = ${row.projectId}
+        )
+      ) as ok`);
+  return heard?.ok === true;
+}
+
 // What fired it, as identifiers and a few words, never the subject's text.
 async function describeEvent(tx: Tx, event: TriggerEventRow) {
   const org = event.organizationId;
@@ -1255,6 +1381,7 @@ async function matchEvents(db: Database, now: Date, limit: number) {
           matched.length = 0;
         let description: string | undefined;
         for (const row of matched) {
+          if (!(await mayHear(tx, row, event))) continue;
           description ??= await describeEvent(tx, event);
           const firing = await recordFiring(
             tx,

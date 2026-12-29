@@ -58,6 +58,7 @@ async function setup(limits = defaults, maxWorkMinutes = 120) {
       organizationId,
       command: {
         type: "createProject",
+        visibility: "organization",
         projectId,
         name: "Rounding",
         key: "RND",

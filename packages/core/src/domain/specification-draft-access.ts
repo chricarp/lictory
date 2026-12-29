@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import {
   draftGrants,
@@ -19,7 +20,8 @@ import { SPECIFICATION_DRAFT_PREFIX } from "@lictory/core/spaces/collaboration-p
 // - main: an active discipline of the item's project that edits
 //   specifications (and project membership, as for every capability), while
 //   main is not protected;
-// - a branch: its author or an invited collaborator, while it exists;
+// - a branch: its author or an invited collaborator, while it exists and they
+//   read the project (docs/internals/project-access.md);
 // - always: the item is active, its type has a specification and its project
 //   is not archived.
 //
@@ -54,6 +56,40 @@ export async function resolveSpecificationDraftDocument(
     epoch: draft.epoch,
     kind: "specification",
   };
+}
+
+// Whether `userId` reads the item this draft is of, so may be told that they
+// cannot edit it.
+export async function readsDraftedItem(
+  db: Database | Tx,
+  userId: string,
+  ref: Pick<DraftRef, "organizationId" | "draftId">,
+) {
+  const [row] = await db
+    .select({ id: s.workItem.id })
+    .from(s.specificationDraft)
+    .innerJoin(
+      s.workItem,
+      and(
+        eq(s.workItem.organizationId, s.specificationDraft.organizationId),
+        eq(s.workItem.id, s.specificationDraft.workItemId),
+      ),
+    )
+    .innerJoin(
+      s.member,
+      and(
+        eq(s.member.organizationId, s.workItem.organizationId),
+        eq(s.member.userId, userId),
+      ),
+    )
+    .where(
+      and(
+        eq(s.specificationDraft.organizationId, ref.organizationId),
+        eq(s.specificationDraft.id, ref.draftId),
+        projectReadable(userId, ref.organizationId, s.workItem.projectId),
+      ),
+    );
+  return !!row;
 }
 
 // Whether `userId` may edit the line of this specification draft now.
@@ -98,6 +134,7 @@ export async function canEditSpecificationLine(
       and(
         eq(s.specificationDraft.organizationId, ref.organizationId),
         eq(s.specificationDraft.id, ref.draftId),
+        projectReadable(userId, ref.organizationId, s.workItem.projectId),
       ),
     );
   if (
@@ -160,6 +197,10 @@ const specificationDraftGrants: DraftAccessMany = (db, requests, options) =>
       left join lateral (
         select d.fenced_at is null and wi.archived_at is null
            and pr.archived_at is null and wt.has_specification
+           and (pr.visibility = 'organization' or exists (
+             select 1 from project_member rpm
+              where rpm.organization_id = r.organization_id
+                and rpm.project_id = pr.id and rpm.user_id = r.user_id))
            and case
              when d.branch_id is not null then exists (
                select 1 from specification_branch sb

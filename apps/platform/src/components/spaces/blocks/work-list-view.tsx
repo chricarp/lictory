@@ -123,11 +123,21 @@ export function WorkListView({ node, editor, getPos }: ReactNodeViewProps) {
     [node.attrs],
   );
   const { rows, label, scope } = useWorkList(attrs, editor);
+  const { directory } = useWorkspace();
   const [visible, setVisible] = useState(PAGE);
   const { done, total } = rollup(rows);
   const shown = rows.slice(0, visible);
   const editable = editor.isEditable;
   const headingId = `work-list-${(node.attrs.id as string | null) ?? "new"}`;
+  if (
+    attrs.projectId &&
+    !directory.projects.some((p) => p.id === attrs.projectId)
+  )
+    return (
+      <NodeViewWrapper data-type="workList" contentEditable={false}>
+        {attrs.title}
+      </NodeViewWrapper>
+    );
   return (
     <NodeViewWrapper
       className="work-list"

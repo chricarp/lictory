@@ -42,6 +42,7 @@ import {
   plural,
   type Step,
 } from "@lictory/platform/components/review/flow-ui";
+import { usePlacePeople } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { SyncBranch } from "@lictory/platform/components/review/branch/conflicts";
 import { CreatePR } from "@lictory/platform/components/review/branch/create-pr";
@@ -278,7 +279,8 @@ function BranchEditorBody({
   memberName: (id: string) => string;
   onNavigate: (screen: BranchScreen) => void;
 }) {
-  const { directory, items: workItems } = useWorkspace();
+  const { items: workItems } = useWorkspace();
+  const people = usePlacePeople();
   const { branches, prs, item, mutateConfirmed } = useBranchData();
   const { run, error, pending } = useAction();
   // A breakdown proposal ("Propose breakdown") speaks the language of the
@@ -870,7 +872,7 @@ function BranchEditorBody({
                       })
                     }
                   >
-                    {directory.members
+                    {people
                       .filter((m) => !branch.collaboratorIds.includes(m.id))
                       .map((m) => (
                         <DropdownSelectOption key={m.id} value={m.id}>

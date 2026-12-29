@@ -6,6 +6,7 @@ import {
 } from "@lictory/platform/lib/session";
 import { resetAnalytics, track } from "@lictory/core/lib/analytics/client";
 import { deleteLocalWorkspaceData } from "@lictory/platform/data/zero";
+import { forgetLastProjects } from "@lictory/platform/lib/last-project";
 import { clearRecoveryFor } from "@lictory/platform/data/recovery";
 
 const accountEvent = "lictory:account";
@@ -29,6 +30,11 @@ export function onAccountChanged(listener: () => void) {
 export async function forgetAccountLocally(userId: string | undefined) {
   resetAnalytics();
   await deleteLocalWorkspaceData();
+  try {
+    forgetLastProjects();
+  } catch {
+    // Storage unavailable: nothing was kept.
+  }
   if (userId) {
     try {
       clearRecoveryFor(userId);

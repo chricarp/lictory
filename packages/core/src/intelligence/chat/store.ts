@@ -10,6 +10,7 @@ import {
   type ChatSnapshot,
 } from "@lictory/core/intelligence/chat/shared";
 
+import { withholdHiddenProjects } from "@lictory/core/intelligence/chat/hidden";
 import {
   latestChatRuns,
   runSummary,
@@ -238,8 +239,32 @@ export async function deleteChat(db: Database, owner: Owner, chatId: string) {
   return deleted.length > 0;
 }
 
-// One consistent saved view, served identically by every API instance.
+// One consistent saved view, served identically by every API instance, without
+// what the person can no longer read.
 export async function getChatSnapshot(
+  db: Database,
+  owner: Owner,
+  chatId: string,
+): Promise<ChatSnapshot> {
+  const saved = await savedChat(db, owner, chatId);
+  const { messages } = await withholdHiddenProjects(
+    db,
+    owner,
+    saved.messages,
+    "person",
+  );
+  return {
+    ...saved,
+    messages: messages.map(({ metadata, ...message }) => {
+      if (!metadata) return message;
+      const shown = { ...metadata };
+      delete shown.reader;
+      return { ...message, metadata: shown };
+    }),
+  };
+}
+
+function savedChat(
   db: Database,
   owner: Owner,
   chatId: string,

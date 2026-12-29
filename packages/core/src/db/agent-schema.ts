@@ -75,6 +75,9 @@ export const capabilityInvocation = pgTable(
     organizationId: text("organization_id").references(() => organization.id, {
       onDelete: "cascade",
     }),
+    // The project the call named, when it named something in one: only that
+    // project's readers see the call in the audit log.
+    projectId: text("project_id"),
     // `mcp` or `agent`.
     surface: text("surface").notNull(),
     tokenId: text("token_id").references(() => accessToken.id, {

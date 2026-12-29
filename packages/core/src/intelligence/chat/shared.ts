@@ -275,6 +275,9 @@ export type ChatMetadata = {
   // (ai/provider.ts `providerFingerprint`; names no host or key). Missing on
   // messages written before it was recorded, which came from OpenAI.
   generatedBy?: string;
+  // The projects its writer knew of and those withheld from it
+  // (hidden.ts). Never sent to the browser.
+  reader?: { knew: string[]; without: string[] };
 };
 
 export type ChatMessage = UIMessage<ChatMetadata, ChatDataParts>;

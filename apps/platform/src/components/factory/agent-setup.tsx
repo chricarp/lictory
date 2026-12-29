@@ -22,6 +22,7 @@ import {
   PlanModel,
   TaskHow,
   useCrewOptions,
+  useVisibleCrew,
   type Plan,
 } from "./crew-picker";
 import { modelOffers, offerOf, ownModel } from "./model-choices";
@@ -97,8 +98,10 @@ export function useAgentSetup(
   // What the person changed, by agent: going back to one brings it back.
   const [plans, setPlans] = useState<Record<string, Plan>>({});
   const [models, setModels] = useState<Record<string, ModelChoice | null>>({});
-  const plan = plans[keys.crew] ??
+  const visible = useVisibleCrew();
+  const chosen = plans[keys.crew] ??
     remembered.plan ?? { way: agent?.way ?? "solo", crew: agent?.crew ?? [] };
+  const plan: Plan = { way: chosen.way, crew: visible(chosen.crew) };
   const changePlan = (next: Plan) =>
     setPlans({ ...plans, [keys.crew]: { way: next.way, crew: next.crew } });
 

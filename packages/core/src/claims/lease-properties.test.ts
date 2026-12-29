@@ -217,7 +217,13 @@ async function world() {
       { protocol: PROTOCOL, id: crypto.randomUUID(), organizationId, command },
     );
   const projectId = crypto.randomUUID();
-  await run({ type: "createProject", projectId, name: "Payments", key: "PAY" });
+  await run({
+    type: "createProject",
+    visibility: "organization",
+    projectId,
+    name: "Payments",
+    key: "PAY",
+  });
   const seeded = await directory(db, ada, organizationId);
   const disciplines = Object.fromEntries(
     seeded.disciplines

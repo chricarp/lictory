@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import { projectReaders } from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import type { CodePullRequestInfo } from "@lictory/core/code/provider";
 import { queueCodePullRequestEvent } from "@lictory/core/agent-events/producers";
@@ -19,7 +20,17 @@ export async function queuePullRequestTransitions(
   tx: Tx,
   repository: RepositoryRow,
   before: PullRequestRow,
-  after: CodePullRequestInfo,
+  after: Pick<
+    CodePullRequestInfo,
+    | "number"
+    | "title"
+    | "state"
+    | "headSha"
+    | "reviewDecision"
+    | "mergeable"
+    | "authorLogin"
+    | "mergedByLogin"
+  >,
 ) {
   if (!repository.connectionId) return;
   const changes: {
@@ -134,26 +145,45 @@ export async function queuePullRequestTransitions(
   ];
   if (!userIds.length) return;
   const only = items.length === 1 ? items[0]! : null;
+  // Each person hears of it once, in a project they read, the one of their
+  // own item first; whoever reads none of them, in no project.
+  const readers = new Map<string, string[]>();
+  for (const { projectId } of items)
+    if (!readers.has(projectId))
+      readers.set(
+        projectId,
+        await projectReaders(tx, organizationId, projectId, userIds),
+      );
+  const heardIn = (userId: string) => {
+    const read = items.filter((i) =>
+      readers.get(i.projectId)!.includes(userId),
+    );
+    return (read.find((i) => i.assigneeId === userId) ?? read[0])?.projectId;
+  };
+  const told = Map.groupBy(userIds, (id) => heardIn(id) ?? null);
   for (const change of changes)
-    await queueCodePullRequestEvent(tx, {
-      organizationId,
-      kind: change.kind,
-      userIds,
-      actorId:
-        change.kind === "code_pull_request_merged"
-          ? personOf(after.mergedByLogin)
-          : null,
-      projectId: only?.projectId ?? items[0]?.projectId ?? null,
-      workItemId: only?.id ?? null,
-      detail: {
-        codePullRequestId: before.id,
-        repositoryId: repository.id,
-        number: after.number,
-        pullRequestTitle: after.title,
-        provider: connection?.provider ?? null,
-        ...(only ? { itemKey: `${only.key}-${only.number}` } : {}),
-        ...change.detail,
-      },
-      dedupeKey: `${before.id}:${after.headSha}:${change.key}`,
-    });
+    for (const [projectId, people] of told)
+      await queueCodePullRequestEvent(tx, {
+        organizationId,
+        kind: change.kind,
+        userIds: people,
+        actorId:
+          change.kind === "code_pull_request_merged"
+            ? personOf(after.mergedByLogin)
+            : null,
+        projectId,
+        workItemId: projectId ? (only?.id ?? null) : null,
+        detail: {
+          codePullRequestId: before.id,
+          repositoryId: repository.id,
+          number: after.number,
+          pullRequestTitle: after.title,
+          provider: connection?.provider ?? null,
+          ...(only && projectId
+            ? { itemKey: `${only.key}-${only.number}` }
+            : {}),
+          ...change.detail,
+        },
+        dedupeKey: `${before.id}:${after.headSha}:${change.key}`,
+      });
 }

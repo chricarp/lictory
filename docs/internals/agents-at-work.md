@@ -106,7 +106,7 @@ that wrote it.
   with its owner's access and may remember what other members cannot see.
 - Notes are immutable; retiring keeps the record. A briefing carries the
   newest active notes within a fixed budget and records which it carried.
-  The session's transcript, which every member reads, names the notes it
+  The session's transcript, which everyone who reads its project reads, names the notes it
   carried by id only.
 - A note belongs to the agent whose token wrote it, never to one the call
   names. Writing is a command, so a read-only agent reads its memory but

@@ -9,6 +9,7 @@ import {
   type SpaceAccessMode,
 } from "@lictory/core/contracts/protocol";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { rowReadable } from "@lictory/core/domain/project-access";
 import { signalSpaceAccess } from "@lictory/core/spaces/signals";
 
 // Access to Lictory Spaces (docs/internals/spaces.md#access).
@@ -33,6 +34,8 @@ type AccessSpace = {
   projectId: string | null;
   teamId: string | null;
   accessMode: SpaceAccessMode;
+  // Homed in a members-only project: nobody outside it has a space to read.
+  membersOnly: boolean;
 };
 export type SpaceAccessInputs = {
   spaces: AccessSpace[];
@@ -56,7 +59,9 @@ const higher = (a: SpaceAccessLevel | undefined, b: SpaceAccessLevel) =>
 // - inherited, home project: project members edit, other members view;
 // - inherited, home team: team members edit, other members view;
 // - restricted: only named grants count;
-// - grants add (the higher level wins) and count only for current members.
+// - grants add (the higher level wins) and count only for current members;
+// - homed in a members-only project (or its team): of all these, only the
+//   project's members (docs/internals/project-access.md).
 // Administration grants nothing here: an administrator reads a restricted
 // space only through a grant.
 export function effectiveSpaceAccess(
@@ -83,6 +88,9 @@ export function effectiveSpaceAccess(
   const rows: SpaceReaderRow[] = [];
   for (const space of inputs.spaces) {
     const levels = new Map<string, SpaceAccessLevel>();
+    const readers = space.membersOnly
+      ? (projectMembers.get(space.projectId ?? "") ?? new Set<string>())
+      : members;
     if (space.accessMode === "inherited") {
       const editors = space.teamId
         ? teamMembers.get(space.teamId)
@@ -93,10 +101,10 @@ export function effectiveSpaceAccess(
         levels.set(userId, editors?.has(userId) ? "edit" : "view");
     }
     for (const grant of grants.get(space.id) ?? [])
-      if (members.has(grant.userId))
-        levels.set(grant.userId, higher(levels.get(grant.userId), grant.level));
+      levels.set(grant.userId, higher(levels.get(grant.userId), grant.level));
     for (const [userId, level] of levels)
-      rows.push({ spaceId: space.id, userId, level });
+      if (members.has(userId) && readers.has(userId))
+        rows.push({ spaceId: space.id, userId, level });
   }
   return rows;
 }
@@ -120,8 +128,16 @@ async function accessInputs(
       projectId: s.space.projectId,
       teamId: s.space.teamId,
       accessMode: s.space.accessMode,
+      membersOnly: sql<boolean>`coalesce(${s.project.visibility} = 'members', false)`,
     })
     .from(s.space)
+    .leftJoin(
+      s.project,
+      and(
+        eq(s.project.organizationId, s.space.organizationId),
+        eq(s.project.id, s.space.projectId),
+      ),
+    )
     .where(
       and(
         eq(s.space.organizationId, organizationId),
@@ -312,6 +328,8 @@ const readerJoin = (actor: SpaceActor) =>
     eq(s.spaceReader.organizationId, s.space.organizationId),
     eq(s.spaceReader.spaceId, s.space.id),
     eq(s.spaceReader.userId, actor.userId),
+    // An agent's session is held to its own project (`readingForSession`).
+    rowReadable(actor.userId, actor.organizationId, s.space.projectId),
   );
 
 // The space and the actor's effective level (null: no access), or undefined
@@ -462,7 +480,8 @@ export async function canReviewPageChange(
 // Manage access, publishing, home and archiving: the space's creator,
 // organization administrators and administrators of an active home project.
 // Managing does not grant reading: an administrator reads a restricted space
-// only through a named grant, which is audited.
+// only through a named grant, which is audited. A space of a project that
+// does not exist for them does not either.
 export async function canManageSpaceAccess(
   tx: Database | Tx,
   actor: SpaceActor,
@@ -496,6 +515,7 @@ export async function canManageSpaceAccess(
       and(
         eq(s.space.organizationId, actor.organizationId),
         eq(s.space.id, spaceId),
+        rowReadable(actor.userId, actor.organizationId, s.space.projectId),
       ),
     );
   if (!row) return false;
@@ -525,7 +545,13 @@ export async function manageableUnreadableSpaces(
       archivedAt: s.space.archivedAt,
     })
     .from(s.space)
-    .where(and(eq(s.space.organizationId, actor.organizationId), condition));
+    .where(
+      and(
+        eq(s.space.organizationId, actor.organizationId),
+        condition,
+        rowReadable(actor.userId, actor.organizationId, s.space.projectId),
+      ),
+    );
   const manageable = [];
   for (const space of candidates)
     if (await canManageSpaceAccess(tx, actor, space.id)) manageable.push(space);

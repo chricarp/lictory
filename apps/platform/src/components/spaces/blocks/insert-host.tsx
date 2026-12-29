@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@lictory/ui/select";
+import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   Dialog,
@@ -70,9 +71,11 @@ function WorkListDialog({
   defaultProjectId: string | null;
   onClose: () => void;
 }) {
-  const { projects, items, delivery, labels } = useWorkspace();
+  const { projects, items, delivery, labels, directory } = useWorkspace();
   const existing = request.existing?.attrs;
-  const active = projects.filter((p) => !p.archivedAt);
+  const active = projects.filter(
+    (p) => !p.archivedAt && mayName(directory, defaultProjectId, p.id),
+  );
   const [filter, setFilter] = useState<WorkListFilter>(
     existing?.filter ?? "epic-children",
   );

@@ -144,6 +144,9 @@ export const codeRepository = pgTable(
     syncDueAt: timestamp("sync_due_at"),
     syncLeaseUntil: timestamp("sync_lease_until"),
     lastSyncError: text("last_sync_error"),
+    // The project that stopped using it last: a repository that serves none
+    // stays for the people of that one.
+    lastProjectId: text("last_project_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -450,6 +453,7 @@ export const codeWorkLink = pgTable(
     source: codeLinkSource("source").notNull(),
     createdById: text("created_by_id").notNull(),
     performedVia: text("performed_via"),
+    agentId: text("agent_id"),
     agentSessionId: text("agent_session_id"),
     createdAt: createdAt(),
     unlinkedAt: timestamp("unlinked_at"),
@@ -664,6 +668,9 @@ export const codeEntity = pgTable(
     workItemId: text("work_item_id"),
     type: text("type").notNull(),
     facet: text("facet"),
+    // Set: only for readers of a project listed under this key in
+    // `entity_scope`.
+    scopeKey: text("scope_key"),
     data: jsonb("data").$type<Record<string, unknown>>().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()

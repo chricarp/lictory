@@ -96,6 +96,7 @@ async function fixture() {
       organizationId,
       command: {
         type: "createProject",
+        visibility: "organization",
         projectId,
         name: "Payments",
         key: "PAY",

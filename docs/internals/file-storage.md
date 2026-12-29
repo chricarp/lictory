@@ -132,9 +132,8 @@ retryable error; repeating the removal finishes the move (and reports
 Files are online-only and are not persisted in the workspace's offline mutation
 queue; the attachment list is a membership-checked live query. Deleting an organization deletes all of its objects (pending, ready and
 removed) before its metadata ([organization deletion](./organization-deletion.md)).
-Work item files inherit the
-current organization-wide work item visibility policy. If private projects are
-introduced, extend both the file API and sync ACLs together. Page files follow
+Work item files follow their project ([project access](project-access.md)). Page
+files follow
 their space's access (see [page files](#page-files)).
 
 The accepted list follows Jira's documented image, document, media and

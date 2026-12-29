@@ -5,7 +5,7 @@ _product_, for the work area inside an organization.
 
 - **Organization:** Company or workspace containing people, agents, projects, teams, channels, spaces, integrations and policies.
 - **Part:** What an organization uses Lictory for: **Work & Spaces** (`work`) or the **Factory** (`factory`), one or both; an administrator switches them and nothing is deleted. See [parts](parts.md).
-- **Project:** Product area inside an organization (e.g. Payments); owns work items and keys (`PAY-142`), members, disciplines, workflow, types, sprints and readiness policy.
+- **Project:** Product area inside an organization (e.g. Payments); owns work items and keys (`PAY-142`), members, disciplines, workflow, types, sprints and readiness policy. Members only, or open to the organization ([project access](project-access.md)).
 - **Team:** Vertical group inside one project; narrows boards/backlogs and grants access to team spaces, owns no workflow config, grants no item capabilities. A work item belongs to exactly one project and optionally one team; moving it between teams never changes its key, status or iteration.
 - **Application / project role:** Administrative authority (Better Auth org owner/admin, project admin/member). Grants no work-item capabilities.
 - **Instance administrator:** Manages one installation's accounts, instance admins, organizations, AI provider and access policy; has no access to any organization's work.

@@ -45,6 +45,9 @@ export type SeedUser = {
 
 export type Seeded = Awaited<ReturnType<typeof seedWorkspace>>;
 
+// No session to stop when the Factory is turned off.
+const nothingRuns = () => Promise.resolve();
+
 export async function seedWorkspace(options: {
   name: string;
   key: string;
@@ -117,6 +120,7 @@ export async function seedWorkspace(options: {
     const projectId = crypto.randomUUID();
     await seedCommand({
       type: "createProject",
+      visibility: "organization",
       projectId,
       name: `${options.name} project`,
       key: options.key,
@@ -128,7 +132,13 @@ export async function seedWorkspace(options: {
         ...options.settings,
       });
     if (options.parts)
-      await setOrganizationParts(db, owner.id, organizationId, options.parts);
+      await setOrganizationParts(
+        db,
+        owner.id,
+        organizationId,
+        options.parts,
+        nothingRuns,
+      );
     const roster = await directory(db, owner.id, organizationId);
     for (const [index, discipline] of Object.entries(options.disciplines ?? {}))
       await seedCommand({
@@ -151,7 +161,13 @@ export async function seedWorkspace(options: {
       command,
       setParts: (parts: OrganizationParts) =>
         withDb((later) =>
-          setOrganizationParts(later, owner.id, organizationId, parts),
+          setOrganizationParts(
+            later,
+            owner.id,
+            organizationId,
+            parts,
+            nothingRuns,
+          ),
         ),
       // `/{org}/{key}/items/KEY-n`
       itemPath: (number: number) =>

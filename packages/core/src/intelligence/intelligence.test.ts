@@ -100,12 +100,14 @@ async function fixture() {
   const otherProjectId = crypto.randomUUID();
   await command({
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",
   });
   await command({
     type: "createProject",
+    visibility: "organization",
     projectId: otherProjectId,
     name: "Search",
     key: "SRC",

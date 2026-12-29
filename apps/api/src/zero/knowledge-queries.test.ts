@@ -101,6 +101,7 @@ void test("knowledge rows reach a work item, page or project only through their 
   const projectId = crypto.randomUUID();
   await run(owner!, {
     type: "createProject",
+    visibility: "organization",
     projectId,
     name: "Payments",
     key: "PAY",

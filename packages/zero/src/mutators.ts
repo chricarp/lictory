@@ -3,7 +3,11 @@ import "@lictory/zero/context";
 import { optimistic, type Entities } from "@lictory/core/contracts/optimistic";
 import {
   directoryKey,
+  directoryTypes,
+  joinDirectory,
+  projectDirectoryType,
   projectionRow,
+  type ProjectDirectory,
   type DirectoryProjection,
 } from "@lictory/core/contracts/projection";
 import {
@@ -245,13 +249,20 @@ export const mutators = defineMutators({
             )
           : Promise.resolve([]),
       ]);
-      const directory = listRows.find(
+      const shared = listRows.find(
         (row) => row.key === directoryKey(args.organizationId),
       )?.data as DirectoryProjection | undefined;
+      const directory =
+        shared &&
+        joinDirectory(
+          shared,
+          listRows
+            .filter((row) => row.type === projectDirectoryType)
+            .map((row) => row.data as ProjectDirectory),
+        );
       const before: Entities = {};
       for (const row of [...listRows, ...itemRows])
-        if (row.type !== "directory" && row.type !== "organizationProfile")
-          before[row.key] = row.data as Entity;
+        if (!directoryTypes.has(row.type)) before[row.key] = row.data as Entity;
       const disciplines = new Map(
         directory?.disciplines.map((d) => [d.id, d.name]) ?? [],
       );
@@ -270,6 +281,19 @@ export const mutators = defineMutators({
                 ?.projectId ?? ""),
         workItemId,
       };
+      // The queries that show its rows ask who reads the project.
+      if (command.type === "createProject") {
+        await tx.mutate.project.upsert({
+          id: command.projectId,
+          organizationId: args.organizationId,
+          visibility: command.visibility ?? "members",
+        });
+        await tx.mutate.projectMember.upsert({
+          organizationId: args.organizationId,
+          projectId: command.projectId,
+          userId: ctx.userID,
+        });
+      }
       const now = Date.now();
       for (const [key, entity] of Object.entries(after)) {
         if (before[key] === entity) continue;

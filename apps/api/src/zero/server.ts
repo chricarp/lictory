@@ -32,6 +32,7 @@ import {
   reactToMessage,
   updateThreadParticipation,
 } from "@lictory/core/channels/writer";
+import { withoutHidden } from "@lictory/core/domain/named-ids";
 import { env } from "@lictory/core/lib/env";
 import {
   applyMutation,
@@ -93,7 +94,7 @@ function applicationError(error: unknown) {
 // idempotency receipt and Zero's own bookkeeping commit together.
 // The conversation writer's operations (Lictory Channels), run inside Zero's
 // transaction with the verified user; refusals become application errors.
-function channelMutator<A>(
+function channelMutator<A extends { organizationId: string }>(
   parse: (
     args: unknown,
   ) => { success: true; data: A } | { success: false; error: unknown },
@@ -108,11 +109,15 @@ function channelMutator<A>(
     const parsed = parse(args);
     if (!parsed.success) throw applicationError(parsed.error);
     try {
-      await run(
-        tx.dbTransaction.wrappedTransaction as Tx,
-        { userId: (ctx as ServerContext).userID },
+      const { userID: userId } = ctx as ServerContext;
+      const db = tx.dbTransaction.wrappedTransaction as Tx;
+      const { input } = await withoutHidden(
+        db,
+        userId,
+        parsed.data.organizationId,
         parsed.data,
       );
+      await run(db, { userId }, input);
     } catch (error) {
       if (isRetryable(error)) throw error;
       throw applicationError(error);
@@ -158,10 +163,17 @@ export const serverMutators = defineMutators(mutators, {
       if (!parsed.success) throw applicationError(parsed.error);
       const context = ctx as ServerContext;
       try {
+        const db = tx.dbTransaction.wrappedTransaction as Tx;
+        const { input: command } = await withoutHidden(
+          db,
+          context.userID,
+          parsed.data.organizationId,
+          parsed.data.command,
+        );
         await applyMutation(
-          tx.dbTransaction.wrappedTransaction as Tx,
+          db,
           { userId: context.userID },
-          parsed.data,
+          { ...parsed.data, command },
           { applied: context.applied },
         );
       } catch (error) {

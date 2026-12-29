@@ -149,6 +149,8 @@ Always:
 - the actor is never notified of their own action;
 - recipients must be current organization members when the event is fanned
   out, and again at read and email time;
+- so must they read the project it is about
+  ([project access](project-access.md)), checked at the same moments;
 - one event yields at most one notification per person and item: the most
   specific one the person can receive wins (a mention beats "new discussion";
   a stale approval beats "revised"). A kind they turned off does not take the

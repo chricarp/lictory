@@ -46,6 +46,9 @@ export type ClaimabilityFacts = {
   container(typeId: string): boolean;
   // Items with a `blocks` relation to this item.
   blockers(itemId: string): string[];
+  // Whether a project exists only for its members. Its items never hold
+  // another project's work, whose people could not be told why.
+  membersOnly(projectId: string): boolean;
   // The item's live claim, if any (expired leases do not hold).
   liveClaim(
     itemId: string,
@@ -194,6 +197,9 @@ export function claimability(
     .blockers(item.id)
     .map((id) => facts.item(id))
     .filter((b): b is ClaimabilityItem => Boolean(b && !b.archivedAt))
+    .filter(
+      (b) => b.projectId === item.projectId || !facts.membersOnly(b.projectId),
+    )
     .filter((b) => facts.category(b.statusId) !== "done");
   if (blocking.length)
     refuse(

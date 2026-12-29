@@ -10,7 +10,8 @@ description: Choose a permanent key and set the rules your teams share for plann
 1. As an organization administrator, open **Organization settings → Projects → New project**.
 2. Enter the **Project** name, such as Payments.
 3. Check the permanent **Key**.
-4. Choose **Create project**.
+4. Choose who can see it: **Members only** (the default) or **Everyone in the organization**.
+5. Choose **Create project**.
 
 | Field           | Limits                                                                                                           |
 | --------------- | ---------------------------------------------------------------------------------------------------------------- |
@@ -20,9 +21,23 @@ description: Choose a permanent key and set the rules your teams share for plann
 
 You become project admin. You start with the default workflow, all organization work item types and the [Product, Engineering and QA disciplines](/organization#disciplines).
 
+## Who can see a project
+
+| Setting                          | What it means                                                                                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Members only** (default)       | For anyone outside the project it does not exist: not in the app, search or emails, and not for agents. That includes organization owners and administrators. |
+| **Everyone in the organization** | Every member can read it and join discussions. Changing work takes a [discipline](/organization#disciplines).                                                 |
+
+Project administrators change this in **Project settings → Members** and read the project's history in **Project settings → Audit log**.
+
+- A members-only project always keeps an administrator. If the last one leaves the organization, its owners take over.
+- Its channels and spaces stay inside it. A repository, agent or pull request can also serve other projects, and people there see no word of this one.
+- Closing a project does not take back messages, emails or Slack posts already sent.
+- Spend of projects you are not in counts in totals, under **No project**.
+
 ## Project settings
 
-Open the gear beside the project in the sidebar. Everyone in the organization can read project settings. Project and organization administrators can change them.
+Open the gear beside the project in the sidebar. Everyone who can see the project can read them. Its administrators, and organization administrators who can see it, can change them.
 
 | To change                                                                      | Open                                                                                                                                              |
 | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,7 +85,7 @@ Set [checks per work item type](/review/readiness). Publishing preserves each ve
 
 ## Archive a project
 
-Only organization administrators can archive and restore projects.
+Only organization administrators who can see the project can archive and restore it.
 
 1. Open **Project settings → General**.
 2. Choose **Archive…** to stop new work and hide the project from navigation. Items, specifications and reviews stay read-only with their history.
@@ -83,4 +98,5 @@ To bring it back, expand archived projects under **Organization settings → Pro
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Key unavailable                           | Pick another key. Organization page names also reserve keys.                                           |
 | No way to move an item to another project | Create the item in the destination project. You can only move items between teams in the same project. |
-| Work needs restricted access              | Every member can read every project. Keep private documents in a [restricted space](/spaces).          |
+| Work needs restricted access              | Set the project to **Members only**. Keep a page for named people in a [restricted space](/spaces).    |
+| A key, name or handle cannot be used      | A project you cannot see may already use it.                                                           |

@@ -282,8 +282,7 @@ export function AgentActor({
 }) {
   const member = usePerson(ownerId);
   const person = owner ?? member;
-  if (!agent)
-    return <span className="text-muted-foreground">Unknown agent</span>;
+  if (!agent) return <span className="text-muted-foreground">Agent</span>;
   return (
     <span
       data-agent-actor

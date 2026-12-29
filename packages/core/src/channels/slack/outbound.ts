@@ -1,14 +1,19 @@
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectOfIds } from "@lictory/core/domain/named-ids";
 import { partOn } from "@lictory/core/domain/part-filter";
+import { isMembersOnly } from "@lictory/core/domain/project-access";
 import {
   authorize,
   isAdmin,
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
-import { readChannelAccess } from "@lictory/core/channels/access";
+import {
+  channelHearsProject,
+  readChannelAccess,
+} from "@lictory/core/channels/access";
 import { channelMentions, plainExcerpt } from "@lictory/core/channels/shared";
 import { agentDirectory } from "@lictory/core/channels/agents";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
@@ -27,6 +32,7 @@ import {
   markInstallationInvalid,
   type InstallationRow,
 } from "@lictory/core/channels/slack/installation";
+import { needsPrivateSlack } from "@lictory/core/channels/slack/links";
 import { slackIdsOf } from "@lictory/core/channels/slack/people";
 import { markLinkFailing } from "@lictory/core/channels/slack/inbound";
 
@@ -303,6 +309,16 @@ async function send(
       await client.deleteMessage(token, channel, row.externalId);
     return { done: true };
   }
+  // The project may have become members-only since the channel was linked, or
+  // since the card was written.
+  if (await isMembersOnlyChannel(db, message)) {
+    const info = await client.channelInfo(token, channel);
+    if (!info.isPrivate) {
+      const reason = needsPrivateSlack(info.name);
+      return { failed: reason, link: reason };
+    }
+  }
+  if (!(await mayTell(db, message))) return { done: true };
   const rendered = await render(db, client, installation, token, message);
   if (row.externalId) {
     await client.updateMessage(token, {
@@ -361,6 +377,36 @@ async function send(
     lictoryMessageId: message.id,
   });
   return { done: true, externalId: posted.ts };
+}
+
+async function isMembersOnlyChannel(db: Database, message: MessageRow) {
+  const [row] = await db
+    .select({ projectId: s.channel.projectId })
+    .from(s.channel)
+    .where(
+      and(
+        eq(s.channel.organizationId, message.organizationId),
+        eq(s.channel.id, message.channelId),
+      ),
+    );
+  return isMembersOnly(db, message.organizationId, row?.projectId ?? null);
+}
+
+// A card tells of an item or an agent's session: only where its project may
+// be heard. What people write is theirs.
+async function mayTell(db: Database, message: MessageRow) {
+  if (message.kind !== "card") return true;
+  const { workItemId, sessionId } = message.payload ?? {};
+  return channelHearsProject(
+    db,
+    message.organizationId,
+    message.channelId,
+    await projectOfIds(
+      db,
+      message.organizationId,
+      [workItemId, sessionId].filter((id) => typeof id === "string"),
+    ),
+  );
 }
 
 async function findPosted(
@@ -434,9 +480,12 @@ async function render(
   }
   if (message.authorKind === "agent") {
     const [agent] = message.authorAgentId
-      ? await agentDirectory().agents(db as Tx, message.organizationId, [
-          message.authorAgentId,
-        ])
+      ? await agentDirectory().agents(
+          db as Tx,
+          message.organizationId,
+          [message.authorAgentId],
+          { channelId: message.channelId },
+        )
       : [];
     const owner =
       names.get(message.onBehalfOfUserId ?? "")?.name ?? "its owner";

@@ -30,6 +30,9 @@ export type AgentScope = {
   projectIds: readonly string[] | null;
   // Set for a session-scoped token issued to one agent session.
   sessionId: string | null;
+  // That session's project. Everyone who reads the project reads the session,
+  // so it reads no other members-only project (domain/project-access.ts).
+  sessionProjectId?: string | null;
 };
 
 export function projectScope(

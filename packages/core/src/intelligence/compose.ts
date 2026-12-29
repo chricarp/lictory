@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as s from "@lictory/core/db/schema";
 import {
@@ -33,7 +33,9 @@ const MIN_SLICE = 500;
 
 // Lictory Intelligence Context for work in a project and team: the
 // organization's entries, the project's and the team's. Active entries only,
-// at their current version. When the budget runs out, narrower scopes are
+// at their current version, which everyone who reads the project reads: a
+// team's only where its project is this one or open to the organization.
+// When the budget runs out, narrower scopes are
 // kept first because they describe the reviewed work most specifically.
 export async function composeIntelligenceContext(
   tx: Tx,
@@ -53,6 +55,14 @@ export async function composeIntelligenceContext(
       ? and(
           eq(s.intelligenceContextEntry.scope, "team"),
           eq(s.intelligenceContextEntry.teamId, target.teamId),
+          sql`exists (
+            select 1 from team t
+            join project p on p.organization_id = t.organization_id
+              and p.id = t.project_id
+            where t.organization_id = ${s.intelligenceContextEntry.organizationId}
+              and t.id = ${s.intelligenceContextEntry.teamId}
+              and (p.visibility = 'organization' or p.id = ${target.projectId})
+          )`,
         )
       : undefined,
   ].filter(Boolean);

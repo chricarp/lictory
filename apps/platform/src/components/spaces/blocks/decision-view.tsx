@@ -12,8 +12,8 @@ import { useDecision } from "@lictory/platform/components/spaces/blocks/decision
 // paragraph is a card (inside a sentence it is the shared decision chip). The decision's
 // text stays canonical in Work (its immutable record); the page shows it as
 // it is now, with the item and revision it was recorded on, and says when
-// it was archived. What I cannot find shows only the label stored in the
-// content. The card follows archiving and restoring done elsewhere
+// it was archived. What I cannot find is the label stored in the content, as
+// plain text. The card follows archiving and restoring done elsewhere
 // (decisions.ts reads it again on focus and while visible); when that
 // re-read fails it keeps the decision and says it could not be checked.
 
@@ -74,6 +74,16 @@ export function DecisionCardView({ node }: ReactNodeViewProps) {
   const decision = entry.state === "ready" ? entry.decision : null;
   const title = decision?.title ?? label;
   const archived = Boolean(decision?.archivedAt);
+  if (entry.state === "missing")
+    return (
+      <NodeViewWrapper
+        as="span"
+        data-type="decisionRef"
+        contentEditable={false}
+      >
+        {label}
+      </NodeViewWrapper>
+    );
   return (
     <NodeViewWrapper
       as="span"
@@ -130,7 +140,7 @@ export function DecisionCardView({ node }: ReactNodeViewProps) {
         <span className="decision-card-meta">
           {entry.state === "loading" ? (
             "Loading the decision…"
-          ) : entry.state === "failed" ? (
+          ) : (
             <>
               The decision could not be loaded right now.
               <button
@@ -141,8 +151,6 @@ export function DecisionCardView({ node }: ReactNodeViewProps) {
                 Retry
               </button>
             </>
-          ) : (
-            "This decision is unavailable."
           )}
         </span>
       )}

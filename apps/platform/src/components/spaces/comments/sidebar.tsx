@@ -24,6 +24,7 @@ import { Link } from "@lictory/platform/lib/navigation";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-editor";
 import type { FileContext } from "@lictory/platform/components/items/file-upload";
+import { usePlacePeople } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import type {
   PageThread,
@@ -328,7 +329,7 @@ function OtherLines({ lines }: { lines: readonly OtherLine[] }) {
 }
 
 function useMentionable() {
-  return useWorkspace().directory.members;
+  return usePlacePeople();
 }
 
 function ThreadCard({

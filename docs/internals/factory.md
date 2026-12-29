@@ -51,7 +51,7 @@ stored.
   agent's memory) or by its owner or an administrator
   (`addAgentMemoryNote`), retired, never deleted (`forgetNote`, by the agent
   for its own notes, its owner or an administrator). Memory is never
-  projected: `factory_entity` and the event log are every member's to read,
+  projected: `factory_entity` and the event log are for everyone who reads the project,
   so notes are read only through `listAgentMemory`, which admits the agent
   itself, its owner and administrators. Adding and retiring are audited
   without the note's text.

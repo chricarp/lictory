@@ -84,6 +84,7 @@ test.beforeAll(async () => {
       );
     await command({
       type: "createProject",
+      visibility: "organization",
       projectId,
       name: "Payments",
       key: "PAY",

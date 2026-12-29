@@ -28,6 +28,7 @@ import {
   type SpaceGrant,
 } from "@lictory/platform/data/spaces";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
+import { peopleIn } from "@lictory/platform/components/workspace/readers";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
@@ -501,11 +502,15 @@ function LocationSection({
 // Mirrors the server's rule for display; the server decides.
 function inheritedLevel(
   space: Space,
-  directory: Pick<Directory, "members" | "projectMembers" | "teams">,
+  directory: Pick<
+    Directory,
+    "members" | "projects" | "projectMembers" | "teams"
+  >,
   userId: string,
 ): SpaceAccessLevel | null {
   if (space.accessMode === "restricted") return null;
-  if (!directory.members.some((m) => m.id === userId)) return null;
+  if (!peopleIn(directory, space.projectId).some((m) => m.id === userId))
+    return null;
   if (space.teamId)
     return directory.teams
       .find((t) => t.id === space.teamId)
@@ -529,7 +534,8 @@ function inheritedSource(
   home: SpaceHome,
   organizationName: string,
 ) {
-  if (level === "view") return `as everyone in ${organizationName}`;
+  if (level === "view")
+    return `as everyone in ${home.closed ? home.projectName : organizationName}`;
   if (home.kind === "team") return `member of the ${home.teamName} team`;
   if (home.kind === "project") return `member of ${home.projectName}`;
   return `member of ${organizationName}`;

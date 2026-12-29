@@ -3,6 +3,11 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
+  agentReadable,
+  projectReadable,
+  sessionReadable,
+} from "@lictory/core/domain/project-access";
+import {
   authorize,
   isAdmin,
   type Database,
@@ -313,18 +318,31 @@ export async function getSpend(
   const bySession =
     group === "session" || group === "task" || query.sessionId !== undefined;
   const t = bySession ? s.usageRecord : s.usageTotal;
+  // What a project hidden from this person used counts in every sum, as work
+  // of no project (docs/internals/project-access.md#administration). What a
+  // removed project used keeps its own row.
+  const shown = (row: AnyPgColumn, reads: SQL, id: SQL | AnyPgColumn) =>
+    sql<string | null>`case when ${row} is null or ${reads} then ${id} end`;
+  const ofSession = (id: SQL | AnyPgColumn) =>
+    shown(s.agentSession.id, sessionReadable(userId), id);
   const keys: Record<SpendGroup, SQL<string | null>> = {
     purpose: sql`${t.purpose}`,
     day: bySession
       ? sql`(${s.usageRecord.createdAt} at time zone 'utc')::date::text`
       : sql`${s.usageTotal.day}::text`,
-    project: sql`${t.projectId}`,
-    agent: sql`${t.agentId}`,
+    project: shown(
+      s.project.id,
+      projectReadable(userId, organizationId, t.projectId),
+      t.projectId,
+    ),
+    agent: shown(s.agent.id, agentReadable(userId), t.agentId),
     person: sql`${t.requestedById}`,
     model: sql`${t.model}`,
-    session: sql`${s.usageRecord.sessionId}`,
+    session: ofSession(s.usageRecord.sessionId),
     // Every session of a work item is one task.
-    task: sql`coalesce(${s.agentSession.workItemId}, ${s.usageRecord.sessionId})`,
+    task: ofSession(
+      sql`coalesce(${s.agentSession.workItemId}, ${s.usageRecord.sessionId})`,
+    ),
   };
   // Usage outlives its project. Keep the sample identifiable without
   // keeping its sessions, private agents or code.
@@ -335,12 +353,12 @@ export async function getSpend(
   const labels: Record<SpendGroup, SQL<string | null>> = {
     purpose: sql`null::text`,
     day: sql`null::text`,
-    project: sql`coalesce(max(${s.project.name}), ${removedSample})`,
-    agent: sql`coalesce(max(${s.agent.name}), ${removedSample})`,
+    project: sql`coalesce(max(${shown(s.project.id, projectReadable(userId, organizationId, t.projectId), s.project.name)}), ${removedSample})`,
+    agent: sql`coalesce(max(${shown(s.agent.id, agentReadable(userId), s.agent.name)}), ${removedSample})`,
     person: sql`max(${s.user.name})`,
     model: sql`max(${t.model})`,
-    session: sql`coalesce(max(${s.agentSession.title}), ${removedSample})`,
-    task: sql`coalesce(max(${s.workItem.title}), max(${s.agentSession.title}), ${removedSample})`,
+    session: sql`coalesce(max(${ofSession(s.agentSession.title)}), ${removedSample})`,
+    task: sql`coalesce(max(${ofSession(s.workItem.title)}), max(${ofSession(s.agentSession.title)}), ${removedSample})`,
   };
   const sum = (column: AnyPgColumn) =>
     sql`coalesce(sum(${column}), 0)`.mapWith(Number);

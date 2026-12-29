@@ -3,6 +3,7 @@ import { textProviders } from "@lictory/core/contracts/ai-provider";
 import { aiProvider } from "@lictory/core/ai/provider-settings";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent, type AuditRecord } from "@lictory/core/domain/audit";
+import { agentReadable } from "@lictory/core/domain/project-access";
 import { DomainError } from "@lictory/core/domain/errors";
 import {
   authorize,
@@ -235,6 +236,7 @@ async function viewsOf(
         eq(s.agent.organizationId, organizationId),
         isNull(s.agent.archivedAt),
         sql`${s.agent.modelConnectionId} is not null`,
+        agentReadable(viewer.userId),
       ),
     )
     .orderBy(asc(s.agent.name));
@@ -667,7 +669,9 @@ function requireStep(
       );
 }
 
-const agentsNaming = (tx: Tx, row: ConnectionRow) =>
+// Agents of projects hidden from the person hold nothing back: they stop with
+// the reason, as when a colleague's own connection is ended.
+const agentsNaming = (tx: Tx, userId: string, row: ConnectionRow) =>
   tx
     .select()
     .from(s.agent)
@@ -676,6 +680,7 @@ const agentsNaming = (tx: Tx, row: ConnectionRow) =>
         eq(s.agent.organizationId, row.organizationId),
         eq(s.agent.modelConnectionId, row.id),
         isNull(s.agent.archivedAt),
+        agentReadable(userId),
       ),
     )
     .orderBy(asc(s.agent.name));
@@ -759,7 +764,7 @@ export async function updateModelConnection(
     )
       invalid("Choose another model for Litto and Work & Spaces first.");
     if (next.enabled)
-      for (const agent of await agentsNaming(tx, row)) {
+      for (const agent of await agentsNaming(tx, userId, row)) {
         const broken = fitProblem(agent, next);
         if (broken && !fitProblem(agent, { ...row, enabled: true }))
           throw new DomainError(
@@ -868,7 +873,7 @@ export function removeModelConnection(
     // An administrator who ends a colleague's own one cannot change that
     // person's agents first.
     const theirs = row.ownerId !== null && row.ownerId !== userId;
-    const used = theirs ? [] : await agentsNaming(tx, row);
+    const used = theirs ? [] : await agentsNaming(tx, userId, row);
     if (used.length)
       throw new DomainError(
         "conflict",
@@ -1046,6 +1051,7 @@ export function setAgentModel(
         and(
           eq(s.agent.organizationId, organizationId),
           eq(s.agent.id, agentId),
+          agentReadable(userId),
         ),
       )
       .for("update");

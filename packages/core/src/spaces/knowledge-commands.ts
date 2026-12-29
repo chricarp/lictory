@@ -9,6 +9,7 @@ import {
 } from "@lictory/core/contracts/protocol";
 import { rankBetween } from "@lictory/core/contracts/rank";
 import { DomainError } from "@lictory/core/domain/errors";
+import { projectReadable } from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import { pageAccess, type SpaceActor } from "@lictory/core/spaces/access";
 import { writeSpaceProjections } from "@lictory/core/spaces/projections";
@@ -23,8 +24,8 @@ import { quoteOccursIn } from "@lictory/core/spaces/source-quote";
 // gets the same "unavailable" answer as for a page that does not exist.
 // Links grant nothing: attaching a page never lets an item's readers read
 // it. The commands record page activity (visible to the page's readers)
-// rather than work item activity, which every organization member reads and
-// would reveal that a restricted page exists.
+// rather than work item activity, which the project's readers read and would
+// reveal that a restricted page exists.
 
 export type KnowledgeCommandContext = {
   organizationId: string;
@@ -77,7 +78,11 @@ async function commitOfPage(
   return commit;
 }
 
-async function activeItem(tx: Tx, organizationId: string, workItemId: string) {
+async function activeItem(
+  tx: Tx,
+  { organizationId, userId }: SpaceActor,
+  workItemId: string,
+) {
   const [item] = await tx
     .select({
       id: s.workItem.id,
@@ -97,6 +102,7 @@ async function activeItem(tx: Tx, organizationId: string, workItemId: string) {
       and(
         eq(s.workItem.organizationId, organizationId),
         eq(s.workItem.id, workItemId),
+        projectReadable(userId, organizationId, s.project.id),
       ),
     );
   if (!item || item.projectArchivedAt)
@@ -136,7 +142,7 @@ function requireContextManager(
 
 async function activeProject(
   tx: Tx,
-  organizationId: string,
+  { organizationId, userId }: SpaceActor,
   projectId: string,
 ) {
   const [project] = await tx
@@ -147,6 +153,7 @@ async function activeProject(
         eq(s.project.organizationId, organizationId),
         eq(s.project.id, projectId),
         isNull(s.project.archivedAt),
+        projectReadable(userId, organizationId, s.project.id),
       ),
     );
   if (!project)
@@ -270,7 +277,7 @@ export async function applyKnowledgeCommand(
 
   switch (c.type) {
     case "attachPage": {
-      const item = await activeItem(tx, organizationId, c.workItemId);
+      const item = await activeItem(tx, actor, c.workItemId);
       await readablePage(tx, actor, c.pageId);
       requireItemProperties(ctx, item.projectId);
       const commitId = c.commitId ?? null;
@@ -352,7 +359,7 @@ export async function applyKnowledgeCommand(
       if (!attachment) throw unavailable();
       const row = await pageAccess(tx, actor, attachment.pageId);
       if (!row?.level) throw unavailable();
-      const item = await activeItem(tx, organizationId, c.workItemId);
+      const item = await activeItem(tx, actor, c.workItemId);
       requireItemProperties(ctx, item.projectId);
       if (attachment.detachedAt) return undefined;
       await tx
@@ -373,7 +380,7 @@ export async function applyKnowledgeCommand(
     }
 
     case "linkContextPage": {
-      await activeProject(tx, organizationId, c.projectId);
+      await activeProject(tx, actor, c.projectId);
       requireContextManager(ctx, c.projectId);
       const teamId = c.teamId ?? null;
       const iterationId = c.iterationId ?? null;

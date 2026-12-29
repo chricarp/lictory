@@ -8,6 +8,7 @@ import * as s from "@lictory/core/db/schema";
 import { PROTOCOL, type Directory } from "@lictory/core/contracts/protocol";
 import { executeMutation, directory } from "@lictory/core/domain/service";
 import { seedOrganization } from "@lictory/core/domain/organization";
+import { hiddenProject } from "@lictory/core/domain/hidden-project.test-helper";
 import {
   applyInvitationPlacement,
   invitationIntent,
@@ -84,6 +85,7 @@ void test("invitation placement applies on acceptance through audited, projected
       organizationId,
       command: {
         type: "createProject",
+        visibility: "organization",
         projectId,
         name: "Payments",
         key: "PAY",
@@ -92,6 +94,7 @@ void test("invitation placement applies on acceptance through audited, projected
   );
   const foreignProject = crypto.randomUUID();
   await db.insert(s.project).values({
+    visibility: "organization",
     id: foreignProject,
     organizationId: foreignOrg,
     name: "Foreign",
@@ -305,4 +308,54 @@ void test("invitation placement applies on acceptance through audited, projected
       (m) => m.projectId === projectId && m.userId === userId,
     ),
   );
+});
+
+void test("an administrator outside a members-only project neither places anyone in it nor undoes a placement", async () => {
+  const f = await hiddenProject(db);
+  const { organizationId } = f;
+  const invitationId = crypto.randomUUID();
+  await db.insert(s.invitation).values({
+    id: invitationId,
+    organizationId,
+    inviterId: f.ada,
+    email: "new@example.test",
+    role: "member",
+    status: "pending",
+    expiresAt: new Date(Date.now() + 60_000),
+  });
+  const refusal = (projectId: string) =>
+    validateInvitationPlacement(db, f.olga, organizationId, {
+      projectId,
+      disciplineIds: [],
+    }).then(
+      () => assert.fail("Olga placed someone in a project she cannot see"),
+      (error: Error) => error.message,
+    );
+  assert.equal(await refusal(f.projectId), await refusal(crypto.randomUUID()));
+  const send = (inviterId: string, projectId?: string) =>
+    invitationIntent.run(
+      {
+        organizationId,
+        inviterId,
+        ...(projectId ? { placement: { projectId, disciplineIds: [] } } : {}),
+      },
+      () => storeInvitationPlacement(db, invitationId),
+    );
+  const placed = async () =>
+    (
+      await db
+        .select({ projectId: s.invitationPlacement.projectId })
+        .from(s.invitationPlacement)
+        .where(eq(s.invitationPlacement.invitationId, invitationId))
+    ).map((row) => row.projectId);
+  // Ada places the person; Olga, who sees no placement, sends it again.
+  await send(f.ada, f.projectId);
+  await send(f.olga);
+  assert.deepEqual(await placed(), [f.projectId]);
+  await send(f.ada);
+  assert.deepEqual(await placed(), []);
+  // One she can see, she can undo.
+  await send(f.ada, f.open.projectId);
+  await send(f.olga);
+  assert.deepEqual(await placed(), []);
 });
