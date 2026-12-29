@@ -1022,7 +1022,7 @@ section + .page-table {
     border-block: 1px solid var(--site-line);
   }
   .page-article > nav a {
-    padding-block: 10px;
+    padding-block: 11px;
   }
 }
 @media (min-width: 900px) {
@@ -1443,6 +1443,10 @@ ul.download-files {
   .page-trail ol {
     flex-wrap: nowrap;
     white-space: nowrap;
+  }
+  .page-trail a {
+    margin-block: -11px;
+    padding-block: 11px;
   }
   .page-trail li {
     flex: none;

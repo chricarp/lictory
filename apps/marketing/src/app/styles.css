@@ -446,6 +446,9 @@
   }
 }
 @media (max-width: 820px) {
+  .site-logo {
+    padding-block: 10px;
+  }
   .site-header > .site-width {
     grid-template-columns: 1fr auto;
     gap: 12px;
@@ -471,7 +474,13 @@
     padding-block: 28px 64px;
   }
   .site-footer :is(li a, button) {
-    padding-block: 9px;
+    padding-block: 11px;
+  }
+}
+/* A script opens the menu. Without it, the footer has the same links. */
+@media (scripting: none) {
+  .mobile-nav {
+    display: none;
   }
 }
 @media (max-width: 640px) {

@@ -127,7 +127,7 @@ test("guides and comparisons are linked, indexable and described", async ({
 }) => {
   await page.goto("/");
   const footer = page.getByRole("navigation", { name: "Footer", exact: true });
-  const link = footer.getByRole("link", { name: "Jira", exact: true });
+  const link = footer.getByRole("link", { name: "Lictory vs Jira" });
   await link.click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Lictory vs Jira" }),
@@ -208,8 +208,7 @@ test("the stack comparison and the machines guide are pages of their own", async
   );
   // Where the stack is stronger, the table says so.
   const apps = page.getByRole("row", { name: /Marketplace/ });
-  await expect(apps.getByRole("img", { name: "No" })).toBeVisible();
-  await expect(apps.getByRole("img", { name: "Yes" })).toBeVisible();
+  await expect(apps.getByRole("cell")).toHaveText(["No", "Yes"]);
   // Each product of the stack has its own price, and names its sources.
   const price = page.getByRole("row", { name: /^Price/ });
   for (const name of ["Slack:", "Jira:"])

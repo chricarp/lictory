@@ -78,19 +78,21 @@ export function MarketingFooter({ field }: { field?: "blue" }) {
         </nav>
         <div className="site-footer-end">
           <p>© {new Date().getFullYear()} Christian Carpinelli</p>
-          <ul>
-            <li>
-              <Link href="/privacy">Privacy Notice</Link>
-            </li>
-            <li>
-              <Link href="/terms-of-service">Terms of Use</Link>
-            </li>
-            <li>
-              <PrivacyPreferencesButton>
-                Privacy preferences
-              </PrivacyPreferencesButton>
-            </li>
-          </ul>
+          <nav aria-label="Legal">
+            <ul>
+              <li>
+                <Link href="/privacy">Privacy Notice</Link>
+              </li>
+              <li>
+                <Link href="/terms-of-service">Terms of Use</Link>
+              </li>
+              <li>
+                <PrivacyPreferencesButton>
+                  Privacy preferences
+                </PrivacyPreferencesButton>
+              </li>
+            </ul>
+          </nav>
         </div>
       </div>
     </footer>

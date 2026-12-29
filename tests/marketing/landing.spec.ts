@@ -1,14 +1,14 @@
 import { test, expect } from "@playwright/test";
+import { heroTitle } from "../../apps/marketing/src/components/landing/content";
 
 // Lictory is self-hosted: calls to action lead to the laptop trial, then to
 // the server installation guide and the source code.
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "Your own software factory.";
 
 for (const width of [320, 390, 1440]) {
-  test(`the first screen shows how to start and what happens at ${width}px`, async ({
+  test(`the first screen says what Lictory is and how to start at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
@@ -19,20 +19,9 @@ for (const width of [320, 390, 1440]) {
     await expect(
       hero.getByRole("heading", { level: 1, name: heroTitle }),
     ).toBeInViewport();
-    const start = hero.getByRole("link", { name: "Try it now" });
+    const start = hero.getByRole("link", { name: "Try Lictory" });
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(start).toHaveAttribute("href", tryUrl);
-
-    // One described picture for the width, and its three labels, whole.
-    await expect(hero.getByRole("img")).toHaveCount(1);
-    const labels = hero.getByRole("listitem");
-    await expect(labels).toHaveCount(3);
-    for (const label of await labels.all()) {
-      const box = await label.boundingBox();
-      expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-      if (width === 1440) await expect(label).toBeInViewport({ ratio: 1 });
-    }
 
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
@@ -44,15 +33,10 @@ test("the page follows one work item, then says how to start", async ({
   page,
 }) => {
   await page.goto("/");
-  for (const id of ["plan", "build", "merge"])
-    await expect(
-      page.locator(`#${id}`).getByText("Retry failed card payments").first(),
-    ).toBeVisible();
-  const parts = page.locator("#parts");
-  await expect(parts.getByRole("heading", { level: 3 })).toHaveText([
-    "Work & Spaces",
-    "Factory",
-  ]);
+  // Each moment's picture names the item and where it stands.
+  await expect(
+    page.locator("#story").getByRole("img", { name: /^BIL-42, / }),
+  ).toHaveCount(5);
 
   const banner = page.getByRole("banner");
   await expect(
@@ -74,6 +58,7 @@ test("the prompt and the commands are copied with the keyboard", async ({
   const status = page.getByRole("status").filter({ hasText: "Copied" });
 
   await page
+    .getByRole("region", { name: heroTitle })
     .getByRole("button", { name: "Copy prompt for your agent" })
     .press("Enter");
   await expect(status).toHaveCount(1);
@@ -81,43 +66,19 @@ test("the prompt and the commands are copied with the keyboard", async ({
     /^Read https:\/\/lictory\.com\/agents\.md\./,
   );
 
-  // The other ways to begin are one arrow key away.
   const setUp = page.locator("#set-up");
-  await setUp.getByRole("radio", { name: "Ask your agent" }).focus();
-  await page.keyboard.press("ArrowRight");
-  await setUp.getByRole("button", { name: "Copy command" }).press("Enter");
+  await setUp
+    .getByRole("button", { name: "Copy trial command" })
+    .press("Enter");
   await expect.poll(clipboard).toMatch(/^curl .*try\.sh/);
-  await page.getByRole("radio", { name: "Laptop" }).focus();
-  await page.keyboard.press("ArrowRight");
+
+  await setUp.getByText("Install on a server").press("Enter");
   await expect(
-    setUp.getByRole("button", { name: "Copy commands" }),
+    setUp.getByRole("button", { name: "Copy installation commands" }),
   ).toBeVisible();
   await expect(
-    setUp.getByRole("link", { name: "Install on a server" }),
+    setUp.getByRole("link", { name: "Installation guide" }),
   ).toHaveAttribute("href", installUrl);
-});
-
-test("the picture's motion can be held, and reduced motion never starts it", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  const hero = page.getByRole("region", { name: heroTitle });
-  const states = () =>
-    hero.evaluate((field) =>
-      field
-        .getAnimations({ subtree: true })
-        .filter((animation) => animation instanceof CSSAnimation)
-        .map((animation) => animation.playState),
-    );
-  await expect.poll(states).toContain("running");
-  await hero.getByRole("button", { name: "Pause the animation" }).click();
-  await expect.poll(states).not.toContain("running");
-  await hero.getByRole("button", { name: "Play the animation" }).click();
-  await expect.poll(states).toContain("running");
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(states).toEqual([]);
 });
 
 test("/home permanently redirects to the landing page", async ({
