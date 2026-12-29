@@ -1,6 +1,7 @@
 "use client";
 
 import { Maximize2, X } from "lucide-react";
+import Image from "next/image";
 import {
   useLayoutEffect,
   useRef,
@@ -71,12 +72,12 @@ export function Enlarge({
             }}
           >
             {/* The file the page already shows, at its own size. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
+            <Image
               src={src}
               width={width}
               height={height}
               alt={alt}
+              loading="eager"
               style={
                 {
                   "--width": `${width}px`,
@@ -104,19 +105,18 @@ function Viewer({
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const pane = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    const view = pane.current!;
-    if (!dialog.current!.open) dialog.current!.showModal();
+    const view = dialog.current!;
+    if (!view.open) view.showModal();
     view.scrollTo({
       left: start.x * view.scrollWidth - view.clientWidth / 2,
       top: start.y * view.scrollHeight - view.clientHeight / 2,
     });
-    // The arrow keys move the picture at once.
-    view.focus({ preventScroll: true });
   }, [start]);
 
+  // The dialog itself scrolls, so the arrow keys move the picture while its
+  // only control has the focus.
   return (
     <dialog
       ref={dialog}
@@ -124,30 +124,15 @@ function Viewer({
       aria-label={alt}
       onClose={onClose}
     >
-      {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- closing with a tap beside the picture is a pointer convenience; Escape and the close button do it for the keyboard. */}
-      <div
-        ref={pane}
-        role="group"
-        aria-label="Enlarged picture"
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region needs a tab stop to scroll with arrow keys
-        tabIndex={0}
-        onClick={(event) => {
-          const view = event.currentTarget;
-          const scrolls =
-            view.scrollWidth > view.clientWidth ||
-            view.scrollHeight > view.clientHeight;
-          // A tap on a picture that is being moved is not a wish to leave.
-          if (event.target === view || !scrolls) dialog.current?.close();
-        }}
-      >
-        {children}
-      </div>
+      {children}
       <button
         type="button"
         aria-label="Close picture"
         onClick={() => dialog.current?.close()}
       >
-        <X aria-hidden="true" />
+        <span aria-hidden="true">
+          <X />
+        </span>
       </button>
     </dialog>
   );

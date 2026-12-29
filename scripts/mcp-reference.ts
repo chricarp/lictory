@@ -141,7 +141,7 @@ group(
 group(
   "code",
   "Code hosts",
-  "Repositories, branches, pull requests, checks and issues mirrored from GitHub, GitLab or Bitbucket.",
+  "Repositories, branches, pull requests, checks and issues mirrored from GitHub, GitLab or Bitbucket Cloud.",
   named(codeCapabilities),
 );
 group(

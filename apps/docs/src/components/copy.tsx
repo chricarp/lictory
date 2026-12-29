@@ -35,11 +35,14 @@ export function CopyButton({
     clearTimeout(timer.current);
     const source = from ? document.getElementById(from) : null;
     try {
+      if (!navigator.clipboard) throw new Error("No clipboard");
       if (href) {
         const file = fetch(href).then(async (response) => {
           if (!response.ok) throw new Error(`${href}: ${response.status}`);
           return new Blob([await response.text()], { type: "text/plain" });
         });
+        // A refused clipboard leaves a failed download to nobody.
+        file.catch(() => undefined);
         // Safari allows the clipboard only within the click, so it takes the
         // download itself.
         await navigator.clipboard.write([
