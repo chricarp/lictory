@@ -22,13 +22,13 @@ export async function GET(
       ? {
           title: heroTitle,
           footer: openSource.eyebrow,
-          scene: "line",
+          picture: "parts",
         }
       : {
           title: `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
           subtitle: "Sign in with an account that has access.",
           footer: siteCardTagline,
-          scene: "talk",
+          picture: "together",
         }),
     headers: {
       "Cache-Control": "public, max-age=86400",

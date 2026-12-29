@@ -12,7 +12,7 @@ export function guideCard(slug: string) {
   return ogCard({
     title: findGuide(slug)!.headline,
     footer: `${host}/guides`,
-    scene: "write",
+    picture: "guide",
   });
 }
 
@@ -20,7 +20,7 @@ export function comparisonCard(slug: string) {
   return ogCard({
     title: findComparison(slug)!.headline,
     footer: `${host}/compare`,
-    scene: "task",
+    picture: "parts",
   });
 }
 
@@ -28,6 +28,6 @@ export function roundupCard(path: string) {
   return ogCard({
     title: findRoundup(path)!.headline,
     footer: host,
-    scene: "plan",
+    picture: "choice",
   });
 }

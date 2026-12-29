@@ -3,49 +3,26 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { CSSProperties } from "react";
 
-import { drawings, type SceneName } from "@lictory/ui/scenes/drawings";
-import { Stage } from "@lictory/ui/scenes/stage";
-
 export const ogCardSize = { width: 1200, height: 630 };
 
-const shared = join(process.cwd(), "../../packages/ui/src");
-const orange = "#ea6a2f";
-const ink = "#111214";
+const blue = "#1b3df0";
+const ink = "#0c0e16";
+const ground = "#f3f4f4";
 
-/**
- * A scene as an image. The renderer knows no CSS variables, so the colors the
- * scene has on orange are read from its stylesheet and written in.
- */
-async function scenePicture(name: SceneName) {
-  const css = await readFile(join(shared, "scenes/scenes.css"), "utf8");
-  const colors = new Map<string, string>();
-  for (const field of ["light", "orange"]) {
-    const from = css.indexOf(`.scene[data-field="${field}"] {`);
-    const block = css.slice(from, css.indexOf("}", from));
-    for (const [, key, value] of block.matchAll(/(--scene-[\w-]+): ([^;]+);/g))
-      colors.set(key!, value!);
-  }
-  const scene = drawings[name];
-  const { width, height, k, origin } = scene;
-  const stage = new Stage(name, k, ...origin);
-  const markup = stage
-    .svg(scene.draw(stage))
-    .replace(/var\((--scene-[\w-]+)\)/g, (_, key: string) => {
-      const color = colors.get(key);
-      if (!color) throw new Error(`scenes.css sets no ${key}.`);
-      return color;
-    })
-    .replace(/calc\(([\d.]+)\*([\d.]+)\)/g, (_, a: string, b: string) =>
-      String(Number(a) * Number(b)),
-    );
-  // On a page a scene may reach over its edge; an image is cut there.
-  const over = 40;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${-over} ${width} ${height + over}">${markup}</svg>`;
-  return { src: svgUrl(svg), width, height: height + over };
-}
+/** The pictures in card-art/ and where they go. They are PNG copies of
+ * packages/ui/src/dots, because ImageResponse cannot draw WebP. */
+const pictures = {
+  /** A hand sets the parts of Lictory on top of each other. */
+  parts: { file: "place", size: [650, 272], at: { right: -20, bottom: 134 } },
+  /** The end of every page: two hands. */
+  together: { file: "clasp", size: [700, 339], at: { right: -50, bottom: 40 } },
+  guide: { file: "scroll", size: [530, 327], at: { right: -46, bottom: 34 } },
+  choice: { file: "scale", size: [500, 467], at: { right: 44, bottom: 52 } },
+} as const;
+export type CardPicture = keyof typeof pictures;
 
-const svgUrl = (svg: string) =>
-  `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+const dataUrl = (type: string, data: Buffer | string) =>
+  `data:image/${type};base64,${Buffer.from(data).toString("base64")}`;
 
 function Picture(props: {
   src: string;
@@ -54,32 +31,38 @@ function Picture(props: {
   height: number;
   style?: CSSProperties;
 }) {
-  // eslint-disable-next-line @next/next/no-img-element -- ImageResponse renders the SVG directly; Next Image is for browsers.
+  // eslint-disable-next-line @next/next/no-img-element -- ImageResponse renders it directly; Next Image is for browsers.
   return <img {...props} alt={props.alt} />;
 }
 
-/** The 1200×630 social card: words and a scene, on the brand's orange. */
+/** The 1200×630 social card: words and a picture made of dots. */
 export async function ogCard({
   title,
   subtitle,
   footer,
-  scene,
+  picture,
   headers,
 }: {
   title: string;
   subtitle?: string;
   footer: string;
-  scene: SceneName;
+  picture: CardPicture;
   headers?: Record<string, string>;
 }) {
-  const [logo, font, picture] = await Promise.all([
+  const { file, size, at } = pictures[picture];
+  const [logo, font, art] = await Promise.all([
     readFile(join(process.cwd(), "public/brand/lictory-logo.svg"), "utf8"),
-    readFile(join(shared, "fonts/special-gothic-latin-600.woff")),
-    scenePicture(scene),
+    readFile(
+      join(
+        process.cwd(),
+        "../../packages/ui/src/fonts/hanken-grotesk-latin-600.woff",
+      ),
+    ),
+    readFile(join(process.cwd(), `src/lib/card-art/${file}.png`)),
   ]);
-  // The line runs across the whole card; other scenes stand on its right.
-  const across = scene === "line";
-  const width = across ? 1200 : 520;
+  const parts = picture === "parts";
+  const onBlue = parts || picture === "together";
+  const color = onBlue ? "#ffffff" : ink;
   return new ImageResponse(
     <div
       style={{
@@ -87,24 +70,22 @@ export async function ogCard({
         flexDirection: "column",
         width: "100%",
         height: "100%",
-        padding: "52px 60px",
-        background: orange,
-        color: ink,
-        fontFamily: "Special Gothic",
+        padding: "54px 60px",
+        background: onBlue ? blue : ground,
+        color,
+        fontFamily: "Hanken Grotesk",
+        letterSpacing: "-0.02em",
       }}
     >
       <Picture
-        src={picture.src}
+        src={dataUrl("png", art)}
         alt=""
-        width={width}
-        height={(width * picture.height) / picture.width}
-        style={{
-          position: "absolute",
-          ...(across ? { left: 0, bottom: -72 } : { right: 28, bottom: 64 }),
-        }}
+        width={size[0]}
+        height={size[1]}
+        style={{ position: "absolute", ...at }}
       />
       <Picture
-        src={svgUrl(logo.replaceAll("#FFFFFF", ink))}
+        src={dataUrl("svg+xml", logo.replaceAll("#FFFFFF", color))}
         alt="Lictory"
         width={170}
         height={42}
@@ -112,11 +93,11 @@ export async function ogCard({
       <div
         style={{
           display: "flex",
-          marginTop: across ? 24 : 52,
-          maxWidth: across ? 640 : 660,
-          fontSize: across ? 82 : title.length > 40 ? 68 : 84,
-          lineHeight: 0.94,
-          letterSpacing: "-0.032em",
+          marginTop: 48,
+          maxWidth: parts ? 760 : 660,
+          fontSize: title.length > 40 ? 66 : 82,
+          lineHeight: 1.02,
+          letterSpacing: "-0.055em",
         }}
       >
         {title}
@@ -125,21 +106,69 @@ export async function ogCard({
         <div
           style={{
             display: "flex",
-            marginTop: 24,
-            maxWidth: 560,
+            marginTop: 22,
+            maxWidth: 520,
             fontSize: 28,
-            lineHeight: 1.25,
+            lineHeight: 1.3,
           }}
         >
           {subtitle}
         </div>
       ) : null}
+      {parts ? (
+        <div
+          style={{
+            position: "absolute",
+            right: 60,
+            bottom: 54,
+            left: 60,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            height: 112,
+            padding: "0 40px",
+            borderRadius: 18,
+            background: "#ffffff",
+            color: ink,
+            fontSize: 38,
+            letterSpacing: "-0.045em",
+          }}
+        >
+          <span style={{ color: blue }}>Factory</span>
+          <span>Work</span>
+          <span>Spaces</span>
+          <span>Channels</span>
+        </div>
+      ) : null}
+      {parts ? (
+        // The picture again, only its thumb: it lies over the bar.
+        <div
+          style={{
+            position: "absolute",
+            ...at,
+            display: "flex",
+            justifyContent: "flex-end",
+            overflow: "hidden",
+            width: size[0] * 0.715,
+            height: size[1],
+          }}
+        >
+          <Picture
+            src={dataUrl("png", art)}
+            alt=""
+            width={size[0]}
+            height={size[1]}
+            style={{ flexShrink: 0 }}
+          />
+        </div>
+      ) : null}
       <div
         style={{
           display: "flex",
-          marginTop: "auto",
-          fontSize: 26,
-          ...(across ? { position: "absolute", top: 58, right: 60 } : {}),
+          fontSize: 25,
+          ...(parts
+            ? { position: "absolute", top: 60, right: 60 }
+            : { marginTop: "auto" }),
         }}
       >
         {footer}
@@ -149,7 +178,7 @@ export async function ogCard({
       ...ogCardSize,
       headers,
       fonts: [
-        { name: "Special Gothic", data: font, weight: 600, style: "normal" },
+        { name: "Hanken Grotesk", data: font, weight: 600, style: "normal" },
       ],
     },
   );
