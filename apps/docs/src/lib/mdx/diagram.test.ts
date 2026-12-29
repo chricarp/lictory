@@ -3,8 +3,8 @@ import { describe, test } from "node:test";
 
 import { drawDiagram } from "@lictory/docs/lib/mdx/diagram";
 
-const draw = (source: string) =>
-  drawDiagram(source, { id: "diagram-1", label: "How a change is merged" });
+const draw = (source: string, id = "diagram-1") =>
+  drawDiagram(source, { id, label: "How a change is merged" });
 
 void describe("drawDiagram", () => {
   void test("draws a named picture that loads nothing and says what its arrows say", () => {
@@ -47,9 +47,18 @@ void describe("drawDiagram", () => {
   });
 
   void test("keeps the arrowheads of several diagrams apart", () => {
-    const { svg } = draw("flowchart LR\n  A --> B");
-    assert.ok(svg.includes('id="diagram-1-arrowhead"'));
-    assert.ok(svg.includes("url(#diagram-1-arrowhead)"));
+    const ids = ["diagram-1", "diagram-2"].map((id) => {
+      const { svg } = draw("flowchart LR\n  A --> B", id);
+      const own = [...svg.matchAll(/\bid="([^"]+)"/g)].map(([, name]) => name!);
+      const used = [...svg.matchAll(/url\(#([^)]+)\)/g)];
+      assert.ok(used.length > 0);
+      for (const [, name] of used) assert.ok(own.includes(name!), name);
+      return own;
+    });
+    assert.deepEqual(
+      ids[0]!.filter((name) => ids[1]!.includes(name)),
+      [],
+    );
   });
 
   void test("reads sequence, state, entity and class diagrams", () => {
