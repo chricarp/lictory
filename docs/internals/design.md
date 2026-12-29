@@ -110,6 +110,9 @@ product views are in `apps/marketing/src/app/styles.css`.
   soft shadow. People, agents and work in them are made up, and no model is
   named beside output.
 - **Motion** stands still under reduced motion, and a page is complete without it.
+  The website's dots part under a pointer and settle back
+  (`apps/marketing/src/behaviors/dots.ts`). Until then a picture is an image and
+  nothing runs; a device that cannot keep up keeps the image.
 - **One look in both themes.** The website is light whatever the system says;
   the documentation follows the reader's theme.
 

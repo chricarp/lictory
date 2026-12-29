@@ -226,7 +226,7 @@ h1 + .page-lead {
 }
 .swap > .swap-thumb {
   z-index: 2;
-  clip-path: inset(0 0 0 28.5%);
+  clip-path: inset(-24px -24px -24px 28.5%);
 }
 .swap h2 {
   display: flex;
@@ -246,6 +246,7 @@ h1 + .page-lead {
   padding: 17px 18px 18px;
   border-radius: 15px 15px 0 0;
   background: #e9edff;
+  will-change: transform;
 }
 .swap-factory p {
   margin-top: 8px;
