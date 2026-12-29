@@ -2,60 +2,28 @@
 // llms.txt, so the visible page, search results and AI assistants never
 // disagree. Below it, the facts only llms.txt tells.
 
-/** The hero: what Lictory is, in the words the README and docs home reuse. */
-export const heroTitle = "Your own software factory.";
+export const headline = [
+  "Your tracker, docs,",
+  "chat and coding",
+  "agents.",
+  "One app.",
+] as const;
+export const heroTitle = headline.join(" ");
 export const heroLead =
-  "Plan the work with your team. Coding agents build it on your machines. People review and merge.";
+  "Lictory replaces Jira or Linear, Confluence or Notion, and Slack or Google Chat. In the Factory, coding agents build what your team agreed on.";
 
 /** What people paste into their coding agent; lictory.com/agents.md answers. */
 export const agentPrompt =
   "Read https://lictory.com/agents.md. What should we do to set up Lictory in our company?";
 
-/** One work item, PAY-2, from plan to merge: the page's three pictures. */
-export const steps = {
-  plan: {
-    title: "Agree before anyone builds.",
-    body: "Write the plan together. Settle a question on the sentence it is about. Approve the exact version.",
-  },
-  build: {
-    title: "Hand it to one agent, or a crew.",
-    body: "They work in a container on a machine you connect. Watch live and step in at any time.",
-  },
-  merge: {
-    title: "Merge what you asked for.",
-    body: "The change sits next to the request. Comment on a line to send it back, or merge it.",
-  },
+export const replaces = {
+  Work: "Jira or Linear",
+  Spaces: "Confluence or Notion",
+  Channels: "Slack or Google Chat",
 } as const;
 
-/** The two parts an organization turns on, by the names they have in the app. */
-export const parts = [
-  {
-    name: "Work & Spaces",
-    items: [
-      {
-        scene: "plan",
-        name: "Boards",
-        body: "Backlog, sprints and estimates.",
-      },
-      {
-        scene: "write",
-        name: "Pages",
-        body: "What the team knows, written together.",
-      },
-    ],
-  },
-  {
-    name: "Factory",
-    items: [
-      { scene: "crew", name: "Crews", body: "A lead and up to eight agents." },
-      {
-        scene: "machine",
-        name: "Machines",
-        body: "A Linux server, or a laptop with Docker.",
-      },
-    ],
-  },
-] as const;
+export const factoryLead =
+  "Run one agent or a crew. Set a budget, watch live and answer questions as they come up.";
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [
@@ -239,9 +207,8 @@ export const factoryFacts: ReadonlyArray<{ title: string; body: string }> = [
 ];
 
 /**
- * Agents with a job: the examples the landing page shows as agent cards and
- * llms.txt lists. Every trigger is one Lictory has (a schedule, an event of
- * the responsibility catalog, or the Build policy's dispatcher).
+ * Example agents in llms-full.txt. Each trigger exists in Lictory
+ * (a schedule, an event in the responsibility catalog, or the Build policy).
  */
 export const agentJobs: ReadonlyArray<{
   role: string;
@@ -420,29 +387,29 @@ export const stackRows: ReadonlyArray<{
 
 /** Capabilities named in structured data: only what the page itself says. */
 export const featureList: readonly string[] = [
-  ...Object.values(steps).map((step) => `${step.title} ${step.body}`),
-  ...parts.flatMap((part) =>
-    part.items.map((item) => `${part.name}, ${item.name}: ${item.body}`),
+  ...Object.entries(replaces).map(
+    ([name, tools]) => `${name} replaces ${tools}.`,
   ),
+  `Factory. ${factoryLead}`,
 ];
 
 export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "What does it cost?",
+    answer: "The software is free. You pay for your server and your models.",
+  },
+  {
+    question: "Can we switch gradually?",
     answer:
-      "Nothing. It is MIT licensed, with every feature. You pay for your server and your models.",
+      "Use Work & Spaces, the Factory or both. You can sync channels with Slack and keep your code on GitHub, GitLab or Bitbucket.",
   },
   {
-    question: "Do we have to leave GitHub?",
-    answer: "No. Your code stays on GitHub, GitLab or Bitbucket.",
-  },
-  {
-    question: "Can agents merge on their own?",
+    question: "Can an agent merge code?",
     answer:
-      "Only if an administrator turns on Autopilot, and every required check passes.",
+      "No. People merge, or Lictory does it under an administrator’s Autopilot policy when every required check passes.",
   },
   {
-    question: "What can an agent reach?",
+    question: "What can a coding agent reach?",
     answer:
       "The repository in its container and the public internet. No root, no Docker socket, no private network by default.",
   },

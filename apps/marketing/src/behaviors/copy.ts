@@ -11,12 +11,6 @@ async function copy(source: HTMLElement) {
     await navigator.clipboard.writeText(source.textContent.trim());
     return "Copied";
   } catch {
-    // Another tab of the box may hide it: open the one that holds it.
-    const tab = source.closest<HTMLElement>("[data-start]")?.dataset.start;
-    const choice = document.querySelector<HTMLInputElement>(
-      `input[name="start"][value="${tab}"]`,
-    );
-    if (choice) choice.checked = true;
     const range = document.createRange();
     range.selectNodeContents(source);
     const selection = window.getSelection();

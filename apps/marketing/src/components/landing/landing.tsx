@@ -1,22 +1,47 @@
-import { Pause, Play } from "lucide-react";
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  CirclePlay,
+  GitPullRequest,
+} from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import "./landing.css";
-import { Scene } from "@lictory/ui/scenes/scene";
+import { Dots } from "@lictory/ui/dots/dots";
+import end from "@lictory/ui/dots/end.webp";
+import endPhone from "@lictory/ui/dots/end-phone.webp";
+import mark from "@lictory/ui/dots/mark.webp";
+import markPhone from "@lictory/ui/dots/mark-phone.webp";
+import offer from "@lictory/ui/dots/offer.webp";
+import offerPhone from "@lictory/ui/dots/offer-phone.webp";
+import point from "@lictory/ui/dots/point.webp";
+import pointPhone from "@lictory/ui/dots/point-phone.webp";
+import riverBend from "@lictory/ui/dots/river-bend.webp";
+import riverEnd from "@lictory/ui/dots/river-end.webp";
+import riverLoop from "@lictory/ui/dots/river-loop.webp";
+import riverLoopPhone from "@lictory/ui/dots/river-loop-phone.webp";
+import riverStart from "@lictory/ui/dots/river-start.webp";
+import riverStartPhone from "@lictory/ui/dots/river-start-phone.webp";
+import riverWave from "@lictory/ui/dots/river-wave.webp";
+import server from "@lictory/ui/dots/server.webp";
+import serverPhone from "@lictory/ui/dots/server-phone.webp";
 import {
   agentPrompt,
   codingTools,
+  factoryLead,
   faqs,
+  headline,
   heroLead,
-  heroTitle,
-  parts,
-  steps,
 } from "@lictory/marketing/components/landing/content";
 import {
-  BuildMock,
-  MergeMock,
-  PlanMock,
-  SetupMock,
+  Deck,
+  Forge,
+  Products,
+  PullRequest,
+  Specification,
+  Thread,
+  Workspace,
 } from "@lictory/marketing/components/landing/mocks";
 import { StructuredData } from "@lictory/marketing/components/landing/structured-data";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
@@ -32,10 +57,8 @@ import {
   installLabel,
   installUrl,
   tryCommand,
-  tryLabel,
   tryUrl,
 } from "@lictory/marketing/lib/get-started";
-import { openSource } from "@lictory/marketing/lib/open-source";
 
 export function Landing() {
   return (
@@ -43,23 +66,53 @@ export function Landing() {
       <MarketingHeader page="home" overlay />
       <main id="main-content" className="home">
         <Hero />
-        <Step id="plan" className="home-plan" {...steps.plan}>
-          <Scene name="team" field="light" />
-          <PlanMock />
-        </Step>
-        <Step id="build" className="home-build" {...steps.build}>
-          <Scene name="trio" field="dark" />
-          <BuildMock />
-        </Step>
-        <Step id="merge" className="home-merge" {...steps.merge}>
-          <Scene name="person" field="light" />
-          <MergeMock />
-        </Step>
-        <Parts />
-        <YourSide />
+        <section
+          id="product"
+          data-field="blue"
+          aria-labelledby="product-heading"
+        >
+          <div className="site-width">
+            <div className="home-intro">
+              <h2 className="site-display" id="product-heading">
+                Three tools in one.
+                <br />
+                Agents on top.
+              </h2>
+              <p>
+                Chat, pages, specifications and code stay linked. Your team
+                manages one set of permissions, and agents read the same
+                context.
+              </p>
+            </div>
+            <Products />
+          </div>
+        </section>
+        <Story />
+        <Factory />
         <Setup />
-        <Answers />
-        <End />
+        <section
+          aria-labelledby="end-title"
+          data-field="blue"
+          className="home-end"
+        >
+          <div className="site-width">
+            <div className="end-copy">
+              <h2 id="end-title" className="site-display">
+                Start with a task.
+              </h2>
+              <Actions placement="final" />
+              <RepositoryCta
+                page="home"
+                placement="final"
+                label="View on GitHub"
+              />
+            </div>
+            <div className="end-hand">
+              <Dots art={end} phone={endPhone} />
+              <Dots art={mark} phone={markPhone} />
+            </div>
+          </div>
+        </section>
       </main>
       <MarketingFooter field="blue" />
       <StructuredData />
@@ -67,309 +120,274 @@ export function Landing() {
   );
 }
 
-/** The three places in the picture where something is decided or made. */
-const pins = [
-  { by: "person", text: "Your team approves the plan" },
-  { by: "agent", text: "Agents build it" },
-  { by: "person", text: "You merge" },
-] as const;
-
-function Hero() {
+function Actions({ placement }: { placement: "hero" | "final" }) {
   return (
-    <section aria-labelledby="hero-title" className="hero" data-scene-motion="">
-      <div className="site-width hero-words">
-        <h1 id="hero-title" className="site-display">
-          {heroTitle}
-        </h1>
-        <div>
-          <p className="home-lead">{heroLead}</p>
-          <div className="site-actions">
-            <GetStartedCta placement="hero" page="home" label={tryLabel} />
-            <CopyButton source="agent-prompt" variant="secondary">
-              Copy prompt for your agent
-            </CopyButton>
-          </div>
-          <p className="hero-note">{openSource.eyebrow}</p>
-        </div>
-      </div>
-      <div className="hero-line">
-        <Scene name="line" title field="orange" />
-        <Scene name="line-tall" title field="orange" />
-        <ol>
-          {pins.map(({ by, text }, index) => (
-            <li key={text} data-by={by}>
-              <span>{index + 1}</span>
-              {text}
-            </li>
-          ))}
-        </ol>
-      </div>
-      <button
-        type="button"
-        className="hero-pause"
-        data-motion-toggle=""
-        aria-label="Pause the animation"
-      >
-        <Pause aria-hidden />
-        <Play aria-hidden />
-      </button>
-    </section>
-  );
-}
-
-function Heading({
-  id,
-  title,
-  children,
-}: {
-  id: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="home-heading">
-      <h2 id={`${id}-title`} className="site-display">
-        {title}
-      </h2>
-      <p className="home-lead">{children}</p>
+    <div className="site-actions">
+      <GetStartedCta page="home" placement={placement} />
+      <CopyButton source="agent-prompt" variant="secondary">
+        Copy prompt for your agent
+      </CopyButton>
     </div>
   );
 }
 
-function Step({
-  id,
+function Hero() {
+  const [first, second, third, emphasis] = headline;
+  return (
+    <section className="hero-field site-width" aria-labelledby="hero-title">
+      <div className="home-hero">
+        <h1 className="site-display" id="hero-title">
+          {first} <br />
+          {second} <br />
+          {third} <em>{emphasis}</em>
+        </h1>
+        <p>{heroLead}</p>
+        <Actions placement="hero" />
+        <Deck />
+      </div>
+    </section>
+  );
+}
+
+const stages = {
+  proposal: { status: "Proposal", icon: CircleDashed, river: riverStart },
+  specification: { status: "Approved", icon: CircleCheck, river: riverLoop },
+  agent: { status: "In progress", icon: CirclePlay, river: riverBend },
+  merge: { status: "Ready to merge", icon: GitPullRequest, river: riverWave },
+  done: { status: "Done", icon: CircleDot, river: riverEnd },
+};
+
+function Moment({
+  stage,
   title,
   body,
-  className,
+  description,
   children,
 }: {
-  id: string;
-  title: string;
+  stage: keyof typeof stages;
+  title: ReactNode;
   body: string;
-  className: string;
+  description: string;
   children: ReactNode;
 }) {
-  const heading = (
-    <Heading id={id} title={title}>
-      {body}
-    </Heading>
-  );
-  const dark = id === "build";
+  const { status, icon: Icon, river } = stages[stage];
+  const first = stage === "proposal";
+  const Heading = first ? "h2" : "h3";
   return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-title`}
-      className="home-section site-width"
-    >
-      {dark ? null : heading}
-      <div className={`home-field ${className}`}>
-        {dark ? heading : null}
+    <section className={`moment ${stage}`}>
+      <div className="moment-copy">
+        <Heading
+          className="site-display"
+          id={first ? "story-title" : undefined}
+        >
+          {title}
+        </Heading>
+        <p>{body}</p>
+        {first && <Dots art={point} phone={pointPhone} className="point" />}
+        <Dots
+          art={river}
+          phone={first ? riverStartPhone : riverLoopPhone}
+          className="river"
+        />
+      </div>
+      <div
+        className="product-view"
+        role="img"
+        aria-label={`BIL-42, ${status}. ${description}`}
+      >
         {children}
+        <div className="story-tag">
+          <Icon />
+          <code>BIL-42</code> {status}
+        </div>
       </div>
-      {dark ? (
-        <ul aria-label="Works with" className="home-tools">
-          {codingTools.map((tool) => (
-            <li key={tool}>{tool}</li>
-          ))}
-        </ul>
-      ) : null}
+      {stage === "done" && (
+        <Dots art={offer} phone={offerPhone} className="offer" />
+      )}
     </section>
   );
 }
 
-function Parts() {
+function Story() {
   return (
-    <section
-      id="parts"
-      aria-labelledby="parts-title"
-      className="home-section site-width"
-    >
-      <Heading id="parts" title="Start with one part. Add the other later.">
-        Team chat, with agents in it, comes with both.
-      </Heading>
-      <div className="home-parts">
-        {parts.map((part) => (
-          <section key={part.name} aria-label={part.name}>
-            <h3>{part.name}</h3>
-            <ul>
-              {part.items.map((item) => (
-                <li key={item.name}>
-                  <div className="home-field">
-                    <Scene name={item.scene} field="light" />
-                  </div>
-                  <h4>{item.name}</h4>
-                  <p>{item.body}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
+    <section id="story" className="site-width" aria-labelledby="story-title">
+      <div className="moments">
+        <Moment
+          stage="proposal"
+          title={
+            <>
+              From a message
+              <br />
+              to a pull request.
+            </>
+          }
+          body="Dev turns Lena’s message into a proposal. It keeps a link to the thread."
+          description="In #payments, Lena asks if failed payments can be retried automatically."
+        >
+          <Thread />
+        </Moment>
+        <Moment
+          stage="specification"
+          title="“A few” becomes three."
+          body="Dev checks the handbook in Spaces. Engineering and QA approve revision 3."
+          description="The bank blocks a card after the fourth attempt, so the specification now says three attempts."
+        >
+          <Specification />
+        </Moment>
+        <Moment
+          stage="agent"
+          title="Forge gets to work."
+          body="Forge and two helpers build the change on the team’s machine. Forge asks Dev which failures to retry."
+          description="Dev tells Forge to retry only temporary failures."
+        >
+          <Forge />
+        </Moment>
+        <Moment
+          stage="merge"
+          title="A person merges."
+          body="Dev reads the pull request beside the agreed sentence, then merges it."
+          description="The code changes the attempt limit from one to three. Checks passed. Dev presses Merge."
+        >
+          <PullRequest />
+        </Moment>
+        <Moment
+          stage="done"
+          title="Back in #payments."
+          body="Lena sees the original card change to Done, right in the thread."
+          description="Lena tests the change. The second try works and there is only one charge."
+        >
+          <Thread done />
+        </Moment>
       </div>
     </section>
   );
 }
 
-function YourSide() {
+function Factory() {
   return (
-    <section
-      id="self-hosted"
-      aria-labelledby="self-hosted-title"
-      className="home-section site-width"
-    >
-      <div className="home-field home-side">
-        <div>
-          <h2 id="self-hosted-title" className="site-display">
-            It runs on your side.
+    <section id="factory" aria-labelledby="factory-title">
+      <div className="site-width">
+        <div className="home-intro">
+          <h2 className="site-display" id="factory-title">
+            Inside the Factory.
           </h2>
-          <p className="home-lead">
-            There is no Lictory cloud. You choose the server, the code host and
-            the model.
-          </p>
+          <p>{factoryLead}</p>
         </div>
-        <div className="home-map">
-          <Scene name="host" title field="light" />
-          <p data-at="server">Your server</p>
-          <p data-at="machines">Your machines</p>
-          <p data-at="code">Your code host</p>
-          <p data-at="model">Your model</p>
-        </div>
+        <Workspace />
+        <dl className="compatibility">
+          <div>
+            <dt>Agents</dt>
+            <dd>
+              {new Intl.ListFormat("en", { style: "long" }).format(codingTools)}
+              .
+            </dd>
+          </div>
+          <div>
+            <dt>Code hosts</dt>
+            <dd>GitHub, GitLab and Bitbucket.</dd>
+          </div>
+          <div>
+            <dt>Merging</dt>
+            <dd>
+              Only people merge unless an administrator enables Autopilot and
+              all required checks pass.
+            </dd>
+          </div>
+        </dl>
       </div>
     </section>
   );
 }
 
-/** Ways to begin. Radio buttons, so the choice needs no script. */
-const starts = [
-  {
-    id: "agent",
-    label: "Ask your agent",
-    text: agentPrompt,
-    copy: "Copy prompt",
-    note: "The page tells it what to read and what to ask you.",
-  },
-  {
-    id: "laptop",
-    label: "Laptop",
-    text: tryCommand,
-    copy: "Copy command",
-    note: "Needs Docker and a language model.",
-    link: { href: tryUrl, label: "What it does", cta: "get_started" },
-  },
-  {
-    id: "server",
-    label: "Server",
-    text: installCommand,
-    copy: "Copy commands",
-    note: "Linux with Docker, and a host name.",
-    link: { href: installUrl, label: installLabel, cta: "install_server" },
-  },
-] as const;
+function Snippet({
+  name,
+  text,
+  label,
+}: {
+  name: string;
+  text: string;
+  label: string;
+}) {
+  const id = `${name}-prompt`;
+  return (
+    <div className="snippet">
+      <code id={id}>
+        {text.split(/(?<=\w\/)/).map((part, index) => (
+          <Fragment key={index}>
+            {index > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
+      </code>
+      <CopyButton source={id} size="md" variant="secondary">
+        <span className="sr-only">Copy {label}</span>
+      </CopyButton>
+    </div>
+  );
+}
 
 function Setup() {
   return (
-    <section
-      id="set-up"
-      aria-labelledby="set-up-title"
-      className="home-section site-width home-setup"
-    >
-      <div>
-        <h2 id="set-up-title" className="site-display">
-          Let your agent set it up.
-        </h2>
-        <p className="home-lead">
-          Our docs and commands are written for coding agents too. Or run the
-          command yourself.
-        </p>
-        <fieldset className="home-start">
-          <legend className="sr-only">Where to start</legend>
-          <div className="home-start-choices">
-            {starts.map(({ id, label }, index) => (
-              <label key={id}>
-                <input
-                  type="radio"
-                  name="start"
-                  value={id}
-                  defaultChecked={index === 0}
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-          {starts.map((start) => (
-            <div key={start.id} data-start={start.id}>
-              <code id={`${start.id}-prompt`}>
-                {/* A long address breaks after a slash, not inside a word. */}
-                {start.text.split(/(?<=\w\/)/).map((part, index) => (
-                  <Fragment key={index}>
-                    {index > 0 && <wbr />}
-                    {part}
-                  </Fragment>
-                ))}
-              </code>
-              <div>
-                <CopyButton source={`${start.id}-prompt`} size="md">
-                  {start.copy}
-                </CopyButton>
-                <p>
-                  {start.note}{" "}
-                  {"link" in start ? (
-                    <TrackedLink
-                      href={start.link.href}
-                      tracking={{
-                        cta: start.link.cta,
-                        placement: "set_up",
-                        page: "home",
-                      }}
-                    >
-                      {start.link.label}
-                    </TrackedLink>
-                  ) : null}
-                </p>
-              </div>
+    <section id="set-up" aria-labelledby="setup-title">
+      <div className="site-width">
+        <div className="home-intro">
+          <h2 className="site-display" id="setup-title">
+            Yours to run.
+          </h2>
+          <p>
+            Free and open source (MIT). Run it on your server. There’s no hosted
+            version.
+          </p>
+          <Dots art={server} phone={serverPhone} />
+        </div>
+        <div className="samples">
+          <h3>Try it with Docker</h3>
+          <Snippet name="laptop" text={tryCommand} label="trial command" />
+          <p>
+            Needs a language model.{" "}
+            <TrackedLink
+              href={tryUrl}
+              tracking={{
+                cta: "get_started",
+                placement: "set_up",
+                page: "home",
+              }}
+            >
+              What it does
+            </TrackedLink>
+          </p>
+          <h3>Or ask your agent</h3>
+          <Snippet name="agent" text={agentPrompt} label="agent prompt" />
+          <details>
+            <summary>{installLabel}</summary>
+            <Snippet
+              name="server"
+              text={installCommand}
+              label="installation commands"
+            />
+            <p>
+              Linux with Docker and a host name.{" "}
+              <TrackedLink
+                href={installUrl}
+                tracking={{
+                  cta: "install_server",
+                  placement: "set_up",
+                  page: "home",
+                }}
+              >
+                Installation guide
+              </TrackedLink>
+            </p>
+          </details>
+        </div>
+        <dl id="faq" aria-label="Questions">
+          {faqs.map(({ question, answer }) => (
+            <div key={question}>
+              <dt>{question}</dt>
+              <dd>{answer}</dd>
             </div>
           ))}
-        </fieldset>
-      </div>
-      <SetupMock />
-    </section>
-  );
-}
-
-function Answers() {
-  return (
-    <section
-      id="faq"
-      aria-label="Questions"
-      className="home-section site-width home-answers"
-    >
-      {faqs.map(({ question, answer }) => (
-        <div key={question}>
-          <h3>{question}</h3>
-          <p>{answer}</p>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-function End() {
-  return (
-    <section aria-labelledby="end-title" className="home-end">
-      <div className="site-width">
-        <div>
-          <h2 id="end-title" className="site-display">
-            Start with one task.
-          </h2>
-          <div className="site-actions">
-            <GetStartedCta placement="final" page="home" label={tryLabel} />
-            <RepositoryCta
-              placement="final"
-              page="home"
-              label="View on GitHub"
-            />
-          </div>
-        </div>
-        <Scene name="task" field="orange" />
+        </dl>
       </div>
     </section>
   );
