@@ -64,11 +64,12 @@
   left: 45%;
   top: 53.5cqw;
 }
-/* The thumb crosses the sheets. The other fingers grip them from behind. */
+/* The thumb crosses the sheets. The other fingers grip them from behind. The
+   24px outside are for dots that move (behaviors/dots.ts). */
 .deck .thumb {
   clip-path: polygon(
-    10% 0,
-    32% 0,
+    10% -24px,
+    32% -24px,
     39.2% 10.1%,
     46% 18%,
     47% 22%,
@@ -82,6 +83,9 @@
   height: 43cqw;
   font-size: clamp(11px, 5cqw, 18px);
   border-radius: 4cqw;
+  /* A layer of its own from the start, like .plant and .swap-factory: the hand's dots get one when they
+     move (behaviors/dots.ts), which would redraw the text on top of it. */
+  will-change: transform;
   box-shadow:
     0 0 0 1px #11172c18,
     0 2px 4px #0e164008,
@@ -229,7 +233,7 @@
     translate: 0 11%;
   }
   & .thumb {
-    clip-path: inset(0 0 0 27%);
+    clip-path: inset(-24px -24px -24px 27%);
     z-index: 2;
   }
   & h3 {
@@ -255,6 +259,7 @@
   padding: 15px 17px;
   border-radius: 13px 13px 0 0;
   box-shadow: none;
+  will-change: transform;
   & h3 {
     font-size: 26px;
   }
@@ -783,7 +788,7 @@
 }
 /* Only the forearm and open palm appear under the mark. */
 .end-hand > .dots:first-child {
-  clip-path: inset(48% 0 0 0);
+  clip-path: inset(48% -24px -24px);
 }
 
 /* Tablet keeps a single left edge. The cards use the extra width for

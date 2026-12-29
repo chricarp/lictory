@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, type BuildOptions } from "esbuild";
 
 const root = process.argv[2];
 if (!root) throw new Error("Usage: static-pages.ts <export directory>");
@@ -107,13 +107,11 @@ for (const name of BROWSER_ENV) {
 // served without the Worker (wrangler.jsonc).
 const outdir = path.join(root, "_next/static/site");
 const entry = fileURLToPath(new URL("static/site.ts", import.meta.url));
-const result = await build({
-  entryPoints: [entry],
+const options = {
   outdir,
   entryNames: "[name]-[hash]",
   chunkNames: "[name]-[hash]",
   bundle: true,
-  splitting: true,
   format: "esm",
   platform: "browser",
   // Next.js's default browser targets.
@@ -126,6 +124,36 @@ const result = await build({
   metafile: true,
   // "use client" directives mean nothing outside Next.js.
   logLevel: "error",
+} satisfies BuildOptions;
+// esbuild leaves `new Worker(new URL("./x.ts", import.meta.url))` as it is:
+// build the worker first, then name its published file there.
+const behaviors = fileURLToPath(new URL("../src/behaviors/", import.meta.url));
+const worker = await build({
+  ...options,
+  entryPoints: [path.join(behaviors, "dots-worker.ts")],
+});
+const workerFile = path.basename(Object.keys(worker.metafile.outputs)[0]!);
+const result = await build({
+  ...options,
+  entryPoints: [entry],
+  splitting: true,
+  plugins: [
+    {
+      name: "worker-file",
+      setup(bundle) {
+        bundle.onLoad(
+          { filter: /behaviors[\\/]dots\.ts$/ },
+          ({ path: file }) => {
+            const source = readFileSync(file, "utf8");
+            const contents = source.replace("./dots-worker.ts", workerFile);
+            if (contents === source)
+              throw new Error(`${file} no longer names ./dots-worker.ts.`);
+            return { contents, loader: "ts" };
+          },
+        );
+      },
+    },
+  ],
 });
 let script = "";
 let scriptBytes = 0;

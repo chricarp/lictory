@@ -48,6 +48,27 @@ test("the page follows one work item, then says how to start", async ({
   );
 });
 
+test("a picture's dots react to a click, then the picture is back", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const image = page.locator(".deck picture.dots img").first();
+  await expect(image).toHaveJSProperty("complete", true);
+  // A canvas takes the image's place while the dots move, however briefly.
+  const replaced = image.evaluate(
+    (element: HTMLElement) =>
+      new Promise<void>((resolve) => {
+        new MutationObserver(() => {
+          if (element.style.opacity === "0") resolve();
+        }).observe(element, { attributeFilter: ["style"] });
+      }),
+  );
+  await page.mouse.click(1150, 750);
+  await replaced;
+  await expect(image).toHaveCSS("opacity", "1", { timeout: 20_000 });
+});
+
 test("the prompt and the commands are copied with the keyboard", async ({
   page,
   context,
