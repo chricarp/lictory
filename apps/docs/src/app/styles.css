@@ -468,6 +468,10 @@ html:not(.dark) .docs-dots-dark,
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+/* The menu, which opens in the same place, has the same link. */
+.docs-actions:has([aria-expanded="true"]) .docs-copy-failed {
+  display: none;
+}
 .docs-actions > .docs-copy-failed {
   position: absolute;
   z-index: 10;
@@ -618,7 +622,7 @@ html:not(.dark) .docs-dots-dark,
   overflow-wrap: anywhere;
 }
 /* The names in the first column stay whole where there is room. */
-@media (min-width: 640px) {
+@media (min-width: 1024px) {
   .docs-body :where(table) td:first-child code {
     white-space: nowrap;
   }
@@ -1147,6 +1151,11 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
   min-height: 2.75rem;
   align-items: center;
   gap: 0.125rem;
+}
+@media (max-width: 767px) {
+  .docs-home-bar [data-theme-toggle] {
+    min-height: 2.75rem;
+  }
 }
 .docs-home-bar nav a:hover {
   color: var(--site-link);

@@ -23,7 +23,7 @@ two parts. Use one or both, and change your mind later without losing anything:
 - **Factory: give a task to one agent or a crew.** Claude Code, Codex, GitHub
   Copilot, OpenCode or Pi does it in a container on a machine you connect. The
   team follows it live, answers its questions and reviews the pull request on
-  GitHub, GitLab or Bitbucket. Budgets limit what it may spend.
+  GitHub, GitLab or Bitbucket Cloud. Budgets limit what it may spend.
 - **Work & Spaces: agree on what to build.** Specifications reviewed like code,
   boards, backlogs, sprints and cycles, pages written together, team chat, and
   Litto, an assistant on the model you connect.

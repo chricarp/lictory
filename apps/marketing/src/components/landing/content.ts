@@ -128,7 +128,7 @@ export const modules: ReadonlyArray<{
     summary: "Pull requests, issues and checks, linked to work items.",
     features: [
       "GitHub and GitLab, cloud or self-managed, and Bitbucket Cloud",
-      "Linked when a branch or pull request names PAY-142",
+      "Linked when a branch or pull request names BIL-42",
       "The code host owns every mirrored field",
     ],
   },

@@ -22,10 +22,21 @@ import { guidesFirst } from "@lictory/docs/lib/search-order";
 // and analytics record only that search was used and which page was chosen,
 // never the query.
 export default function StaticSearchDialog(props: SharedProps) {
-  const search = useStaticSearch({ from: "/search.json" });
+  const search = useStaticSearch({
+    from: "/search.json",
+    // Enough pages to order by: a word like "agent" is on most of them.
+    search: {
+      limit: 300,
+      groupBy: { properties: ["page_id"], maxResult: 4 },
+    },
+  });
   const { data } = search;
   const ordered = useMemo(
-    () => data && { ...data, items: guidesFirst(data.items, data.query) },
+    () =>
+      data && {
+        ...data,
+        items: guidesFirst(data.items, data.query).slice(0, 60),
+      },
     [data],
   );
   useEffect(() => {

@@ -10,6 +10,10 @@ const words = (text: string) =>
     word.replace(/(?<=\w{4})(als?|ed|es?|ing|s)$/, ""),
   );
 
+/** Words a question has around its subject: "how to install". */
+const filler =
+  /^(an?|and|can|do|does|for|how|i|in|is|my|of|on|our|the|to|we|what|where|with)$/;
+
 /** Whether one of the results under a page is the tool of this name. */
 const hasTool = (page: Result[], name: string) =>
   /^[a-z]+[A-Z]\w*$/.test(name) &&
@@ -26,7 +30,11 @@ function rank(page: Result[], query: string) {
   if (letters(title).startsWith(letters(query))) return 1;
   // The address counts too: /factory is "Give an agent a task".
   const own = words(`${title} ${path}`);
-  if (words(query).every((word) => own.some((part) => part.startsWith(word))))
+  const asked = words(query).filter((word) => !filler.test(word));
+  if (
+    asked.length &&
+    asked.every((word) => own.some((part) => part.startsWith(word)))
+  )
     return 2;
   return /^\/(reference\/|basics\/glossary)/.test(path) ? 4 : 3;
 }

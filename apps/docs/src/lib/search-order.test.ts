@@ -32,6 +32,7 @@ void test("guides come before the reference, first the one about the query", () 
     "/reference/mcp/reviews",
   ]);
   assert.equal(order(all, "backup")[0], "/backup");
+  assert.equal(order(all, "how to restore")[0], "/backup");
   assert.equal(order(all, "approveRevision")[0], "/reference/mcp/reviews");
   // Each page keeps what was found on it.
   assert.deepEqual(guidesFirst([...glossary, ...backups], "backup"), [

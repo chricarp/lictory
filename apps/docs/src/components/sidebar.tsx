@@ -115,6 +115,18 @@ function Section({
   );
 }
 
+/** Where the keyboard starts: the current page, or its closed section. */
+function start(drawer: HTMLElement) {
+  let place = drawer.querySelector<HTMLElement>("nav [aria-current]");
+  for (
+    let closed = place?.closest("ul[hidden]");
+    closed;
+    closed = place?.closest("ul[hidden]")
+  )
+    place = drawer.querySelector(`[aria-controls="${closed.id}"]`);
+  return place ?? drawer.querySelector<HTMLElement>("nav a");
+}
+
 /**
  * On a phone the navigation is a drawer over the page: Escape closes it, the
  * keyboard starts and stays inside it, and the page behind does not scroll.
@@ -133,17 +145,15 @@ function useDrawer() {
     for (const element of covered) element.inert = true;
     const { overflow } = document.documentElement.style;
     document.documentElement.style.overflow = "hidden";
-    const first =
-      drawer.querySelector<HTMLElement>("nav [aria-current]") ??
-      drawer.querySelector<HTMLElement>("nav a");
+    const first = start(drawer);
     // It takes no focus until it is visible, a frame or two from now.
     let frame = 0;
-    const enter = () => {
+    const enter = (tries: number) => {
       first?.focus({ preventScroll: true });
-      if (first && document.activeElement !== first)
-        frame = requestAnimationFrame(enter);
+      if (first && document.activeElement !== first && tries > 0)
+        frame = requestAnimationFrame(() => enter(tries - 1));
     };
-    enter();
+    enter(30);
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };

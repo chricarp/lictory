@@ -1,7 +1,6 @@
 import {
   CircleCheck,
   CircleDashed,
-  CircleDot,
   CirclePlay,
   GitPullRequest,
 } from "lucide-react";
@@ -154,7 +153,7 @@ const stages = {
   specification: { status: "Approved", icon: CircleCheck, river: riverLoop },
   agent: { status: "In progress", icon: CirclePlay, river: riverBend },
   merge: { status: "Ready to merge", icon: GitPullRequest, river: riverWave },
-  done: { status: "Done", icon: CircleDot, river: riverEnd },
+  done: { status: "Done", icon: CircleCheck, river: riverEnd },
 };
 
 function Moment({

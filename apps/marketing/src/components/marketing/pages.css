@@ -1280,7 +1280,7 @@ section + .page-table {
   bottom: 0;
   left: 60%;
   width: 30%;
-  margin-bottom: 31%;
+  margin-bottom: 39%;
 }
 .page-next > .site-width {
   display: grid;
@@ -1309,7 +1309,7 @@ section + .page-table {
     margin: 0 0 0 calc(-1 * var(--side));
   }
   .page-next-hand:has(.mark) {
-    padding-top: 24%;
+    padding-top: 32%;
   }
 }
 @media (min-width: 900px) {
@@ -1327,7 +1327,7 @@ section + .page-table {
     top: 50%;
     left: calc(-1 * max(0px, (100vw - 1280px) / 2 - var(--side)));
     width: 53vw;
-    transform: translateY(-37%);
+    transform: translateY(-26%);
   }
 }
 
@@ -1363,6 +1363,7 @@ ul.download-files {
 .download-files a {
   display: inline-flex;
   align-items: center;
+  min-height: 44px;
   gap: 9px;
   color: var(--site-link);
   font-weight: 570;

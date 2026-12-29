@@ -44,7 +44,7 @@ export const siteDescription =
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
   siteTagline +
-  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and shared pages, with team chat in Channels. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, and brings back a pull request on GitHub, GitLab or Bitbucket. Only people approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
+  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and shared pages, with team chat in Channels. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, and brings back a pull request on GitHub, GitLab or Bitbucket Cloud. Only people approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
   `${openSource.summary} ${openSource.detail}`;
 
 /** Browser chrome colors: the page's ground, and the cobalt of its fields. */

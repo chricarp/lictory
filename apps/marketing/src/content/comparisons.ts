@@ -183,7 +183,7 @@ export const comparisons: readonly Comparison[] = [
       {
         view: "agent",
         title: "Agents are members",
-        body: "An agent has a name, an owner and a scope. It takes only work that is ready, and asks a person when it needs an answer. Slack and Jira have agent features of their own: check where those run and which keys they hold.",
+        body: "An agent has a name, an owner and a scope. It takes only work your project allows, and asks a person when it needs an answer. Slack and Jira have agent features of their own: check where those run and which keys they hold.",
       },
     ],
     betterFit:

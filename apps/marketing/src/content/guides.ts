@@ -64,7 +64,7 @@ The story is “Retry failed payments”. The product manager moved it to *Ready
 | Check | What the story says | Ready? |
 | --- | --- | --- |
 | Goal | Customers with a temporary card problem keep their order | Yes |
-| Behavior | Try three times, waiting longer each time | Yes |
+| Behavior | Try three times, a minute apart | Yes |
 | Failure | Nothing about a bank that answers after our timeout | **No** |
 | Questions | “Can we charge twice?” is open | **No** |
 | Review | Engineering approved on Friday; the text changed on Monday | **No** |
@@ -215,7 +215,7 @@ Go through this list for every story. Most answers are “does not apply”, and
 The story started with one criterion: *failed payments are retried*. After ten minutes with engineering and QA it had six.
 
 1. A payment that fails for a temporary reason is tried three times in all.
-2. The wait grows: one minute, then one hour.
+2. The attempts are one minute apart.
 3. A refused card is not retried.
 4. Every attempt uses the same payment ID, so the customer is charged only once.
 5. If the bank answers after our 30-second timeout, the answer is recorded and does not change a failed order.
@@ -277,7 +277,7 @@ If one is missing, you get the usual failure: a comment feed nobody can follow, 
 
 **Tuesday.** Engineering asks on that sentence: “How many times, and how long apart?” QA asks on another: “Could we charge twice?” and marks it as blocking.
 
-**Thursday.** Product answers both in the text: three attempts, with a longer wait each time. Engineering proposes the sentence about the payment ID, and product accepts it.
+**Thursday.** Product answers both in the text: three attempts, one minute apart. Engineering proposes the sentence about the payment ID, and product accepts it.
 
 **Friday.** Engineering and QA read only what changed, and approve. The team then splits the item into two pieces of work.
 

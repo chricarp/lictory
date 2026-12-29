@@ -82,9 +82,12 @@ leads.
 ## Open the live workspace
 
 **Workspace** shows the conversation, files and changes as they are on the
-machine. Members of the task's project and administrators can open it and write
-to the agent. A person who steers an agent does not count as its independent
-reviewer.
+machine. These people can open it and write to the agent, if they can see the
+project: its members, the person who started the task, the agent's owner and
+administrators. When the agent uses a [personal connection](/factory/models),
+only that connection's owner can. A review by an agent has no **Workspace**.
+
+A person who steers an agent does not count as its independent reviewer.
 
 The terminal can do whatever the agent can, so it needs **terminal access**
 ([members](/organization)). Choose **Keep open for an hour** before the agent
