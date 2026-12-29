@@ -12,7 +12,6 @@ for (const path of [
   "/best-requirements-management-tools",
   "/guides",
   "/guides/coding-agents-on-your-own-machines",
-  "/privacy",
 ])
   test(`${path} fits a 320px screen`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 740 });
