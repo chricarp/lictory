@@ -242,6 +242,8 @@ export function llmsIndex() {
 - [Browse documentation by task](https://docs.lictory.com/llms.txt)
 - [Source code](${repositoryUrl})
 
+${faq()}
+
 ## Compare tools
 
 ${links(false)}
