@@ -224,7 +224,7 @@ export function llmsIndex() {
       .join("\n");
   return `# ${siteName}
 
-> Open-source (MIT), self-hosted software for teams to plan work, write together and run coding agents. No hosted plan.
+> Replaces the tracker, the docs and the chat of a software team, and runs the coding agents that build what the team agreed on. Open source (MIT) and self-hosted. No hosted plan.
 
 ## Plan a pilot
 

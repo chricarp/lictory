@@ -41,7 +41,7 @@ test("search engines and AI assistants can discover the public website", async (
   expect(overview).toContain("/guides/definition-of-ready.md)");
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("| Approvals bound to a specific revision | Yes |");
-  expect(full).toContain("### Do we have to leave GitHub?");
+  expect(full).toContain("### Can we switch gradually?");
   expect(full).toContain("### Lictory vs Jira");
   expect(full).toContain("### Lictory vs Slack + Jira");
   expect(full).toContain("| Run agents |");
@@ -117,7 +117,7 @@ test("the landing page describes itself with structured data", async ({
   )!.mainEntity!;
   for (const { name } of questions)
     await expect(
-      page.getByRole("heading", { name, exact: true }),
+      page.getByRole("main").getByText(name, { exact: true }),
     ).toBeAttached();
 });
 
@@ -127,7 +127,7 @@ test("guides and comparisons are linked, indexable and described", async ({
 }) => {
   await page.goto("/");
   const footer = page.getByRole("navigation", { name: "Footer", exact: true });
-  const link = footer.getByRole("link", { name: "Lictory vs Jira" });
+  const link = footer.getByRole("link", { name: "Jira", exact: true });
   await link.click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Lictory vs Jira" }),
@@ -248,7 +248,7 @@ test("the comparisons have an index, linked from the footer", async ({
   await page.goto("/");
   await page
     .getByRole("navigation", { name: "Footer", exact: true })
-    .getByRole("link", { name: "Compare", exact: true })
+    .getByRole("link", { name: "All comparisons" })
     .click();
   await expect(page).toHaveURL(/\/compare$/);
   const main = page.getByRole("main");

@@ -35,6 +35,6 @@ test("social preview images exist for every public page category", async ({
   );
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
     "content",
-    "Lictory: Your own software factory",
+    "Lictory: your tracker, docs, chat and coding agents in one app",
   );
 });

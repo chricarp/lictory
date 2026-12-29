@@ -10,6 +10,8 @@ import {
   comparisonReviewed,
   comparisons,
   competitorProfiles,
+  factoryOnTop,
+  replacements,
   type CapabilityCell,
   type Comparison,
 } from "@lictory/marketing/content/comparisons";
@@ -111,6 +113,15 @@ export function comparisonMarkdown(item: Comparison) {
     `${header(comparisonPath(item), item.headline, item.description)}
 Updated: ${item.updated}.${lastReviewed ? ` Facts checked: ${lastReviewed}.` : ""}`,
     item.intro,
+    `## What Lictory replaces
+
+- **Factory** comes on top. ${factoryOnTop}
+${replacements(item)
+  .map(
+    ({ name, does, instead, from }) =>
+      `- **${name}** ${from ? `replaces ${from}` : `can also replace ${instead}`}: ${does.join("; ")}.`,
+  )
+  .join("\n")}`,
     `## Choose Lictory if\n\n${list(item.choose.lictory)}`,
     `## Choose ${item.competitor} if\n\n${list(item.choose.competitor)}`,
     `## What is different

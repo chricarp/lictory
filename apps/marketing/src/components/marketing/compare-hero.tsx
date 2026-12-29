@@ -8,6 +8,7 @@ import {
 import { partIcons, Tick } from "@lictory/marketing/components/marketing/views";
 import {
   compareIndexPath,
+  factoryOnTop,
   replacements,
   type Comparison,
 } from "@lictory/marketing/content/comparisons";
@@ -39,8 +40,7 @@ export function CompareHero({ item }: { item: Comparison }) {
             <partIcons.factory aria-hidden /> Factory
           </h2>
           <p>
-            <b>Comes on top.</b> Coding agents build what you agreed, on
-            machines you connect. People merge.
+            <b>Comes on top.</b> {factoryOnTop}
           </p>
           <ul aria-hidden>
             {["Forge", "Tester", "Reviewer"].map((name) => (

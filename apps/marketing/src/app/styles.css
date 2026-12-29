@@ -6,7 +6,6 @@
 @layer ui-sdk;
 @import "tailwindcss";
 @import "../../../../packages/ui/src/sites.css";
-@import "../../../../packages/ui/src/scenes/scenes.css";
 
 /* Tailwind only detects classes below this app: scan what it shares. */
 @source "../../../../packages/ui/src/consent";

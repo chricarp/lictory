@@ -1,4 +1,12 @@
+import book from "@lictory/ui/dots/book.webp";
+import bookPhone from "@lictory/ui/dots/book-phone.webp";
+import { Dots } from "@lictory/ui/dots/dots";
+import scale from "@lictory/ui/dots/scale.webp";
+import scalePhone from "@lictory/ui/dots/scale-phone.webp";
+import server from "@lictory/ui/dots/server.webp";
+import serverPhone from "@lictory/ui/dots/server-phone.webp";
 import Link from "next/link";
+import type { ReactNode } from "react";
 
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import { Sources } from "@lictory/marketing/components/marketing/comparison-parts";
@@ -34,6 +42,25 @@ import {
 } from "@lictory/marketing/content/roundups";
 import { roundupStructuredData } from "@lictory/marketing/lib/comparison-structured-data";
 
+const pictures: Record<string, ReactNode> = {
+  "/self-hosted-jira-alternative": (
+    <Dots
+      art={server}
+      phone={serverPhone}
+      first
+      className="roundup-art arm-left"
+    />
+  ),
+  "/best-requirements-management-tools": (
+    <Dots
+      art={book}
+      phone={bookPhone}
+      first
+      className="roundup-art arm-right"
+    />
+  ),
+};
+
 // An alternatives or "best tools" page: one table to decide with, then a few
 // sentences on each product.
 
@@ -48,7 +75,20 @@ export function RoundupPage({ roundup }: { roundup: Roundup }) {
           { name: roundup.headline },
         ]}
       />
-      <PageHeading title={roundup.headline} lead={roundup.intro}>
+      <PageHeading
+        title={roundup.headline}
+        lead={roundup.intro}
+        picture={
+          pictures[roundup.path] ?? (
+            <Dots
+              art={scale}
+              phone={scalePhone}
+              first
+              className="roundup-art"
+            />
+          )
+        }
+      >
         <Updated date={roundup.updated} reviewed={roundupReviewed(roundup)} />
       </PageHeading>
 

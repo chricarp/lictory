@@ -29,25 +29,26 @@ export function absoluteUrl(path: string) {
 }
 
 export const siteName = "Lictory";
-export const siteTitle = "Lictory: Your own software factory";
+export const siteTitle =
+  "Lictory: your tracker, docs, chat and coding agents in one app";
 
 export const siteTagline =
-  "Lictory is an open-source app that a software team hosts itself. People agree on the work, coding agents build it, and people merge it.";
+  "Lictory is an open-source app that a software team hosts itself. It replaces the tracker, the docs and the chat, and coding agents build what the team agreed on.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "Your own software factory";
+export const siteCardTagline = "Tracker, docs, chat and coding agents";
 
 export const siteDescription =
-  "Plan the work with your team. Coding agents build it on your machines. People review and merge. Open source and self-hosted.";
+  "Lictory replaces Jira or Linear, Confluence or Notion, and Slack or Google Chat. Coding agents build what your team agreed on. Open source and self-hosted.";
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
   siteTagline +
-  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and shared pages. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, and brings back a pull request on GitHub, GitLab or Bitbucket. Only people approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
+  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and shared pages, with team chat in Channels. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, and brings back a pull request on GitHub, GitLab or Bitbucket. Only people approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
   `${openSource.summary} ${openSource.detail}`;
 
-/** Browser chrome colors: the page's paper, and the home page's orange. */
-export const siteThemeColors = { page: "#ffffff", home: "#ea6a2f" } as const;
+/** Browser chrome colors: the page's ground, and the cobalt of its fields. */
+export const siteThemeColors = { page: "#f3f4f4", field: "#1b3df0" } as const;
 
 /** Search snippet policy for every indexable page. */
 export const indexableRobots = {

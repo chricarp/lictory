@@ -11,7 +11,7 @@ test("missing pages stay readable at 320px and lead back", async ({ page }) => {
     320,
   );
   await expect(
-    page.getByRole("banner").getByRole("link", { name: "Get started" }),
+    page.getByRole("banner").getByRole("link", { name: "Try Lictory" }),
   ).toHaveAttribute("href", "https://docs.lictory.com/self-hosting/try");
   await page.getByRole("link", { name: "Go home" }).click();
   await expect(page).toHaveURL("/");

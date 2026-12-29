@@ -247,9 +247,9 @@ test("the header fits at 821px", async ({ page }) => {
   const banner = page.getByRole("banner");
   const boxes = await Promise.all(
     [
-      banner.getByRole("link", { name: "Lictory" }),
+      banner.getByRole("link", { name: "Lictory home" }),
       banner.getByRole("navigation", { name: "Main" }),
-      banner.getByRole("link", { name: "Get started" }),
+      banner.getByRole("link", { name: "Try Lictory" }),
     ].map((part) => part.boundingBox()),
   );
   const [logo, links, start] = boxes.map((box) => box!);

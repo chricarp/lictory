@@ -56,7 +56,7 @@ test("the page follows one work item, then says how to start", async ({
 
   const banner = page.getByRole("banner");
   await expect(
-    banner.getByRole("link", { name: "Get started" }),
+    banner.getByRole("link", { name: "Try Lictory" }),
   ).toHaveAttribute("href", tryUrl);
   await expect(banner.getByRole("link", { name: "GitHub" })).toHaveAttribute(
     "href",

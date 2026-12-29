@@ -78,7 +78,14 @@ export default function AgentsPage() {
             to install, connect and repair Lictory. Run this in your project:
           </p>
           <div className="page-command">
-            <code id="skill-command">{skillCommand}</code>
+            <code id="skill-command">
+              {/* A line never breaks inside "--skill". */}
+              {skillCommand
+                .split(/(--\w+)/)
+                .map((part) =>
+                  part.startsWith("--") ? <span key={part}>{part}</span> : part,
+                )}
+            </code>
             <CopyButton source="skill-command" size="md">
               Copy command
             </CopyButton>

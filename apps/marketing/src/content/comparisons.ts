@@ -836,6 +836,10 @@ export function comparison(slug: string) {
   return comparisons.find((item) => item.slug === slug);
 }
 
+/** The Factory, the part that takes the place of nothing. */
+export const factoryOnTop =
+  "Coding agents build what you agreed, on machines you connect. People merge.";
+
 const parts = {
   work: {
     name: "Work",
