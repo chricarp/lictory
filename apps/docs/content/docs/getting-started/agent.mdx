@@ -3,15 +3,23 @@ title: Set up with your agent
 description: Ask Claude Code or Codex for a pilot plan, then let it install Lictory on a server you choose.
 ---
 
+<Art name="agent" />
+
 Open your project in Claude Code, Codex or another coding agent and ask:
 
 ```text
 Read https://lictory.com/agents.md. What should we do to set up Lictory in our company?
 ```
 
-<Scene name="agent-setup" />
+```mermaid
+flowchart LR
+  Q(You ask) --> R[Agent reads]
+  R --> P[Plan]
+  P --> Y{{You approve}}
+  Y --> I[Install]
+```
 
-It reads your repository, asks a few questions and answers with a plan. Nothing is installed before you approve it.
+The agent reads your repository and asks a few questions first. Nothing is installed before you approve the plan.
 
 ## Review the plan
 

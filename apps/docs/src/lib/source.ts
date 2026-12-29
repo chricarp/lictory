@@ -29,7 +29,7 @@ const docs = defineDocs({
           "Callout",
           "Cli",
           "CliReference",
-          "Scene",
+          "Art",
           "Home",
         ],
       },

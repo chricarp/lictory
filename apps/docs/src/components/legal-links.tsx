@@ -1,15 +1,5 @@
-import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import { PrivacyPreferencesButton } from "@lictory/docs/components/consent/site-consent";
-
-import { Wordmark } from "@lictory/docs/components/wordmark";
 import { site } from "@lictory/docs/lib/site";
-
-export function baseOptions(): BaseLayoutProps {
-  return {
-    nav: { title: <Wordmark /> },
-    githubUrl: site.repository,
-  };
-}
 
 // The websites' own notices (lictory.com operator), not an installation's.
 export function LegalLinks() {

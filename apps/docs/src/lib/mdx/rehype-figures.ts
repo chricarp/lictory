@@ -42,8 +42,6 @@ const solid = (nodes: Node[] = []) => nodes.filter((node) => !blank(node));
 
 const isImage = (node?: Node) =>
   node?.type === "mdxJsxFlowElement" && node.name === "img";
-const isScene = (node?: Node) =>
-  node?.type === "mdxJsxFlowElement" && node.name === "Scene";
 const isParagraph = (node?: Node) =>
   node?.type === "element" && node.tagName === "p";
 const isEmphasis = (node?: Node) =>
@@ -189,11 +187,7 @@ export function rehypeFigures() {
         const content = isParagraph(node) ? solid(node.children) : [node];
         const [first, second] = content;
         const mermaid = mermaidSource(node);
-        if (
-          !mermaid &&
-          !isScene(node) &&
-          !(isImage(first) && content.length <= 2)
-        ) {
+        if (!mermaid && !(isImage(first) && content.length <= 2)) {
           walk(node);
           continue;
         }
@@ -217,9 +211,7 @@ export function rehypeFigures() {
         }
         const drawn = mermaid
           ? diagram(mermaid, caption)
-          : isScene(node)
-            ? figure("Scene", node.attributes ?? [], caption)
-            : picture(first!, caption);
+          : picture(first!, caption);
         if (drawn) children.splice(index, end - index, drawn);
       }
     };

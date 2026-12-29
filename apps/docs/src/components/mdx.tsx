@@ -6,7 +6,7 @@ import { isValidElement, type ComponentProps, type ReactNode } from "react";
 
 import { TrackedCodeBlock } from "@lictory/docs/components/analytics";
 import { Cli, CliReference } from "@lictory/docs/components/cli";
-import { Diagram, Picture, Scene } from "@lictory/docs/components/figures";
+import { Art, Diagram, Picture } from "@lictory/docs/components/figures";
 import { Home } from "@lictory/docs/components/home";
 import { Tab, Tabs } from "@lictory/docs/components/tabs";
 
@@ -81,7 +81,7 @@ export function getMDXComponents(components?: MDXComponents) {
     // lib/mdx/rehype-figures.ts writes these two from Markdown.
     Picture,
     Diagram,
-    Scene,
+    Art,
     Home,
     ...components,
   } satisfies MDXComponents;

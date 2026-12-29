@@ -1,45 +1,116 @@
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  Boxes,
+  Columns3,
+  MessagesSquare,
+} from "lucide-react";
 import Link from "next/link";
 
 import { CopyButton } from "@lictory/docs/components/copy";
 import { HomeSearch } from "@lictory/docs/components/home-search";
-import { agentPrompt, contents, starts } from "@lictory/docs/lib/home";
-import { Scene } from "@lictory/ui/scenes/scene";
+import { LegalLinks } from "@lictory/docs/components/legal-links";
+import { Wordmark } from "@lictory/docs/components/wordmark";
+import { agentPrompt, contents, parts, starts } from "@lictory/docs/lib/home";
+import { site } from "@lictory/docs/lib/site";
+import book from "@lictory/ui/dots/book.webp";
+import bookPhone from "@lictory/ui/dots/book-phone.webp";
+import agentWhite from "@lictory/ui/dots/docs-agent-dark.webp";
+import bookDark from "@lictory/ui/dots/docs-book-dark.webp";
+import bookDarkPhone from "@lictory/ui/dots/docs-book-dark-phone.webp";
+import promptArt from "@lictory/ui/dots/docs-prompt.webp";
+import { Dots } from "@lictory/ui/dots/dots";
+
+const icons = {
+  Work: Columns3,
+  Spaces: BookOpen,
+  Channels: MessagesSquare,
+  Factory: Boxes,
+};
+const bookAlt = "An open book held in one hand.";
+
+/** Under the search field, or on a phone after the four parts. */
+function Starts({ place }: { place: "desktop" | "phone" }) {
+  return (
+    <ul className="docs-starts" data-place={place}>
+      {starts.map(({ title, href }) => (
+        <li key={href}>
+          <Link href={href}>
+            {title} <ArrowRight aria-hidden="true" />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** The documentation's front page: what to do, not what Lictory is. */
 export function Home() {
   return (
-    <div className="docs-home not-prose">
-      <header className="docs-banner">
-        <div className="docs-banner-text">
+    <div className="docs-home">
+      <header className="docs-home-bar">
+        <Link href="/">
+          <Wordmark />
+        </Link>
+        <nav aria-label="Lictory">
+          <Link href="/self-hosting/install">Install</Link>
+          <a href={site.repository}>
+            GitHub <ArrowUpRight aria-hidden="true" />
+          </a>
+        </nav>
+      </header>
+      <main id="nd-page">
+        <div className="docs-ask">
           <h1 className="site-display">What do you want to do?</h1>
           <HomeSearch />
+          <Dots
+            art={book}
+            phone={bookPhone}
+            alt={bookAlt}
+            className="docs-book"
+          />
+          <Dots
+            art={bookDark}
+            phone={bookDarkPhone}
+            alt={bookAlt}
+            className="docs-book"
+          />
+          <Starts place="desktop" />
         </div>
-        <Scene name="line" field="orange" />
-      </header>
-      <div className="docs-home-body">
-        <ul className="docs-starts">
-          {starts.map(({ title, text, href, scene }) => (
-            <li key={href}>
-              <Link href={href}>
-                <span className="docs-plate">
-                  <Scene name={scene} />
-                </span>
-                <strong>{title}</strong>
-                <span>{text}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div className="docs-parts">
+          {parts.map(({ title, links }) => {
+            const Icon = icons[title];
+            return (
+              <section key={title}>
+                <h2 className="site-display">
+                  <Icon aria-hidden="true" /> {title}
+                </h2>
+                <ul>
+                  {links.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href}>
+                        {link.title} <ArrowRight aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
+        <Starts place="phone" />
         <section className="docs-prompt" aria-labelledby="prompt-title">
           <div>
-            <h2 id="prompt-title">Let your agent set it up</h2>
-            <p>
-              <code>{agentPrompt}</code>
-            </p>
+            <h2 id="prompt-title" className="site-display">
+              Let your agent set it up.
+            </h2>
+            <p>{agentPrompt}</p>
+            <CopyButton text={agentPrompt} done="Prompt copied">
+              Copy prompt
+            </CopyButton>
           </div>
-          <CopyButton text={agentPrompt} done="Prompt copied">
-            Copy prompt
-          </CopyButton>
+          <Dots art={promptArt} phone={agentWhite} />
         </section>
         <div className="docs-contents">
           {contents().map(({ title, pages }) => (
@@ -57,7 +128,10 @@ export function Home() {
             </section>
           ))}
         </div>
-      </div>
+      </main>
+      <footer>
+        <LegalLinks />
+      </footer>
     </div>
   );
 }

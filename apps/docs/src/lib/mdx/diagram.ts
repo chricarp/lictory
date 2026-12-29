@@ -129,7 +129,7 @@ function describe(svg: string) {
 
 const round = (value: number) => String(Math.round(value * 10) / 10);
 
-/** A polyline with its corners rounded, like a belt that turns. */
+/** A polyline with its corners rounded. */
 function roundedPath(points: string) {
   const corners = points
     .trim()
@@ -212,7 +212,7 @@ function bounds(drawing: string, width: number, height: number) {
   };
 }
 
-/** People are round, agents and machines square, a person's decision black. */
+/** People and their decisions are round, agents and machines square. */
 function shapeNodes(svg: string) {
   return svg.replace(
     /<g class="node"([^>]*?) data-shape="([^"]*)">([\s\S]*?)<\/g>/g,
@@ -225,12 +225,36 @@ function shapeNodes(svg: string) {
                 `${height} rx="${Number(value) / 2}"`,
             )
           : shape === "rectangle"
-            ? content.replace('rx="0" ry="0"', 'rx="5"')
-            : content;
+            ? content.replace('rx="0" ry="0"', 'rx="8"')
+            : shape === "hexagon"
+              ? content.replace(/<polygon points="([^"]*)"/, pill)
+              : content;
       return `<g class="node node-${shape}"${attributes}>${drawn}</g>`;
     },
   );
 }
+
+/** The hexagon a decision is written as, drawn with round ends. */
+function pill(_: string, points: string) {
+  const corners = points
+    .split(" ")
+    .map((point) => point.split(",").map(Number));
+  const xs = corners.map(([x]) => x!);
+  const ys = corners.map(([, y]) => y!);
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  const height = Math.max(...ys) - y;
+  return `<rect x="${x}" y="${y}" width="${Math.max(...xs) - x}" height="${height}" rx="${height / 2}"`;
+}
+
+/** Arrowheads keep their size whatever the line's, and stop short of a step. */
+const arrowheads = (svg: string) =>
+  svg
+    .replace(
+      /markerWidth="8" markerHeight="5"/g,
+      'viewBox="0 0 8 5" preserveAspectRatio="none" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8"',
+    )
+    .replace(/refX="[78]"/g, 'refX="10"')
+    .replace(/refX="1"/g, 'refX="-2"');
 
 /**
  * Draws one Mermaid fence. Throws when the source cannot be drawn in full.
@@ -278,12 +302,14 @@ function draw(
     Number(size[2]),
   );
   const description = describe(drawing);
-  const body = shapeNodes(
-    drawing
-      .slice(drawing.indexOf(">") + 1, drawing.lastIndexOf("</svg>"))
-      // The renderer's style block loads its font from Google and repeats the
-      // colors on every diagram; styles.css has both.
-      .replace(/<style>[\s\S]*?<\/style>/g, ""),
+  const body = arrowheads(
+    shapeNodes(
+      drawing
+        .slice(drawing.indexOf(">") + 1, drawing.lastIndexOf("</svg>"))
+        // The renderer's style block loads its font from Google and repeats the
+        // colors on every diagram; styles.css has both.
+        .replace(/<style>[\s\S]*?<\/style>/g, ""),
+    ),
   )
     .replace(
       /<polyline (class="edge"[^>]*?) points="([^"]*)"/g,

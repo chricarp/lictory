@@ -5,7 +5,8 @@ import {
 import type { StaticImageData } from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 
-import { Scene as Drawing, type SceneName } from "@lictory/ui/scenes/scene";
+import { art, type ArtName } from "@lictory/docs/lib/art";
+import { Dots } from "@lictory/ui/dots/dots";
 
 // What a page shows beside its text, all in the same frame: a quiet field
 // with a hairline, and the caption below. lib/mdx/rehype-figures.ts writes
@@ -58,6 +59,9 @@ export function Picture({
       <div
         className="docs-plate docs-picture"
         data-pair={dark ? "" : undefined}
+        style={
+          { "--shot-width": `${displaySize(src).width}px` } as CSSProperties
+        }
       >
         <Screenshot image={src} alt={alt} loading={loading} />
         {dark && <Screenshot image={dark} alt={alt} />}
@@ -118,26 +122,17 @@ function Drawn({
   );
 }
 
-/** An illustration from the scene kit: `<Scene name="gate" />`. */
-export function Scene({
-  name,
-  title,
-  children,
-}: {
-  name: SceneName;
-  title?: string;
-  children?: ReactNode;
-}) {
+/** A section's dot picture, `<Art name="spaces" />`, beside the page's title. */
+export function Art({ name }: { name: ArtName }) {
+  const { light, dark, alt } = art[name];
   return (
-    <figure className="docs-figure not-prose">
-      <div
-        className="docs-plate docs-scene"
-        data-wide={wide.has(name) || undefined}
-      >
-        <Drawing name={name} title={title ?? true} />
-      </div>
-      {children}
-    </figure>
+    // Shown at the size it is drawn for, two pixels to a point.
+    <div
+      className="docs-art not-prose"
+      style={{ "--art-width": `${light.width / 2}px` } as CSSProperties}
+    >
+      <Dots art={light} alt={alt} />
+      <Dots art={dark} alt={alt} />
+    </div>
   );
 }
-const wide = new Set<SceneName>(["line", "host"]);

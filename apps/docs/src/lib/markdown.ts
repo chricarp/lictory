@@ -1,5 +1,6 @@
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 
+import { art, type ArtName } from "@lictory/docs/lib/art";
 import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
 import { homeMarkdown } from "@lictory/docs/lib/home";
 import { absoluteUrl, site } from "@lictory/docs/lib/site";
@@ -30,7 +31,6 @@ type Placeholder = {
 const block = (text: string) => `\n\n${text.trim()}\n\n`;
 
 // The components source.ts lists as placeholders, written as plain Markdown.
-// Illustrations repeat what the surrounding text says, so they are dropped.
 const renderers = {
   Steps: ({ children }: Placeholder) => block(children),
   Step: ({ children }: Placeholder) => block(children),
@@ -65,7 +65,10 @@ const renderers = {
       ].join("\n"),
     ),
   Home: () => block(homeMarkdown()),
-  Scene: () => "",
+  Art: ({ attributes }: Placeholder) => {
+    const { light, alt } = art[attributes.name as ArtName];
+    return block(`![${alt}](${light.src})`);
+  },
 };
 
 /** Without the comments of the source and the gaps they and components leave. */
