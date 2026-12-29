@@ -10,16 +10,16 @@ export const headline = [
 ] as const;
 export const heroTitle = headline.join(" ");
 export const heroLead =
-  "Lictory replaces Jira or Linear, Confluence or Notion, and Slack or Google Chat. In the Factory, coding agents build what your team agreed on.";
+  "Lictory replaces Jira, Linear, Confluence, Notion, Slack and Google Chat. In the Factory, coding agents build what your team agreed on.";
 
 /** What people paste into their coding agent; lictory.com/agents.md answers. */
 export const agentPrompt =
   "Read https://lictory.com/agents.md. What should we do to set up Lictory in our company?";
 
 export const replaces = {
-  Work: "Jira or Linear",
-  Spaces: "Confluence or Notion",
-  Channels: "Slack or Google Chat",
+  Work: "Jira and Linear",
+  Spaces: "Confluence and Notion",
+  Channels: "Slack and Google Chat",
 } as const;
 
 export const factoryLead =

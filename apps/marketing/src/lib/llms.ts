@@ -224,7 +224,7 @@ export function llmsIndex() {
       .join("\n");
   return `# ${siteName}
 
-> One app in place of Jira or Linear, Confluence or Notion, and Slack or Google Chat. Coding agents build what the team agreed on. Open source (MIT) and self-hosted. No hosted plan.
+> One app in place of Jira, Linear, Confluence, Notion, Slack and Google Chat. Coding agents build what the team agreed on. Open source (MIT) and self-hosted. No hosted plan.
 
 ## Plan a pilot
 

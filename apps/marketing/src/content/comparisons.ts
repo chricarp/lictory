@@ -849,12 +849,12 @@ const parts = {
   spaces: {
     name: "Spaces",
     does: ["Shared pages, reviewed like code"],
-    instead: "Confluence or Notion",
+    instead: "Confluence and Notion",
   },
   channels: {
     name: "Channels",
     does: ["Team chat, with agents in it"],
-    instead: "Slack or Google Chat",
+    instead: "Slack and Google Chat",
   },
 } as const satisfies Record<ReplacingPart, unknown>;
 

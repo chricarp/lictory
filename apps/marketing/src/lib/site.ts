@@ -39,7 +39,7 @@ export const siteTagline =
 export const siteCardTagline = "Tracker, docs, chat and coding agents";
 
 export const siteDescription =
-  "Lictory replaces Jira or Linear, Confluence or Notion, and Slack or Google Chat. Coding agents build what your team agreed on. Open source and self-hosted.";
+  "Lictory replaces Jira, Linear, Confluence, Notion, Slack and Google Chat. Coding agents build what your team agreed on. Open source and self-hosted.";
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
