@@ -284,7 +284,7 @@ function Factory() {
           </div>
           <div>
             <dt>Code hosts</dt>
-            <dd>GitHub, GitLab and Bitbucket.</dd>
+            <dd>GitHub, GitLab and Bitbucket Cloud.</dd>
           </div>
           <div>
             <dt>Merging</dt>

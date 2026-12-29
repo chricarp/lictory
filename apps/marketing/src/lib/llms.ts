@@ -68,12 +68,12 @@ function moduleLines(group: "part" | "connects") {
 
 const concepts = `## How ${siteName} works
 
-Every piece of work follows one loop. Agents do the work inside each stage; moving past a gate is a recorded act by a person, or evidence.
+A team can follow one change from the first message through review and delivery.
 
 ${loopStages
   .map(
     (stage, index) =>
-      `${index + 1}. **${stage.name}: ${stage.title}.** ${stage.body} Gate: ${stage.gate.text}`,
+      `${index + 1}. **${stage.name}: ${stage.title}.** ${stage.body} Gate: ${stage.gate}`,
   )
   .join("\n")}
 
@@ -98,7 +98,7 @@ Examples of agents with a job:
 ${agentJobs
   .map(
     (job) =>
-      `- **${job.role}** (${job.runsOn ?? job.workplace}). ${job.trigger.text}: ${job.task}${job.reads ? ` Reads: ${job.reads}.` : ""}`,
+      `- **${job.role}** (${job.workplace}). ${job.trigger}: ${job.task}${job.reads ? ` Reads: ${job.reads}.` : ""}`,
   )
   .join("\n")}
 
@@ -146,7 +146,7 @@ Coding tools: ${codingTools.join(", ")}. The result is a pull request on the cod
 
 ${factoryFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
 
-Everyone in the project can open the Workspace and write to the agent. The terminal needs a permission of its own.
+While a task runs, the members of its project can open the Workspace and write to the agent. So can the person who started it, the agent's owner and administrators, as long as they can see the project. When the agent uses a person's own model key or plan, only that person can. A review by an agent has no Workspace. The terminal needs a permission of its own.
 
 Each project chooses an autonomy policy:
 
@@ -224,7 +224,7 @@ export function llmsIndex() {
       .join("\n");
   return `# ${siteName}
 
-> Replaces the tracker, the docs and the chat of a software team, and runs the coding agents that build what the team agreed on. Open source (MIT) and self-hosted. No hosted plan.
+> One app in place of Jira or Linear, Confluence or Notion, and Slack or Google Chat. Coding agents build what the team agreed on. Open source (MIT) and self-hosted. No hosted plan.
 
 ## Plan a pilot
 

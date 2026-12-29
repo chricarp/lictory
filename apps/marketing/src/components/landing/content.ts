@@ -36,70 +36,50 @@ export const roleTemplates = [
   "Scribe",
 ] as const;
 
-/** The loop every piece of work follows, and the gate that ends each stage. */
+/** How a team can take a change from conversation to delivery. */
 export const loopStages: ReadonlyArray<{
   name: string;
   title: string;
   body: string;
-  /** Who lets the work past this stage: a person, or evidence. */
-  gate: { by: "person" | "evidence"; text: string };
+  gate: string;
 }> = [
   {
     name: "Conversation",
     title: "Talk where the work starts",
     body: "Channels, threads and direct messages, with agents as members.",
-    gate: {
-      by: "person",
-      text: "A person promotes a message into a proposal, a decision or a discussion.",
-    },
+    gate: "A person promotes a message into a proposal, a decision or a discussion.",
   },
   {
     name: "Specification",
     title: "Agree on what to build",
     body: "Product, engineering, QA and agents refine one specification until its readiness checks pass.",
-    gate: {
-      by: "person",
-      text: "People approve a revision and merge the breakdown. Agents never approve.",
-    },
+    gate: "People approve a revision and merge the breakdown. Agents never approve.",
   },
   {
     name: "Agents",
     title: "Hand ready work to agents",
-    body: "One agent or a crew works on your machines, each attempt in its own container. Follow it live in the Workspace.",
-    gate: {
-      by: "person",
-      text: "An agent that needs an answer or a permission asks a person and waits.",
-    },
+    body: "One agent or a crew works on a machine you connect. Each attempt runs in its own container. Follow it live in the Workspace.",
+    gate: "When an agent asks a question or requests permission, it waits for a person to respond.",
   },
   {
     name: "Code",
     title: "Review the code",
-    body: "Pull requests from GitHub, GitLab or Bitbucket link to the item. CI and a reviewer agent check every commit.",
-    gate: {
-      by: "person",
-      text: "A person merges, or Autopilot does when every required check passes.",
-    },
+    body: "Link a pull request from GitHub, GitLab or Bitbucket Cloud to the item. Your code host can run CI. With Build or Autopilot, you can assign a reviewer agent to check new commits.",
+    gate: "A person merges, or Autopilot merges an agent’s change once CI and all other required checks pass.",
   },
   {
     name: "Shipped",
     title: "Ship with evidence",
-    body: "Done when the Definition of Done passes, with the revision it delivered.",
-    gate: {
-      by: "evidence",
-      text: "Merged pull requests and green checks, never an agent’s report.",
-    },
+    body: "A project can require a merged pull request, passing checks, review or verified acceptance criteria.",
+    gate: "An item moves to Done when the project’s checks pass. Without checks, people move it by hand.",
   },
 ];
-
-export type ModuleId =
-  "work" | "factory" | "channels" | "code" | "intelligence";
 
 /**
  * The product: two parts an organization turns on, and what connects them.
  * All of them are surfaces over one data model and one permission check.
  */
 export const modules: ReadonlyArray<{
-  id: ModuleId;
   name: string;
   /** A part an organization turns on, or what connects them. */
   group: "part" | "connects";
@@ -109,7 +89,6 @@ export const modules: ReadonlyArray<{
   alone?: string;
 }> = [
   {
-    id: "work",
     name: "Work & Spaces",
     group: "part",
     summary: "Agree on what to build, plan it, and write down what you know.",
@@ -122,20 +101,18 @@ export const modules: ReadonlyArray<{
     alone: "On its own, it needs a language model and no machine.",
   },
   {
-    id: "factory",
     name: "Factory",
     group: "part",
     summary: "Give a task to one agent or a crew, and review what they change.",
     features: [
       "A lead with up to eight agents, or several solutions side by side",
-      "A live Workspace: conversations, files, changes and terminal",
+      "A live Workspace with files and changes, plus a terminal for people with access",
       "Your choice of coding tool and model, per agent or per task",
       "Spend by task, person and agent, with budgets that hold work",
     ],
     alone: "On its own, it needs a repository, a machine and a model.",
   },
   {
-    id: "channels",
     name: "Channels",
     group: "connects",
     summary: "Team chat for people and agents.",
@@ -146,7 +123,6 @@ export const modules: ReadonlyArray<{
     ],
   },
   {
-    id: "code",
     name: "Code",
     group: "connects",
     summary: "Pull requests, issues and checks, linked to work items.",
@@ -157,7 +133,6 @@ export const modules: ReadonlyArray<{
     ],
   },
   {
-    id: "intelligence",
     name: "Lictory Intelligence",
     group: "connects",
     summary: "Your models, your context, agents’ memory and Litto.",
@@ -194,15 +169,15 @@ export const factoryFacts: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "A container per attempt",
-    body: "No root, no Docker socket. If the machine stops, another continues from the last checkpoint.",
+    body: "No root or Docker socket. If the machine goes offline, another available machine can continue from the last save.",
   },
   {
     title: "Git access stays outside",
-    body: "The machine checks out and pushes the code. The agent never holds the repository’s credentials.",
+    body: "The machine checks out the repository and pushes the branch. Keep repository credentials out of the agent’s environment.",
   },
   {
     title: "Budgets that stop work",
-    body: "Set a daily or monthly limit for the organization, a project or an agent. At the limit, work waits.",
+    body: "Limit spending or tokens per day or month for an organization, project or agent. At the limit, agents wait. A call in progress can exceed it.",
   },
 ];
 
@@ -212,60 +187,42 @@ export const factoryFacts: ReadonlyArray<{ title: string; body: string }> = [
  */
 export const agentJobs: ReadonlyArray<{
   role: string;
-  agent: string;
-  owner: string;
   /** Where it works: in Lictory (hosted) or on a machine. */
   workplace: string;
-  trigger: { kind: "schedule" | "event" | "ready"; text: string };
+  trigger: string;
   task: string;
   /** What it reads beyond Lictory, if anything. */
   reads?: string;
-  /** For an agent on a machine: its coding tool and machine. */
-  runsOn?: string;
-  last: { tone: "ok" | "wait" | "run"; text: string };
 }> = [
   {
     role: "Analyst",
-    agent: "Ledger",
-    owner: "Maya Chen",
     workplace: "In Lictory",
-    trigger: { kind: "schedule", text: "Weekdays at 09:00" },
+    trigger: "Weekdays at 09:00",
     task: "Summarize yesterday’s product analytics in #product.",
     reads: "Product analytics, through a connector",
-    last: { tone: "ok", text: "Posted in #product at 09:04" },
   },
   {
     role: "Issue triager",
-    agent: "Sift",
-    owner: "Jonas Weber",
     workplace: "In Lictory",
-    trigger: { kind: "event", text: "When an issue is opened" },
+    trigger: "When an issue is opened",
     task: "Find related work and import the issue into the right project.",
-    last: { tone: "ok", text: "Imported issue #87 as PAY-151" },
   },
   {
     role: "On-call",
-    agent: "Beacon",
-    owner: "Theo Martin",
     workplace: "In Lictory",
-    trigger: { kind: "event", text: "When checks fail on main" },
+    trigger: "When required checks fail",
     task: "Read the errors and metrics, find the likely cause, report in #ops.",
     reads: "Error tracking and metrics, through connectors",
-    last: { tone: "wait", text: "Waiting on Theo to approve a tool call" },
   },
   {
     role: "Developer",
-    agent: "Forge",
-    owner: "Priya Shah",
     workplace: "On a machine",
-    trigger: { kind: "ready", text: "When work is ready, under Build" },
-    task: "Claim the item, write the code, open the pull request, answer review.",
-    runsOn: "Claude Code on build-01",
-    last: { tone: "run", text: "Working on PAY-148 · #318" },
+    trigger: "When Build assigns a ready item",
+    task: "Write the code, open the pull request and respond to review.",
   },
 ];
 
-/** What every agent at work has beyond its job, set by its owner or an admin. */
+/** What owners and administrators can configure for agents. */
 export const agentFacts: ReadonlyArray<{ title: string; body: string }> = [
   {
     title: "Steering",
@@ -277,7 +234,7 @@ export const agentFacts: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "Connectors",
-    body: "Analytics, error tracking or a support desk, through MCP servers an admin turns on tool by tool.",
+    body: "Agents working in Lictory can use MCP tools an administrator enables and the owner connects.",
   },
 ];
 
@@ -302,15 +259,15 @@ export const autonomyLevels: ReadonlyArray<{
   {
     name: "Assist",
     isDefault: true,
-    body: "Agents help when asked. People start every session.",
+    body: "People assign work items to coding agents and merge changes.",
   },
   {
     name: "Build",
-    body: "Ready items go to agents automatically. People merge.",
+    body: "Lictory assigns eligible items to the project’s implementer agents. People merge.",
   },
   {
     name: "Autopilot",
-    body: "As Build, and Lictory merges an agent’s code pull request when every required check passes.",
+    body: "As Build, plus automatic merges of agent pull requests when CI passes on the latest commit and all required reviews and checks pass.",
   },
 ];
 
@@ -326,18 +283,18 @@ export const trustPrinciples: ReadonlyArray<{ title: string; body: string }> = [
   },
   {
     title: "Approvals belong to revisions",
-    body: "Only people approve. An approval names its revision and goes stale when the text changes.",
+    body: "Only people approve specifications. A material change requires fresh approval.",
   },
   {
     title: "Done is evidence",
-    body: "Merged pull requests and green checks move items to done, not an agent’s report.",
+    body: "The project sets the checks for Done. A person with permission can pass a check by hand for one revision and record why.",
   },
   {
-    title: "Keys stay out of the container",
-    body: "The machine handles git. With a provider key, the agent gets a temporary one and yours stays on the server.",
+    title: "Provider keys stay on the server",
+    body: "With a provider key, the agent receives a temporary key. Coding plan logins stay on the machine, where the agent can read them.",
   },
   {
-    title: "Every action on the record",
+    title: "An audit trail",
     body: "Who did what, on which revision, through which agent. Autopilot merges name the admin who set the policy.",
   },
 ];
@@ -401,7 +358,7 @@ export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
   {
     question: "Can we switch gradually?",
     answer:
-      "Use Work & Spaces, the Factory or both. You can sync channels with Slack and keep your code on GitHub, GitLab or Bitbucket.",
+      "Use Work & Spaces, the Factory or both. You can sync channels with Slack and keep your code on GitHub, GitLab or Bitbucket Cloud.",
   },
   {
     question: "Can an agent merge code?",

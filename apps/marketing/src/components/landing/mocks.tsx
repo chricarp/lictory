@@ -458,6 +458,33 @@ export function Forge() {
   );
 }
 
+/** The same change appears in the live workspace and the pull request. */
+function RetryChanges() {
+  return (
+    <>
+      <div className="diff">
+        <div className="row">
+          <FileCode />
+          payments/retry.ts
+          <span className="right passed wide">
+            +3 <span className="removed">−1</span>
+          </span>
+        </div>
+        <code className="removed">− const maxAttempts = 1</code>
+        <code className="passed">
+          + const maxAttempts = <strong>3</strong>
+        </code>
+        <code className="passed wide">+ const delay = 60_000</code>
+        <code className="passed wide">+ await wait(delay)</code>
+      </div>
+      <div className="row wide">
+        <FileCode />
+        payments/retry.test.ts <span className="right passed">+14</span>
+      </div>
+    </>
+  );
+}
+
 export function PullRequest() {
   return (
     <>
@@ -469,28 +496,12 @@ export function PullRequest() {
         <div className="mock-body">
           <div className="row wide">
             <b>Changes</b>
-            <span className="quiet">1 file</span>
+            <span className="quiet">2 files</span>
             <span className="right passed">
-              +1 <span className="removed">−1</span>
+              +17 <span className="removed">−1</span>
             </span>
           </div>
-          <div className="diff">
-            <div className="row">
-              <FileCode />
-              payments/retry.ts
-            </div>
-            <code className="wide">
-              {"export async function charge(card) {"}
-            </code>
-            <code className="removed">− const maxAttempts = 1</code>
-            <code className="passed">
-              + const maxAttempts = <strong>3</strong>
-            </code>
-            <code className="wide">
-              {"  return capture(card, { maxAttempts })"}
-            </code>
-            <code className="wide">{"}"}</code>
-          </div>
+          <RetryChanges />
         </div>
         <div className="mock-body">
           <div className="row">
@@ -549,7 +560,10 @@ export function Workspace() {
           <div className="mock-answer">One minute. Test with a fake clock.</div>
           <div className="row wide">
             <CircleCheck className="passed" />
-            Updated payments/retry.ts<span className="right passed">+2</span>
+            Updated payments/retry.ts
+            <span className="right passed">
+              +3 <span className="removed">−1</span>
+            </span>
           </div>
           <div className="row">
             <Terminal />
@@ -573,18 +587,7 @@ export function Workspace() {
             <b>Changes</b>
             <span className="right quiet">2 files</span>
           </div>
-          <div className="diff">
-            <div className="row">
-              <FileCode />
-              payments/retry.ts<span className="right passed">+2</span>
-            </div>
-            <code className="passed">+ const delay = 60_000</code>
-            <code className="passed">+ await wait(delay)</code>
-          </div>
-          <div className="row">
-            <FileCode />
-            payments/retry.test.ts <span className="right passed">+14</span>
-          </div>
+          <RetryChanges />
           <div className="row">
             <Avatar name="Tester" />
             <b>Tester</b>
