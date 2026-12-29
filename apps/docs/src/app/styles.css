@@ -1,20 +1,111 @@
-/* Lictory's shared tokens (light and dark) from the UI package, mapped onto
-   Fumadocs' colors through its shadcn bridge, so the documentation reads like
-   the application and the website: a cool gray sidebar, white reading column,
-   ink type, mono capitals for section labels. */
+/* Lictory's shared tokens (light and dark) and the look of both websites
+   (sites.css), mapped onto Fumadocs' colors through its shadcn bridge.
+   Of Fumadocs' own styles only the layout this site uses is loaded. */
 @import "../../../../packages/ui/src/styles.css";
+@import "../../../../packages/ui/src/sites.css";
 @import "fumadocs-ui/css/shadcn.css";
-@import "fumadocs-ui/css/preset.css";
+@import "fumadocs-ui/css/lib/base.css";
+@import "fumadocs-ui/css/lib/shiki.css";
+@plugin "../../../../node_modules/fumadocs-ui/dist/tailwind/typography.js";
+@import "fumadocs-ui/css/generated/docs.css";
+@import "fumadocs-ui/css/generated/shared.css";
 
 /* Tailwind only detects classes below this app: scan the shared consent
    banner and dialog explicitly. */
 @source "../../../../packages/ui/src/consent";
 
+/* The article lies on the page's own ground; white is for what is on it:
+   commands, notes and menus. */
+:root,
+.dark {
+  --background: var(--site-ground);
+  --foreground: var(--site-text);
+  --muted: var(--site-field);
+  --muted-foreground: var(--site-text-quiet);
+  --accent: var(--site-field);
+  --card: var(--site-paper);
+  --popover: var(--site-paper);
+  --border: var(--site-line);
+  --sidebar: var(--site-ground);
+  --sidebar-foreground: var(--site-text);
+  --sidebar-border: var(--site-line);
+  --sidebar-accent: var(--site-field);
+  --ring: var(--site-focus);
+  --color-fd-secondary: var(--muted);
+  --color-fd-secondary-foreground: var(--foreground);
+  /* Under pictures: the ground with a breath of cobalt. */
+  --plate: #e4e8f5;
+  /* The measure for reading, about 68 characters, and the wider column that
+     pictures, tables and commands take. */
+  --measure: 36rem;
+  --column: 45rem;
+}
+.dark {
+  --plate: #161b30;
+}
+
 body {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, sans-serif;
+  --font-sans: var(--site-display);
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   font-family: var(--font-sans);
+  font-weight: 440;
+  letter-spacing: -0.008em;
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
   background: var(--background);
+}
+code,
+pre {
+  letter-spacing: -0.02em;
+}
+:focus-visible {
+  outline: 2px solid var(--site-focus);
+  outline-offset: 2px;
+}
+::selection {
+  background: var(--site-blue);
+  color: var(--site-on-blue);
+}
+
+.docs-wordmark {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.docs-wordmark > [aria-hidden] {
+  height: 1.375rem;
+  aspect-ratio: 818 / 203;
+  margin-inline-end: 0.875rem;
+  background: var(--foreground);
+  mask: url(/brand/lictory-logo.svg) center / contain no-repeat;
+}
+.docs-wordmark > :last-child {
+  border-inline-start: 1px solid
+    color-mix(in srgb, var(--foreground) 24%, transparent);
+  padding-inline-start: 0.875rem;
+}
+
+/* A picture that is drawn once for each theme. */
+html:not(.dark) .docs-dots-dark,
+.dark .docs-dots-light {
+  display: none;
+}
+
+/* The search dialog is its field: an outline inside it says nothing. */
+[role="dialog"] input:focus-visible {
+  outline: none;
+}
+
+.docs-search-close {
+  font-family: inherit;
+}
+@media (max-width: 767px) {
+  .docs-search-close {
+    height: 2.75rem;
+  }
 }
 
 /* The layout animates its sidebar column (a registered custom property),
@@ -26,53 +117,375 @@ body {
   transition: none;
 }
 
-/* Sidebar: the application's shell, mono section labels, rounded rows. */
+/* ---- Navigation: the sidebar, and the drawer on a phone ---- */
 #nd-sidebar {
-  font-size: 0.875rem;
   /* Bringing the active page into view (scroll-into-view-if-needed) also
      scrolled the sidebar sideways, cutting the first letters of every label.
      It never needs to scroll horizontally. */
   overflow-x: clip;
 }
-#nd-sidebar .docs-sidebar-group {
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-#nd-sidebar a[data-active="true"] {
-  border-radius: 0.625rem;
+#nd-sidebar [data-search-full] {
+  padding: 0.5rem 0.625rem 0.5rem 0.75rem;
+  border-color: var(--border);
   background: var(--card);
-  color: var(--foreground);
-  font-weight: 500;
-  box-shadow: var(--shadow-border);
 }
-#nd-sidebar a[data-active="false"]:hover {
-  background: var(--sidebar-accent);
+#nd-sidebar [data-search-full] kbd {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+}
+.docs-nav {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+.docs-nav ul:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.docs-nav-link {
+  position: relative;
+  display: block;
+  flex: 1;
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.docs-nav-link:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+/* The page you are on: one of the few places that use the cobalt. */
+.docs-nav-link[aria-current] {
+  color: var(--site-link);
+  font-weight: 600;
+}
+.docs-nav-section h2 button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.75rem;
+  font-weight: 600;
+  text-align: start;
+}
+.docs-nav-section h2 button:hover {
+  background: var(--muted);
+}
+.docs-nav-section button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--muted-foreground);
+}
+.docs-nav-section[data-open="true"] > :first-child button svg {
+  rotate: 90deg;
+}
+.docs-nav > ul > .docs-nav-section {
+  margin-top: 0.125rem;
+}
+.docs-nav > ul > li:not(.docs-nav-section) + .docs-nav-section {
+  margin-top: 1rem;
+}
+.docs-nav > ul > .docs-nav-section[data-open="true"]:not(:last-child) {
+  margin-bottom: 0.75rem;
+}
+.docs-nav-folder {
+  display: flex;
+  align-items: center;
+}
+.docs-nav-folder > button {
+  display: grid;
+  place-items: center;
+  border-radius: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+}
+.docs-nav-folder > button:hover {
+  background: var(--muted);
+}
+.docs-nav-section .docs-nav-section > ul {
+  margin-inline-start: 0.625rem;
+}
+.docs-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.875rem;
+  padding: 0.625rem 0.25rem 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.docs-legal :is(a, button):hover {
+  color: var(--foreground);
+}
+/* A finger needs more than Fumadocs' small buttons. */
+@media (max-width: 767px) {
+  :is(#nd-subnav, #nd-sidebar-mobile) :is(a, button)[aria-label],
+  #nd-subnav > a {
+    display: inline-flex;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+  }
+  #nd-subnav {
+    padding-inline-end: 0.375rem;
+  }
+}
+#nd-sidebar-mobile .docs-nav {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+#nd-sidebar-mobile :is(.docs-nav-link, .docs-nav-section h2 button) {
+  padding-block: 0.625rem;
+}
+#nd-sidebar-mobile .docs-nav-folder > button {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+#nd-sidebar-mobile .docs-legal {
+  font-size: 0.875rem;
+}
+@media (max-width: 767px) {
+  .docs-legal {
+    row-gap: 0;
+  }
+  .docs-legal :is(a, button) {
+    min-height: 2.75rem;
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
-/* Page title and lede. */
+/* ---- A page ---- */
+.docs-skip {
+  position: fixed;
+  z-index: 60;
+  top: 0.75rem;
+  left: 0.75rem;
+  padding: 0.625rem 1rem;
+  border-radius: 0.625rem;
+  background: var(--foreground);
+  color: var(--background);
+  transform: translateY(-200%);
+}
+.docs-skip:focus {
+  transform: none;
+}
+.docs-page#nd-page {
+  max-width: calc(var(--column) + 3rem);
+  gap: 0;
+  padding: 2rem 1.5rem 4rem;
+}
+@media (min-width: 768px) {
+  .docs-page#nd-page {
+    padding-block: 3.5rem 6rem;
+  }
+}
+@media (max-width: 767px) {
+  .docs-page#nd-page {
+    padding-inline: 1.25rem;
+  }
+}
+.docs-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 2.25rem;
+}
 .docs-title {
-  font-size: clamp(2rem, 1.5rem + 1.4vw, 2.5rem);
-  line-height: 1.1;
-  font-weight: 600;
-  letter-spacing: -0.04em;
+  font-size: clamp(2.375rem, 1.9rem + 1.8vw, 3.125rem);
+  line-height: 1.04;
+  font-weight: 550;
+  letter-spacing: -0.05em;
   text-wrap: balance;
 }
 .docs-lede {
-  font-size: 1.1875rem;
-  line-height: 1.6;
+  grid-column: 1 / -1;
+  max-width: var(--measure);
+  margin: 0;
   color: var(--muted-foreground);
+  font-size: 1.1875rem;
+  line-height: 1.45;
   text-wrap: pretty;
 }
 
-/* Reading column: comfortable measure and rhythm. */
+/* A section's first page: its picture stands beside the title, or between
+   the title and the text where there is no room beside it. */
+.docs-art {
+  width: fit-content;
+  margin: -0.25rem auto 2.25rem 0;
+}
+.docs-art > .dots {
+  width: var(--art-width);
+  max-width: 100%;
+}
+@media (min-width: 1024px) {
+  .docs-page:has(.docs-art) {
+    position: relative;
+  }
+  .docs-page:has(.docs-art) > .docs-header {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: start;
+    min-height: 17rem;
+    margin-bottom: 1.5rem;
+    padding-inline-end: 22.5rem;
+  }
+  .docs-page:has(.docs-art) .docs-actions {
+    order: 1;
+    margin-top: 0.375rem;
+  }
+  .docs-page:has(.docs-art) .docs-actions ul {
+    inset-inline: -1px auto;
+  }
+  .docs-art {
+    position: absolute;
+    inset-inline-end: 1rem;
+    top: 3.5rem;
+    display: grid;
+    width: 21.5rem;
+    height: 17rem;
+    margin: 0;
+    place-items: center;
+  }
+}
+.docs-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+}
+.docs-breadcrumb svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.docs-breadcrumb a:hover {
+  color: var(--foreground);
+}
+
+/* Copy page, and the menu beside it: one small split button. */
+.docs-actions {
+  position: relative;
+  display: flex;
+  margin-top: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5625rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 550;
+  line-height: 1.25rem;
+}
+.docs-actions > button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  white-space: nowrap;
+}
+.docs-actions > button[aria-expanded] {
+  border-inline-start: 1px solid var(--border);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  padding-inline: 0.375rem;
+}
+.docs-actions > button:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.docs-actions svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.docs-actions ul {
+  position: absolute;
+  z-index: 10;
+  inset-inline-end: -1px;
+  top: calc(100% + 0.375rem);
+  min-width: 12rem;
+  border-radius: 0.75rem;
+  padding: 0.25rem;
+  background: var(--popover);
+  box-shadow: var(--site-shadow);
+}
+.docs-actions li a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.625rem;
+  color: var(--foreground);
+}
+.docs-actions li a:hover {
+  background: var(--muted);
+}
+.docs-actions li svg {
+  color: var(--muted-foreground);
+}
+@media (max-width: 639px) {
+  .docs-header {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .docs-actions {
+    order: 1;
+    justify-self: start;
+    margin-top: 0;
+  }
+  .docs-actions > button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+    padding-inline: 0.875rem;
+  }
+  .docs-actions li a {
+    min-height: 2.75rem;
+  }
+  .docs-actions :is(ul, .docs-copy-failed) {
+    inset-inline: -1px auto;
+  }
+}
+
+/* Beside a copy button when the browser refused the clipboard. */
+.docs-copy-failed {
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.docs-copy-failed a {
+  color: var(--site-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+/* The menu, which opens in the same place, has the same link. */
+.docs-actions:has([aria-expanded="true"]) .docs-copy-failed {
+  display: none;
+}
+.docs-actions > .docs-copy-failed {
+  position: absolute;
+  z-index: 10;
+  inset-inline-end: -1px;
+  top: calc(100% + 0.375rem);
+  width: max-content;
+  box-shadow: var(--site-shadow);
+}
+
+/* ---- Text ---- */
 .docs-body {
   --tw-prose-body: color-mix(in srgb, var(--foreground) 86%, var(--background));
   --tw-prose-headings: var(--foreground);
-  --tw-prose-links: var(--foreground);
+  --tw-prose-links: var(--site-link);
   --tw-prose-bold: var(--foreground);
   --tw-prose-counters: var(--muted-foreground);
   --tw-prose-bullets: color-mix(
@@ -82,62 +495,222 @@ body {
   );
   --tw-prose-hr: var(--border);
   --tw-prose-quotes: var(--foreground);
-  --tw-prose-quote-borders: var(--primary);
+  --tw-prose-quote-borders: var(--border);
   --tw-prose-captions: var(--muted-foreground);
   --tw-prose-code: var(--foreground);
   --tw-prose-th-borders: var(--border);
   --tw-prose-td-borders: var(--border);
-  font-size: 1rem;
-  line-height: 1.75;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+}
+.docs-body
+  :where(p, ul, ol, blockquote, h2, h3, h4):not(:where(table *, .not-prose *)) {
+  max-width: var(--measure);
+}
+.docs-body :where(p, ul, ol):not(:where(.not-prose *, li *)) {
+  margin-block: 1rem;
+}
+.docs-body li > p:only-child {
+  margin-block: 0;
 }
 .docs-body :where(h2):not(:where(.not-prose *)) {
-  font-size: 1.375rem;
-  letter-spacing: -0.015em;
-  font-weight: 600;
-  margin-top: 2.25em;
+  margin-block: 3.5rem 0.875rem;
+  font-size: 1.875rem;
+  font-weight: 550;
+  line-height: 1.1;
+  letter-spacing: -0.042em;
 }
 .docs-body :where(h3):not(:where(.not-prose *)) {
-  font-size: 1.0625rem;
+  margin-block: 2.25rem 0.5rem;
+  font-size: 1.25rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
+  letter-spacing: -0.024em;
 }
-/* Inline links; cards (Where to go next) are whole-card links without one. */
+.docs-body > :first-child,
+.docs-body > .docs-art + * {
+  margin-top: 0;
+}
+/* Inline links; cards are whole-card links without one. */
 .docs-body
   :where(a):not(:where(.not-prose *, h1 *, h2 *, h3 *, h4 *, [data-card])) {
-  font-weight: 500;
-  text-decoration-line: underline;
-  text-decoration-color: color-mix(in srgb, var(--foreground) 28%, transparent);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 3px;
   border-bottom: 0;
-  transition: text-decoration-color 150ms ease-out;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
 }
 .docs-body
   :where(a):not(
     :where(.not-prose *, h1 *, h2 *, h3 *, h4 *, [data-card])
   ):hover {
-  text-decoration-color: var(--foreground);
+  text-decoration-color: currentColor;
 }
-/* Inline code: a warm chip, no border. */
+.docs-body :where(strong) {
+  font-weight: 600;
+}
 .docs-body :where(:not(pre) > code):not(:where(.not-prose *)) {
-  background: var(--muted);
   border: 0;
-  border-radius: 0.375rem;
-  padding: 0.125rem 0.375rem;
-  font-size: 0.875em;
+  border-radius: 0.3125rem;
+  padding: 0.125rem 0.3125rem;
+  background: var(--muted);
+  font-size: 0.86em;
   font-weight: 450;
   /* A command that wraps keeps its chip on both lines. */
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-/* Tables and code blocks sit on cards with the shared hairline. */
-.docs-body :where(table):not(:where(.not-prose *)) {
-  font-size: 0.9375rem;
+
+/* Steps: the number stands apart, so the action is what you read. */
+.docs-body :where(ol:not([start], li ol, .not-prose *, .contains-task-list)) {
+  list-style: none;
+  padding-inline-start: 0;
+  counter-reset: step;
 }
-/* Fumadocs blocks keep "not-prose", so these select them by their figure. */
-.docs-body :where(figure.shiki, pre):not(:where(.not-prose *)),
+.docs-body :where(ol:not([start], li ol, .not-prose *)) > li {
+  position: relative;
+  margin-block: 0.875rem;
+  padding-inline-start: 2rem;
+  counter-increment: step;
+}
+.docs-body :where(ol:not([start], li ol, .not-prose *)) > li::before {
+  content: counter(step);
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--site-link);
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Tables: hairlines, no box ---- */
+.docs-body .prose-no-margin:has(> table) {
+  margin-block: 1.5rem;
+}
+.docs-body :where(table):not(:where(.not-prose *)) {
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.docs-body :where(table) :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 0.6875rem 1.25rem 0.6875rem 0;
+  background: none;
+  text-align: start;
+  vertical-align: top;
+}
+.docs-body :where(table) :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+.docs-body :where(table) thead th {
+  padding-block: 0 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.docs-body :where(table) tbody td:first-child {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.docs-body :where(table) td code {
+  overflow-wrap: anywhere;
+}
+/* The names in the first column stay whole where there is room; on a tablet
+   all but the longest do. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .docs-body :where(table) :is(th, td):not(:last-child) {
+    padding-inline-end: 0.75rem;
+  }
+  .docs-body :where(table) td:first-child:has(> code:only-child) {
+    min-width: 9rem;
+  }
+}
+@media (min-width: 1024px) {
+  .docs-body :where(table) td:first-child code {
+    white-space: nowrap;
+  }
+}
+/* Three columns do not fit a phone: each row stacks, every value under its
+   column's name (lib/mdx/rehype-tables.ts). */
+@media (max-width: 639px) {
+  .docs-body table[data-stacks],
+  .docs-body table[data-stacks] :is(tbody, tr, td) {
+    display: block;
+  }
+  .docs-body table[data-stacks] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .docs-body table[data-stacks] tr {
+    padding-block: 0.875rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .docs-body table[data-stacks] td {
+    border: 0;
+    padding: 0;
+  }
+  .docs-body table[data-stacks] td + td {
+    margin-top: 0.5rem;
+  }
+  .docs-body table[data-stacks] td:empty {
+    display: none;
+  }
+  .docs-body table[data-stacks] td[data-column]::before {
+    content: attr(data-column);
+    content: attr(data-column) / "";
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+}
+
+/* ---- Commands and code ---- */
 .docs-body figure.shiki {
+  overflow: visible;
+  margin-block: 1.25rem;
   border-color: var(--border);
+  border-radius: 0.75rem;
+  background: var(--card);
+  box-shadow: none;
+}
+.docs-code-copy button {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto auto;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--muted-foreground);
+}
+.docs-code-copy button:hover {
+  color: var(--foreground);
+}
+.docs-code-copy button svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* Above the block, not over the text it selected. */
+.docs-code-copy > .docs-copy-failed {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 calc(100% + 0.375rem) auto;
+  box-shadow: var(--site-shadow);
+}
+.docs-body figure.shiki figcaption {
+  padding-inline-end: 2rem;
+  font-size: 0.875rem;
 }
 /* Commands wrap instead of scrolling sideways, so the whole command is
    readable at any width and zoom, and lines end before the copy button. */
@@ -146,121 +719,305 @@ body {
   min-width: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  /* The install command, the longest one people copy, fits on its line. */
+  font-size: 0.79rem;
+  letter-spacing: -0.028em;
+  line-height: 1.6;
 }
 .docs-body figure.shiki:not(:has(figcaption)) pre {
   padding-right: 2.5rem;
 }
-/* A 65-75 character measure for reading, also inside steps and callouts;
-   tables and code blocks keep the full column. */
-.docs-title,
-.docs-lede,
-.docs-body
-  :where(p, ul, ol, blockquote, h2, h3, h4):not(:where(table *, .not-prose *)) {
-  max-width: 42rem;
+/* GitHub Dark's comment color (#6a737d) reads at 3.5:1 on the dark code
+   background; WCAG AA needs 4.5:1 for 13px text. #8b949e reaches 5.5:1. */
+/* (The span's inline style sets the variable, so the color itself is set.) */
+.dark .shiki code span[style*="--shiki-dark:#6A737D"] {
+  color: #8b949e;
+}
+/* GitHub Light's orange (#e36209) reads at 3.5:1 on white; #b35900 keeps
+   the hue at 6.6:1. */
+html:not(.dark) .shiki code span[style*="--shiki-light:#E36209"] {
+  color: #b35900;
 }
 
-/* Callouts keep the reading measure and a quiet frame. */
-.docs-body div.rounded-xl.border.bg-fd-card {
-  max-width: 42rem;
-  border-color: transparent;
-  border-radius: 1rem;
-  background: var(--muted);
+/* ---- Figures: pictures and diagrams on one kind of plate ---- */
+.docs-figure {
+  container: figure / inline-size;
+  margin-block: 1.75rem;
 }
-
-/* Secondary controls (search, theme switch, sidebar footer) take the warm
-   neutrals instead of the cobalt tint. */
-:root,
-.dark {
-  --color-fd-secondary: var(--muted);
-  --color-fd-secondary-foreground: var(--foreground);
-}
-#nd-sidebar button[data-search-full],
-#nd-sidebar [data-search-full] {
-  background: var(--card);
-}
-
-/* Keep the current marker in the same grid row as its label. Indentation
-   belongs to the whole row, so nested and wrapped headings stay aligned. */
-.docs-toc {
-  position: sticky;
-  top: var(--fd-docs-row-1);
-  height: calc(var(--fd-docs-height) - var(--fd-docs-row-1));
-  grid-area: toc;
-  display: flex;
-  flex-direction: column;
-  width: var(--fd-toc-width);
-  padding: 3rem 1rem 0.5rem 0;
-}
+/* A whole window breaks out of the column where there is room. */
 @media (min-width: 1280px) {
-  #nd-docs-layout:has(> .docs-toc) {
-    --fd-toc-width: 268px;
+  .docs-body > .docs-figure[data-wide] {
+    --wide: clamp(100%, 100vw - 36rem, 56rem);
+    width: var(--wide);
+    margin-inline: calc((100% - var(--wide)) / 2);
   }
 }
-@media (max-width: 1279px) {
-  .docs-toc {
+.docs-figure figcaption {
+  max-width: var(--measure);
+  margin-top: 0.75rem;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.docs-plate {
+  display: block;
+  border-radius: 1rem;
+  background: var(--plate);
+}
+.docs-picture {
+  padding: clamp(0.625rem, 4%, 2rem);
+}
+.docs-figure[data-wide] .docs-picture {
+  padding: clamp(0.5rem, 2%, 1.125rem);
+}
+.docs-shot {
+  position: relative;
+  width: fit-content;
+  margin-inline: auto;
+}
+.docs-figure[data-wide] .docs-shot {
+  width: 100%;
+}
+.docs-picture img {
+  height: auto;
+  border-radius: 0.5rem;
+  box-shadow:
+    0 0 0 1px rgb(18 24 49 / 0.08),
+    0 14px 30px -14px rgb(21 25 67 / 0.24);
+}
+.docs-figure[data-wide] img {
+  width: 100%;
+}
+/* The whole picture is the button; a narrow one says so with an icon below. */
+.docs-enlarge {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  width: 100%;
+  place-items: end;
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+  cursor: zoom-in;
+}
+.docs-enlarge svg {
+  display: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--muted-foreground);
+}
+@container figure (max-width: 34rem) {
+  .docs-picture {
+    padding: 0.5rem;
+  }
+  .docs-shot {
+    padding-bottom: 1.75rem;
+  }
+  .docs-enlarge svg {
+    display: block;
+  }
+}
+/* Enlarged, a picture fills the window but is never smaller than in the page:
+   where that is more than the window has, it scrolls both ways. The button
+   that closes it stays over the whole window. */
+.docs-viewer {
+  max-width: none;
+  max-height: none;
+  width: 100dvw;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--background);
+  color: var(--foreground);
+}
+.docs-viewer[open] {
+  display: grid;
+}
+.docs-viewer > * {
+  grid-area: 1 / 1;
+}
+.docs-viewer img {
+  place-self: center;
+  box-sizing: content-box;
+  width: min(
+    var(--width),
+    max(var(--shown) * 1.25, min(100dvw - 2rem, (100dvh - 2rem) * var(--ratio)))
+  );
+  max-width: none;
+  height: auto;
+  padding: 1rem;
+}
+@media (max-width: 767px) {
+  .docs-viewer img {
+    width: min(var(--width), max(var(--shown), 200vw));
+  }
+}
+.docs-viewer > button {
+  position: sticky;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  max-width: 100dvw;
+  height: 100dvh;
+  place-items: start end;
+  padding: 0.75rem;
+  cursor: zoom-out;
+}
+.docs-viewer > button:focus-visible {
+  outline: none;
+}
+.docs-viewer > button:focus-visible span {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.docs-viewer > button span {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: var(--card);
+  box-shadow: var(--site-shadow);
+}
+.docs-viewer > button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+html:has(.docs-viewer[open]) {
+  overflow: hidden;
+}
+
+html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
+.dark .docs-picture[data-pair] > :first-child {
+  display: none;
+}
+/* A light capture without a dark version glares out of a near-black page;
+   enlarged, it shows as taken. */
+.dark .docs-picture:not([data-pair]) img:not([src*="-dark."]) {
+  filter: brightness(0.86);
+}
+
+.docs-diagram {
+  overflow-x: auto;
+  padding: 1.75rem;
+}
+@container figure (max-width: 24rem) {
+  .docs-diagram {
+    padding: 1.25rem 1rem;
+  }
+}
+@container figure (max-width: 39.99rem) {
+  .docs-diagram[data-show="column"] {
     display: none;
   }
 }
-.docs-toc h2 {
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  font-weight: 500;
+@container figure (min-width: 40rem) {
+  .docs-diagram[data-show="phone"] {
+    display: none;
+  }
 }
-.docs-toc-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.125rem;
+/* People round and dotted paths between them, like the pictures. */
+.docs-diagram svg {
+  --_text: var(--foreground);
+  --_text-sec: var(--muted-foreground);
+  --_text-muted: var(--muted-foreground);
+  --_text-faint: var(--muted-foreground);
+  --_line: var(--site-link);
+  --_arrow: var(--site-link);
+  --_node-fill: var(--card);
+  --_node-stroke: transparent;
+  --_group-fill: color-mix(in srgb, var(--site-link) 7%, var(--plate));
+  --_group-hdr: transparent;
+  --_inner-stroke: transparent;
+  --_key-badge: var(--muted);
+  --bg: var(--plate);
+  display: block;
+  /* A little larger than drawn where there is room, and never so small that
+     the labels stop being legible: then the plate scrolls. */
+  width: calc(var(--diagram-width) * 1.12px);
+  min-width: calc(var(--diagram-width) * 0.84px);
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+  font-family: var(--font-sans);
 }
-.docs-toc-list a {
-  position: relative;
-  display: grid;
-  grid-template-columns: 0.375rem minmax(0, 1fr);
-  gap: 0.625rem;
-  padding-block: 0.375rem;
-  padding-inline: calc(var(--toc-depth) * 0.75rem + 0.25rem) 0.5rem;
-  border-radius: 0.375rem;
-  color: var(--muted-foreground);
-  font-size: 0.8125rem;
-  line-height: 1.25rem;
-  overflow-wrap: anywhere;
-  scroll-margin-block: 1rem;
+.docs-diagram .mono {
+  font-family: var(--font-mono);
 }
-.docs-toc-list a:hover {
-  color: var(--foreground);
+.dark .docs-diagram svg {
+  --_node-fill: #262d4a;
+}
+.docs-diagram .edge {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0 5;
+}
+.docs-diagram .message line {
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 0 5;
+}
+.docs-diagram .lifeline {
+  stroke: color-mix(in srgb, var(--foreground) 22%, var(--plate));
+  stroke-dasharray: none;
+}
+.docs-diagram marker polygon {
+  stroke-width: 0;
+}
+/* A person's decision is the one filled step. */
+.docs-diagram .node-hexagon {
+  --_node-fill: var(--site-blue);
+  --_node-stroke: var(--site-blue);
+  --_text: var(--site-on-blue);
+}
+.docs-diagram .subgraph > rect:first-of-type {
+  rx: 14px;
+  ry: 14px;
+}
+.docs-diagram .subgraph > rect:nth-of-type(2) {
+  stroke: none;
+}
+
+/* ---- Callouts, steps, cards, tabs ---- */
+.docs-body div.rounded-xl.border.bg-fd-card:not([data-card]) {
+  max-width: var(--measure);
+  margin-block: 1.5rem;
+  border-color: transparent;
+  padding: 1rem 1.125rem;
+  background: var(--card);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+/* White paper with its icon: the color bar and the box say nothing more. */
+.docs-body div.rounded-xl.border.bg-fd-card:not([data-card]) > [role="none"] {
+  display: none;
+}
+.docs-body
+  div.rounded-xl.border.bg-fd-card:not([data-card])
+  :not(pre)
+  > code:not(.shiki *) {
   background: var(--muted);
 }
-.docs-toc-list a:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
+.docs-body .prose-no-margin > :first-child {
+  margin-top: 0;
 }
-.docs-toc-list a[data-active="true"] {
-  color: var(--foreground);
-  font-weight: 700;
+.docs-body .prose-no-margin > :last-child {
+  margin-bottom: 0;
 }
-/* Each rail ends where the next row's curve begins, including after a
-   wrapped label. The curve follows the same depth as the marker and text. */
-.docs-toc-rail {
-  position: absolute;
-  inset-inline-start: 0;
-  top: -0.375rem;
-  height: calc(100% + 0.125rem);
-  font-size: 1rem;
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 1;
-  pointer-events: none;
+.docs-body [data-card] :is(h3, p) {
+  margin-top: 0;
 }
-.docs-toc-dot {
-  position: relative;
-  width: 0.375rem;
-  height: 0.375rem;
-  margin-top: calc((1.25rem - 0.375rem) / 2);
-  border-radius: 50%;
-  background: transparent;
+.docs-body [data-card] {
+  border-radius: 0.875rem;
 }
-.docs-toc-list a[data-active="true"] .docs-toc-dot {
-  background: var(--brand);
-  box-shadow: 0 0 0 3px var(--background);
+.docs-body a[data-card]:not(:where(h1 *, h2 *, h3 *, h4 *)) {
+  border-color: var(--border);
+  background: none;
+  box-shadow: none;
+}
+.docs-body a[data-card]:not(:where(h1 *, h2 *, h3 *, h4 *)):hover {
+  background: var(--card);
 }
 
 /* The command reference: one command per row, its summary underneath. */
@@ -280,7 +1037,7 @@ body {
   overflow-wrap: anywhere;
 }
 .docs-body dl.cli-reference dd {
-  max-width: 42rem;
+  max-width: var(--measure);
   margin: 0.375rem 0 0;
   padding: 0;
   color: var(--muted-foreground);
@@ -288,54 +1045,547 @@ body {
   line-height: 1.6;
 }
 
-/* GitHub Dark's comment color (#6a737d) reads at 3.5:1 on the dark code
-   background; WCAG AA needs 4.5:1 for 13px text. #8b949e reaches 5.5:1. */
-/* (The span's inline style sets the variable, so the color itself is set.) */
-.dark .shiki code span[style*="--shiki-dark:#6A737D"] {
-  color: #8b949e;
+/* ---- On this page ---- */
+.docs-toc {
+  position: sticky;
+  top: var(--fd-docs-row-1);
+  grid-area: toc;
+  display: flex;
+  height: calc(var(--fd-docs-height) - var(--fd-docs-row-1));
+  width: var(--fd-toc-width);
+  flex-direction: column;
+  padding: 3.75rem 1.5rem 0.5rem 0;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@media (min-width: 1280px) {
+  #nd-docs-layout:has(> :is(.docs-toc, #nd-toc-placeholder)) {
+    --fd-toc-width: 240px;
+  }
+}
+@media (max-width: 1279px) {
+  .docs-toc {
+    display: none;
+  }
+}
+.docs-toc h2 {
+  color: var(--foreground);
+  font-weight: 550;
+}
+.docs-toc a {
+  display: block;
+  padding-block: 0.25rem;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  scroll-margin-block: 1.25rem;
+}
+.docs-toc ul:has([data-depth="2"]) [data-depth="3"] a {
+  padding-inline-start: 0.875rem;
+}
+.docs-toc code {
+  font-size: 0.75rem;
+}
+.docs-toc a:hover {
+  color: var(--foreground);
+}
+.docs-toc a[aria-current] {
+  color: var(--site-link);
+  font-weight: 550;
+}
+[data-toc-popover-content] a[data-active="true"] {
+  color: var(--foreground);
+  font-weight: 550;
 }
 
-/* GitHub Light's orange (#e36209) reads at 3.5:1 on white; #b35900 keeps
-   the hue at 6.6:1. */
-html:not(.dark) .shiki code span[style*="--shiki-light:#E36209"] {
-  color: #b35900;
-}
-
-/* Product screenshots: framed like the application's cards. Phone captures
-   keep a phone's width instead of filling the reading column. */
-.docs-body img[src^="/screenshots/"] {
-  border-radius: 0.75rem;
-  box-shadow: 0 0 0 1px var(--border);
-}
-.docs-body img[src^="/screenshots/phone-"],
-.docs-body img[src="/screenshots/spaces-phone.webp"] {
-  max-width: min(100%, 18rem);
-  margin-inline: auto;
-}
-/* Every screenshot opens full size (ImageZoom); the pointer says so. */
-.docs-body img[src^="/screenshots/"] {
-  cursor: zoom-in;
-}
-/* Light captures in the dark theme are dimmed so they do not glare out of a
-   near-black page; the captures made in dark mode (`-dark`) keep their
-   colors, and the enlarged view (outside .docs-body) shows them as taken. */
-.dark .docs-body img[src^="/screenshots/"]:not([src*="-dark."]) {
-  filter: brightness(0.78) contrast(1.04);
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 0 0 6px oklch(1 0 0 / 0.04);
-}
-.dark .docs-body img[src^="/screenshots/"]:not([src*="-dark."]):hover {
-  filter: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dark .docs-body img[src^="/screenshots/"]:not([src*="-dark."]) {
-    transition: filter 150ms ease-out;
+/* The bar with the contents on a narrow screen: the layout makes room for it
+   only as its own child, and here it is inside its landmark. */
+@media (max-width: 1279px) {
+  #nd-docs-layout:has(> nav > [data-toc-popover]) {
+    --fd-toc-popover-height: 2.75rem;
+  }
+  [data-toc-popover-trigger] {
+    height: 2.75rem;
+  }
+  [data-toc-popover-content] a {
+    padding-block: 0.75rem;
   }
 }
 
-/* The compact contents menu uses the same single bold current section. */
-[data-toc-popover-content] a[data-active="true"] {
+/* ---- Previous and next ---- */
+.docs-turn {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 4rem;
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.docs-turn a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+.docs-turn a[rel="next"] {
+  margin-inline-start: auto;
+  text-align: end;
+}
+.docs-turn a:hover {
+  color: var(--site-link);
+}
+.docs-turn svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--site-link);
+}
+
+/* ---- Home ---- */
+.docs-home {
+  --side: 1.25rem;
+  position: relative;
+  width: 100%;
+  max-width: calc(80rem + 2 * var(--side));
+  margin-inline: auto;
+  padding-inline: var(--side);
+}
+@media (min-width: 640px) {
+  .docs-home {
+    --side: clamp(2rem, 5.556vw, 5rem);
+  }
+}
+.docs-home-bar,
+.docs-home-bar nav {
+  display: flex;
+  align-items: center;
+}
+.docs-home-bar {
+  height: 4.25rem;
+  justify-content: space-between;
+  font-size: 1rem;
+  font-weight: 550;
+}
+.docs-home-bar nav {
+  gap: clamp(0.75rem, 4vw, 1.5rem);
+}
+.docs-home-bar a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.125rem;
+}
+@media (max-width: 1023px) {
+  .docs-home-bar [data-theme-toggle] {
+    min-height: 2.75rem;
+  }
+}
+.docs-home-bar nav a:hover {
+  color: var(--site-link);
+}
+.docs-home-bar nav a svg {
+  width: 1rem;
+}
+@media (max-width: 899px) {
+  .docs-home-bar nav a:first-child,
+  .docs-home-search kbd,
+  .docs-starts[data-place="desktop"] {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .docs-starts[data-place="phone"] {
+    display: none;
+  }
+}
+.docs-ask h1 {
+  max-width: 6.8em;
+  margin-inline-start: -0.04em;
+  font-size: min(13.4vw, 4rem);
+}
+.docs-home-search {
+  display: flex;
+  width: 100%;
+  min-height: 3.5rem;
+  align-items: center;
+  gap: 0.875rem;
+  margin-top: 1.625rem;
+  border-radius: 0.75rem;
+  padding-inline: 1.125rem;
+  background: var(--card);
+  box-shadow: var(--site-shadow);
+  color: var(--muted-foreground);
+  font-size: 1.125rem;
+}
+.docs-home-search svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.docs-home-search kbd {
+  margin-inline-start: auto;
+  border-radius: 0.375rem;
+  padding: 0.0625rem 0.5625rem;
+  background: var(--muted);
+  font: 500 0.875rem/1.5rem var(--font-sans);
+}
+.docs-starts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+}
+.docs-starts a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--site-link);
+  font-size: 1.0625rem;
+  font-weight: 550;
+}
+.docs-home a svg {
+  flex: none;
+  transition: translate 150ms;
+}
+.docs-home a:hover > .lucide-arrow-right {
+  translate: 3px;
+}
+.docs-starts svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+.docs-parts h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  letter-spacing: -0.05em;
+}
+.docs-parts h2 svg {
+  flex: none;
+  color: var(--site-link);
+  stroke-width: 1.75;
+}
+.docs-parts li a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.docs-parts li a:hover {
   color: var(--foreground);
-  font-weight: 700;
+}
+
+/* The one field of cobalt. */
+.docs-prompt {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  padding: 1.75rem 1.5rem 0;
+  background: var(--site-blue);
+  color: var(--site-on-blue);
+}
+.docs-prompt h2 {
+  font-size: clamp(2.125rem, 1.5rem + 2.2vw, 3rem);
+}
+.docs-prompt p {
+  max-width: 28rem;
+  margin-block: 0.875rem 1.25rem;
+  color: var(--site-on-blue-quiet);
+  font-size: 1.125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.docs-prompt button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  border-radius: 0.5625rem;
+  padding-inline: 1rem;
+  background: var(--site-on-blue);
+  color: var(--site-blue);
+  font-size: 0.9375rem;
+  font-weight: 610;
+}
+.docs-prompt button:hover {
+  background: var(--site-on-blue-quiet);
+}
+.docs-prompt button svg {
+  width: 1rem;
+  height: 1rem;
+}
+.docs-prompt .docs-copy-failed {
+  display: block;
+  padding: 0.625rem 0 0;
+  background: none;
+  color: var(--site-on-blue);
+}
+.docs-prompt ::selection {
+  background: var(--site-on-blue);
+  color: var(--site-blue);
+}
+.docs-prompt :focus-visible {
+  outline-color: var(--site-on-blue);
+}
+.docs-contents {
+  margin-top: 4rem;
+  columns: 15rem auto;
+  column-gap: 2rem;
+}
+.docs-contents section {
+  break-inside: avoid;
+  padding-bottom: 2.25rem;
+}
+.docs-contents h2 {
+  margin-bottom: 0.375rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.docs-contents a {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  color: var(--muted-foreground);
+}
+.docs-contents a:hover {
+  color: var(--site-link);
+}
+.docs-home > footer {
+  border-top: 1px solid var(--border);
+  padding-block: 1rem 2rem;
+}
+.docs-home .docs-legal {
+  padding-inline: 0;
+}
+
+@media (max-width: 899px) {
+  .docs-ask {
+    padding-top: 1.75rem;
+    display: grid;
+  }
+  .docs-ask > .docs-book {
+    /* The arm comes in from the edge of the screen. */
+    justify-self: end;
+    width: min(100vw - 1.125rem, 30rem);
+    margin: 1.75rem calc(-1 * var(--side)) 2rem;
+  }
+  .docs-parts section {
+    position: relative;
+    border-top: 1px solid var(--border);
+  }
+  .docs-parts h2 {
+    min-height: 3.75rem;
+    font-size: 1.25rem;
+    letter-spacing: -0.035em;
+  }
+  .docs-parts h2 svg {
+    width: 1.25rem;
+  }
+  .docs-parts li + li {
+    display: none;
+  }
+  /* The whole row is the link. */
+  .docs-parts li a {
+    position: absolute;
+    inset: 0;
+    justify-content: flex-end;
+    gap: 1rem;
+    font-size: 1rem;
+  }
+  .docs-parts li svg {
+    width: 1.125rem;
+    color: var(--site-link);
+  }
+  .docs-starts {
+    border-top: 1px solid var(--border);
+    padding-block: 1.25rem 2rem;
+  }
+  .docs-prompt .dots {
+    width: 21.5rem;
+    max-width: none;
+    margin: 1.5rem 0 1.25rem -0.75rem;
+  }
+}
+/* A tablet has room for the book beside the question. */
+@media (min-width: 640px) and (max-width: 899px) {
+  .docs-ask {
+    position: relative;
+    padding-block: 3rem 2.5rem;
+  }
+  .docs-ask h1 {
+    font-size: 8vw;
+  }
+  .docs-ask > .docs-book {
+    position: absolute;
+    top: 0.5rem;
+    right: calc(-1 * var(--side));
+    width: 50vw;
+    margin: 0;
+  }
+  .docs-home-search {
+    margin-top: 2.5rem;
+  }
+  .docs-prompt {
+    padding: 2rem 2rem 5.5rem;
+  }
+  .docs-prompt .dots {
+    position: absolute;
+    right: 1.5rem;
+    bottom: 1.5rem;
+    margin: 0;
+  }
+}
+@media (max-width: 359px) {
+  .docs-parts li a {
+    gap: 0.5rem;
+    font-size: 0.875rem;
+  }
+  .docs-prompt p {
+    font-size: 1rem;
+  }
+}
+@media (max-width: 639px) {
+  .docs-contents {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem 1rem;
+    columns: auto;
+  }
+  .docs-contents a {
+    min-height: 2.75rem;
+    line-height: 1.2;
+  }
+}
+@media (min-width: 900px) {
+  .docs-home-bar {
+    height: 5.625rem;
+  }
+  .docs-ask {
+    position: relative;
+    height: 31.5rem;
+    padding-top: 5rem;
+  }
+  .docs-ask h1 {
+    font-size: min(5.85vw, 5.3125rem);
+  }
+  .docs-home-search {
+    width: min(39.5%, 31.625rem);
+    min-width: 24rem;
+    min-height: 3.875rem;
+    margin-top: 2.75rem;
+    font-size: 1.25rem;
+  }
+  .docs-starts {
+    margin-top: 1rem;
+  }
+  .docs-book {
+    position: absolute;
+    top: 1.75rem;
+    /* From the middle of the page to the edge of the window. */
+    right: calc(-1 * max(var(--side), (100vw - 80rem) / 2));
+    width: min(51.8vw, 54rem);
+  }
+  .docs-parts {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2.5rem;
+  }
+  .docs-parts section {
+    border-top: 1px solid var(--border);
+    padding-top: 1.75rem;
+  }
+  .docs-parts h2 {
+    font-size: 2rem;
+  }
+  .docs-parts h2 svg {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+  .docs-parts ul {
+    margin-top: 1rem;
+  }
+  .docs-parts li a {
+    font-size: clamp(1rem, 1.5vw, 1.125rem);
+  }
+  .docs-parts li svg {
+    display: none;
+  }
+  .docs-prompt {
+    margin-top: 5rem;
+    padding: 3rem 3.5rem;
+  }
+  .docs-prompt .dots {
+    position: absolute;
+    right: 2.5rem;
+    top: 50%;
+    width: min(44%, 36.75rem);
+    translate: 0 -50%;
+  }
+  .docs-contents {
+    margin-top: 5rem;
+  }
+}
+
+/* ---- Without script ----
+   Everything there is to read is on the page; what only a script can do goes. */
+.docs-tab-name {
+  display: none;
+}
+.docs-body [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 767px) {
+  .docs-body [role="tab"] {
+    min-height: 2.75rem;
+  }
+}
+@media (scripting: none) {
+  .docs-home-search,
+  .docs-enlarge,
+  [data-copy],
+  [data-theme-toggle],
+  [data-search],
+  [data-search-full],
+  [data-sidebar-panel],
+  [data-toc-popover],
+  .docs-actions > button,
+  .docs-actions li:not([data-local]),
+  .docs-nav-folder > button,
+  .docs-nav-section h2 svg,
+  #nd-sidebar [aria-controls="nd-sidebar"],
+  #nd-subnav [aria-controls="nd-sidebar-mobile"],
+  .docs-body [role="tablist"] {
+    display: none !important;
+  }
+  .docs-actions ul {
+    position: static;
+    min-width: 0;
+    box-shadow: none;
+  }
+  #nd-sidebar [data-radix-scroll-area-viewport] {
+    overflow-y: auto !important;
+  }
+  .docs-nav-section h2 button {
+    pointer-events: none;
+  }
+  .docs-body .docs-tab[data-state="inactive"] {
+    display: block;
+  }
+  .docs-tab-name {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-weight: 600;
+  }
+}
+/* Tailwind hides [hidden] with an !important in its base layer; only one in a
+   layer before that is stronger. */
+@layer theme {
+  @media (scripting: none) {
+    .docs-actions ul[hidden],
+    .docs-nav ul[hidden] {
+      display: block !important;
+    }
+  }
 }

@@ -1,268 +1,125 @@
 ---
-title: Find your way around
-description: Home, the sidebar, a project's views, the parts of a work item page, previews and split view, item addresses, and the sync indicator.
+title: Find your way
+description: Jump to a work item, see what needs your attention and manage your account across organizations.
 ---
 
-Lictory has one window: the sidebar on the left, the work beside it. This page names the parts the rest of the guide refers
-to.
+Press `Ctrl K` (`⌘ K` on Mac) and type a key like `PAY-2`, a title or a command. Select a result with the arrow keys and press `Enter`.
 
-What you see depends on what your organization uses: **Work & Spaces**, the
-**Factory** or both ([getting started](/getting-started#change-it-later)). Lists
-below say which rows need which.
+![The command palette searches for “acquirer report”: two pages with the matching sentence, then See all results and Ask Litto.](/screenshots/detail-command-search.webp)
 
 ## Home
 
-Opening an organization lands on **Home**: what needs you, and what is
-moving.
+Start with **Waiting on you** for questions, blockers and reviews. Open [**Inbox**](/inbox) for the full list. Its badge counts requests and a dot marks unread updates.
 
-- **Waiting on you**: the first few of everything that waits on you: questions
-  and approvals from agents, reviews requested of you, pull requests and page
-  changes waiting for your approval or a merge, and your items with changes
-  requested or blocking discussions. The [Inbox](/inbox) has the whole list.
-- **In progress**: everything being worked on, by you and by agents, in one
-  list.
-- **Ready to start**: work that can start now and is yours or nobody's,
-  by the rule agents claim by: scope accepted, nothing blocking it. A ready
-  specification nobody accepted yet waits on its owner under **Waiting on
-  you** instead.
-- **Recent outcomes**: the last seven days: your delivered work, and agent
-  work you started (or whose agent you own) that finished or failed.
-- **Recently edited pages** in your [spaces](/spaces).
-
-With the Factory alone, Home starts with **What should we build?**: write a
-task and an agent starts on it ([the Factory](/factory)). Below it are **Waiting
-on you**, **Running now** and **Recent outcomes**.
-
-Administrators of a new organization also see **Set up** with the next steps,
-such as connecting a machine or inviting the team. It leaves once everything is
-done. A member in no project yet is told who adds them; a project member without
-a discipline is told that reviews can't be asked of them until an administrator
-gives them one.
-
-Home updates live; there is nothing to refresh.
-
-## The organization rail
-
-If you belong to several organizations, a strip on the far left of wide
-screens shows them. Select one to switch; a dot means unread notifications. **+**
-creates another organization, where your installation allows it. On smaller
-screens the organization menu at the top of the sidebar does the same; on a
-phone the strip is in the navigation drawer.
+| You need                         | Open                                                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Work you can pick up             | **Ready to start** lists unblocked, accepted work assigned to you or nobody. Unaccepted scope waits on its owner.      |
+| Work under way                   | **In progress**, or **Running now** with the Factory alone                                                             |
+| Results from the last seven days | **Recent outcomes** includes your delivered items and finished or failed sessions you started or whose agents you own. |
+| A new task or proposal           | **New**. Press `N` for an agent task or `C` for a work item.                                                           |
 
 ## The sidebar
 
-From top to bottom:
+Switch organizations using the far-left strip or the organization menu. Under **Projects**, select a name to switch projects. The arrow shows its pages and the gear opens settings.
 
-- **The organization menu** (your organization's name or logo): switch
-  organizations, **Organization settings**, **Create organization**. In the
-  [desktop app](/basics/desktop) also **Servers…**.
-- **Collapse app sidebar** (`[`) folds the sidebar into icons. Drag its edge
-  to resize (double-click the edge to reset).
-- **New** starts something: **New task** for an agent (`N`), **New proposal**
-  for people to agree on (`C`), or **New item** for the backlog when you cannot
-  write specifications. With only one of them, the button is that one.
-- **Search** (the magnifier beside it, `Ctrl K`, `⌘ K` or `/`) opens the
-  [command palette](#the-command-palette).
-- **Home**, then **Inbox**: what waits on you and what happened. Its badge
-  counts what waits (the same number as on Home); a dot means unread updates.
-- **Litto** opens your conversations with Lictory's assistant
-  ([Litto](/ai/litto)). _Work & Spaces_
-- **Projects**: the current project and its pages (below). The project
-  switcher chooses another; the gear opens **Project settings**. Outside the
-  project's pages (Home, a channel, a space) its pages fold under the
-  switcher so your conversations stay in view; the arrow beside the name
-  unfolds them, remembered in this browser.
-- **Agents**: your team of agents, what they do next and everything they did
-  ([agents](/factory/agents)). A dot means one of them waits for your answer;
-  the Inbox count already includes it. _Factory_
-- **Machines**: where agents work ([machines](/factory/machines)). _Factory_
-- **Spaces**: **All spaces**, the organization's spaces and those of your
-  projects and teams. **+** creates a space. See [Spaces](/spaces).
-  _Work & Spaces_
-- **Channels**: **All channels** and the ones you joined, bold when unread,
-  with a count when you were mentioned. **Direct messages** lists recent
-  conversations with people and agents. **+** beside each heading starts a
-  channel or conversation. They come last because their lists grow with the
-  organization. _Work & Spaces_
-- **Organization settings** at the bottom.
-- **Your account menu** (your name, at the very bottom): **Account
-  settings**, **Privacy preferences**, **Sign out** and the Lictory version.
-  Instance administrators also see **Admin console**. The indicator beside
-  it is the [sync status](#sync-status-and-offline).
-
-Select a section's heading to fold it (remembered in this browser). A folded
-section still shows its count.
-
-### A project's pages
-
-With Work & Spaces:
-
-| Page                                                                                                      | What for                                                                                                  |
-| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| **Proposals**, **Refinement**, **My reviews**                                                             | The [refinement](/specifications) queues                                                                  |
-| **Board** and **Backlog** (**Backlog & sprints** or **Backlog & cycles** when the project plans that way) | [Delivery](/delivery)                                                                                     |
-| **Changes**                                                                                               | Pull requests, issues and repositories of the project ([code hosts](/integrations/code-hosts)). _Factory_ |
-| **All items**                                                                                             | Every work item of the project, with filters                                                              |
-| **Teams**                                                                                                 | One entry per team, yours first: its [backlog](/delivery/teams)                                           |
-| **Views**                                                                                                 | **Needs review**, **Blocked**, **Recently updated** and your saved views, folded away until you open them |
-
-With the Factory alone a project has three: **Tasks**, **Board** and **Code
-changes**.
-
-What agents may take next, and why other work waits, is in the project's
-**Agent queue**. Open it from **Project settings → Autonomy** or the command
-palette ([autonomy](/factory/autonomy#the-agent-queue)).
+| Your organization uses  | Where to go                                                                                                                                                                                           |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Work & Spaces           | **Proposals**, **Refinement** and **My reviews** for [specifications](/specifications). **Board**, **Backlog**, **Teams** and **All items** for [delivery](/delivery). **Views** holds saved filters. |
+| Conversations and pages | Open **Channels**, **Direct messages**, **Litto** or **Spaces** with Work & Spaces.                                                                                                                   |
+| Factory                 | **Changes** for code, **Agents** and **Machines** for runs. [Search](/search) for **Agent queue** to see what’s next.                                                                                 |
+| Factory alone           | Projects show **Tasks**, **Board** and **Changes**. Start from **What should we build?** on Home.                                                                                                     |
 
 ## A work item page
 
-Every work item, whatever its type, opens on the same page.
+1. Open a card from the board or backlog to preview it. Press `Esc` to dismiss it.
+2. Choose **Open** for the full item. Its workflow card shows the next decision.
+3. Check **Review & details** for readiness and reviewers if the side panel is hidden.
 
-With the Factory it has three tabs: **Overview** is what the rest of this
-section describes, **Activity** is the conversation with the agent working on
-it, and **Changes** is its pull request. The line beside the title says where
-the work stands, with the next step as a button ([the page of a
-task](/factory#the-page-of-a-task)). Without the Factory there is only the
-overview.
+![The item header shows three knowledge links and four discussions. The red dot marks a blocker.](/screenshots/detail-item-header.webp)
 
-![PAY-2 Retry failed card captures: the header with Knowledge, Discussions and Compare revisions, the tabs Overview, Activity and Changes, the specification in the middle, and properties, readiness checks and required reviews on the right](/screenshots/specification-review.webp)
+| To see                                      | Choose                                                               |
+| ------------------------------------------- | -------------------------------------------------------------------- |
+| Edits to the specification                  | **Compare revisions** or **View changes** since your last visit      |
+| The agent’s conversation, workspace or code | **Activity**, **Workspace** or **Changes** with the Factory          |
+| More room for the text                      | **Hide work item list** in split view or `[` to collapse the sidebar |
 
-### The header
+### Item addresses
 
-Left to right: the way back to the view you came from (**Refinement**, **My
-reviews**, **Proposals** or **All items**), the parent item, the type and key
-(select the key to copy it), and who else is looking at the item. On the
-right:
-
-- **Knowledge** with a count: the pages about this item. It scrolls to the
-  item's [Knowledge section](/knowledge/in-work), or opens it in a popover on
-  screens that replace the specification (history, branches, pull requests).
-- **Discussions** with the number open (and how many block readiness): the
-  [discussion panel](/specifications/discussions) beside the text.
-- **Compare revisions** (the compare icon) compares revisions of the specification
-  ([history](/specifications/history)). The code is in the **Changes** tab.
-- **Watch** follows the item ([notifications](/inbox/notifications)).
-- **More actions** (**⋯**): **Copy link**, **Archive** or
-  **Restore**.
-- **Review & details** opens the review rail when the window is too narrow
-  to show it beside the text.
-- **Ask Litto** opens the assistant with this item as context (`Ctrl J` /
-  `⌘ J`).
-
-![The item header: Knowledge 3, 4 discussions with a red marker for a blocking one, and Compare revisions](/screenshots/detail-item-header.webp)
-
-### The document
-
-Under the header, top to bottom:
-
-1. **Changed since you last looked** with **View changes**, when the
-   specification changed since your last visit.
-2. The title and the **workflow card**: where the item stands, its evidence
-   and the next action (start refinement, request a review, accept a
-   revision for delivery). When your review is requested, it leads with your
-   decision and says whether your earlier approval is outdated.
-3. The **specification**, the primary surface ([specifications](/specifications)).
-   Types without a specification have a description instead.
-4. Its **branches** and **Breakdown** into child items
-   ([branches](/specifications/branches), [breakdown](/delivery/breakdown)).
-5. **Knowledge** ([pages about this item](/knowledge/in-work)) and
-   **Relations** ([relations](/delivery/relations)).
-6. **Decisions**, **attachments** and the item's **activity**.
-
-### The review rail
-
-On wide screens the rail beside the document holds **Properties** (status,
-refinement, type, team, sprint or cycle, estimate, priority, owner, parent,
-milestone, labels), **Readiness** (checks and their evidence), **Review**
-(who is asked, their decisions, **Request review**) and **Revision**. Drag
-its edge to resize. On narrower windows it is a drawer that **Review &
-details** opens. See [reviews](/review/requests) and
-[readiness](/review/readiness).
-
-## Previews and split view
-
-- **Preview.** On the board, the backlog and a team's backlog, selecting an
-  item opens a preview docked in the corner instead of leaving the list.
-  **Open** goes to the full page; `Esc` or a click elsewhere closes it.
-  `Ctrl`- or `⌘`-click (or middle-click) opens the full page in a new tab.
-- **Split view.** An item opened from **All items**, a refinement queue or a
-  saved view keeps that list beside it on wide screens. **Hide work item
-  list** (top left of the item) folds it away; drag the divider to resize.
-  The list also steps aside when a specification's discussions need the
-  room.
-
-![The backlog with Sprint 1 and a preview of PAY-2 docked in the bottom-right corner](/screenshots/detail-item-peek.webp)
-
-## Item addresses
-
-Every item has one address, whatever its type:
+Choose **More actions → Copy link**. The item key survives team changes and archiving.
 
 ```text
-https://lictory.example.com/northwind/pay/items/PAY-142
+https://lictory.example.com/northwind/pay/items/PAY-2
 ```
 
-- `/northwind/items/PAY-142` (without the project) finds the item in the
-  right project, when you only know the key.
-- `?from=refinement` (or `proposals`, `reviews`) remembers the queue the item
-  was opened from, so the sidebar, the way back and the list beside the item
-  stay there. Shared links work without it.
-- On the board and the backlog, `?item=PAY-142` is the open preview.
-- Filters, sorting and grouping live in the address, so a shared link shows
-  the same list.
+- `/northwind/items/PAY-2` works without a project segment.
+- `?from=refinement`, `?from=proposals` and `?from=reviews` preserve the return queue.
+- `?item=PAY-2` opens a board or backlog preview. List links preserve filters, sorting and grouping.
 
-An item's key never changes, even when it moves to another team, and stays
-valid when the item is archived, so links in specifications and pages keep
-working.
+## Account settings
 
-## The command palette
+Select your name at the bottom of the sidebar, then **Account settings**. Changes apply across organizations.
 
-`Ctrl K` (`⌘ K` on a Mac) or `/` opens the command palette anywhere. Type to
-find work items (by title or key, such as `PAY-142`), pages, spaces, projects
-and their views, pull requests of connected code hosts, agent sessions and
-agents, and commands: **New Story proposal** (one per type that carries a
-specification), **Create Task** (and the other delivery types), **New page in
-…**, **New task**, **Connect a machine**, **New agent**, create an item or a
-space, **Go to** any part of the sidebar, settings, switch organization, switch
-to light or dark appearance, ask Litto, and, with an item open, **Assign PAY-142
-to me** or **Set status: …**. See [search](/search).
+| Setting        | What to know                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Profile**    | Upload a JPEG, PNG or WebP up to 4 MB. Removing it restores your initials.                                                                     |
+| **Handle**     | Unique across the installation. Earlier mentions still reach you after a change.                                                               |
+| **Email**      | Follow the link sent to your new address to move sign-in and notifications there.                                                              |
+| **Appearance** | Choose **System**, **Light** or **Dark** and a theme. Your choices follow you across devices, as do [keyboard preferences](/basics/shortcuts). |
+
+### Sign-in and security
+
+1. Under **Two-factor**, choose **Set up authenticator app**.
+2. Scan the QR code in your authenticator.
+3. Enter its current code and choose **Turn on**.
+4. Save the backup codes somewhere safe. They appear once and each works once.
+
+| Setting                | Effect                                                                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Two-factor**         | Password sign-in asks for a code. Google, Microsoft and company sign-in use provider checks. **Create new backup codes** invalidates the old set.     |
+| **Password**           | **Update password** requires the old password and ends other sessions. If unset, use **Email me a link** where passwords are enabled.                 |
+| **Passkeys**           | **Add passkey** uses your device or security key. Remove it in Lictory and on the device or password manager. Company-only sign-in disables passkeys. |
+| **Connected accounts** | **Connect** requires matching emails. Add another sign-in method before **Disconnect**.                                                               |
+| **Sessions**           | **Sign out other sessions** keeps only this browser signed in.                                                                                        |
+
+Sign in again if prompted before disabling two-factor, adding a passkey, disconnecting an account or deleting it.
+
+### Access tokens and event webhooks
+
+Create an [agent](/factory/agents) under **Agents** for scoped access. A personal token acts as you across **every organization**, including decisions.
+
+- For scripts, choose **Personal access tokens → New token**. Defaults are **Read & write** and 90 days. Choose **Read only** when possible.
+- Name the token (up to 80 characters), then copy it when it appears. Lictory shows it once.
+- Expiry options are 7, 30, 90 or 365 days, or no expiry. Lictory logs actions under the token name.
+- Tokens cannot read your password, create tokens, connect integrations or change your account. **Revoke** cuts off access immediately.
+- [Event webhooks](/reference/agent-events) notify your tool. Manage an agent’s tokens and wake-ups on its own page.
+
+## Delete your account
+
+**Deletion is permanent across the installation.**
+
+| Removed                                                                                                       | Kept                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Sessions, sign-in methods, tokens, event subscriptions, memberships and restricted access                     | Contributions, reviews, approvals and decisions under your name as a former member                                  |
+| Profile email, handle, photo, private Litto chats, Inbox, notification preferences, private views and watches | Personal data in shared content and historical audit entries. Signing up with the same email creates a new account. |
+
+1. Choose **Delete account…**.
+2. Enter your password if you have one.
+3. Choose **Delete permanently**.
 
 ## Sync status and offline
 
-Lictory saves as you work; properties, comments and ordering have no save
-button. The indicator beside your name in the sidebar says where your
-changes are. While offline, waiting for your help or signed out, it adds a
-word (**Offline**, **Not saved**, **Signed out**); while reconnecting its
-icon turns. On a phone the same problems show as a strip across the top of
-the page; tap it for details. Screen readers announce each change.
+Check the indicator beside your name or the strip on your phone. **Saving changes…** becomes **Everything is saved** when the server catches up.
 
-| Indicator                        | Meaning                                                                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Everything is saved**          | Your workspace is up to date; changes are shared automatically                                             |
-| **Saving changes…**              | Changes are on their way to the server                                                                     |
-| **Reconnecting…**                | The connection dropped; changes you make now are sent when it is back                                      |
-| **You’re offline**               | No connection. Lictory reconnects by itself                                                                |
-| **Sync needs your help**         | Some changes were not applied. Their text is kept on this device: open the indicator to copy or discard it |
-| **Workspace access interrupted** | Your session expired or your access changed. **Sign in again** to keep saving                              |
+- An open tab keeps loaded work readable. You can’t start offline or open attachments offline.
+- Lictory queues changes in order, even across a reload. After about ten minutes offline the workspace becomes read-only.
+- Drafts keep local edits until reconnection. Screen readers announce sync changes.
 
-When your session expires, a notice asks you to **Sign in again** and brings
-you back to the same page. If you lose access to an open organization,
-Lictory returns you to your list of organizations.
+## Troubleshooting
 
-### What works offline
-
-While a tab stays open, what it loaded stays readable without a connection.
-Short interruptions are bridged: changes are kept and sent in order when the
-connection is back (also after a reload). After about ten minutes without
-the server the workspace becomes read-only until it reconnects, so nothing
-is silently lost. Text you were writing (a comment, a title, a
-specification) is kept on this device until the server has it.
-
-Lictory cannot be opened from scratch offline, and attachments are not
-available offline. Live editing of a specification draft or a page shows
-**Offline — changes kept on this device** and resends your edits when you
-reconnect.
-
-## Tips
-
-- Jump between projects with `Ctrl K` / `⌘ K`, then type the project or view.
-- Share item links without `?from=`: every reader keeps their own back path.
-- On a small screen, fold the sidebar (`[`) before the review rail.
+| You see                                 | Do this                                                                                                                                                                                                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **You’re offline** or **Reconnecting…** | Restore your connection. Lictory retries automatically.                                                                                                                                                                                                              |
+| **Sync needs your help**                | Open the indicator and copy any unsaved text from this device before discarding it.                                                                                                                                                                                  |
+| **Workspace access interrupted**        | Choose **Sign in again**. If membership ended, choose another organization.                                                                                                                                                                                          |
+| Lost authenticator and backup codes     | Ask an organization administrator to [reset two-factor](/organization/security).                                                                                                                                                                                     |
+| Can’t delete your account               | The last active instance administrator must appoint another. Sole owners need another owner or a scheduled organization deletion. [Scheduled deletion](/organization/security#delete-an-organization) allows the sole owner to leave, but nobody can then cancel it. |

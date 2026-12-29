@@ -1,161 +1,84 @@
 import { test, expect } from "@playwright/test";
+import { heroTitle } from "../../apps/marketing/src/components/landing/content";
 
 // Lictory is self-hosted: calls to action lead to the laptop trial, then to
 // the server installation guide and the source code.
 const tryUrl = "https://docs.lictory.com/self-hosting/try";
 const installUrl = "https://docs.lictory.com/self-hosting/install";
 const repositoryUrl = "https://github.com/chricarp/lictory";
-const heroTitle = "From idea to merged code.";
 
-for (const width of [320, 390]) {
-  test(`mobile landing makes getting started visible and tells the factory story at ${width}px`, async ({
+for (const width of [320, 390, 1440]) {
+  test(`the first screen says what Lictory is and how to start at ${width}px`, async ({
     page,
   }) => {
-    await page.setViewportSize({ width, height: 844 });
+    await page.setViewportSize({ width, height: width < 600 ? 844 : 900 });
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
 
-    const heroRegion = page.getByRole("region", { name: heroTitle });
-    const start = heroRegion.getByRole("link", { name: "Get started" });
-    // Geometry snapshots can race with rendering, even after a visibility check.
-    await expect(async () => {
-      const startBox = await start.boundingBox();
-      expect(startBox).not.toBeNull();
-      expect(startBox!.y + startBox!.height).toBeLessThan(500);
-      expect(startBox!.height).toBeGreaterThanOrEqual(44);
-    }).toPass({ timeout: 30_000 });
-
-    // Each illustration is one described image. Under reduced motion it is a
-    // still of its result, with nothing to replay.
-    const heroScene = heroRegion.getByRole("img", {
-      name: /promotes a customer request.*revision 4.*Priya merges/,
-    });
-    await expect(heroScene).toBeVisible();
+    const hero = page.getByRole("region", { name: heroTitle });
     await expect(
-      heroScene.getByText(/is done\. Delivered revision 4\./),
-    ).toBeVisible();
-    await expect(page.getByRole("button", { name: "Replay" })).toHaveCount(0);
-
-    // The loop names who lets work past each gate.
-    const loop = page.getByRole("list", {
-      name: "The loop from conversation to shipped code",
-    });
-    await expect(loop.getByRole("listitem")).toHaveCount(5);
-    await expect(loop.getByText("Decided by a person:")).toHaveCount(4);
-    await expect(loop.getByText("Evidence:")).toHaveCount(1);
-
-    await expect(
-      heroRegion.getByText(
-        /Work & Spaces.*crew of coding agents.*Factory.*one work item/,
-      ),
+      hero.getByRole("heading", { level: 1, name: heroTitle }),
     ).toBeInViewport();
-    const parts = page.getByRole("list", {
-      name: "Work & Spaces and the Factory",
-    });
-    await expect(parts.getByRole("heading", { level: 3 })).toHaveText([
-      "Work & Spaces",
-      "Factory",
-    ]);
-    await expect(
-      page
-        .getByRole("list", { name: "On the same work item" })
-        .getByRole("heading", { level: 3 }),
-    ).toHaveText(["Channels", "Code", "Lictory Intelligence"]);
+    const start = hero.getByRole("link", { name: "Try Lictory" });
+    await expect(start).toBeInViewport({ ratio: 1 });
+    await expect(start).toHaveAttribute("href", tryUrl);
 
-    // Agents with a job: each card names its role, its owner, what starts
-    // its work and how its last run went.
-    const jobs = page.getByRole("list", { name: "Agents at work" });
-    await expect(jobs.getByRole("heading", { level: 3 })).toHaveText([
-      "Analyst",
-      "Issue triager",
-      "On-call",
-      "Developer",
-    ]);
-    const analyst = jobs.getByRole("listitem").filter({ hasText: "Analyst" });
-    await expect(analyst).toContainText("via Maya Chen");
-    await expect(analyst).toContainText("Weekdays at 09:00");
-    await expect(
-      jobs.getByText("Last run: Waiting on Theo to approve a tool call"),
-    ).toBeVisible();
-    const jobsBox = await jobs.boundingBox();
-    expect(jobsBox!.x + jobsBox!.width).toBeLessThanOrEqual(width);
-
-    const review = page.getByRole("img", {
-      name: /blocking question.*revision 13/,
-    });
-    await review.scrollIntoViewIfNeeded();
-    await expect(
-      review.getByText("Retries reuse the transaction ID."),
-    ).toBeVisible();
-    const reviewBox = await review.boundingBox();
-    expect(reviewBox!.x).toBeGreaterThanOrEqual(0);
-    expect(reviewBox!.x + reviewBox!.width).toBeLessThanOrEqual(width);
-
-    // Phones get a crop of the Workspace they can read, and one theme's picture.
-    const workspace = page.getByRole("img", { name: /^The Workspace/ });
-    await expect(workspace).toHaveCount(1);
-    await workspace.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() =>
-        workspace.evaluate((image: HTMLImageElement) =>
-          image.naturalWidth > 0 ? new URL(image.currentSrc).pathname : "",
-        ),
-      )
-      .toBe("/pictures/workspace-phone.webp");
-    await expect(
-      page.getByRole("list", { name: "Ways of working" }).getByRole("listitem"),
-    ).toHaveCount(4);
-    await expect(page.getByRole("img", { name: /same history/ })).toBeVisible();
-
-    // The rules agents work under are listed once, not hidden behind a
-    // disclosure.
-    await expect(
-      page.getByRole("term").filter({ hasText: "Text is never permission" }),
-    ).toBeVisible();
-
-    // Phones compare with the tool stack as cards, not a wide table.
-    const comparison = page.getByRole("list", {
-      name: "What a team needs, in a typical tool stack and in Lictory",
-    });
-    await expect(comparison.getByText("Run agents")).toBeVisible();
-    await expect(page.getByRole("table")).toBeHidden();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(width);
-
-    await expect(start).toHaveAttribute("href", tryUrl);
   });
 }
 
-test("desktop landing shows the stack comparison and plays the hero story", async ({
+test("the page follows one work item, then says how to start", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
-
-  const table = page.getByRole("table", {
-    name: "What a team needs, in a typical tool stack and in Lictory",
-  });
-  await expect(table).toBeVisible();
+  // Each moment's picture names the item and where it stands.
   await expect(
-    table.getByRole("rowheader", { name: "Run agents" }),
-  ).toBeVisible();
+    page.locator("#story").getByRole("img", { name: /^BIL-42, / }),
+  ).toHaveCount(5);
 
-  // The hero plays its story once, ends on the merge, and Replay tells it again.
-  const heroScene = page.getByRole("img", { name: /promotes a customer/ });
-  const state = (text: string) =>
-    heroScene.locator(".ss-states__item[data-on]", {
-      hasText: new RegExp(`^${text}$`),
-    });
-  await expect(state("Open")).toHaveCount(1);
-  await expect(state("Merged").first()).toBeVisible({ timeout: 25_000 });
-  await expect(heroScene.getByText(/Delivered revision 4/)).toBeVisible();
+  const banner = page.getByRole("banner");
+  await expect(
+    banner.getByRole("link", { name: "Try Lictory" }),
+  ).toHaveAttribute("href", tryUrl);
+  await expect(banner.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+    "href",
+    repositoryUrl,
+  );
+});
+
+test("the prompt and the commands are copied with the keyboard", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/");
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  const status = page.getByRole("status").filter({ hasText: "Copied" });
+
   await page
-    .locator(".hero-scene")
-    .getByRole("button", { name: "Replay" })
-    .click();
-  await expect(state("Open")).toHaveCount(1);
-  await expect(state("Merged").first()).toBeVisible({ timeout: 25_000 });
+    .getByRole("region", { name: heroTitle })
+    .getByRole("button", { name: "Copy prompt for your agent" })
+    .press("Enter");
+  await expect(status).toHaveCount(1);
+  expect(await clipboard()).toMatch(
+    /^Read https:\/\/lictory\.com\/agents\.md\./,
+  );
+
+  const setUp = page.locator("#set-up");
+  await setUp
+    .getByRole("button", { name: "Copy trial command" })
+    .press("Enter");
+  await expect.poll(clipboard).toMatch(/^curl .*try\.sh/);
+
+  await setUp.getByText("Install on a server").press("Enter");
+  await expect(
+    setUp.getByRole("button", { name: "Copy installation commands" }),
+  ).toBeVisible();
+  await expect(
+    setUp.getByRole("link", { name: "Installation guide" }),
+  ).toHaveAttribute("href", installUrl);
 });
 
 test("/home permanently redirects to the landing page", async ({
@@ -177,160 +100,42 @@ test("/home permanently redirects to the landing page", async ({
   );
 });
 
-test("calls to action lead to the laptop trial, the server installation and the source code", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  const banner = page.getByRole("banner");
-  await expect(
-    banner.getByRole("link", { name: "Get started" }),
-  ).toHaveAttribute("href", tryUrl);
-  await expect(banner.getByRole("link", { name: "GitHub" })).toHaveAttribute(
-    "href",
-    repositoryUrl,
-  );
-  const hero = page.getByRole("region", {
-    name: heroTitle,
-  });
-  await expect(hero.getByRole("link", { name: "GitHub" })).toHaveAttribute(
-    "href",
-    repositoryUrl,
-  );
-  await expect(
-    hero.getByRole("link", { name: "Install on a server" }),
-  ).toHaveAttribute("href", installUrl);
-});
-
-for (const width of [320, 390, 768, 1280]) {
-  test(`marketing navigation leads to the Factory at ${width}px`, async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width, height: 844 });
-    await page.goto("/");
-    if (width < 960) {
-      const toggle = page.getByRole("button", { name: "Open navigation" });
-      await toggle.click();
-      await expect(
-        page.getByRole("navigation", { name: "Mobile sections" }),
-      ).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(toggle).toBeFocused();
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await toggle.click();
-      await page
-        .getByRole("navigation", { name: "Mobile sections" })
-        .getByRole("link", { name: "Factory", exact: true })
-        .click();
-      await expect(page).toHaveURL(/#factory$/);
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    } else {
-      await page
-        .getByRole("navigation", { name: "Sections", exact: true })
-        .getByRole("link", { name: "Factory", exact: true })
-        .click();
-    }
-    await expect(page.locator("#factory h2")).toBeInViewport();
-    await expect(async () => {
-      const heading = await page.locator("#factory h2").boundingBox();
-      const dock = await page.locator(".header-inner").boundingBox();
-      expect(heading!.y).toBeGreaterThan(dock!.y + dock!.height);
-      expect(dock!.y).toBeGreaterThanOrEqual(0);
-      expect(dock!.y + dock!.height).toBeLessThan(100);
-    }).toPass();
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(width);
-  });
-}
-
-test("persistent navigation tracks reading position and works from a guide", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Sections", exact: true });
-  const mainOffset = await page
-    .locator("main")
-    .evaluate((node) => node.getBoundingClientRect().top + window.scrollY);
-  await page
-    .locator("#self-hosted")
-    .evaluate((node) =>
-      node.scrollIntoView({ block: "start", behavior: "instant" }),
-    );
-  await expect(
-    nav.getByRole("link", { name: "Self-hosted", exact: true }),
-  ).toHaveAttribute("aria-current", "location");
-  await expect(page.getByRole("banner")).toHaveAttribute("data-scrolled");
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: "Get started" }),
-  ).toBeInViewport();
-  expect(
-    await page
-      .locator("main")
-      .evaluate((node) => node.getBoundingClientRect().top + window.scrollY),
-  ).toBe(mainOffset);
-
-  await nav.getByRole("link", { name: "Guides", exact: true }).click();
-  await expect(page).toHaveURL(/\/guides$/);
-  await expect(
-    nav.getByRole("link", { name: "Guides", exact: true }),
-  ).toHaveAttribute("aria-current", "location");
-  await nav.getByRole("link", { name: "How it works", exact: true }).click();
-  await expect(page).toHaveURL(/\/#how-it-works$/);
-  await expect(
-    nav.getByRole("link", { name: "How it works", exact: true }),
-  ).toHaveAttribute("aria-current", "location");
-  await expect(page.locator("#how-it-works-title")).toBeInViewport();
-});
-
-test("mobile navigation dismisses outside, stays closed after resizing and respects reduced motion", async ({
-  page,
-}) => {
+test("the phone menu opens, closes and leads to a guide", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const toggle = page.getByRole("button", { name: "Open navigation" });
-  const menu = page.getByRole("navigation", { name: "Mobile sections" });
-  await toggle.focus();
-  await page.keyboard.press("Enter");
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  await expect(menu).toBeHidden();
+  await toggle.press("Enter");
   await expect(menu).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(
-    menu.getByRole("link", { name: "Product", exact: true }),
-  ).toBeFocused();
+  await expect(menu.getByRole("link", { name: "Product" })).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
   await expect(toggle).toBeFocused();
-  // Closing the menu returns to the page in reading order.
-  await page.keyboard.press("Tab");
-  await expect(
-    page
-      .getByRole("region", {
-        name: heroTitle,
-      })
-      .getByRole("link", { name: "Get started" }),
-  ).toBeFocused();
 
   await toggle.click();
-  await page.mouse.click(4, 400);
+  await page.mouse.click(4, 500);
   await expect(menu).toBeHidden();
+
+  // A wider window has its own navigation: the menu does not come back.
   await toggle.click();
   await page.setViewportSize({ width: 1280, height: 900 });
-  await expect(
-    page.getByRole("navigation", { name: "Sections", exact: true }),
-  ).toBeVisible();
-  // CSS responds before the media-query event. Let the desktop transition
-  // finish dismissing the menu before returning to a phone viewport.
+  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   await expect(page.locator(".mobile-nav > button")).toHaveAttribute(
     "aria-expanded",
     "false",
   );
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(menu).toBeHidden();
-  await expect(page.locator(".header-inner")).toHaveCSS(
-    "transition-duration",
-    "0s",
-  );
-  await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
+
+  await toggle.click();
+  await menu.getByRole("link", { name: "Guides" }).click();
+  await expect(page).toHaveURL(/\/guides$/);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(
+    page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Guides" }),
+  ).toHaveAttribute("aria-current", "true");
 });

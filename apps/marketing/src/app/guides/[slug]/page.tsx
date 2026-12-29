@@ -2,14 +2,16 @@ import { notFound } from "next/navigation";
 
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import {
+  Article,
   Breadcrumbs,
-  LinkCard,
+  LinkList,
+  markdownContents,
   MarketingPage,
   PageHeading,
   Prose,
-  TryLictory,
   Updated,
 } from "@lictory/marketing/components/marketing/page";
+import { ProductView } from "@lictory/marketing/components/marketing/views";
 import { guide as findGuide, guides } from "@lictory/marketing/content/guides";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
 import { absoluteUrl } from "@lictory/marketing/lib/site";
@@ -44,7 +46,7 @@ export default async function GuidePage({
   const path = `/guides/${guide.slug}`;
   const related = guides.filter((other) => other.slug !== guide.slug);
   return (
-    <MarketingPage page="guide">
+    <MarketingPage page="guide" closing="Try it with one task.">
       <Breadcrumbs
         items={[
           { name: "Lictory", href: "/" },
@@ -52,27 +54,27 @@ export default async function GuidePage({
           { name: guide.headline },
         ]}
       />
-      <article>
-        <PageHeading title={guide.headline} lead={guide.description}>
-          <Updated date={guide.updated} />
-        </PageHeading>
-        <Prose className="mt-10">{guide.body}</Prose>
-      </article>
-      <TryLictory page="guide" />
-      <section aria-labelledby="related-title" className="mt-16">
-        <h2 id="related-title" className="text-lg font-medium">
-          More guides
-        </h2>
-        <ul className="mt-4 grid gap-3">
-          {related.map((other) => (
-            <li key={other.slug}>
-              <LinkCard href={`/guides/${other.slug}`} title={other.headline}>
-                {other.description}
-              </LinkCard>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <PageHeading
+        title={guide.headline}
+        lead={guide.answer}
+        picture={<ProductView name={guide.view} />}
+      >
+        <Updated date={guide.updated} />
+      </PageHeading>
+      <Article
+        label={`${guide.headline} contents`}
+        contents={markdownContents(guide.body)}
+      >
+        <Prose>{guide.body}</Prose>
+      </Article>
+      <nav aria-label="More guides">
+        <LinkList
+          links={related.map((other) => ({
+            href: `/guides/${other.slug}`,
+            title: other.headline,
+          }))}
+        />
+      </nav>
       <JsonLd
         data={publicPageStructuredData(path, {
           nodes: [

@@ -1,9 +1,8 @@
 // The `lictory` command-line interface for self-hosted installations
 // (deploy/bin/lictory; the full reference is docs/operations/self-hosting.md).
 //
-// This is the single place the documentation names its commands: every page
-// renders them through <Cli> and <CliReference>. Keep it in step with
-// `lictory help`.
+// Shared snippets for <Cli> and <CliReference>. The complete option tables
+// in self-hosting/commands.mdx are checked against the installed help.
 
 /** Downloads and installs the `lictory` command on the server. */
 export const bootstrap =
@@ -14,6 +13,11 @@ export const commands = {
     usage: "sudo lictory install",
     summary:
       "Install Lictory, step by step: checks the host, asks for the address, services and access policy (or takes flags with --yes), starts the first release and creates the first administrator. Re-running it changes only what you change.",
+  },
+  "install-plan": {
+    usage: "sudo lictory install --plan --json",
+    summary:
+      "Check unattended settings and host requirements without installing. Report missing values and changed setting names.",
   },
   "ai-setup": {
     usage: "sudo lictory ai setup",
@@ -31,7 +35,7 @@ export const commands = {
       "Send synthetic requests through structured output, tool calls and dictation; exits 1 when no model is connected or a check fails.",
   },
   "ai-providers": {
-    usage: "lictory ai providers",
+    usage: "sudo lictory ai providers",
     summary: "List every supported language and dictation provider identifier.",
   },
   "admin-setup": {
@@ -55,17 +59,17 @@ export const commands = {
       "Set a new password for an account and sign it out everywhere; deactivate and reactivate block or restore sign-in.",
   },
   version: {
-    usage: "lictory version [--json]",
+    usage: "sudo lictory version [--json]",
     summary:
       "The release of the host tools and of every environment on the server, with its channel.",
   },
   status: {
-    usage: "lictory status [--json]",
+    usage: "sudo lictory status [--json]",
     summary:
       "Active version, release channel, the health of each service and the access policy.",
   },
   doctor: {
-    usage: "lictory doctor [--json]",
+    usage: "sudo lictory doctor [--json]",
     summary:
       "Check the host, configuration, AI model, DNS, certificates, backups and replication, with what to fix. Sends no alerts.",
   },
@@ -110,19 +114,19 @@ export const commands = {
       "Restore the database from a backup (the newest by default), keeping a copy of the current data; --drill restores into a scratch database. An external database uses its provider's point-in-time recovery.",
   },
   logs: {
-    usage: "lictory logs [service] [-f] [--tail N] [--since 2h]",
+    usage: "sudo lictory logs [service] [-f] [--tail N] [--since 2h]",
     summary:
       "Logs of every service, or of one (proxy, api, worker, collaboration, zero-cache, and postgres unless the database is external).",
   },
   "support-bundle": {
     usage: "sudo lictory support-bundle [--since 24h]",
     summary:
-      "One archive for a bug report: versions, status, doctor, settings and recent logs, without secrets, email addresses and tokens.",
+      "Collect a redacted diagnostic archive. Inspect logs for private data before sharing.",
   },
   uninstall: {
     usage: "sudo lictory uninstall [--purge]",
     summary:
-      "Stop an environment and remove its containers and timers, keeping data and settings; --purge deletes it for good after a final off-server backup and a typed confirmation.",
+      "Stop services and timers. Use --purge only to delete local data and settings permanently.",
   },
   "registry-login": {
     usage: "sudo lictory registry-login --username <user>",

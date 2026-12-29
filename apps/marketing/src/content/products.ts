@@ -10,6 +10,7 @@
 export type ProductId =
   | "lictory"
   | "jira"
+  | "linear"
   | "plane"
   | "openproject"
   | "taiga"
@@ -38,6 +39,8 @@ export type ProductProfile = {
   hostingShort: string;
   /** How it is charged for, without prices that change often. */
   pricing: string;
+  /** The price in a few words, for overview tables. */
+  pricingShort: string;
   /** How it is installed on your own servers, in a few words. */
   selfHosting?: string;
   /** Whether and how it imports existing Jira projects, in a few words. */
@@ -63,6 +66,7 @@ export const products: Record<ProductId, ProductProfile> = {
       "Free. You pay for your server, any machines for agents and your model provider, or run the model on your own hardware.",
     selfHosting: "Docker Compose on one Linux server",
     jiraImport: "No importer",
+    pricingShort: "Free",
     sources: [
       {
         label: "Source code and license",
@@ -92,6 +96,7 @@ export const products: Record<ProductId, ProductProfile> = {
     pricing:
       "Cloud: free for up to 10 users; Standard, Premium and Enterprise are priced per user, monthly or annually. Data Center: annual subscriptions by user tier.",
     selfHosting: "Data Center, until 28 March 2029",
+    pricingShort: "Free up to 10 users, then per user",
     sources: [
       {
         label: "Pricing",
@@ -116,6 +121,35 @@ export const products: Record<ProductId, ProductProfile> = {
     ],
     reviewed: "2026-11-08",
   },
+  linear: {
+    id: "linear",
+    name: "Linear",
+    website: "https://linear.app",
+    license: "Commercial, under Linear’s Terms of Service.",
+    licenseShort: "Commercial",
+    hosting: "Hosted by Linear, with a choice of data region.",
+    hostingShort: "Cloud",
+    pricing:
+      "Free for 2 teams and 250 issues; Basic, Business and Enterprise are priced per user. Its cloud coding agent is charged by usage.",
+    pricingShort: "Free tier, then per user",
+    sources: [
+      { label: "Pricing", url: "https://linear.app/pricing" },
+      { label: "Documents", url: "https://linear.app/docs/documents" },
+      {
+        label: "Issue comments",
+        url: "https://linear.app/docs/comment-on-issues",
+      },
+      { label: "Code reviews", url: "https://linear.app/docs/reviews" },
+      {
+        label: "Cloud coding agent",
+        url: "https://linear.app/docs/linear-cloud-coding-agent",
+      },
+      { label: "Workbench", url: "https://linear.app/docs/workbench" },
+      { label: "Cycles", url: "https://linear.app/docs/use-cycles" },
+      { label: "Insights", url: "https://linear.app/docs/insights" },
+    ],
+    reviewed: "2026-12-28",
+  },
   plane: {
     id: "plane",
     name: "Plane",
@@ -130,6 +164,7 @@ export const products: Record<ProductId, ProductProfile> = {
     jiraImport: "Cloud and Commercial Edition only",
     pricing:
       "The Community Edition is free to self-host with no user limit. Plane Cloud has a free plan for up to 12 users; Pro and Business are priced per user per month, Enterprise Grid on request.",
+    pricingShort: "Free to self-host; cloud per user",
     sources: [
       { label: "Open source editions", url: "https://plane.so/open-source" },
       { label: "Pricing", url: "https://plane.so/pricing" },
@@ -163,6 +198,7 @@ export const products: Record<ProductId, ProductProfile> = {
     jiraImport: "Beta, Jira Data Center only",
     pricing:
       "The Community edition is free. Enterprise plans are priced per user per month with a minimum number of users, in the cloud or on-premises; Corporate is on request.",
+    pricingShort: "Community free; Enterprise per user",
     sources: [
       { label: "Pricing", url: "https://www.openproject.org/pricing/" },
       {
@@ -196,6 +232,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Cloud or self-hosted",
     pricing:
       "Self-hosting is free. Taiga Cloud has a free plan and paid plans with a flat monthly or annual fee, not a per-user price.",
+    pricingShort: "Free to self-host; cloud at a flat fee",
     sources: [
       { label: "Features", url: "https://taiga.io/" },
       {
@@ -229,6 +266,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Cloud or self-hosted",
     pricing:
       "Pricing on request, with Creator, Stakeholder, Reviewer and Test Runner licenses. Free trial.",
+    pricingShort: "On request",
     sources: [
       {
         label: "Jama Connect",
@@ -259,6 +297,7 @@ export const products: Record<ProductId, ProductProfile> = {
       "Web-based. IBM offers its Engineering Lifecycle Management suite as SaaS or with on-premises licenses; classic IBM DOORS is also available.",
     hostingShort: "Cloud or on-premises",
     pricing: "Contact IBM for pricing.",
+    pricingShort: "On request",
     sources: [
       {
         label: "IBM Engineering Requirements Management",
@@ -285,6 +324,7 @@ export const products: Record<ProductId, ProductProfile> = {
       "Polarion ALM on-premises, or Polarion X in the cloud, managed by Siemens.",
     hostingShort: "Cloud or on-premises",
     pricing: "Contact Siemens sales.",
+    pricingShort: "On request",
     sources: [
       {
         label: "Polarion",
@@ -308,6 +348,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Inside Azure DevOps",
     pricing:
       "Annual named-user plans priced in a tailored proposal; reviewers and approvers need no paid seat. Free trial.",
+    pricingShort: "Tailored proposal, per named user",
     sources: [
       { label: "Product", url: "https://www.modernrequirements.com/" },
       {
@@ -332,6 +373,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Desktop and web app",
     pricing:
       "A free plan limited to one document; paid annual subscriptions per user (Pro, Team) or per floating client (Enterprise).",
+    pricingShort: "Free for one document, then per user",
     sources: [
       { label: "Product", url: "https://www.reqview.com/" },
       { label: "Pricing", url: "https://www.reqview.com/pricing/" },
@@ -351,6 +393,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Cloud; Data Center ends 2029",
     pricing:
       "Free for up to 10 users; paid plans are priced per user. Jira is licensed separately.",
+    pricingShort: "Free up to 10 users, then per user",
     sources: [
       {
         label: "Product requirements template",
@@ -379,6 +422,7 @@ export const products: Record<ProductId, ProductProfile> = {
     hostingShort: "Cloud",
     pricing:
       "Free plan with 90 days of message history; Pro, Business+ and Enterprise+ are priced per user per month. Jira is licensed separately.",
+    pricingShort: "Free plan, then per user",
     sources: [
       { label: "Pricing", url: "https://slack.com/pricing" },
       {
@@ -406,6 +450,7 @@ export const products: Record<ProductId, ProductProfile> = {
       "A Python command-line tool; each requirement is a YAML file in your own version control.",
     hostingShort: "Command line, in your repository",
     pricing: "Free.",
+    pricingShort: "Free",
     sources: [
       {
         label: "Repository and license",
@@ -428,6 +473,7 @@ export const products: Record<ProductId, ProductProfile> = {
       "A Python tool that exports static HTML or runs a local web server; requirements are text files in your repository.",
     hostingShort: "Command line, in your repository",
     pricing: "Free.",
+    pricingShort: "Free",
     sources: [
       {
         label: "Repository and license",

@@ -1,16 +1,4 @@
 {
   "title": "Spaces",
-  "pages": [
-    "index",
-    "create",
-    "pages",
-    "templates",
-    "editing",
-    "blocks",
-    "publishing",
-    "history",
-    "branches",
-    "comments",
-    "access"
-  ]
+  "pages": ["index", "editing", "branches"]
 }

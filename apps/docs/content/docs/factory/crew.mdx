@@ -1,149 +1,94 @@
 ---
 title: Agents working together
-description: Choose a lead and a crew, follow each agent, and compare their solutions on one task.
+description: Let several agents share, compare or review one task, and still get one change to review.
 ---
 
-Suppose product search takes two seconds. You could ask one agent to fix it,
-split indexing and testing between two agents, or ask several to try different
-approaches. In each case you get one task and one final change to review.
+![Three agents on one task: Forge handed a check to Reviewer and tests to Tester; each has its state and Stop](/screenshots/detail-crew.webp)
 
 ## Choose how they work
 
-In **New task** or on **Home**, pick the agent that will lead. Open **How**.
+In a new task, pick the agent that leads and open **How**.
 
-| Way                            | What happens                                                                                                     |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| **One agent**                  | The lead works alone.                                                                                            |
-| **With its crew**              | The lead hands out parts of the task and puts the work together.                                                 |
-| **Several try, the best wins** | Agents try the whole task in separate working copies. The lead checks the results and explains its choice.       |
-| **Build, then review**         | The lead builds. Other agents review the changes. The lead fixes findings and asks again for up to three rounds. |
+| Way                            | What happens                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| **One agent**                  | The lead works alone.                                                            |
+| **With its crew**              | The lead hands out parts and puts the work together.                             |
+| **Several try, the best wins** | Each agent does the whole task in its own copy. The lead picks one and says why. |
+| **Build, then review**         | The lead builds, the others review, the lead fixes. Up to three rounds.          |
 
-Choose **Add to crew**, or type `@` in the task and start typing a name.
-Pick an agent or a model and coding tool. The list shows what you can use
-now. For a coding plan, enter the name of a model the plan supports. A model you add this way works on
-the lead’s budget without creating an agent. In the task it is called by what
-it does, such as **Second solution** or **Reviewer**. Remove a member with the cross
-beside its name. You can add up to eight members. Comparing and reviewing
-each need at least one other member.
+In each way, one change returns to you:
 
-Under **Agents**, open an agent and edit **Crew** to set its usual way of
-working and order its members. Your last choice for that lead is remembered
-in this browser. Check the names before you start.
+```mermaid
+flowchart TD
+  T(Your task) --> L[Lead agent]
+  L --> A[Crew agent]
+  L --> B[Crew agent]
+  A --> R[Lead joins, picks or fixes]
+  B --> R
+  R --> C{{You review one change}}
+```
 
-## Follow one agent
+Choose **Add to crew**, or type `@` in the task, and pick an agent or a model. A
+crew has up to 8 members besides the lead. Set an agent's usual crew on its page,
+under **Crew**.
 
-In **Activity**, select a name in **Crew** or open a handoff in the lead’s
-conversation. Use the up and down arrows while a name has focus. On a
-phone, tap the agent count to open the list.
+- A model you add works on the lead's budget; an agent uses its own.
+- The crew shares one machine slot, one time limit and one workspace.
+- With a personal plan or connection, one person must own the whole crew.
+- A read-only agent cannot join a task that writes.
 
-The message field names who will receive your words. If a coding tool
-started a subagent, send instructions through its parent. Questions name
-who asked. Answer in the request itself so the answer goes to the right
-place. Other agents can keep working while one waits.
+## Follow and stop them
 
-![Activity of a task: Forge handed parts to Reviewer and Tester; the Crew list on the right shows the three agents at work, each with its model and Stop](/screenshots/factory-crew.webp)
+In **Activity**, select a name under **Crew** to read and write to that agent.
+**Stop** beside a name interrupts that agent. **Stop all** ends the task for
+everyone.
 
-**Stop** beside a name interrupts that agent’s work when the tool allows it.
-**Stop all** by the task title ends the session for everyone after you confirm.
-The requester and the lead’s owner can guide a session. A personal connection
-can limit who may do so.
+## Compare solutions
 
-## Compare the results
+Open **Changes → Solutions** to see each agent's files, checks, time and cost.
+**In this task** marks the one in the pull request. To take another, choose
+**Use this one**, then **Ask the lead**. The lead brings it in and runs the
+checks again; review the result before you merge.
 
-When several agents have saved separate changes, open **Changes → Solutions**.
-The lead’s own version is in the list, and **In this task** marks the solution
-that is in the task’s change now. Select a name to read its changes and checks.
-**Price unknown** means the model’s cost was unavailable. The lead’s choice and reason appear when it reports them.
+![Two solutions of one task, each with its changed files, checks, time and cost; the first is marked In this task](/screenshots/detail-solutions.webp)
 
-![Two solutions of one task under Changes: each with its agent, model, changed files, checks, time and cost; the first is marked In this task, and its change is open below](/screenshots/factory-solutions.webp)
+## Split work over several machines
 
-The pictures use sample data. Times and costs in them are not typical of a model.
+A crew shares one machine. To let a lead start separate tasks, open its page and
+turn on **May start tasks for other agents**. Only its owner can, for an agent on
+a machine with write access. Then ask the lead to split the work.
 
-To ask for a different solution, select **Use this one** and confirm with
-**Ask the lead**. If the task finished, this starts a follow-up session.
-The lead integrates the solution and runs checks again on the final branch.
-Review that change before merging. Until then you can choose another solution,
-or go back to one you chose before.
+Each task becomes a sub-item with its own branch, machine slot and budget. They
+are listed under **Tasks** in the lead's **Activity**. The lead gives up its
+machine while it waits, then joins the results. **Not merged** marks a task whose
+branch is not in the final change.
 
-## Start tasks on separate machines
+When you stop the lead, its open tasks stop too, unless you clear that option.
 
-A crew works inside one session. For work that benefits from separate
-machines, open the lead under **Agents** and turn on **May start tasks for
-other agents** under **Crew**. The owner can do this for a machine agent
-with write access. Turn it off to prevent new tasks.
+An administrator sets **Task limits** in **Organization settings → Spend and
+budgets**. They count for one lead and everything below it:
 
-Ask the lead to split the work, for example “Have Builder index product
-names and Tester check the order of tied results in separate tasks.”
-Each task gets a sub-item in the same project, a branch and a session.
-Each running task uses a machine slot and its agent’s model budget.
+| Limit                     | Default |
+| ------------------------- | ------: |
+| **Tasks in total**        |      20 |
+| **Open at once**          |      10 |
+| **Levels below the lead** |       2 |
+| **Waits for results**     |      30 |
+| **Minutes of work**       |   1,440 |
 
-In **Activity**, look under **Tasks** for the agent, machine, branch and
-result. On a phone, tap the task count. Open a task to read its conversation
-or give instructions. Follow **Part of** to return to the lead.
-
-**Waiting for tasks** means the lead has saved its work and released its
-machine. The other tasks can keep running. The lead resumes after one or
-all finish, or when the wait expires. If a task fails, open it to see why.
-The lead usually brings the branches it chooses into one pull request.
-A finished session doesn’t mark the sub-item Done.
-
-When you stop the lead, the confirmation includes its open tasks by
-default. Clear that checkbox to let them keep running independently.
-If the lead finishes or fails while tasks are still open, choose **Stop
-tasks** in **Activity** to end those tasks. The lead’s result stays as it is.
-
-**Not merged** means the lead’s final change didn’t include that task’s
-branch. Open the task to inspect its work before deciding what to keep.
-
-### Set limits for new tasks
-
-Administrators can change **Task limits** in **Organization settings →
-Spend and budgets**. Each new lead and all its descendants share the limits
-in effect when the lead starts. Existing work keeps its limits.
-
-| Limit                 | Default | What counts                                                                              |
-| --------------------- | ------: | ---------------------------------------------------------------------------------------- |
-| Tasks in total        |      20 | Every task started below the lead, even after it ends. Set to 0 to prevent new tasks.    |
-| Open at once          |      10 | Queued, starting, running and waiting tasks below the lead.                              |
-| Levels below the lead |       2 | The lead starts tasks and those agents can start their own. Set to 1 for the lead alone. |
-| Waits for results     |      30 | How many times agents can release a machine to wait for tasks.                           |
-| Minutes of work       |   1,440 | Combined working time on all machines, including the lead and retries.                   |
-
-Choose **Save limits** to apply changes. To return to the original values,
-choose **Restore defaults**, then **Save limits**.
+Set **Tasks in total** to 0 to forbid separate tasks. New limits count for new
+leads.
 
 ## Open the live workspace
 
-Open **Workspace** while the task runs on a machine to follow the conversation
-and see its files and changes as they are there. Choose **Open in its own tab**
-for more room. In the desktop app it is **Open full size**, and Back returns to
-the task. On a phone it is one column.
+**Workspace** shows the conversation, files and changes as they are on the
+machine. These people can open it and write to the agent, if they can see the
+project: its members, the person who started the task, the agent's owner and
+administrators. When the agent uses a [personal connection](/factory/models),
+only that connection's owner can. A review by an agent has no **Workspace**.
 
-![The Workspace tab of a task: Forge's conversation on the left, the two files it changed on the right, with Keep open for an hour and Open full size above](/screenshots/factory-workspace.webp)
+A person who steers an agent does not count as its independent reviewer.
 
-Every member of the task’s project can open it and write to the agent, and so
-can organization administrators. What someone writes is on record under their
-name, and whoever steered an agent does not count as its reviewer. Tasks
-without a project open for the person who started them, the agent’s owner and
-administrators.
-
-The terminal needs [terminal access](/organization/members#terminal-access),
-because a terminal can do whatever the agent can.
-
-Choose **Keep open for an hour** before the agent finishes if you need more
-time. Choose **Close when the agent finishes** to undo that request.
-
-The workspace is built on [T3 Code](https://github.com/pingdotgg/t3code), an
-open source app for coding agents. You don't need to install it.
-
-## Access and cost
-
-Each agent uses its own model access and budget. A personal plan or
-connection requires the same owner for the whole crew. A read-only agent
-cannot join work that writes. Members of the same crew share the machine slot, time
-limit and workspace access of the session. Running several models can cost
-more even when they finish sooner.
-
-If a member cannot run on the machine, **Activity** says why. If comparison
-or review has no other available agent, work waits. Check the machine’s
-coding tools, [model sign-ins](/factory/models) and [budgets](/factory/spend).
+The terminal can do whatever the agent can, so it needs **terminal access**
+([members](/organization)). Choose **Keep open for an hour** before the agent
+finishes if you need more time.

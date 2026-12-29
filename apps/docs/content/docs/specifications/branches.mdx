@@ -1,281 +1,71 @@
 ---
-title: Proposed changes
-description: Propose a change to a specification, ask the right disciplines to review the exact result, resolve conflicts and apply it as a new revision.
+title: Change a ready specification
+description: Propose a change, get the exact result approved, and apply it as the next revision.
 ---
 
-A **proposed change** is a separate draft of one specification: you and the
-collaborators you invite edit it while the current revision stays as it is.
-Save **versions** as you go, then **send it for review**. Once the required
-reviewers approve the exact result, someone who can edit specifications
-**applies** it as the specification's next revision.
+![The review "Add chargeback as a reason code": Waiting to apply, with Engineering and QA approval pending, no blocking discussions, no conflicts, and Apply change disabled](/screenshots/detail-apply-change.webp)
 
-The behavior is Git-inspired (a proposed change is a branch, a version a
-commit, its review a pull request, applying it a merge), but you never need
-those words.
+Once a specification has been ready, nobody edits it directly. You edit a copy while the current revision stays in use. Reviewers approve the result, and a person applies it as the next revision.
 
-![A proposed change on PAY-7, “Add chargeback as a reason code”: the Lictory Intelligence review passed, applying waits on the QA and Engineering approvals, no blocking discussions and no conflicts, the required reviewers Pending, and Apply change disabled](/screenshots/work-pull-request.webp)
+```mermaid
+flowchart TD
+  R4[Revision 4] --> C[Your change]
+  R4 --> K[Revision 4 in use]
+  C --> A{{Reviewers approve}}
+  A --> M{{Person applies}}
+  M --> R5[Revision 5]
+  K --> R5
+```
 
-## When to use it
+1. Open **Proposed changes** below the specification.
+2. Enter a **Name of the change** and choose **Start change**.
+3. Edit the text, say **What changed?** and choose **Save version**.
+4. Choose **Send for review**, and write why the change is needed.
+5. When the reviewers have approved, choose **Apply change**.
 
-- **The specification is ready.** It is then protected, and every change is
-  proposed and reviewed.
-- **You want a change looked at before it lands**, even while the
-  specification is still open for direct editing.
-- **You want to propose a breakdown** into child items: it is reviewed with
-  the specification. See [break down a
-  specification](/delivery/breakdown).
+You can also propose changes to a specification that is not ready yet. For a few words, [suggest](/specifications/discussions#suggest-a-change) them instead.
 
-### A protected specification
+## Who can do what
 
-While a specification takes shape, people whose discipline can edit
-specifications change it directly in its
-[live draft](/specifications/live-drafts). The first time it becomes
-[ready](/review/readiness), it is **protected** for good, even if it later
-stops being ready: the item shows **Protected** next to the current revision,
-and direct edits are refused.
+| Action                                     | Who                                                                  |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| Start or read a change                     | Anyone who can open the item                                         |
+| Edit it, save versions, send it for review | Its author and invited collaborators                                 |
+| Approve it                                 | Members of the required disciplines who did not save a version of it |
+| Apply it                                   | A discipline with **Edit specifications**                            |
+| Delete it or withdraw its review           | Its author, or a discipline with **Edit specifications**             |
 
-## Start a change
+If you are the organization's only member, you may approve your own change.
 
-Below the specification, a box shows the current revision and **Proposed
-changes** with the number in review, and lists the changes in review and
-your own (_Your change · continue editing_).
+## What reviewers approve
 
-<Steps>
-<Step>
+The required reviews of the current revision are copied to the change. An approval covers the whole specification as it will read afterwards, so it carries over to the new revision.
 
-### Open Proposed changes
+A new version of the change, or a new revision of the specification, asks reviewers again if the result differs.
 
-![Proposed changes of PAY-7: Start a change with a name and Start from the current specification, the reviews list, and the changes](/screenshots/work-branches.webp)
+## What blocks applying
 
-It lists the reviews (open and applied) and every change, with its author,
-collaborators and how many saved versions are not in the specification
-yet.
+| You see                                  | Do this                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| _This review is a draft._                | Choose **Ready for review**                                                              |
+| _Request at least one required review._  | Add a discipline under **Reviewers**                                                     |
+| _Engineering approval is pending_        | A member of Engineering approves this version                                            |
+| _A reviewer requested changes._          | Save a fix, then ask them to approve                                                     |
+| _Blocking discussions remain open._      | Resolve them in **Conversation**                                                         |
+| _This change conflicts with newer text._ | Choose **Resolve conflicts**, pick or merge each text, and save. Reviewers approve again |
+| _This change has nothing left to apply._ | The specification already says it. Withdraw the review                                   |
 
-</Step>
-<Step>
+A project can also require a [Lictory Intelligence review](/ai/reviews).
 
-### Name it
+**Withdraw from review** keeps the change, so you can send it again. **Delete change** cannot be undone, and a change in review must be withdrawn first.
 
-Under **Start a change**, enter a **Name of the change** (for example
-`clarify-timeout`) and choose **Start from**: the current specification, or
-another change. Names use letters, numbers, `-`, `_`, `.` and `/`, up to 80
-characters.
+## Compare revisions
 
-</Step>
-<Step>
+Every saved text is a revision that never changes. Choose **Compare revisions** in the item header.
 
-### Start change
+![Revision 2 of PAY-2 compared with revision 1: the edited list before and after, with the changed words marked](/screenshots/detail-word-diff.webp)
 
-**Start change** opens its editor.
-
-</Step>
-</Steps>
-
-Two shortcuts start a change for you:
-
-- **Suggest a change** on selected text that has formatting, and **Larger
-  change** in the suggestion composer, start a change named `suggestion` and
-  open its editor with that text selected. A plain passage is [suggested
-  beside the text](/specifications/suggestions) instead.
-- **Propose breakdown** opens your `breakdown` change, or starts one, at the
-  breakdown editor.
-
-Anyone who can open the item can start a change and read every change.
-Nobody is asked to review until you send it for review.
-
-## Edit and save versions
-
-![The chargeback-reason change of the protected PAY-7 specification: the steps Edit, Save a version, Send for review and Review & apply, the shared editor, the save box, collaborators and the open review](/screenshots/work-branch.webp)
-
-The change's steps are **Edit**, **Save a version**, **Send for review**,
-**Review & apply**. Its tabs are **Document** (the editor), **New edits**
-(your edits since the last saved version) and **Versions**.
-
-The change has its own live draft, saved as you type and shared with its
-collaborators ([live drafts](/specifications/live-drafts)). The specification
-is not affected.
-
-When the change is ready to be looked at, save a version:
-
-1. In the save box (**Save a version of** _name_), say **What changed?** and
-   why (required).
-2. Choose **Save version**: an immutable snapshot with your name and words.
-
-**Discard changes** throws away edits not in a version yet and restarts the
-draft from the last saved version.
-
-### Collaborators
-
-A change belongs to its author, who invites people with **Invite
-collaborator…** and removes them with **Remove** (the author cannot be
-removed). Collaborators edit, save versions, bring in newer text and send the
-change for review. Anyone else reads it (_You're viewing someone else's
-proposed change._) and can ask the author for an invitation.
-
-## Send for review
-
-**Send for review** proposes what the change has saved. It is unavailable
-while you have edits not in a version: save or discard them first.
-
-1. Choose what to **Apply to**: the current specification by default, or
-   another change. The form says whether it _Applies cleanly_ or has
-   _Conflicts with newer text_, which you resolve after sending.
-2. Enter a **Title** and a **Description** (required): why the change is
-   needed and what reviewers should focus on. **Preview the change** shows the
-   diff.
-3. Choose **Send for review**, or **Save as draft** to share it before anyone
-   can approve it. A draft becomes reviewable with **Ready for review**;
-   **Convert to draft** takes it back.
-
-When the change applies to the specification, the current revision's
-required reviews are copied onto it. Add more with **Add a reviewing
-discipline…** and **Request** (always required). The review's author and the
-change's collaborators manage it: they mark it as a draft or ready, resolve
-its conflicts and, when their discipline can request reviews, add reviewers.
-
-New versions of the change join its open review automatically and ask
-reviewers to approve again.
-
-## Review a proposed change
-
-The review has four tabs:
-
-- **Conversation**: the description, the proposed breakdown and its
-  discussions.
-- **Versions**: what it brings in.
-- **Checks**: the [automated checks](/ai/reviews) that ran on it.
-- **Changes**: the resulting title and the changes, word by word, against the
-  current specification (the same view as [comparing
-  revisions](/specifications/history)), with the breakdown below.
-
-Under **Reviewers**, each requested discipline shows **Required**, who may
-decide (_Any Engineering member_ or one person) and its state: **Pending**,
-**Approved**, **Changes requested** or **Review required again**. A member of
-the discipline decides with **Approve** or **Request changes**, and can
-**Revoke** that decision.
-
-### Approvals bind to the result
-
-An approval records the exact result the reviewer inspected: the resulting
-title, content and breakdown. It approves the whole specification as it reads
-once the change applies, not only the change, so applying records that
-discipline's approval of the new revision (_Counts as Engineering's approval
-of revision 4._ beside **Approve**). A new version of the change, or a new
-revision of the specification, asks reviewers again; a change that leaves the
-result identical keeps the approval.
-
-People who saved versions of the change cannot approve it (_Contributors
-cannot approve their own changes._) unless they are the organization's only
-member; another member of the discipline approves instead.
-
-### Discuss a change
-
-Discussions on a review belong to it, not to the specification's panel, and
-attach to the change's latest version. Start one in **Conversation**, or with
-**Discuss this change** in **Changes**. Tick **Blocks applying** for what must
-be settled before the change applies.
-
-## Apply
-
-The requirements box lists everything still in the way, and says **Applying
-is blocked** (a requirement fails), **Waiting to apply** (nothing fails, but
-a review or check has yet to come) or **Ready to apply**. A breakdown says
-the same with **Create the items** (**Waiting to create the items**, **Ready
-to create the items**):
-
-| Requirement                                    | What to do                                                  |
-| ---------------------------------------------- | ----------------------------------------------------------- |
-| _This review is a draft._                      | Choose **Ready for review**                                 |
-| _Request at least one required review._        | Request a reviewing discipline                              |
-| _Engineering approval is pending_ (or _stale_) | The discipline approves this exact result                   |
-| _A reviewer requested changes._                | Save a fix; the reviewer approves or revokes their decision |
-| _Blocking discussions remain open._            | Resolve the review's blocking discussions                   |
-| _This change conflicts with newer text._       | **Resolve conflicts** (see below)                           |
-| _This change has nothing left to apply._       | The specification already says it all; withdraw the review  |
-
-A project may also require a passing Lictory Intelligence review.
-
-Once nothing is in the way, **Apply change** is available to people whose
-discipline can edit specifications (to the specification) or to the other
-change's collaborators (to another change). Applying to the specification:
-
-- creates the next revision of the specification (_Creates revision 5.
-  Approvals carry over._);
-- records every valid approval of the review as an approval of that revision,
-  so nobody approves the same text twice
-  ([approvals](/review/approvals#carried-approvals));
-- creates or changes the child items of a reviewed breakdown;
-- closes the change, unless another open review still uses it.
-
-The item's activity says what each new revision did to the approvals in
-force: which became outdated, or that they carried over because the text was
-unchanged.
-
-Applying to another change adds a version to that change only.
-
-## Conflicts
-
-When both the change and the specification changed since the change started,
-Lictory combines edits that do not overlap. Overlapping edits become
-conflicts, never combined silently; the change cannot be reviewed or applied
-until they are resolved.
-
-1. In the requirements box, choose **Resolve conflicts** (the author and the
-   change's collaborators).
-2. Each conflict shows three columns: **Base** (where both started), your
-   change and the current specification. Choose **Keep mine**, **Keep
-   theirs**, **Keep both**, or **Merge manually** to edit the text. A title
-   conflict offers **Use my title** and **Use their title**; a breakdown
-   changed on both sides asks you to keep one complete breakdown.
-3. Choose **Save the resolution to** _name_. **Keep all my changes** and
-   **Discard my changes** settle every conflict at once.
-
-The resolution is a new version of the change, so reviewers approve the new
-result. If either side moved while you were resolving, Lictory refuses (_The
-change or the specification changed. Inspect the updated result before
-continuing._).
-
-### Bring in newer text
-
-To take in what changed in the specification meanwhile, choose where from
-under **Bring in newer text** and **Compare & update**. Without conflicts it
-adds a version; with conflicts, resolve them as above, then **Save the
-update**.
-
-## Delete
-
-- **Delete change** (its author, or anyone whose discipline can edit
-  specifications) removes it from the workspace. Its versions and activity
-  stay in history. A change in review cannot be deleted: apply it or
-  withdraw it from review first.
-- **Withdraw from review** (its author, or a specification editor) stops a
-  review that has not applied: reviewers are no longer asked and its open
-  discussions are resolved. The change and its versions are kept, to send
-  for review again. An applied review stays on the item as the record of who
-  approved which result.
-
-A deleted change is not restored: start a new one instead.
-
-## Agents and Lictory Intelligence
-
-Litto, Lictory Intelligence and agents connected through
-[MCP](/integrations/agents) use the same proposed changes. Their tools keep
-the Git names (`createBranch`, `createPullRequest`, `mergePullRequest`):
-
-- Lictory Intelligence proposes **corrective changes** from the findings you
-  select in an [item review](/ai/reviews), one per item, and invites you as a
-  collaborator. It never approves or applies.
-- An agent acts with its person's permissions: it starts changes, saves
-  versions and sends them for review, but Lictory refuses it every approval
-  and every apply. The approval is the person's.
-
-## What to watch for
-
-- **Specification changes and page pull requests differ.** A specification's
-  reviewers are disciplines and contributors may approve when they are the only
-  member; pages ask named people with no such exception
-  ([page branches](/spaces/branches)).
-- **Only saved versions are reviewed.** Uncommitted edits are never part of a
-  review; keep one concern per change so approvals rarely go stale.
-- **There is no close or reopen.** Convert a review to a draft to pause it, or
-  delete it.
+- **Compare with** picks another revision, or shows one in full.
+- **Since my approval** shows what changed after you approved.
+- **Restore revision** saves the old text as a new revision, and reviewers are asked again. On a protected specification, propose the old text as a change.
+- The page's address links to exactly this comparison.

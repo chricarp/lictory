@@ -5,8 +5,8 @@ test("legal notices are public, linked from the landing footer, and usable on mo
 }) => {
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/");
-  const footer = page.getByRole("navigation", { name: "Footer", exact: true });
-  await footer.getByRole("link", { name: "Privacy Notice" }).click();
+  const legal = page.getByRole("navigation", { name: "Legal", exact: true });
+  await legal.getByRole("link", { name: "Privacy Notice" }).click();
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(
     page.getByRole("heading", { name: "Privacy Notice", exact: true }),
@@ -35,10 +35,7 @@ test("legal notices are public, linked from the landing footer, and usable on mo
     320,
   );
 
-  await page
-    .getByRole("navigation", { name: "Legal footer" })
-    .getByRole("link", { name: "Terms of Use" })
-    .click();
+  await legal.getByRole("link", { name: "Terms of Use" }).click();
   await expect(page).toHaveURL(/\/terms-of-service$/);
   await expect(
     page.getByRole("heading", { name: "Terms of Use", exact: true }),
@@ -63,7 +60,7 @@ for (const path of ["/privacy", "/terms-of-service"]) {
     );
     // Lictory is self-hosted: the header leads to the installation guide.
     await expect(
-      page.getByRole("banner").getByRole("link", { name: "Get started" }),
+      page.getByRole("banner").getByRole("link", { name: "Try Lictory" }),
     ).toHaveAttribute("href", "https://docs.lictory.com/self-hosting/try");
   });
 }

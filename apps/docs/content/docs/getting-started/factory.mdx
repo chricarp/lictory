@@ -1,117 +1,77 @@
 ---
-title: Only the Factory
-description: Give an agent a task on a sample project or in your own repository. Review the change and approve it or send it back.
+title: Your first agent task
+description: Give a coding agent a task, watch it work and merge its change, on a sample project or your own code.
 ---
 
-Use this path when you have work for coding agents and want to stay in charge
-of what they change. In setup, choose **Factory** and leave **Work & Spaces**
-off.
+![The question What should we build? on Home, with a task written in plain words, the agent and the repository below it, and Start](/screenshots/detail-new-task.webp)
 
-You need one [machine](/factory/machines) and one [model](/factory/models). The
-machine can be a Linux server or your own computer with Docker. For the model,
-connect a provider with an API key or sign in to a coding plan on the machine.
+You need to be an organization administrator with the **Factory** turned on,
+and have:
 
-## Try a sample project
+- Docker on your computer, or a Linux server.
+- An API key from a model provider, or a Claude, ChatGPT or Copilot plan.
 
-On **Home**, choose **Try it on a sample project**. Daylight is a small
-walk planner with a failing test. Creating it uses no model time. When you
-choose **Start**, your usual model rates or plan limits apply.
+## Try the sample project
 
-1. Start **Fix the failing test** and watch the agent in **Activity**.
-2. Open **Changes**. Read the diff and the result of the tests your machine ran.
-   If the agent shared a screenshot, you’ll see it here too. Select lines to
-   send feedback or choose **Approve and merge**.
-3. Return to **Home**. Have a second agent review a golden hour reminder, or
-   compare two designs for a daylight meter. Both agents can use the same model.
+Daylight is a small walk planner with a failing test. You need no repository.
+Tasks use your model at your usual rates.
 
-Lictory keeps the approved code, so you can switch machines between tasks.
-If two tasks start together, send the second change back to include the first
-and rerun the tests before approving it.
+1. On **Home**, choose **Try it on a sample project**. The
+   [trial](/self-hosting/try) has already done this and step 2.
+2. On the Daylight card, choose **Connect a machine**. Choose **Show
+   command**, run it, and when the machine is connected choose **Continue
+   set-up**.
+3. Choose **Connect a model** on the card, and again on the page that opens.
+   Select your provider, paste its key and choose **Connect**.
+4. Back on **Home**, choose **Start** beside **Fix the failing test**. The task
+   opens on **Activity**, where you see each step of the agent.
+5. When the task says **Ready for your review**, open **Changes**. Read the diff
+   and the test result.
+6. Choose **Approve and merge**. To ask for something else first, write it below
+   the files and choose **Send back**.
 
-Choose **Connect your own code** when you're ready. **Remove sample** deletes
-Daylight, its tasks, sessions and code. Audit and usage records stay.
+The merge unlocks two more tasks: in one a second agent reviews, in the other
+two agents try different designs. **Remove sample** deletes the code, the tasks
+and their sessions. Usage and audit records stay.
 
 ## Work in your own repository
 
-Use a repository on GitHub, GitLab or Bitbucket.
+**Home** lists the first four steps and checks them off.
 
-<Steps>
-<Step>
+1. **Connect a repository.** Connect GitHub, GitLab or Bitbucket Cloud, add the
+   webhook Lictory shows you, and link the repository to your project
+   ([code hosts](/integrations/code-hosts)).
+2. **Connect a model.** Use a provider key, or choose **Coding plan**. A plan
+   also needs a [sign-in on the machine](/factory/models#use-a-coding-plan).
+3. **Connect a machine.** Choose **This computer (Docker)** or **A Linux
+   server**, then **Show command**. Run it on that machine and leave the dialog
+   open until it says the machine is connected.
+4. **Add an agent.** Keep the **Developer** role, check the coding tool and the
+   model, and choose **Create agent**. The task form opens.
+5. **Write the task** as you would ask a colleague, check the agent and the
+   repository, and choose **Start**:
 
-### Connect a repository
+   > Let customers download their invoices as PDF. Use the layout of the email.
 
-In **Organization settings → Code hosts**, connect your code host, add the
-webhook it shows and link your repository to the project
-([code hosts](/integrations/code-hosts)).
+6. **Follow it** in **Activity**. Write to the agent at any time, and answer
+   what it asks.
+7. **Review it** in **Changes**. Lictory has opened a pull request. Choose
+   **Merge** and confirm, or select lines, say what to change and choose
+   **Send back**: the same agent updates the same pull request.
 
-</Step>
-<Step>
+![A finished task open on Changes: ready to merge with its checks passed, the merge button, and the changed files with their diff](/screenshots/detail-task-review.webp)
 
-### Connect a model
+## If it does not start or merge
 
-Open **Organization settings → Models**. [Connect a provider key or a coding
-plan](/factory/models). A plan also needs a sign-in on the machine that runs
-the coding tool.
+| You see                            | Do this                                                                                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **No machine is online for Forge** | Start Docker or the machine. The task starts by itself.                                                                                        |
+| **Waiting for sign-in**            | In **Organization settings → Models**, choose **Sign in** beside the machine.                                                                  |
+| **Forge failed**                   | Read the reason in **Activity**, then choose **Retry**.                                                                                        |
+| **Work saved but not published**   | Check the connection in **Organization settings → Code hosts**, then choose **Publish again**. The agent does not run again.                   |
+| **Merge** is locked                | The list above the button says what is missing, such as a failed check.                                                                        |
+| **Merge without checks**           | Your code host reported no checks for this commit. Test the change yourself first; the [audit log](/organization/security) records who merged. |
 
-</Step>
-<Step>
-
-### Connect a machine
-
-Open **Machines** and choose **Connect a machine**, for everyone or only for
-you. Run the command it shows on that machine. The machine appears as
-**Ready** ([machines](/factory/machines)).
-
-</Step>
-<Step>
-
-### Add an agent
-
-Choose **Add an agent** on **Home** to start with the **Developer** role.
-Check the coding tool and model, then choose **Create agent**. It acts with your permissions,
-and its work reads **Forge via Ada** ([agents](/factory/agents)).
-
-</Step>
-<Step>
-
-### Give it a task
-
-On **Home**, answer **What should we build?** in your own words, as you would
-ask a colleague:
-
-> Let customers download their invoices as PDF. Use the layout of the email.
-
-Check the agent and the repository below the text and choose **Start**. The
-task opens on **Activity**, where you see what the agent does. Write to it at
-any time.
-
-</Step>
-<Step>
-
-### Approve the change, or send it back
-
-When the agent finishes, Lictory opens a pull request and the task says so. Open
-**Changes** and read it next to what you asked for.
-
-- **Not right yet?** Select the lines, say what to change and send it back. The
-  same agent continues on the same pull request.
-- **Right?** Merge it. The task moves to **Done**.
-
-See [review and send back](/factory#review-the-change).
-
-</Step>
-</Steps>
-
-## What you see
-
-**Home**, **Inbox**, the project's **Tasks**, **Board** and **Changes**,
-**Agents** and **Machines**. Nothing else is in the way: no specifications, no
-readiness checks, no disciplines. Every member can give tasks and review.
-
-## Next
-
-- Let agents take work by themselves: [autonomy](/factory/autonomy).
-- Have an agent review each pull request, or run a task every morning:
-  [responsibilities](/factory/responsibilities).
-- Agree on larger work before anyone builds it: turn on **Work & Spaces** and
-  continue with [both](/getting-started/both).
+Next: [everything you can do with a task](/factory),
+[agents working together](/factory/crew), or
+[agents that start by themselves](/factory/responsibilities).

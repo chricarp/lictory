@@ -1,98 +1,84 @@
 ---
-title: Models
-description: Connect a provider or a coding plan and choose which agents use it.
+title: Models and budgets
+description: Connect a provider key or a coding plan, see what agents spend and limit it.
 ---
 
-Go to **Organization settings → Models → Connect a model**. An administrator
-can connect a provider for the organization. Anyone can add a personal
-connection. Only you can start and guide tasks on your personal connection.
-An administrator can see its name and remove it.
+![Connect a model: a provider key or a coding plan, the provider, the key and who can use it](/screenshots/detail-connect-model.webp)
 
-## Choose the model for Litto and Work & Spaces
+Open **Organization settings → Models** and choose **Connect a model**. An
+administrator connects one for everyone; anyone can add a personal one.
 
-Look for **Provided by this installation**. If available, this model serves
-Litto, reviews, summaries and agents in Lictory by default. Only an instance
-administrator can change it or allow agents on machines to use it.
-
-To use your own provider, connect a shared API key. An organization
-administrator can choose **Use for Litto and Work & Spaces** on that
-connection and select a model. Personal connections and coding plans stay
-with their owner or coding tool. You can switch back to the installation
-model here.
-
-When you turn on Work & Spaces without a model, Lictory opens Models so
-you can choose one. You can still open Factory and Organization settings.
+| Connection           | **Provider key**                              | **Coding plan**                                          |
+| -------------------- | --------------------------------------------- | -------------------------------------------------------- |
+| **What it is**       | An API key, or the address of your own server | A Claude, ChatGPT or Copilot plan you already pay for    |
+| **Who can share it** | The organization                              | ChatGPT only; Claude and Copilot plans are personal      |
+| **Where it lives**   | On the Lictory server, never shown again      | On each machine you sign in, where the agent can read it |
+| **At the same time** | Any number of tasks                           | One task per machine                                     |
+| **Cost**             | In dollars, when the price is known           | **Price unknown**; count tokens                          |
+| **Litto can use it** | Yes, if shared                                | No                                                       |
 
 ## Use a provider key
 
-Choose the provider and paste its key. For a compatible server, choose
-**Your own server** and enter its API address, including the path. Enter a key only if
-the server needs one.
+Select the provider, paste its key and choose **Connect**. For **Your own
+server**, enter the API address with its path. On a private network it needs
+[a server setting](/self-hosting/configuration#private-networks) and a shared key. Lictory asks the model for a one-word
+answer, which the provider may bill. If that fails, nothing is saved.
 
-Give the connection a name you will recognize when choosing an agent's model.
-Choose **Connect**. Lictory asks the provider for its models and a short
-answer, which the provider may bill. If the check fails, correct the key or
-address and try again. A failed check saves nothing.
-
-Under **Models and prices**, you can list specific model IDs instead. Put the
-default first. If a price is missing, enter the input and output prices in US
-dollars per million tokens. A [dollar budget](/factory/spend) holds work with
-an unknown price.
+Under **Models and prices**, list the models to offer, the default first. Enter a
+missing price in US dollars per million tokens: a dollar budget holds work whose
+price is unknown.
 
 ## Use a coding plan
 
-Choose **Coding plan**, select the plan and choose **Add plan**. Some plans
-are personal only. Adding the plan records which tool to use. It still needs
-a sign-in on a [machine](/factory/machines).
+1. In the form, choose **Coding plan**, select the plan and choose **Add plan**.
+2. Under the plan, choose **Sign in** beside a machine and follow the coding
+   tool's instructions.
+3. Repeat for each machine that should use it. **Sign out** affects one machine.
 
-Under the plan, choose **Sign in** beside the machine. Follow the coding
-tool’s instructions in the terminal. Each machine keeps its own login.
-Choose **Refresh** to check its status. One task at a time
-can use that plan on each machine. **Sign out** ends access there and leaves
-other machines alone.
-
-You can also sign in from a terminal on the machine. Copy the command under
-your plan, or use its name in quotes. For example, for a plan named Studio Plus,
-run the following command and follow the prompts.
-
-```sh
-sudo lictory-machine sign-in 'Studio Plus'
-```
-
-Choose **Refresh** under the plan to see the login.
+You can also sign in on the machine itself, with the name you gave the plan:
+`sudo lictory-machine sign-in 'Studio Plus'`.
 
 ## Choose a model for one task
 
-When you give an agent work, open the model beside its name. The list shows
-the models you can use now: those your organization shares and your own
-connections, where a machine that is set up for you has the coding tool for
-them. For a coding plan without a list, enter the model's name.
+Open the model beside the agent when you give it a task. The choice counts for
+that task, also when it is retried. **Agent's default** goes back to the agent's
+own model, which scheduled work always uses.
 
-**Agent's default** keeps the model the agent is set to, and everything works
-as before. If that model is not available, the form says why.
+If a model becomes unavailable, the task waits and says why. Lictory never
+switches to another model by itself.
 
-Your choice counts for this task, also when it is retried or continues on
-another machine. The [budgets](/factory/spend) of the agent and the project
-still apply. If you pick a model that needs another coding tool, a machine
-with that tool does the work.
+## Choose the model for Litto
 
-This browser remembers the last model you picked for each agent, and forgets it
-when it is no longer available. If a model goes away while its task still needs
-it, the task waits and **Activity** says so. Lictory never switches to another
-model by itself.
+Litto, AI reviews, summaries and agents in Lictory share one model. **Provided by
+this installation** is the default when the server's administrator set it up
+([AI providers](/self-hosting/ai-providers)). To use your own, an organization
+administrator chooses **Use for Litto and Work & Spaces** on a shared key.
 
-Work that starts without a person choosing, such as
-[responsibilities](/factory/responsibilities) and mentions, uses the agent's
-default.
+## See what you spend
 
-## Check, replace or remove
+![Spend this month: the total, a bar for each day and the spend of each task](/screenshots/detail-spend.webp)
 
-Choose **Check** to ask the provider for a fresh answer. Choose **Edit**
-to replace a key. The stored key is never shown. If you change the address,
-enter the key again. To pause access, turn off **Allow agents to use this
-connection**. Turn it back on here when you are ready.
+**Organization settings → Spend and budgets** splits spend by purpose, task,
+person, agent, model, project or day. Administrators see everything; others see
+the tasks they started and their own agents. Days and months start at midnight
+UTC.
 
-Before removing a connection, open each [agent](/factory/agents) listed in
-the confirmation and choose a different connection. Removal stops model
-access for tasks still using it. Lictory forgets the key or signs the plan
-out everywhere. Past spend remains in reports.
+## Set a budget
+
+An administrator chooses **Set budget** and limits the organization, a project or
+an agent, per day or per month, in US dollars, tokens or both. All limits that
+cover a task apply to it. For a coding plan, limit tokens: a dollar limit holds
+all its work, because its price is unknown.
+
+At a limit, agents wait and Litto stops until the budget resets or you raise it.
+People keep working. A call already under way can go over the limit.
+
+## Change or remove a connection
+
+- **Check** asks the provider again. **Edit** replaces a key; a new address needs
+  the key again.
+- To pause it, turn off **Allow agents to use this connection**. Its tasks wait.
+- **Remove** deletes the key or signs the plan out everywhere. Its tasks lose the
+  model at once, so give the listed agents another one first. Past spend stays.
+- With a personal connection, only you can start and guide tasks. Administrators
+  see its name and can remove it.

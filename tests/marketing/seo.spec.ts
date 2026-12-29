@@ -41,7 +41,7 @@ test("search engines and AI assistants can discover the public website", async (
   expect(overview).toContain("/guides/definition-of-ready.md)");
   const full = await (await request.get("/llms-full.txt")).text();
   expect(full).toContain("| Approvals bound to a specific revision | Yes |");
-  expect(full).toContain("### Do we have to leave Slack, Jira or GitHub?");
+  expect(full).toContain("### Can we switch gradually?");
   expect(full).toContain("### Lictory vs Jira");
   expect(full).toContain("### Lictory vs Slack + Jira");
   expect(full).toContain("| Run agents |");
@@ -71,6 +71,10 @@ test("guides and comparisons have Markdown versions for AI assistants", async ({
   );
   expect(comparison).toContain("## Frequently asked questions");
   expect((await request.get("/guides.md")).status()).toBe(200);
+  // The index leads an agent to the Markdown of every comparison.
+  expect(await (await request.get("/compare.md")).text()).toMatch(
+    /\]\(https?:\/\/[^/]+\/compare\/jira\.md\)/,
+  );
   expect((await request.get("/compare/unknown.md")).status()).toBe(404);
 
   await page.goto("/guides/definition-of-ready");
@@ -113,20 +117,8 @@ test("the landing page describes itself with structured data", async ({
   )!.mainEntity!;
   for (const { name } of questions)
     await expect(
-      page.getByRole("heading", { name, exact: true }),
+      page.getByRole("main").getByText(name, { exact: true }),
     ).toBeAttached();
-
-  // The stack comparison is in the page for crawlers at every width: the
-  // table on wide screens, the cards on phones.
-  await expect(
-    page.getByRole("rowheader", {
-      name: "Permissions and audit",
-      includeHidden: true,
-    }),
-  ).toBeAttached();
-  await expect(
-    page.locator(".stack-cards").getByText("Permissions and audit"),
-  ).toBeAttached();
 });
 
 test("guides and comparisons are linked, indexable and described", async ({
@@ -134,45 +126,17 @@ test("guides and comparisons are linked, indexable and described", async ({
   request,
 }) => {
   await page.goto("/");
-  // Click only once the landing page has hydrated. A click that arrives
-  // earlier is replayed by React as a client navigation after hydration starts,
-  // and the landing page's server-rendered <head> metadata, which React never
-  // adopted, is left behind: the comparison would show two canonical links.
-  // Crawlers load each page fresh and never see this.
-  // Network silence only suggests hydration; React attaching its fiber to
-  // the link is the boundary this test depends on.
   const footer = page.getByRole("navigation", { name: "Footer", exact: true });
   const link = footer.getByRole("link", { name: "Lictory vs Jira" });
-  await expect
-    .poll(() =>
-      link.evaluate((a) =>
-        Object.keys(a).some((key) => key.startsWith("__reactFiber$")),
-      ),
-    )
-    .toBe(true);
   await link.click();
   await expect(
     page.getByRole("heading", { level: 1, name: "Lictory vs Jira" }),
   ).toBeVisible();
   await expect(page).toHaveTitle(/^Lictory vs Jira: /);
-  // Client navigation replaces the previous page's metadata; exactly one
-  // canonical link must remain once it settles. Each link is reported with its
-  // parent, so a rare failure shows whether the previous page's link survived
-  // or this page's was mounted twice.
-  await expect
-    .poll(
-      () =>
-        page
-          .locator('link[rel="canonical"]')
-          .evaluateAll((links) =>
-            links.map(
-              (link) =>
-                `${link.getAttribute("href")} in <${link.parentElement?.localName}>`,
-            ),
-          ),
-      { message: "exactly one canonical link, the comparison's" },
-    )
-    .toEqual([expect.stringMatching(/\/compare\/jira in <\w+>$/)]);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
+    "href",
+    /\/compare\/jira$/,
+  );
   await expect(
     page.getByRole("rowheader", {
       name: "Approvals bound to a specific revision",
@@ -223,6 +187,7 @@ test("guides and comparisons are linked, indexable and described", async ({
     "/guides",
     "/guides/definition-of-ready",
     "/guides/coding-agents-on-your-own-machines",
+    "/compare",
     "/compare/linear",
     "/compare/slack-and-jira",
   ])
@@ -242,20 +207,12 @@ test("the stack comparison and the machines guide are pages of their own", async
     /\/compare\/slack-and-jira$/,
   );
   // Where the stack is stronger, the table says so.
-  const hosted = page.getByRole("row", {
-    name: /A service the vendor hosts for you/,
-  });
-  await expect(hosted.getByRole("img", { name: "No" })).toBeVisible();
-  await expect(hosted.getByRole("img", { name: "Yes" })).toBeVisible();
-  // Facts about Slack and Jira name their sources.
-  for (const name of ["Slack", "Jira"])
-    await expect(
-      page
-        .getByRole("table", {
-          name: /Licensing, hosting and pricing/,
-        })
-        .getByRole("columnheader", { name, exact: true }),
-    ).toBeVisible();
+  const apps = page.getByRole("row", { name: /Marketplace/ });
+  await expect(apps.getByRole("cell")).toHaveText(["No", "Yes"]);
+  // Each product of the stack has its own price, and names its sources.
+  const price = page.getByRole("row", { name: /^Price/ });
+  for (const name of ["Slack:", "Jira:"])
+    await expect(price).toContainText(name);
   await expect(
     page.getByRole("link", { name: "Data residency" }),
   ).toHaveAttribute("href", "https://slack.com/help/articles/360035633934");
@@ -263,7 +220,7 @@ test("the stack comparison and the machines guide are pages of their own", async
   const markdown = await request.get("/compare/slack-and-jira.md");
   expect(markdown.status()).toBe(200);
   expect(await markdown.text()).toContain(
-    "| A service the vendor hosts for you | No | Yes |",
+    "| Marketplace of third-party apps | No | Yes |",
   );
 
   await page.goto("/guides/coding-agents-on-your-own-machines");
@@ -282,4 +239,52 @@ test("the stack comparison and the machines guide are pages of their own", async
   expect(guide.headers().link).toMatch(
     /^<https?:\/\/[^/]+\/guides\/coding-agents-on-your-own-machines>; rel="canonical"$/,
   );
+});
+
+test("the comparisons have an index, linked from the footer", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("navigation", { name: "Footer", exact: true })
+    .getByRole("link", { name: "All comparisons" })
+    .click();
+  await expect(page).toHaveURL(/\/compare$/);
+  const main = page.getByRole("main");
+  for (const path of [
+    "/compare/jira",
+    "/compare/slack-and-jira",
+    "/alternatives/jira",
+    "/self-hosted-jira-alternative",
+    "/best-requirements-management-tools",
+  ])
+    await expect(main.locator(`a[href="${path}"]`)).toBeVisible();
+  await main.getByRole("link", { name: /^Lictory vs Linear/ }).click();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "Compare" }),
+  ).toHaveAttribute("href", "/compare");
+});
+
+test("the agents page gives people the prompt and agents the playbook", async ({
+  page,
+  context,
+  request,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/agents");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Copy prompt" }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toMatch(/^Read https:\/\/lictory\.com\/agents\.md\./);
+  await expect(main.locator('a[href="/agents.md"]')).toBeVisible();
+  // It is none of the pages the header links to.
+  await expect(page.getByRole("banner").locator("[aria-current]")).toHaveCount(
+    0,
+  );
+  const playbook = await request.get("/agents.md");
+  expect(playbook.headers()["content-type"]).toContain("text/markdown");
+  expect(await playbook.text()).toMatch(/^# Set up Lictory at your company\n/);
 });

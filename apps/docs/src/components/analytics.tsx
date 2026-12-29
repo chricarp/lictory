@@ -4,9 +4,10 @@ import {
   CodeBlock,
   type CodeBlockProps,
 } from "fumadocs-ui/components/codeblock";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 
 import { track } from "@lictory/core/lib/analytics/client";
+import { CopyButton } from "@lictory/docs/components/copy";
 import { site } from "@lictory/docs/lib/site";
 
 // Documentation funnel events. Each one sends only controlled values: never
@@ -14,24 +15,33 @@ import { site } from "@lictory/docs/lib/site";
 // build carries PostHog settings and PostHog has loaded (ConsentProvider).
 
 /**
- * Fumadocs' code block with a copy event. The `Actions` slot wraps the copy
- * button, so the event fires on its click without forking the component.
+ * Fumadocs' code block with this site's copy button, which says when copying
+ * failed, and a copy event on its click.
  */
 export function TrackedCodeBlock({
   surface,
   command,
+  label,
   ...props
-}: CodeBlockProps & { surface: "cli" | "mdx"; command?: string }) {
-  // Each scrollable code block is a region; its title names it, so pages
-  // with several blocks have distinguishable landmarks.
-  const label = typeof props.title === "string" ? props.title : undefined;
+}: CodeBlockProps & {
+  surface: "cli" | "mdx";
+  command?: string;
+  /** Each code block is a region: its name tells several on a page apart. */
+  label?: string;
+}) {
+  const title = typeof props.title === "string" ? props.title : undefined;
+  const id = useId();
   return (
     <CodeBlock
       {...props}
-      viewportProps={{ "aria-label": label, ...props.viewportProps }}
-      Actions={({ className, children }) => (
+      viewportProps={{
+        id,
+        "aria-label": label ?? title,
+        ...props.viewportProps,
+      }}
+      Actions={() => (
         <div
-          className={`empty:hidden ${className ?? ""}`}
+          className="docs-code-copy"
           onClickCapture={(event) => {
             if ((event.target as Element).closest("button"))
               track(
@@ -40,7 +50,7 @@ export function TrackedCodeBlock({
               );
           }}
         >
-          {children}
+          <CopyButton from={id} label="Copy code" done="Code copied" />
         </div>
       )}
     />

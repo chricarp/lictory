@@ -1,6 +1,5 @@
 "use client";
 
-import { StateIllustration } from "@lictory/ui/state-illustration";
 import { useEffect } from "react";
 
 import { trackRenderFailure } from "@lictory/core/lib/analytics/client";
@@ -27,22 +26,18 @@ export default function GlobalError({
       <body style={{ margin: 0 }}>
         {/* The root layout can fail before its stylesheet is available. */}
         <style>{`
-          .recovery-page { color-scheme: light dark; background: light-dark(#f4f5f7, #0c0d0f); color: light-dark(#111214, #eceef1); min-height: 100dvh; display: grid; place-items: center; font-family: system-ui, sans-serif; }
-          .recovery-content { max-width: 400px; padding: 48px 24px; text-align: center; }
-          .recovery-content .state-illustration { display: block; width: 160px; height: 160px; margin: 0 auto; }
-          .recovery-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 24px; }
-          .recovery-actions button, .recovery-actions a { font: inherit; padding: 12px 18px; border-radius: 10px; border: 1px solid #7777; color: inherit; background: transparent; cursor: pointer; text-decoration: none; }
-          .recovery-actions button { background: light-dark(#111214, #eceef1); color: light-dark(#f4f5f7, #0c0d0f); border-color: transparent; }
+          .recovery { box-sizing: border-box; min-height: 100dvh; display: grid; place-content: center; gap: 28px; padding: 24px; background: #1b3df0; color: #fff; font-family: system-ui, sans-serif; }
+          .recovery h1 { max-width: 9em; margin: 0; font-size: clamp(40px, 8vw, 72px); line-height: 1; letter-spacing: -0.045em; font-weight: 600; }
+          .recovery div { display: flex; flex-wrap: wrap; gap: 10px; }
+          .recovery :is(button, a) { font: inherit; padding: 12px 18px; border-radius: 9px; border: 1px solid rgb(255 255 255 / 0.6); background: transparent; color: inherit; cursor: pointer; text-decoration: none; }
+          .recovery button { background: #fff; color: #1b3df0; }
         `}</style>
-        <main className="recovery-page">
-          <div className="recovery-content">
-            <StateIllustration kind="recovery" />
-            <h1 style={{ fontSize: 24 }}>Lictory could not open this page</h1>
-            <div className="recovery-actions">
-              <button onClick={reset}>Try again</button>
-              <a href={tryUrl}>{getStartedLabel}</a>
-              <a href={repositoryUrl}>{repositoryLabel}</a>
-            </div>
+        <main className="recovery">
+          <h1>Lictory could not open this page</h1>
+          <div>
+            <button onClick={reset}>Try again</button>
+            <a href={tryUrl}>{getStartedLabel}</a>
+            <a href={repositoryUrl}>{repositoryLabel}</a>
           </div>
         </main>
       </body>

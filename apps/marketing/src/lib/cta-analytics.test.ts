@@ -53,9 +53,6 @@ void test("a call to action click reports which one, where, on which kind of pag
 void test("without analytics settings a click sends nothing", () => {
   configureAnalytics(null);
   const captured = fakePostHog();
-  trackCtaClick(
-    { cta: "github", placement: "open_source", page: "home" },
-    tryUrl,
-  );
+  trackCtaClick({ cta: "github", placement: "set_up", page: "home" }, tryUrl);
   assert.deepEqual(captured, []);
 });

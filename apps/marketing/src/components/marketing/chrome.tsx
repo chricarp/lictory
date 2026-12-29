@@ -1,124 +1,99 @@
 import Link from "next/link";
+import { Children, type ReactNode } from "react";
 
-import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import { Logo } from "@lictory/ui/logo";
+import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import {
+  compareIndexPath,
   comparisonPath,
   comparisons,
 } from "@lictory/marketing/content/comparisons";
 import { roundups } from "@lictory/marketing/content/roundups";
 import {
   docsUrl,
+  downloadLabel,
   downloadPath,
+  repositoryLabel,
   repositoryUrl,
 } from "@lictory/marketing/lib/get-started";
-import { cn } from "@lictory/core/lib/utils";
 
-// Shared footer for the landing page, guides, comparisons and roundups.
-
-const footerLinkClass = "hover:text-foreground";
-
-/** The landing page's sections, in reading order. */
-const homeSections = [
-  ["Product", "product"],
-  ["Factory", "factory"],
-  ["How it works", "how-it-works"],
-  ["Why one system", "compare"],
-  ["Specifications", "specifications"],
-  ["Spaces", "spaces"],
-  ["Trust", "trust"],
-  ["Self-hosted", "self-hosted"],
-  ["FAQ", "faq"],
-] as const;
-
-/** Site footer; section links point home when it appears on an article. */
-export function MarketingFooter({ sections = "" }: { sections?: string }) {
+function Column({
+  title,
+  wide = false,
+  children,
+}: {
+  title: ReactNode;
+  /** Long names: the whole width on a phone. */
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <footer className="marketing-footer border-t border-border py-12">
-      <div className="site-width flex flex-col gap-8 text-sm text-muted-foreground sm:flex-row sm:items-start">
-        <Logo className="text-foreground [&>span]:h-6" />
-        <nav
-          aria-label="Footer"
-          className="grid grid-cols-2 gap-x-10 gap-y-8 md:grid-cols-3 xl:grid-cols-5"
-        >
-          <div className="flex flex-col gap-2">
-            {homeSections.map(([label, id]) => (
-              <Link
-                key={id}
-                href={`${sections}#${id}`}
-                className={footerLinkClass}
-              >
-                {label}
-              </Link>
-            ))}
-          </div>
-          <div className="flex flex-col gap-2">
+    <div className={wide ? "site-footer-wide" : undefined}>
+      <p>{title}</p>
+      <ul>
+        {Children.map(children, (link) => (
+          <li>{link}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** The footer of every page; `field` continues a cobalt section above it. */
+export function MarketingFooter({ field }: { field?: "blue" }) {
+  return (
+    <footer className="site-footer" data-field={field}>
+      <div className="site-width">
+        <nav aria-label="Footer" className="site-footer-links">
+          <Logo className="site-logo site-footer-wide" />
+          <Column title="Lictory">
+            <a href={docsUrl}>Docs</a>
+            <Link href="/guides">Guides</Link>
+            <Link href={downloadPath}>{downloadLabel}</Link>
+            <Link href="/agents">Set up with your agent</Link>
+            <a href={repositoryUrl}>{repositoryLabel}</a>
+            {/* Free and MIT-licensed: help is the community's, and security
+                reports go to the private advisory channel. */}
+            <a href={`${repositoryUrl}/blob/main/SUPPORT.md`}>Get help</a>
+            <a href={`${repositoryUrl}/security/policy`}>
+              Report a vulnerability
+            </a>
+          </Column>
+          <Column title="Compare">
             {comparisons.map((comparison) => (
-              <Link
-                key={comparison.slug}
-                href={comparisonPath(comparison)}
-                className={footerLinkClass}
-              >
-                Lictory vs {comparison.competitor}
+              <Link key={comparison.slug} href={comparisonPath(comparison)}>
+                <span className="sr-only">Lictory vs </span>
+                {comparison.competitor}
               </Link>
             ))}
-          </div>
-          <div className="flex flex-col gap-2">
+            <Link href={compareIndexPath}>All comparisons</Link>
+          </Column>
+          <Column title="Choose a tool" wide>
             {roundups.map((roundup) => (
-              <Link
-                key={roundup.path}
-                href={roundup.path}
-                className={footerLinkClass}
-              >
+              <Link key={roundup.path} href={roundup.path}>
                 {roundup.headline}
               </Link>
             ))}
-            <Link href="/guides" className={footerLinkClass}>
-              Guides
-            </Link>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Link href={downloadPath} className={footerLinkClass}>
-              Download Lictory
-            </Link>
-            <a href={docsUrl} className={footerLinkClass}>
-              Documentation
-            </a>
-            <a href={repositoryUrl} className={footerLinkClass}>
-              Source code
-            </a>
-            {/* Free, MIT-licensed and self-hosted: help is the community's
-                and security reports go to the private advisory channel. */}
-            <a
-              href={`${repositoryUrl}/blob/main/SUPPORT.md`}
-              className={footerLinkClass}
-            >
-              Get help
-            </a>
-            <a
-              href={`${repositoryUrl}/security/policy`}
-              className={footerLinkClass}
-            >
-              Report a vulnerability
-            </a>
-          </div>
-          <div className="flex flex-col gap-2">
-            <Link href="/privacy" className={footerLinkClass}>
-              Privacy Notice
-            </Link>
-            <Link href="/terms-of-service" className={footerLinkClass}>
-              Terms of Use
-            </Link>
-            <PrivacyPreferencesButton
-              className={cn(footerLinkClass, "text-left")}
-            >
-              Privacy preferences
-            </PrivacyPreferencesButton>
-          </div>
+          </Column>
         </nav>
-        <p className="sm:ml-auto">
-          © {new Date().getFullYear()} Christian Carpinelli
-        </p>
+        <div className="site-footer-end">
+          <p>© {new Date().getFullYear()} Christian Carpinelli</p>
+          <nav aria-label="Legal">
+            <ul>
+              <li>
+                <Link href="/privacy">Privacy Notice</Link>
+              </li>
+              <li>
+                <Link href="/terms-of-service">Terms of Use</Link>
+              </li>
+              <li>
+                <PrivacyPreferencesButton>
+                  Privacy preferences
+                </PrivacyPreferencesButton>
+              </li>
+            </ul>
+          </nav>
+        </div>
       </div>
     </footer>
   );

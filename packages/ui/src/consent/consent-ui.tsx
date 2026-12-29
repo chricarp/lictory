@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from "@ui-sdk/react/dialog";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { ShieldCheck, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   useId,
   useState,
@@ -31,35 +31,37 @@ import {
 import { cn } from "@lictory/core/lib/utils";
 import { popupContainer } from "@lictory/ui/popup";
 
-// Consent surfaces are built on c15t's headless hooks so they share the landing
-// page's liquid-glass language. They always render in the dark palette: the glass
-// tint is tuned for it, and it reads clearly over both light and dark pages.
-// The website and the documentation load no default styles for ui-sdk's parts
-// and scan only this folder for classes, so every part is styled here.
+// Consent surfaces are built on c15t's headless hooks. They are ink with white
+// text in both themes, so they read the same over the website's white and
+// cobalt, the documentation and the application. The website and the
+// documentation load no default styles for ui-sdk's parts and scan only this
+// folder for classes, so every part is styled here.
 
-const glass = cn(
-  "dark relative isolate text-foreground",
-  "bg-[linear-gradient(180deg,oklch(1_0_0/0.09),oklch(1_0_0/0.03)),linear-gradient(oklch(0.2_0.01_285/0.72),oklch(0.2_0.01_285/0.72))] backdrop-blur-2xl backdrop-saturate-[1.8]",
-  "shadow-[inset_0_1px_0_oklch(1_0_0/0.18),inset_0_-1px_0_oklch(1_0_0/0.04),inset_0_0_0_1px_oklch(1_0_0/0.08),0_16px_48px_-12px_oklch(0_0_0/0.6),0_2px_6px_-2px_oklch(0_0_0/0.4)]",
-  "before:pointer-events-none before:absolute before:inset-x-8 before:top-0 before:-z-10 before:h-16 before:bg-[radial-gradient(60%_100%_at_50%_0%,oklch(1_0_0/0.1),transparent)]",
-);
+const surface =
+  "lictory-enter bg-[#0c0e16] text-white shadow-[0_0_0_1px_rgb(255_255_255/0.12),0_24px_48px_-16px_rgb(0_0_0/0.5)]";
+const quiet = "text-[#b9bcc3]";
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
-// A press whose handler returns a promise stays busy until it settles.
-function GlassButton({
+// Accepting and rejecting look the same: neither is the easier choice. A press
+// whose handler returns a promise stays busy until it settles.
+function ConsentButton({
   className,
   ...props
 }: Omit<ComponentProps<typeof Button>, "className"> & { className?: string }) {
   return (
     <Button
       className={cn(
-        "inline-flex h-9 shrink-0 items-center justify-center rounded-full px-4 text-[13px] font-medium whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-out outline-none select-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50",
-        "bg-white/[0.06] text-foreground shadow-[inset_0_0_0_1px_oklch(1_0_0/0.1)] hover:bg-white/[0.1]",
+        "inline-flex h-10 items-center justify-center rounded-[10px] bg-white px-4 text-sm font-medium whitespace-nowrap text-[#0c0e16] transition-colors duration-150 select-none hover:bg-[#e4e9ff] disabled:pointer-events-none disabled:opacity-50",
+        focus,
         className,
       )}
       {...props}
     />
   );
 }
+
+const plainButton = `bg-transparent text-white hover:bg-white/10`;
 
 /**
  * Reopens the consent dialog, e.g. from footers and account menus. Without
@@ -117,58 +119,54 @@ export function ConsentBanner({
   return (
     <section
       aria-label={t.cookieBanner.title}
-      className="pointer-events-none fixed inset-x-0 bottom-3 z-[60] flex justify-center px-3 sm:bottom-4"
+      className={cn(
+        surface,
+        "fixed right-3 bottom-3 left-3 z-[60] rounded-2xl p-4 sm:left-auto sm:w-[23.5rem]",
+      )}
     >
-      <div
-        className={cn(
-          glass,
-          "lictory-enter pointer-events-auto flex w-full max-w-3xl flex-col gap-4 rounded-3xl p-4 sm:flex-row sm:items-center sm:rounded-full sm:py-2 sm:pr-2 sm:pl-5",
+      <p className={cn("text-sm leading-normal", quiet)}>
+        {browserAnalyticsSettings()?.consent === "cookieless"
+          ? "Visits are counted without cookies. Analytics cookies are optional."
+          : "Analytics cookies are optional."}
+        {sites && ` One choice for ${sites}.`}
+        {privacyHref && (
+          <>
+            {" "}
+            <a
+              href={privacyHref}
+              className={cn(
+                "rounded-sm text-white underline underline-offset-3",
+                focus,
+              )}
+            >
+              Privacy Notice
+            </a>
+          </>
         )}
-      >
-        <div className="flex min-w-0 items-start gap-3 sm:items-center">
-          <ShieldCheck
-            aria-hidden
-            className="mt-0.5 size-4 shrink-0 text-foreground/70 sm:mt-0"
-          />
-          <p className="text-[13px] leading-snug text-foreground/75">
-            <span className="font-medium text-foreground">
-              {t.cookieBanner.title}.
-            </span>{" "}
-            {browserAnalyticsSettings()?.consent === "cookieless"
-              ? "Visits are counted without cookies. Analytics cookies are optional and need your permission."
-              : "Optional analytics cookies need your permission."}
-            {sites && ` One choice for ${sites}.`}
-            {privacyHref && (
-              <>
-                {" "}
-                Read the{" "}
-                <a
-                  href={privacyHref}
-                  className="rounded text-foreground underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                >
-                  Privacy Notice
-                </a>
-                .
-              </>
-            )}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:ml-auto sm:flex-nowrap">
-          <GlassButton
-            className="px-3 text-foreground/75 shadow-none hover:text-foreground"
-            disabled={pending}
-            onClick={() => openDialog()}
-          >
-            {t.common.customize}
-          </GlassButton>
-          {/* Rejecting must be as easy and as visible as accepting. */}
-          <GlassButton disabled={pending} onClick={() => act("reject")}>
-            {t.common.rejectAll}
-          </GlassButton>
-          <GlassButton disabled={pending} onClick={() => act("accept")}>
-            {t.common.acceptAll}
-          </GlassButton>
-        </div>
+      </p>
+      <div className="mt-3 flex items-center gap-2">
+        {/* Rejecting must be as easy and as visible as accepting. */}
+        <ConsentButton
+          className="flex-1 px-2"
+          disabled={pending}
+          onClick={() => act("reject")}
+        >
+          {t.common.rejectAll}
+        </ConsentButton>
+        <ConsentButton
+          className="flex-1 px-2"
+          disabled={pending}
+          onClick={() => act("accept")}
+        >
+          {t.common.acceptAll}
+        </ConsentButton>
+        <ConsentButton
+          className={cn(plainButton, "px-3")}
+          disabled={pending}
+          onClick={() => openDialog()}
+        >
+          {t.common.customize}
+        </ConsentButton>
       </div>
     </section>
   );
@@ -199,33 +197,38 @@ export function ConsentDialog({ sites }: { sites?: string }) {
       }}
       container={popupContainer()}
     >
-      <DialogBackdrop className="fixed inset-0 z-[70] bg-black/40 backdrop-blur-[2px]" />
+      <DialogBackdrop className="fixed inset-0 z-[70] bg-black/50" />
       <DialogContent
         className={cn(
-          glass,
+          surface,
           // Phones: a sheet resting above the bottom edge. Wider: centered.
-          "lictory-enter fixed inset-x-0 top-auto bottom-3 z-[70] mx-auto my-0 flex h-auto max-h-[min(36rem,calc(100dvh-1.5rem))] w-[calc(100%-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-0 bg-transparent p-0 text-base outline-none sm:inset-y-0 sm:my-auto sm:h-fit",
+          "fixed inset-x-0 top-auto bottom-3 z-[70] mx-auto my-0 flex h-auto max-h-[min(36rem,calc(100dvh-1.5rem))] w-[calc(100%-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-[20px] border-0 p-0 text-base outline-none sm:inset-y-0 sm:my-auto sm:h-fit",
         )}
       >
         <header className="flex items-start gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
-            <DialogTitle className="m-0 text-[15px] font-semibold">
+            <DialogTitle className="m-0 text-lg font-semibold">
               {t.consentManagerDialog.title}
             </DialogTitle>
-            <DialogDescription className="mx-0 mt-1 mb-0 text-[13px] leading-snug text-foreground/65">
+            <DialogDescription
+              className={cn("mx-0 mt-1 mb-0 text-sm leading-normal", quiet)}
+            >
               Choose which optional data Lictory may collect in this browser
               {sites ? ` on ${sites}` : ""}. You can change this at any time.
             </DialogDescription>
           </div>
           <DialogClose
             aria-label={t.common.close}
-            className="-mt-1 -mr-1 grid size-8 shrink-0 place-items-center rounded-full bg-transparent text-foreground/60 transition-colors outline-none hover:bg-white/[0.08] hover:text-foreground focus-visible:ring-2 focus-visible:ring-white/50"
+            className={cn(
+              "-mt-1.5 -mr-2 grid size-9 shrink-0 place-items-center rounded-[10px] bg-transparent text-white transition-colors hover:bg-white/10",
+              focus,
+            )}
           >
             <X className="size-4" />
           </DialogClose>
         </header>
 
-        <ul className="mt-4 flex-1 space-y-1.5 overflow-y-auto px-3">
+        <ul className="mt-3 flex-1 divide-y divide-white/10 overflow-y-auto px-5">
           {getDisplayedConsents().map((consent) => (
             <ConsentRow
               key={consent.name}
@@ -243,28 +246,28 @@ export function ConsentDialog({ sites }: { sites?: string }) {
           ))}
         </ul>
 
-        <footer className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] px-5 py-4">
-          <GlassButton
+        <footer className="flex flex-wrap items-center gap-2 p-4">
+          <ConsentButton
+            className="flex-1 px-3"
+            disabled={pending}
+            onClick={() => run(() => performDialogAction("reject"))}
+          >
+            {t.common.rejectAll}
+          </ConsentButton>
+          <ConsentButton
+            className="flex-1 px-3"
+            disabled={pending}
+            onClick={() => run(() => performDialogAction("accept"))}
+          >
+            {t.common.acceptAll}
+          </ConsentButton>
+          <ConsentButton
+            className={cn(plainButton, "px-3")}
             disabled={pending}
             onClick={() => run(() => saveCustomPreferences())}
-            className="px-3 text-foreground/75 shadow-none hover:text-foreground"
           >
             {t.common.save}
-          </GlassButton>
-          <div className="ml-auto flex gap-1.5">
-            <GlassButton
-              disabled={pending}
-              onClick={() => run(() => performDialogAction("reject"))}
-            >
-              {t.common.rejectAll}
-            </GlassButton>
-            <GlassButton
-              disabled={pending}
-              onClick={() => run(() => performDialogAction("accept"))}
-            >
-              {t.common.acceptAll}
-            </GlassButton>
-          </div>
+          </ConsentButton>
         </footer>
       </DialogContent>
     </Dialog>
@@ -289,19 +292,19 @@ function ConsentRow({
   const titleId = useId();
   const descriptionId = useId();
   return (
-    <li className="flex items-start gap-4 rounded-2xl bg-white/[0.035] px-3 py-3 shadow-[inset_0_0_0_1px_oklch(1_0_0/0.05)]">
+    <li className="flex items-start gap-4 py-3.5">
       <div className="min-w-0 flex-1">
-        <p id={titleId} className="text-[13px] font-medium">
+        <p id={titleId} className="text-[15px] font-medium">
           {title}
           {locked && (
-            <span className="ml-2 text-[11px] font-normal text-foreground/50">
+            <span className={cn("ml-2 text-[13px] font-normal", quiet)}>
               Always on
             </span>
           )}
         </p>
         <p
           id={descriptionId}
-          className="mt-0.5 text-xs leading-snug text-foreground/60"
+          className={cn("mt-0.5 text-[13px] leading-normal", quiet)}
         >
           {description}
         </p>
@@ -312,9 +315,12 @@ function ConsentRow({
         onCheckedChange={onChange}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-white/[0.12] p-0.5 shadow-[inset_0_0_0_1px_oklch(1_0_0/0.08)] transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-white/50 data-checked:bg-foreground data-checked:shadow-none data-disabled:cursor-not-allowed data-disabled:opacity-60"
+        className={cn(
+          "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full bg-white/25 p-0.5 transition-colors duration-150 data-checked:bg-white data-disabled:cursor-not-allowed data-disabled:opacity-60",
+          focus,
+        )}
       >
-        <SwitchThumb className="size-4 rounded-full bg-foreground/80 shadow-sm transition-transform duration-150 ease-out data-checked:translate-x-4 data-checked:bg-background" />
+        <SwitchThumb className="size-5 rounded-full bg-white transition-transform duration-150 ease-out data-checked:translate-x-4 data-checked:bg-[#0c0e16]" />
       </Switch>
     </li>
   );

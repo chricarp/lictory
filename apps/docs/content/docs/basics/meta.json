@@ -1,12 +1,4 @@
 {
-  "title": "First steps",
-  "pages": [
-    "navigation",
-    "account",
-    "shortcuts",
-    "accessibility",
-    "phone",
-    "desktop",
-    "glossary"
-  ]
+  "title": "Your account",
+  "pages": ["navigation", "desktop", "shortcuts", "glossary"]
 }

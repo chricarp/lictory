@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 
 import "./styles.css";
-import { appearanceBootScript } from "@lictory/core/lib/appearance";
 import { SiteConsent } from "@lictory/marketing/components/consent/site-consent";
 import {
   siteDescription,
@@ -19,6 +19,16 @@ const geistSans = Geist({
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  // Only commands and code samples: not worth delaying the page for.
+  preload: false,
+});
+
+/** Headings (packages/ui/src/sites.css). */
+const hanken = localFont({
+  src: "../../../../packages/ui/src/fonts/hanken-grotesk-latin-wght.woff2",
+  weight: "100 900",
+  variable: "--font-hanken",
+  adjustFontFallback: "Arial",
 });
 
 export const metadata: Metadata = {
@@ -38,26 +48,15 @@ export const metadata: Metadata = {
   // instead of a contradictory "index, follow" next to it.
 };
 
-// Paper by day, ink by night: the browser chrome follows the visitor's theme.
-export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: siteThemeColors.light },
-    { media: "(prefers-color-scheme: dark)", color: siteThemeColors.dark },
-  ],
-};
+export const viewport: Viewport = { themeColor: siteThemeColors.page };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      suppressHydrationWarning
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${hanken.variable}`}
     >
-      <head>
-        {/* Applies the saved light/dark preference before first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: appearanceBootScript }} />
-      </head>
-      <body className="marketing-site min-h-full">
+      <body>
         <SiteConsent privacyHref="/privacy" site="marketing" />
         {children}
       </body>

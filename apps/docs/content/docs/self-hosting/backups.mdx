@@ -1,87 +1,74 @@
 ---
-title: Backups and restore
-description: What to back up, where encrypted backups go, how to restore and how to prove a restore works.
+title: Back up and restore
+description: Test a backup in isolation before you replace the live PostgreSQL database.
 ---
 
-<CliNotice />
+Use the database dump and its manifest for an isolated drill or, after confirmation, a live restore.
 
-PostgreSQL is the only state that must survive. Everything else is in
-another system (attachments in your bucket, email at your provider) or
-rebuilt from PostgreSQL (zero-cache's replica). Pages, their history and
-unpublished live drafts of pages and specifications are stored in PostgreSQL;
-the collaboration service keeps no state of its own.
+```mermaid
+flowchart TD
+  P[PostgreSQL] --> B[Dump and manifest]
+  B --> D[Isolated drill]
+  B --> C{{Confirm environment}}
+  C --> R[Replace database]
+```
 
-| Data                 | Protection                                                |
-| -------------------- | --------------------------------------------------------- |
-| Application database | Nightly encrypted backup, plus one before every migration |
-| zero-cache replica   | Not backed up: rebuilt automatically                      |
-| Attachments          | Your bucket: enable object versioning or a daily copy     |
-| `.env` secrets       | Your password manager; never in backups or Git            |
+[External PostgreSQL](/self-hosting/database#backups) needs provider backups and point-in-time recovery. The commands below cover the bundled database.
 
 ## Backups
 
-With an [external database](/self-hosting/database#backups), Lictory takes no
-backups: the provider's backups and point-in-time recovery protect it.
+| Protect                                            | How                                                                                                                                                                                 |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database, including history and unpublished drafts | `pg_dump` in custom format. The same snapshot supplies row counts and applied migrations. Lictory checks readability before encryption and the stored dump's checksum after upload. |
+| Encryption keys                                    | Keep [age](https://age-encryption.org) public keys in `BACKUP_AGE_RECIPIENTS` and private identities offline. `none` leaves every organization's data readable.                     |
+| `.env`                                             | Store separately in a password manager. Never commit it. The dump excludes it and Zero's rebuildable schemas.                                                                       |
+| Attachments                                        | Enable bucket versioning or copy objects daily.                                                                                                                                     |
 
-A backup is a `pg_dump` of one consistent snapshot, with a manifest of exact
-row counts and applied migrations. It is checked for readability, encrypted
-with [age](https://age-encryption.org) to the public key(s) in
-`BACKUP_AGE_RECIPIENTS`, stored, and verified by checksum. Only the public key
-lives on the server; keep the private identity offline. Backups run nightly
-at 02:30 UTC and before every release that has migrations. Retention: 7
-daily, 4 weekly, 6 monthly and the last 10 pre-deploy and manual backups.
+Choose a destination with `sudo lictory install`. Keep a copy off the host with separate credentials and deletion protection such as snapshots or object lock.
 
-Take one now, or list the stored backups (newest first, with kind, time, size
-and the key `lictory restore` takes):
+| `BACKUP_TARGET`             | Destination                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `local` (installer default) | `BACKUP_LOCAL_PATH` on a mounted disk or NAS, UID 70, mode `0700`. Empty uses a Docker volume on this server.      |
+| `s3`                        | `BACKUP_BUCKET` and `BACKUP_S3_*` for a dedicated bucket. Never reuse attachment credentials.                      |
+| `rclone`                    | `BACKUP_RCLONE_REMOTE` for SFTP, WebDAV, SMB or cloud storage                                                      |
+| `none`                      | No automatic backups. With your own tools, cover the application database and exclude schemas `zero` and `zero_*`. |
 
-<Cli command={["backup", "backup-list"]} />
+| Schedule                                                                                                | Default retention                             |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Nightly between 02:30 and 02:50 UTC with systemd                                                        | 7 daily, 4 Sunday and 6 first-of-month copies |
+| Before pending migrations on an existing release with backups enabled, unless `PRE_DEPLOY_BACKUP=false` | 10 pre-deploy copies                          |
+| On demand                                                                                               | 10 manual copies                              |
 
-| `BACKUP_TARGET` | Where backups go                                                             |
-| --------------- | ---------------------------------------------------------------------------- |
-| `s3`            | Any S3-compatible storage: `BACKUP_BUCKET`, `BACKUP_S3_*`                    |
-| `local`         | `BACKUP_LOCAL_PATH`, such as a NAS mount or a second disk (install default)  |
-| `rclone`        | `BACKUP_RCLONE_REMOTE`: SFTP, WebDAV, SMB, Azure Blob, Google Cloud Storage… |
-| `none`          | Disabled; back up PostgreSQL with your own tooling                           |
-
-Keep at least one copy off the server, give the backup storage its own
-credentials (never the attachment bucket's) and, where supported, make it
-refuse deletes by the server's credential (object lock, bucket lock,
-snapshots) so a stolen credential cannot erase history.
-`BACKUP_PING_URL` and `ALERT_WEBHOOK_URL` report successes and failures; the
-monitor alerts when the last backup is older than 30 hours.
+Without systemd, schedule `/srv/lictory/bin/lictory-backup production scheduled` nightly as the deploy user.
 
 ## Restore drill
 
-Run it monthly and after changing backups. The drill restores the latest
-backup into a throwaway database on a separate network, compares migration
-history and every table's row count with the manifest, and starts the
-release's API against the restored data. It never touches the live database.
+Run monthly and after backup or migration changes. Temporarily bring the private identity onto the host. Substitute its path below, or use `none` for an unencrypted dump.
 
 ```sh
+sudo lictory backup
+sudo lictory backup list
 sudo lictory restore /path/to/age-identity.txt latest --drill
 ```
 
+Look for `Drill passed`. The drill checks migration history and table counts against the manifest, verifies migration status and starts the API on an isolated network. Remove the temporary identity afterward.
+
 ## Restore
 
-<Cli command="restore" />
+**A live restore discards writes after the snapshot.** Allow disk space for a second database. Install an active release first on a [replacement server](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md).
 
-Before anything changes, the command shows the backup it will use (key,
-time taken, size, whether encrypted) and asks you to type the environment
-name. It refuses a key not in the target (see `lictory backup list`) and an
-encrypted backup without its identity file. It then downloads, decrypts and
-checks the backup against its manifest while Lictory keeps running; a wrong
-identity or unreachable storage stops it there. During the restore it holds
-the environment's deployment lock and pauses the scheduled backups and the
-monitor. If a later step fails, the previous database is put back and the
-release started on it again.
+1. Run `sudo lictory backup list`. Choose a key from the newest-first list, or use a local dump file with its matching manifest.
+2. Run `sudo lictory restore /path/to/age-identity.txt <key>`. Omitting the key selects `latest`.
+3. Check the key, time, size and encryption. Type the environment name to proceed. `--yes` skips confirmation.
+4. Wait for verification, migration and restart. Zero rebuilds its replica and clients resync.
+5. Check your data before removing the previous Docker volume with the command printed on success. Remove the temporary identity.
 
-Restoring replaces the database: writes made after the backup are lost, and
-zero-cache rebuilds its replica so clients resync.
-Recovery procedures for database loss, replica loss and a lost server:
-[recovery runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/recovery.md).
+## Recovery
 
-## Without the bundled tooling
-
-The format is plain `pg_dump`. If you already back up PostgreSQL (pgBackRest,
-WAL-G, managed snapshots), set `BACKUP_TARGET=none` and include the
-application database, excluding Zero's `zero` and `zero_*` schemas.
+| You see                                              | Do this                                                                                                                                                           |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backup older than 30 hours                           | Check [monitoring](/self-hosting/monitoring) and `sudo lictory status`. Set `BACKUP_PING_URL` for success and failure pings and `ALERT_WEBHOOK_URL` for failures. |
+| Download, decryption or checksum failure             | Check storage access and the identity. Current releases check the dump under the deployment lock before stopping services or pausing timers.                      |
+| Migration runner reports pending or newer migrations | Check that the release matches the backup schema. Repeat the drill with a current backup.                                                                         |
+| Restore fails after shutdown                         | Lictory tries to restart the previous database and resumes timers. If startup fails, run `sudo lictory config apply`, then `sudo lictory doctor`.                 |
+| `Putting it back failed too`                         | Preserve the named volume. Follow the printed manual copy commands with that exact volume and PostgreSQL image.                                                   |

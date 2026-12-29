@@ -432,7 +432,7 @@ void test("the CLI refuses invalid input before touching the server", (t) => {
     ],
     [["install", "--http-port", "70000"], /--http-port: a port number/],
     [["install", "--smtp-password", "it's"], /must not contain a single quote/],
-    [["install", "--json"], /Unknown option for lictory install: --json/],
+    [["install", "--json"], /install --json requires --plan/],
     [["install", "--host"], /--host needs a value/],
     [["status", "--env", "../production"], /--env: use lowercase letters/],
     [["upgrade", "latest"], /version: a release version/],
@@ -2570,6 +2570,24 @@ void test(
       ),
     );
 
+    // Changing something else keeps the installed certificate bundle.
+    const ca = join(f.root, "ca.pem");
+    writeFileSync(ca, "-----BEGIN CERTIFICATE-----\n");
+    const pinned = f.lictory([...external, "--database-ca-file", ca]);
+    assert.equal(pinned.status, 0, pinned.stderr);
+    const changed = f.lictory([
+      "install",
+      "--yes",
+      "--ignore-requirements",
+      "--signup-mode",
+      "closed",
+    ]);
+    assert.equal(changed.status, 0, changed.stderr);
+    assert.match(
+      readFileSync(env, "utf8"),
+      /^DATABASE_CA_FILE=.*\/production\/database-ca\.pem$/m,
+    );
+
     const backup = f.lictory(["backup"]);
     assert.notEqual(backup.status, 0);
     assert.match(backup.stderr, /external database: Lictory takes no backups/);
@@ -2711,3 +2729,154 @@ void test("the external database override removes the bundled postgres and encry
   assert.equal(config.services.ops!.environment.PGHOST, "db.example.test");
   assert.equal(config.services.ops!.environment.LICTORY_DATABASE, "external");
 });
+
+void test(
+  "install plan collects missing inputs without deploying or disclosing values",
+  slow,
+  (t) => {
+    const f = bootstrapped(t);
+    const home = join(f.root, "production");
+    const result = f.lictory(
+      [
+        "install",
+        "--plan",
+        "--json",
+        "--oidc",
+        "yes",
+        "--email",
+        "smtp",
+        "--smtp-user",
+        "lictory",
+        "--ignore-requirements",
+      ],
+      { LICTORY_OIDC_CLIENT_SECRET: "private-test-value" },
+    );
+    assert.equal(result.status, 64, result.stderr);
+    const parsePlan = (output: string) =>
+      JSON.parse(output) as {
+        ready: boolean;
+        missing: string[];
+        changedKeys: string[];
+      };
+    const plan = parsePlan(result.stdout);
+    assert.equal(plan.ready, false);
+    assert.deepEqual(plan.missing, [
+      "host",
+      "acme-email",
+      "smtp-host",
+      "smtp-password",
+      "oidc-issuer",
+      "oidc-client-id",
+    ]);
+    assert.doesNotMatch(result.stdout + result.stderr, /private-test-value/);
+    assert.ok(
+      result.calls.every(
+        ({ name, args }) =>
+          name === "docker" &&
+          ["version", "compose", "info"].includes(args[0]!),
+      ),
+    );
+    assert.equal(existsSync(join(home, ".env")), false);
+    const complete = f.lictory([...acmeInstall, "--plan", "--json"]);
+    assert.equal(complete.status, 0, complete.stderr);
+    assert.equal(parsePlan(complete.stdout).ready, true);
+    assert.equal(existsSync(join(home, ".env")), false);
+    // What the installation would refuse later, the preview refuses now.
+    const identity = join(f.root, "identity.txt");
+    writeFileSync(identity, "taken");
+    const taken = f.lictory([
+      ...acmeInstall,
+      "--plan",
+      "--json",
+      "--backup",
+      "local",
+      "--backup-age-recipient",
+      "generate",
+      "--backup-identity-file",
+      identity,
+    ]);
+    assert.equal(parsePlan(taken.stdout).ready, false, taken.stderr);
+    assert.match(taken.stdout, /identity\.txt already exists/);
+    const nightly = f.lictory([
+      ...acmeInstall,
+      "--plan",
+      "--json",
+      "--version",
+      "1.2.4-nightly.20261225.190",
+    ]);
+    assert.equal(parsePlan(nightly.stdout).ready, false, nightly.stderr);
+    assert.match(nightly.stdout, /is not a stable release/);
+    assert.equal(
+      f.lictory([...acmeInstall, "--plan", "--json", "--deploy-user", "9-x"])
+        .status,
+      64,
+    );
+    assert.equal(f.lictory([...acmeInstall, "--json"]).status, 64);
+    assert.equal(existsSync(join(home, ".env")), false);
+
+    const installed = f.lictory(acmeInstall);
+    assert.equal(installed.status, 0, installed.stderr);
+    const file = join(home, ".env");
+    const before = readFileSync(file, "utf8");
+    const files = readdirSync(home);
+    const changes = f.lictory([
+      "install",
+      "--plan",
+      "--json",
+      "--ignore-requirements",
+      "--signup-mode",
+      "closed",
+    ]);
+    assert.equal(changes.status, 0, changes.stderr);
+    assert.ok(
+      parsePlan(changes.stdout).changedKeys.includes("LICTORY_SIGNUP_MODE"),
+    );
+    assert.equal(readFileSync(file, "utf8"), before);
+    assert.deepEqual(readdirSync(home), files);
+  },
+);
+
+void test(
+  "CLI reference and operator skill use options exposed by installed help",
+  slow,
+  (t) => {
+    const f = bootstrapped(t);
+    const options = (text: string) =>
+      [...new Set(text.match(/--[a-z][a-z0-9-]*/g) ?? [])].sort();
+    const result = f.lictory(["help", "--json"]);
+    assert.equal(result.status, 0, result.stderr);
+    const { commands, exitCodes } = JSON.parse(result.stdout) as {
+      commands: { name: string; options: string[] }[];
+      exitCodes: Record<string, string>;
+    };
+    const reference = readFileSync(
+      join(repository, "apps/docs/content/docs/self-hosting/commands.mdx"),
+      "utf8",
+    );
+    const all = new Set<string>();
+    for (const command of commands) {
+      const help = f.lictory([...command.name.split(" "), "--help"]);
+      assert.equal(help.status, 0, command.name + ": " + help.stderr);
+      assert.deepEqual(command.options, options(help.stdout), command.name);
+      for (const option of command.options) all.add(option);
+    }
+    assert.deepEqual(options(reference), [...all].sort());
+    for (const code of Object.keys(exitCodes))
+      assert.ok(reference.includes("| `" + code + "`"), code);
+    const skill = join(repository, "skills/lictory");
+    for (const file of [
+      "SKILL.md",
+      ...readdirSync(join(skill, "references")).map(
+        (name) => "references/" + name,
+      ),
+    ]) {
+      // MCP client setup commands belong to Claude Code and Codex.
+      const markdown = readFileSync(join(skill, file), "utf8").replace(
+        /^(?:claude|codex) mcp .*$/gm,
+        "",
+      );
+      for (const option of options(markdown))
+        assert.ok(all.has(option), file + ": " + option);
+    }
+  },
+);

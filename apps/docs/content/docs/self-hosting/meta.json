@@ -1,20 +1,18 @@
 {
-  "title": "Self-hosting",
+  "title": "Host Lictory",
   "pages": [
     "index",
-    "try",
     "install",
     "configuration",
-    "database",
     "ai-providers",
-    "terminal",
-    "commands",
     "reverse-proxy",
+    "database",
     "backups",
     "upgrades",
     "monitoring",
     "troubleshooting",
-    "signup-webhook",
-    "privacy"
+    "privacy",
+    "commands",
+    "try"
   ]
 }

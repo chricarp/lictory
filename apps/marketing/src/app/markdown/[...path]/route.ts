@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { llmsIndex } from "@lictory/marketing/lib/llms";
 import {
   markdownDocument,
   markdownPages,
@@ -13,7 +14,7 @@ export const dynamic = "force-static";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return markdownPages.map((path) => ({
+  return ["/index", ...markdownPages].map((path) => ({
     path: `${path}.md`.split("/").filter(Boolean),
   }));
 }
@@ -24,7 +25,8 @@ export async function GET(
 ) {
   const { path: segments } = await params;
   const path = `/${segments.join("/")}`.replace(/\.md$/, "");
-  const document = markdownDocument(path);
+  // The home page in Markdown is the same index as /llms.txt.
+  const document = path === "/index" ? llmsIndex() : markdownDocument(path);
   if (!document) notFound();
   return new Response(document, {
     headers: {

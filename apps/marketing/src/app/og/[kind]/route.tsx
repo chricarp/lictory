@@ -1,7 +1,8 @@
 import { ogCard } from "@lictory/marketing/lib/og-card";
 import { heroTitle } from "@lictory/marketing/components/landing/content";
 import { previewLabels } from "@lictory/marketing/lib/social-preview";
-import { siteCardTagline, siteUrl } from "@lictory/marketing/lib/site";
+import { openSource } from "@lictory/marketing/lib/open-source";
+import { siteCardTagline } from "@lictory/marketing/lib/site";
 
 export const dynamic = "force-static";
 export function generateStaticParams() {
@@ -16,22 +17,19 @@ export async function GET(
   const { kind } = await params;
   if (kind !== "marketing" && !Object.hasOwn(previewLabels, kind))
     return new Response(null, { status: 404 });
-  const marketing = kind === "marketing";
   return ogCard({
-    eyebrow: marketing
-      ? "Open source (MIT) · Self-hosted"
-      : "Shared work · Private details",
-    title: marketing
-      ? heroTitle
-      : `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
-    // 84 px puts "People decide." on its own line.
-    titleSize: marketing ? 84 : 72,
-    subtitle: marketing
-      ? "Plan software together, run a crew of coding agents, or do both. On your own server and machines."
-      : "Sign in with an account that has access to see the details.",
-    footer: marketing
-      ? ["Work & Spaces + Factory", new URL(siteUrl).host]
-      : [siteCardTagline, "Access stays with your team."],
+    ...(kind === "marketing"
+      ? {
+          title: heroTitle,
+          footer: openSource.eyebrow,
+          picture: "parts",
+        }
+      : {
+          title: `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
+          subtitle: "Sign in with an account that has access.",
+          footer: siteCardTagline,
+          picture: "open",
+        }),
     headers: {
       "Cache-Control": "public, max-age=86400",
       "X-Content-Type-Options": "nosniff",

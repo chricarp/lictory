@@ -45,6 +45,7 @@
       "project": ["src/**/*.{ts,tsx}"],
     },
     "apps/docs": {
+      "entry": ["src/**/*.test.ts"],
       "project": ["src/**/*.{ts,tsx}", "content/**/*.mdx"],
     },
     "apps/platform": {

@@ -108,7 +108,10 @@ function instructions(principal: CapabilityContext["principal"]) {
       ? "Lictory is the control plane of a software factory: people and agents talk in channels, agree on specifications reviewed like code, keep knowledge in Spaces, and deliver work and code while people make the decisions."
       : "Lictory is where people give work to coding agents: tasks, the agents and machines that do them, and the code changes they propose, while people make the decisions.",
     identity,
-    "Start with listOrganizations, then getWorkspace to resolve projects, teams, statuses, types, roles and members; use listWorkItems and getWorkItem (by id or key such as PAY-142) to read work.",
+    agent?.projectIds
+      ? `Start with listOrganizations, then getWorkspace with one of your projectIds (${agent.projectIds.join(", ") || "none yet"}): you cannot read the whole organization.`
+      : "Start with listOrganizations, then getWorkspace.",
+    "getWorkspace resolves projects, teams, statuses, types, roles and members; use listWorkItems and getWorkItem (by id or key such as PAY-142) to read work.",
     ...(work
       ? [
           "Conversations happen in channels (listChannels, readChannel, postChannelMessage, replyInThread). What matters is promoted into a proposal, a decision or a thread on the specification; a channel message is never the record of an agreement.",

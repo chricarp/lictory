@@ -1,291 +1,160 @@
 ---
-title: AI providers
-description: Connect Lictory Intelligence to a cloud provider (OpenAI, Anthropic, Google, Azure, Amazon Bedrock, Mistral, xAI, Groq, DeepSeek, OpenRouter) or to open-weight models on your own hardware, for text and for dictation.
+title: Connect AI providers
+description: Set the default language model for Work & Spaces and optional dictation for Litto across the installation.
 ---
 
-Lictory Intelligence uses two kinds of model, each from one provider of your
-choice:
+## Check the connection
 
-- a **language model** for item and pull request reviews, proposal intake,
-  Litto and conversation titles;
-- optionally, a **speech-to-text model** for dictation in the Litto composer.
+1. As an instance administrator, open **Admin console → AI providers** at `/admin/ai`.
+2. Choose a provider and model. Enter credentials if needed. Leave a stored key blank to keep it.
+3. Choose **Automatic**, **No dictation** or a [speech provider](#dictation).
+4. Select **Test before saving**. Check the results below before choosing **Save**.
 
-The installation model is the default for Litto, reviews, summaries and
-agents in Lictory. Organization administrators can choose a shared API
-key instead in **Organization settings → Models**. Without either model,
-Litto asks for setup. Organization settings and Factory remain available.
+![A passing test: a valid structured review came back, the model called a tool while streaming and used its result in the answer.](/screenshots/admin-ai-check.webp)
 
-In **/admin/ai**, decide whether agents on machines may use the installation
-model. Their calls can incur charges on your account. Access starts off.
-You can change this permission even when the environment supplies the
-model. Dictation is optional and stays the same across organizations.
+Tests use synthetic data. Recorded dictation gets a one-second tone. Live dictation opens a session without sending audio.
 
-## Supported providers
+The console permits one test at a time, at least ten seconds apart. Tests save nothing. Use **Check what is saved** to retest, then try real reviews to judge quality.
 
-### Language models
+## Who uses the model
 
-| Provider (`LICTORY_AI_PROVIDER`)              | Where it runs              | You need                                                                                                                                                                |
-| --------------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI (`openai`)                             | Cloud                      | An API key                                                                                                                                                              |
-| Anthropic (`anthropic`)                       | Cloud                      | An API key and a model; also Claude in Azure AI Foundry (base URL `https://<resource>.services.ai.azure.com/anthropic/v1`)                                              |
-| Google Gemini (`google`)                      | Cloud                      | A Gemini API key and a model                                                                                                                                            |
-| Google Vertex AI (`vertex`)                   | Cloud                      | A model and an API key, a service account key, or the server's own Google Cloud identity with project and location                                                      |
-| Azure OpenAI (`azure`)                        | Cloud                      | The resource's v1 URL (`https://<resource>.openai.azure.com/openai/v1`), a deployment, and a key, a Microsoft Entra service principal, or the server's managed identity |
-| Amazon Bedrock (`bedrock`)                    | Cloud                      | A region, a model or inference profile, and a Bedrock API key, an access key pair, or the server's own AWS identity                                                     |
-| Mistral AI (`mistral`)                        | Cloud                      | An API key and a model                                                                                                                                                  |
-| xAI (`xai`)                                   | Cloud                      | An API key and a model                                                                                                                                                  |
-| Groq (`groq`)                                 | Cloud                      | An API key and a model (open-weight models)                                                                                                                             |
-| DeepSeek (`deepseek`)                         | Cloud                      | An API key and a model                                                                                                                                                  |
-| OpenRouter (`openrouter`)                     | Cloud                      | An API key and a model (`vendor/model`)                                                                                                                                 |
-| Ollama (`ollama`)                             | Your own server            | A model you pulled                                                                                                                                                      |
-| vLLM (`vllm`)                                 | Your own server            | The model it serves                                                                                                                                                     |
-| LM Studio (`lmstudio`)                        | Your own server            | The loaded model                                                                                                                                                        |
-| llama.cpp server (`llamacpp`)                 | Your own server            | Any model name                                                                                                                                                          |
-| Other OpenAI-compatible (`openai-compatible`) | Your own server or gateway | A base URL with `/chat/completions` and a model (LocalAI, SGLang, TGI, LiteLLM…)                                                                                        |
+| Scope        | Rule                                                                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installation | Litto, reviews, summaries and agents in Lictory use the default. Notify administrators before switching. Queued work and later turns can reach the new provider. |
+| Organization | An administrator can [choose a shared key](/factory/models) in **Organization settings → Models**. Without either model, Factory and settings remain available.  |
+| Machines     | Off by default. Instance administrators can allow agents on machines to use the model at the installation's expense, even with environment-managed providers.    |
+| Members      | **Settings → Lictory Intelligence** shows providers, model and audio routing. Members never see installation endpoints or keys.                                  |
+| Keys         | Lictory encrypts saved keys with `DELIVERY_CREDENTIALS_KEY`, never logs them or returns them to browsers. Review changes in **Activity**.                        |
+| Retention    | Lictory requests `store: false` from OpenAI and Azure OpenAI. Check retention with your provider and any gateway. Lictory never switches vendors on failure.     |
 
-Every feature needs JSON that matches a schema (reviews, intake, titles), and
-Litto and hosted agents need streamed tool calls. Cloud providers above
-support both with current models. On your own server, it depends on the server **and**
-the model: choose one that calls tools, and [check](#check-the-connection)
-before saving. DeepSeek and servers without JSON schema support use JSON mode:
-the schema goes into the instructions and the answer is still validated.
+The API and worker reload console changes without restarting. They check again every five minutes in case they missed a notification.
 
-### Dictation
-
-| Provider (`LICTORY_TRANSCRIPTION_PROVIDER`)   | Where it runs   | Mode           | You need                                                                                                                              |
-| --------------------------------------------- | --------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| OpenAI Realtime (`openai-realtime`)           | Cloud           | Live           | An OpenAI key                                                                                                                         |
-| OpenAI (`openai`)                             | Cloud           | Recorded clips | An OpenAI key                                                                                                                         |
-| Azure OpenAI (`azure`)                        | Cloud           | Recorded clips | The resource URL and a deployment; authenticates like Azure for text                                                                  |
-| Google Cloud Speech (`vertex`)                | Cloud           | Recorded clips | A service account key or the server's Google Cloud identity, with project and location (express-mode API keys do not work for speech) |
-| Groq (`groq`)                                 | Cloud           | Recorded clips | A Groq key (Whisper)                                                                                                                  |
-| Deepgram (`deepgram`)                         | Cloud           | Recorded clips | A key                                                                                                                                 |
-| ElevenLabs (`elevenlabs`)                     | Cloud           | Recorded clips | A key                                                                                                                                 |
-| AssemblyAI (`assemblyai`)                     | Cloud           | Recorded clips | A key                                                                                                                                 |
-| Mistral AI (`mistral`)                        | Cloud           | Recorded clips | A key (Voxtral)                                                                                                                       |
-| Speaches / faster-whisper (`speaches`)        | Your own server | Recorded clips | A Whisper model the server downloaded                                                                                                 |
-| whisper.cpp server (`whisper-cpp`)            | Your own server | Recorded clips | Its URL                                                                                                                               |
-| Other OpenAI-compatible (`openai-compatible`) | Your own server | Recorded clips | A base URL with `/audio/transcriptions` (vLLM, LocalAI)                                                                               |
-
-- **Live** (OpenAI Realtime): words appear while people speak. Audio goes
-  from the browser straight to OpenAI and never through your server.
-- **Recorded clips** (every other provider): the browser cuts speech into
-  clips at each pause (16 kHz WAV, at most 12 seconds) and sends them to your
-  server, which forwards each to the provider and returns its words. Audio is
-  held in memory for one request, never stored or logged. A failed clip is
-  tried once more; if the provider cannot keep up, dictation stops and keeps
-  what it transcribed. Each clip may take up to the request timeout (30
-  seconds to 2 minutes), so slow self-hosted Whisper servers can be given
-  time.
-
-![Litto's composer after dictation: the words the provider transcribed are in the draft, ready to edit before sending](/screenshots/litto-dictation.webp)
-
-When dictation uses the same vendor as the language model (OpenAI and
-OpenAI, Azure and Azure, Groq and Groq…), empty fields reuse the language
-model's endpoint (so a gateway in front of the vendor serves both), project
-and sign-in. Sign-in is reused whole or not at all: give dictation a
-credential of its own (a key, or a Microsoft Entra service principal with
-`LICTORY_TRANSCRIPTION_AZURE_*`) and it uses only that. Google speech never
-reuses an express-mode API key. **Automatic** (the default) is live OpenAI
-dictation when text goes to OpenAI's own API, otherwise none.
-
-## Configure a provider
-
-Configure providers in **Admin console → AI providers** (`<your
-address>/admin/ai`), from the terminal with `sudo lictory ai setup`, or via
-`LICTORY_AI_*` environment variables.
-
-- **Admin console (recommended):** choose a language model provider and
-  optional dictation (**Automatic**, **No dictation**, or a provider), run
-  **Test before saving**, then **Save**. Keys are stored encrypted and never
-  shown again; changes take effect across API and worker within ten seconds
-  without a restart. Leave a key blank to keep the stored one, and use
-  **Activity** to inspect changes.
-- **Terminal (`lictory ai`):** runs the same interactive or unattended setup
-  and saves to the same encrypted store. `lictory ai check` exits `1` when no
-  model is connected or a check fails.
-- **Environment variables:** when any `LICTORY_AI_*` variable (or
-  `OPENAI_API_KEY`) is set, the environment takes precedence and the console
-  and `lictory ai setup` become read-only. Setting `LICTORY_AI_CONSOLE=false`
-  without an environment model stops startup, because no model could be
-  connected.
-
-Nothing falls back: requests go only to the providers you chose.
-
-![The admin console's AI providers after saving: the Claude model claude-sonnet-5-5 with its API key stored, Deepgram for dictation with its key stored, and Save, Test before saving and Check what is saved](/screenshots/admin-ai-providers.webp)
-
-![A self-hosted setup: Ollama with its endpoint on the same machine, the model qwen3:32b and the notes on how to run it, and Speaches (faster-whisper) for dictation](/screenshots/admin-ai-self-hosted.webp)
-
-### Terminal and unattended setup
+## Terminal setup
 
 ```sh
-sudo lictory ai setup      # guided: providers, models, keys, test, save
-sudo lictory ai status     # what is in use and where it is set
-sudo lictory ai check      # live check of what is saved (exits 1 if unset/failing)
-sudo lictory ai providers  # list every provider id
+sudo lictory ai providers
+sudo lictory ai setup
+sudo lictory ai status
+sudo lictory ai check
 ```
 
-Run `lictory help ai setup` for every flag and secret environment variable.
-Unattended examples (with placeholders):
+`ai setup` writes to the same encrypted store. For unattended setup, supply secrets in the command's environment. Run `sudo lictory help ai setup` for options.
+
+**With `--yes`, setup can save settings even after a failed provider test.** Run `sudo lictory ai check` afterward. It exits 1 if the model is missing or a check fails.
 
 ```sh
-LICTORY_AI_API_KEY=<anthropic-key> sudo -E lictory ai setup --yes \
-  --provider anthropic --model claude-sonnet-5-5 --dictation none
+# Export the indicated secret privately before each example.
+sudo --preserve-env=LICTORY_AI_API_KEY lictory ai setup --yes \
+  --provider anthropic --model "$model" --dictation none
 
-LICTORY_AI_AZURE_CLIENT_SECRET=<secret> sudo -E lictory ai setup --yes \
-  --provider azure --base-url https://<resource>.openai.azure.com/openai/v1 \
-  --model <deployment> --tenant-id <tenant> --client-id <client> \
-  --dictation azure --dictation-model <whisper-deployment> --timeout 300
+sudo --preserve-env=LICTORY_AI_AZURE_CLIENT_SECRET lictory ai setup --yes \
+  --provider azure --base-url "https://$resource.openai.azure.com/openai/v1" \
+  --model "$deployment" --tenant-id "$tenant" --client-id "$client" \
+  --dictation azure --dictation-model "$whisper" --timeout 300
 
 sudo lictory ai setup --yes --provider ollama --model qwen3:32b \
   --dictation speaches --dictation-model Systran/faster-whisper-large-v3
 ```
 
-## With environment variables
+## Language models
 
-Every setting, with its default, is in the
-[configuration reference](https://github.com/chricarp/lictory/blob/main/docs/operations/configuration.md#ai). Examples with placeholders:
+Reviews and intake require structured JSON. Litto and agents also need streamed tool calls. Test your own credentials because the automated suite uses local substitutes.
 
-```sh
-# Google Gemini
-sudo lictory config set LICTORY_AI_PROVIDER=google LICTORY_AI_API_KEY=<key> LICTORY_AI_MODEL=<model>
-
-# Amazon Bedrock with the server's own IAM role (no key)
-sudo lictory config set LICTORY_AI_PROVIDER=bedrock LICTORY_AI_REGION=<region> LICTORY_AI_MODEL=<model-or-profile-id>
-
-# Vertex AI with a service account key file's JSON as the key
-sudo lictory config set LICTORY_AI_PROVIDER=vertex LICTORY_AI_LOCATION=<location> \
-  LICTORY_AI_MODEL=<model> LICTORY_AI_API_KEY="$(cat <service-account.json>)"
-
-# Azure OpenAI with the server's managed identity (no key), and its Whisper
-# deployment for dictation; a service principal instead:
-# LICTORY_AI_AZURE_TENANT_ID, LICTORY_AI_AZURE_CLIENT_ID, LICTORY_AI_AZURE_CLIENT_SECRET
-sudo lictory config set LICTORY_AI_PROVIDER=azure \
-  LICTORY_AI_BASE_URL=https://<resource>.openai.azure.com/openai/v1 LICTORY_AI_MODEL=<deployment>
-
-# Azure OpenAI for text, and its Whisper deployment for dictation (same key)
-sudo lictory config set LICTORY_AI_PROVIDER=azure LICTORY_AI_API_KEY=<key> \
-  LICTORY_AI_BASE_URL=https://<resource>.openai.azure.com/openai/v1 LICTORY_AI_MODEL=<deployment> \
-  LICTORY_TRANSCRIPTION_PROVIDER=azure LICTORY_TRANSCRIPTION_MODEL=<whisper-deployment>
-```
+| Cloud provider ID                    | Supply                                                                                                                                                                              |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `openai`                             | API key, optional model (default `gpt-6-luna`)                                                                                                                                      |
+| `anthropic`                          | Key and model. For Claude in Azure AI Foundry, use `https://<resource>.services.ai.azure.com/anthropic/v1`.                                                                         |
+| `google`                             | Gemini key and model                                                                                                                                                                |
+| `vertex`                             | Model and express API key, or service account JSON or server identity with project and location                                                                                     |
+| `azure`                              | Resource URL ending in `/openai/v1`, Responses API deployment and key, Entra service principal or managed identity. Use a key for sovereign clouds or workload identity federation. |
+| `bedrock`                            | Region, model or inference profile, and Bedrock API key, AWS key pair or server identity                                                                                            |
+| `mistral`, `xai`, `groq`, `deepseek` | Key and model. DeepSeek uses JSON mode.                                                                                                                                             |
+| `openrouter`                         | Key and `vendor/model`                                                                                                                                                              |
 
 ## Your own server
 
-### Where is "localhost"?
+| Location     | Connection                                                                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Same host    | Run `sudo lictory config set LICTORY_HOST_MODEL_SERVER=true` to map `host.docker.internal` for the API and worker. Setup offers this before testing. Services restart. |
+| Another host | Use HTTPS, for example `https://inference.corp.internal/v1`. Never include credentials in a URL.                                                                       |
+| Container    | Use its service name on a network shared with the API and worker.                                                                                                      |
 
-The API and worker run in containers, where `localhost` is the container
-itself, not the machine. Lictory warns (at startup and in the console) when an
-endpoint points there.
+Listen beyond loopback so containers can connect. Firewall the port against outside access. Presets use `http://host.docker.internal:<port>/v1`.
 
-- **On the same machine:** use `host.docker.internal` (the self-hosted
-  presets do) and set `LICTORY_HOST_MODEL_SERVER=true`, which maps it to the
-  host for the API and worker (`compose.host-models.yaml`). `lictory ai
-setup` offers it before testing, and the console warns beside a
-  same-machine endpoint until it is set. The model server must listen beyond loopback
-  (`0.0.0.0`); keep its port closed to the outside with a firewall.
-- **On a private server:** its private address or internal name, such as
-  `http://10.0.4.20:8000/v1` or `https://inference.corp.internal/v1`.
-- **Another container you run:** its service name on a network the API and
-  worker share.
+| Provider            | Port   | Server setup                                                                                                                                        |
+| ------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ollama`            | 11434  | Pull a tool-capable model. Set `OLLAMA_HOST=0.0.0.0:11434`, `OLLAMA_CONTEXT_LENGTH=32768` or higher and `OLLAMA_NO_CLOUD=1` to keep requests local. |
+| `vllm`              | 8000   | Use `--enable-auto-tool-choice`, the model's `--tool-call-parser` and `--api-key` for network access.                                               |
+| `lmstudio`          | 1234   | Enable **Serve on local network** and use the loaded model ID.                                                                                      |
+| `llamacpp`          | 8080   | `llama-server --jinja --host 0.0.0.0` serves the loaded model under any name.                                                                       |
+| `openai-compatible` | Custom | Supply a model and base URL serving `/chat/completions`.                                                                                            |
 
-Use `https` for anything that leaves the machine; Lictory warns about plain
-`http` to an address that does not look private. Console endpoints may be
-public or private, never link-local or cloud metadata addresses (where the
-machine's own credentials live).
+## Dictation
 
-### Language models
+One speech provider serves every organization. **Automatic** selects live dictation when text goes directly to OpenAI's API. Otherwise it leaves dictation off.
 
-- **Ollama**: `OLLAMA_HOST=0.0.0.0:11434`, a larger `OLLAMA_CONTEXT_LENGTH`
-  (32768 or more: the default 4096 tokens is far smaller than a real
-  specification), and `OLLAMA_NO_CLOUD=1` so a signed-in server never sends
-  content to Ollama's cloud models. Choose a model that supports tools.
-- **vLLM**: `--enable-auto-tool-choice` with the `--tool-call-parser` for
-  your model, and `--api-key` if the port is reachable from other machines.
-- **LM Studio**: turn on serving on the local network.
-- **llama.cpp**: `llama-server --jinja --host 0.0.0.0`.
-- A server that ignores JSON schemas: set **Structured output** to JSON mode
-  (`LICTORY_AI_STRUCTURED_OUTPUT=json-object`).
-- Slow hardware: raise the timeout (console **Requests**, or
-  `LICTORY_AI_TIMEOUT_SECONDS`, up to 480 seconds).
+| `LICTORY_TRANSCRIPTION_PROVIDER`                                    | Credentials or endpoint                                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `openai-realtime`                                                   | OpenAI key. Live audio goes directly from browser to OpenAI.                                           |
+| `openai`, `groq`, `deepgram`, `elevenlabs`, `assemblyai`, `mistral` | Vendor key for recorded clips                                                                          |
+| `azure`                                                             | Resource URL and speech deployment. Same authentication choices as text.                               |
+| `vertex`                                                            | Google Cloud Speech project and location with service account or server identity. No express API keys. |
+| `speaches`                                                          | Port 8000. Download a Whisper model on the server (`ghcr.io/speaches-ai/speaches`).                    |
+| `whisper-cpp`                                                       | Port 8080. `whisper-server --host 0.0.0.0 --inference-path /v1/audio/transcriptions`                   |
+| `openai-compatible`                                                 | Base URL serving `/audio/transcriptions`, such as vLLM or LocalAI                                      |
 
-### Speech to text
+| Recorded clips    | Behavior                                                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Audio             | 16 kHz mono WAV, cut at pauses or 12 seconds. The API forwards clips in memory and never stores or logs audio.                                                                                |
+| Slow provider     | 30 seconds per clip by default, configurable up to 120 through the request timeout. One retry. With five clips already pending, dictation stops and keeps transcribed words.                  |
+| Same cloud vendor | Blank fields reuse the text endpoint and project. Credentials transfer as a set. Supplying any dictation credential replaces the whole set, including `LICTORY_TRANSCRIPTION_AZURE_*` fields. |
 
-- **Speaches** (faster-whisper, `ghcr.io/speaches-ai/speaches`): its
-  OpenAI-compatible `/v1/audio/transcriptions`; set the model to a Whisper
-  model it has downloaded, such as `Systran/faster-whisper-large-v3`.
-- **whisper.cpp**: `whisper-server --host 0.0.0.0 --inference-path
-/v1/audio/transcriptions`; it transcribes with the model it loaded.
-- **vLLM** serving a Whisper model, or **LocalAI**: **Other OpenAI-compatible
-  endpoint** with its `/v1` URL.
+## With environment variables
 
-Clips are 16 kHz mono WAV, which every server above reads without ffmpeg.
+Any provider, model, timeout or transcription field in `.env` overrides stored settings and locks provider editing. This includes `OPENAI_API_KEY` and `OPENAI_BASE_URL`. With `LICTORY_AI_CONSOLE=false`, startup requires an environment model.
 
-## Check the connection
+Use [the configuration reference](https://github.com/chricarp/lictory/blob/main/docs/operations/configuration.md#ai) for defaults. Add the lines of one example with `sudo lictory config edit`, which keeps keys out of the command line.
 
-**Test before saving** and **Check connection** in the console, and
-`lictory ai check` on the server, send synthetic content through the real code
-paths and report:
+```ini
+# Gemini
+LICTORY_AI_PROVIDER=google
+LICTORY_AI_API_KEY=<key>
+LICTORY_AI_MODEL=<model>
 
-1. **Structured output:** a review of a toy item with the real review schema.
-2. **Streamed tool call:** what Litto does in each step.
-3. **Answer after a tool result:** how Litto continues after a tool ran.
-4. **Dictation:** a one-second test tone transcribed by the provider (live
-   dictation: a session is issued; no audio is sent).
+# Bedrock with the server's IAM role
+LICTORY_AI_PROVIDER=bedrock
+LICTORY_AI_REGION=<region>
+LICTORY_AI_MODEL=<model>
 
-![The check of what is saved: structured output, a streamed tool call, an answer after a tool result and dictation all passed](/screenshots/admin-ai-check.webp)
+# Vertex AI: the service account JSON on one line, in single quotes
+LICTORY_AI_PROVIDER=vertex
+LICTORY_AI_LOCATION=<location>
+LICTORY_AI_MODEL=<model>
+LICTORY_AI_API_KEY='<json>'
 
-A pass means the providers and models are compatible today, not that the
-quality, long documents or instruction following are good: try a few real
-reviews before relying on it. Checks store nothing, run one at a time and at
-most every ten seconds.
+# Azure with a managed identity
+LICTORY_AI_PROVIDER=azure
+LICTORY_AI_BASE_URL=https://<resource>.openai.azure.com/openai/v1
+LICTORY_AI_MODEL=<deployment>
 
-## Privacy and security
-
-![Organization settings, Lictory Intelligence: content is sent to Anthropic with the model claude-sonnet-5-5, and dictation sends short clips through this server to Deepgram](/screenshots/org-ai-providers.webp)
-
-- Content goes only to the configured providers. Members see the provider
-  and model in Settings → Lictory Intelligence (and how dictation audio
-  travels), never endpoints or keys.
-- OpenAI and Azure OpenAI are asked not to store requests (`store: false`).
-  Other providers' retention, and what a self-hosted server or gateway logs,
-  are governed by your agreement with them or your own configuration.
-- Keys are encrypted with `DELIVERY_CREDENTIALS_KEY` (set it before storing
-  any in production), never logged, never sent to browsers and never shown
-  again in the console.
-- Only instance administrators change the installation provider.
-- A provider change applies to queued reviews and later turns of existing
-  conversations. Tell organization administrators before you switch.
+# Azure with a key that dictation shares: also add
+LICTORY_AI_API_KEY=<key>
+LICTORY_TRANSCRIPTION_PROVIDER=azure
+LICTORY_TRANSCRIPTION_MODEL=<whisper deployment>
+```
 
 ## Troubleshooting
 
-| Message                                                                  | What to do                                                                                                 |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| "…points at localhost, which inside a container is the container itself" | Use `host.docker.internal` with `LICTORY_HOST_MODEL_SERVER=true`, or the server's private address          |
-| "could not reach the AI provider / endpoint"                             | Check the URL, that the server listens beyond loopback, and firewalls                                      |
-| "rejected the configured credentials"                                    | Replace the key (console) or check the variable the message names                                          |
-| "The configured AI model is unavailable"                                 | Check the model id (the deployment name with Azure) and the URL                                            |
-| "does not support tool calls"                                            | Choose a model with tool support; reviews can still work                                                   |
-| "does not accept JSON schema output"                                     | Structured output → JSON mode, or another model                                                            |
-| "longer than the AI model accepts"                                       | Raise the model's context length (`OLLAMA_CONTEXT_LENGTH`, vLLM `--max-model-len`)                         |
-| "did not answer in time"                                                 | Faster hardware or a smaller model, or raise the timeout                                                   |
-| "resolves to a link-local or cloud metadata address"                     | Use the model server's own address                                                                         |
-| The console is read-only                                                 | The environment sets AI variables; change them there or remove them                                        |
-| "The stored AI keys cannot be decrypted"                                 | `DELIVERY_CREDENTIALS_KEY` changed after the keys were saved: enter them again or restore the previous key |
-
-## Limitations
-
-- One language model and one dictation provider per installation, not per
-  organization or per feature.
-- Azure OpenAI deployments must support the v1 Responses API. Microsoft Entra
-  ID covers service principals and managed identities (virtual machines,
-  AKS nodes, App Service, Container Apps) in the public cloud; workload
-  identity federation and sovereign clouds need a key.
-- Dictation by recorded clips shows words after each pause, not while
-  speaking; live dictation is OpenAI Realtime only.
-- No provider was verified live in Lictory's test suite. Contract tests run
-  against local fakes of each protocol: OpenAI, Anthropic, Gemini, Azure
-  (key and Entra), Bedrock, Mistral, xAI, Groq, DeepSeek, OpenRouter and the
-  OpenAI-compatible servers and Vertex AI (express mode) for text; OpenAI,
-  Azure, Groq, Mistral, Deepgram, ElevenLabs, AssemblyAI and Whisper servers
-  for dictation. Vertex AI with service accounts, Google speech and OpenAI
-  Realtime are covered by settings tests only. Run the check with your own keys.
+| You see                              | Do this                                                                                                                                                                    |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endpoint points at localhost         | Use `host.docker.internal` with `LICTORY_HOST_MODEL_SERVER=true`. Inside a container, localhost means that container.                                                      |
+| Could not reach the endpoint         | Check the URL, listener and firewall from the API and worker networks.                                                                                                     |
+| Link-local or cloud metadata address | Use the server's own address. The console blocks metadata endpoints.                                                                                                       |
+| Rejected credentials                 | Replace the key or check the named variable.                                                                                                                               |
+| Model unavailable                    | Check the model ID, Azure deployment name and URL.                                                                                                                         |
+| No tool support                      | Choose a model that streams tool calls. Reviews can still work.                                                                                                            |
+| JSON schema rejected                 | For compatible servers choose JSON mode, `LICTORY_AI_STRUCTURED_OUTPUT=json-object`. The model receives the schema in its instructions. Lictory still validates responses. |
+| Input too long                       | Raise `OLLAMA_CONTEXT_LENGTH` or vLLM's `--max-model-len`.                                                                                                                 |
+| No answer in time                    | Try a smaller model or raise `LICTORY_AI_TIMEOUT_SECONDS` (30–480, default 240 including retries).                                                                         |
+| Read-only provider fields            | Change or unset the environment settings. Check the source with `sudo lictory ai status`.                                                                                  |
+| Stored keys cannot be decrypted      | Restore the previous `DELIVERY_CREDENTIALS_KEY` or reenter the keys.                                                                                                       |

@@ -1,94 +1,97 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
+import Link from "fumadocs-core/link";
+import { usePathname } from "fumadocs-core/framework";
 import { TOCItem, useActiveAnchor } from "fumadocs-core/toc";
 import { TOCScrollArea, useTOCItems } from "fumadocs-ui/components/toc";
 import { DocsPage, type DocsPageProps } from "fumadocs-ui/layouts/docs/page";
-import { Breadcrumb } from "@lictory/docs/components/sidebar";
 import {
-  TOCProvider,
   TOCPopover,
+  TOCProvider,
+  type TOCPopoverProps,
 } from "fumadocs-ui/layouts/docs/page/slots/toc";
+import { useFooterItems } from "fumadocs-ui/utils/use-footer-items";
+
+import { Breadcrumb, isPage } from "@lictory/docs/components/sidebar";
 
 function PageContents() {
   const items = useTOCItems();
   const active = useActiveAnchor();
   if (!items.length) return <div id="nd-toc-placeholder" />;
-
   return (
     <nav id="nd-toc" className="docs-toc" aria-labelledby="toc-title">
       <h2 id="toc-title">On this page</h2>
       <TOCScrollArea>
-        <div className="docs-toc-list">
-          {items.map((item, index) => {
-            const depth = Math.max(0, item.depth - 2);
-            const previousDepth = Math.max(
-              0,
-              (items[index - 1]?.depth ?? item.depth) - 2,
-            );
-            const x = depth * 12 + 7;
-            const previousX = previousDepth * 12 + 7;
-            const width = Math.max(x, previousX) + 4;
-            const first = index === 0;
-            const last = index === items.length - 1;
-            return (
+        <ul>
+          {items.map((item) => (
+            <li key={item.url} data-depth={Math.min(item.depth, 3)}>
               <TOCItem
-                key={item.url}
                 href={item.url}
                 aria-current={
                   item.url === `#${active}` ? "location" : undefined
                 }
-                style={{ "--toc-depth": depth } as CSSProperties}
               >
-                <svg
-                  className="docs-toc-rail"
-                  aria-hidden="true"
-                  style={{ width: `${width / 16}rem` }}
-                >
-                  {!first && (
-                    <svg
-                      width="100%"
-                      height="0.75em"
-                      viewBox={`0 0 ${width} 12`}
-                      preserveAspectRatio="none"
-                    >
-                      <path
-                        d={`M ${previousX} 0 C ${previousX} 8 ${x} 4 ${x} 12`}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    </svg>
-                  )}
-                  <line
-                    x1={`${x / 16}em`}
-                    x2={`${x / 16}em`}
-                    y1={first ? "1.375em" : "0.75em"}
-                    y2={last ? "1.375em" : "100%"}
-                  />
-                </svg>
-                <span className="docs-toc-dot" aria-hidden="true" />
-                <span>{item.title}</span>
+                {item.title}
               </TOCItem>
-            );
-          })}
-        </div>
+            </li>
+          ))}
+        </ul>
       </TOCScrollArea>
     </nav>
   );
 }
 
-const tocSlots = {
-  provider: TOCProvider,
-  main: PageContents,
-  popover: TOCPopover,
+/** The pages before and after this one, in the sidebar's order. */
+function PageTurn() {
+  const pages = useFooterItems();
+  const pathname = usePathname();
+  const index = pages.findIndex((page) => isPage(page.url, pathname));
+  const previous = pages[index - 1];
+  const next = index === -1 ? undefined : pages[index + 1];
+  if (!previous && !next) return null;
+  return (
+    <nav className="docs-turn" aria-label="Previous and next page">
+      {previous && (
+        <Link href={previous.url} rel="prev">
+          <ArrowLeft aria-hidden="true" />
+          <span className="sr-only">Previous: </span>
+          {previous.name}
+        </Link>
+      )}
+      {next && (
+        <Link href={next.url} rel="next">
+          <span className="sr-only">Next: </span>
+          {next.name}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      )}
+    </nav>
+  );
+}
+
+/** On a narrow screen. Outside a landmark its <header> is a second banner. */
+function PageContentsMenu(props: TOCPopoverProps) {
+  return (
+    <nav className="contents" aria-label="Page contents">
+      <TOCPopover {...props} />
+    </nav>
+  );
+}
+
+const slots = {
+  toc: { provider: TOCProvider, main: PageContents, popover: PageContentsMenu },
+  breadcrumb: Breadcrumb,
+  footer: PageTurn,
 };
 
 export function DocumentationPage(props: DocsPageProps) {
   return (
     <DocsPage
       {...props}
+      className="docs-page"
       tableOfContent={{ single: true }}
-      tableOfContentPopover={{ style: "block" }}
-      slots={{ toc: tocSlots, breadcrumb: Breadcrumb }}
+      slots={slots}
     />
   );
 }

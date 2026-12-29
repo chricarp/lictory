@@ -1,73 +1,50 @@
 ---
 title: Reverse proxy and TLS
-description: Run Lictory behind nginx, Traefik or an ingress, with an internal CA, or on plain HTTP for an evaluation.
+description: Choose where HTTPS ends and keep sync, live editing and machine workspaces connected.
 ---
 
-The bundled gateway is always the entry point: it routes the API, server-sent
-events, AI streams, the realtime and live editing WebSockets and the
-application's assets, sets the security headers and checks the WebSocket
-`Origin`. Only who terminates TLS varies.
+Browsers reach Caddy directly over HTTPS, through your TLS proxy over a private HTTP link, or locally over HTTP for evaluation.
 
-| Setup                             | TLS terminated by        | Settings                                                       |
-| --------------------------------- | ------------------------ | -------------------------------------------------------------- |
-| Standalone (default)              | The gateway, public ACME | `APP_HOST`, `ACME_EMAIL`                                       |
-| Internal CA                       | The gateway              | `CADDY_GLOBAL_OPTIONS`                                         |
-| Existing reverse proxy or ingress | Your proxy               | `PROXY_SCHEME=http`, `PLATFORM_URL`, bindings, trusted proxies |
-| Plain HTTP (evaluation only)      | Nobody                   | `PROXY_SCHEME=http`, `PLATFORM_URL=http://…`                   |
+```mermaid
+flowchart TD
+  B(Browser) -->|HTTPS| C[Caddy]
+  B -->|HTTPS| P[Your proxy]
+  P -->|HTTP 8080| C
+  L(Local browser) -->|HTTP 8080| C
+```
 
-The installer sets each up (`--tls acme|internal|proxy|http`); the settings
-below are what it writes, for reference or a hand-made `.env`.
+| `sudo lictory install` | Certificate and settings                                                       |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `--tls acme` (default) | Caddy obtains and renews public certificates for `APP_HOST` with `ACME_EMAIL`. |
+| `--tls internal`       | Caddy uses your ACME directory or signs locally.                               |
+| `--tls proxy`          | Your proxy holds the certificate. Use this for existing certificate files.     |
+| `--tls http`           | No certificate. Use only on localhost.                                         |
 
 ## Behind an existing reverse proxy
+
+1. Bind the gateway on the same host as your proxy.
 
 ```sh
 sudo lictory install --tls proxy --host lictory.example.com \
   --http-port 8080 --bind 127.0.0.1 --public-url https://lictory.example.com
 ```
 
-`lictory doctor` then prints the address your proxy connects from; set it with
-`sudo lictory install --trusted-proxies <address>`.
+2. Forward all paths to Caddy using the rules below. From another host, use `--bind 0.0.0.0` and restrict access to your proxy.
+3. Run `sudo lictory doctor`. For a local proxy it suggests the Docker gateway address.
+4. Run `sudo lictory install --trusted-proxies 172.18.0.1` with your actual source address. Quote multiple space-separated addresses. Never trust all private networks.
 
-The gateway serves plain HTTP on a private address and your proxy terminates
-TLS:
+| Forward    | Rule                                                                                                                       |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Requests   | Preserve `Host`, cookies, path and browser `Origin`. Append or overwrite `X-Forwarded-For`. Keep Caddy's security headers. |
+| WebSockets | Pass upgrades on `/zero/*`, `/collaboration` and `/_workspace/*`. Never cache workspace responses.                         |
+| Streams    | Disable buffering, especially for `/api/` and `/relay/`. Allow at least 300 seconds for reads and idle connections.        |
+| Bodies     | Accept at least 52 MB. Caddy applies smaller limits by route.                                                              |
 
-```sh
-# The Host header your proxy forwards.
-APP_HOST=lictory.example.com
-PLATFORM_URL=https://lictory.example.com
-PROXY_SCHEME=http
-HTTP_PORT=8080
-# Or a private address your proxy reaches.
-HTTP_BINDING=127.0.0.1:8080:80
-# Unused, but kept off the public 443.
-HTTPS_BINDING=127.0.0.1:8443:443
-# The address your proxy connects from.
-CADDY_TRUSTED_PROXIES=172.18.0.1
-# Required, unused over HTTP.
-ACME_EMAIL=ops@example.com
-```
+Never expose the API, database, collaboration service or zero-cache directly.
 
-Your proxy must:
+### nginx
 
-- forward the original `Host`;
-- pass WebSocket upgrades for `/zero/*` (realtime updates),
-  `/collaboration` (live editing of pages and specifications) and
-  `/_workspace/*` (live workspaces) with the browser's
-  `Origin`, the session cookie and the path unchanged;
-- not buffer responses (at least `/api/` and `/relay/`): server-sent events
-  and AI answers stream;
-- allow at least 300 seconds for reading responses and for idle connections;
-- accept request bodies up to 52 MB;
-- append the client address to `X-Forwarded-For` (or overwrite it), with
-  `CADDY_TRUSTED_PROXIES` set to the address(es) it connects from. Otherwise
-  every user shares one sign-in rate limit. Never trust all private ranges.
-
-Do not publish the API, zero-cache, the collaboration service or PostgreSQL
-directly, and do not strip the gateway's security headers.
-
-This nginx example sends every path, both WebSockets included, through one
-`location /`. If you split locations, give `/zero/`, `/_workspace/` and `/collaboration` the
-same upgrade headers, no buffering and long timeouts.
+Place the map and server in the `http` context. [Traefik and ingress examples](https://github.com/chricarp/lictory/blob/main/docs/operations/reverse-proxy.md) use the same routes.
 
 ```nginx
 map $http_upgrade $connection_upgrade {
@@ -99,77 +76,56 @@ server {
 }
 ```
 
-Traefik and Kubernetes ingress examples:
-[reverse proxy runbook](https://github.com/chricarp/lictory/blob/main/docs/operations/reverse-proxy.md).
+### Gateway settings
 
-After changing the proxy, check sign-in, live updates between two browsers,
-and editing one page of a space from two browsers: each editor sees the
-other's typing and **Saved**.
+The installer writes these values for a local proxy. Docker picks a free loopback port for the unused HTTPS binding.
+
+```sh
+APP_HOST=lictory.example.com
+PLATFORM_URL=https://lictory.example.com
+PROXY_SCHEME=http
+HTTP_PORT=8080
+HTTP_BINDING=127.0.0.1:8080:80
+HTTPS_BINDING=127.0.0.1::443
+CADDY_TRUSTED_PROXIES=172.18.0.1
+ACME_EMAIL=unused@example.invalid
+```
 
 ## Internal CA
-
-The gateway can obtain certificates from an internal ACME CA (step-ca, Vault,
-AD CS with ACME):
 
 ```sh
 sudo lictory install --tls internal --host lictory.internal.example \
   --acme-ca https://ca.internal.example/acme/acme/directory --acme-email ops@example.com
 ```
 
-which writes:
-
-```sh
-CADDY_GLOBAL_OPTIONS=acme_ca https://ca.internal.example/acme/acme/directory
-```
-
-Without `--acme-ca` (`CADDY_GLOBAL_OPTIONS=local_certs`) the gateway is its
-own CA. Distribute its root certificate to your users' trust stores:
+This sets `CADDY_GLOBAL_OPTIONS` to `acme_ca` followed by the URL. Leave the directory empty for `local_certs`. Distribute Caddy's root certificate to users' trust stores in that case.
 
 ```sh
 sudo /srv/lictory/bin/lictory-compose production exec -T proxy \
   cat /data/caddy/pki/authorities/local/root.crt > lictory-root.crt
 ```
 
-For existing certificate files, terminate TLS in a reverse proxy as above.
-
 ## Plain HTTP
-
-For a quick evaluation on `localhost` only:
 
 ```sh
 sudo lictory install --tls http --host localhost --http-port 8080
 ```
 
-which writes:
-
-```sh
-APP_HOST=localhost
-PLATFORM_URL=http://localhost:8080
-PROXY_SCHEME=http
-HTTP_PORT=8080
-HTTP_BINDING=127.0.0.1:8080:80
-HTTPS_BINDING=127.0.0.1:8443:443
-```
-
-Over plain HTTP, session cookies are not `Secure`: anyone who can observe
-the network can read sessions and documents, and browsers disable features
-the application needs on any host other than `localhost`. Use HTTPS for
-anything beyond a local trial.
+Open `http://localhost:8080`. The installer uses the same loopback bindings with this `PLATFORM_URL`. Cookies lack `Secure`, network observers can read sessions and documents, and browsers restrict features away from localhost.
 
 ## Live workspaces
 
-A session's **Workspace** tab shows the conversation, files, changes and
-terminal on the machine. It needs no setup of its own: the page comes from
-Lictory's address, and everything below `/_workspace/` follows the same path
-through your proxy as the rest. Your proxy only has to pass WebSocket upgrades
-there, as it does for `/zero/` and `/collaboration`. Keep the API's security
-headers on these answers, and do not cache them.
+| API processes | On each machine                                                                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One           | Connect outbound to `LICTORY_URL`.                                                                                                                                      |
+| Several       | Set `LICTORY_MACHINE_TUNNELS` to comma-separated direct URLs for every process, even behind a load balancer. All processes must share the database and public settings. |
 
-For a single API process each machine connects to `LICTORY_URL`. With
-multiple API processes, give each machine a comma-separated
-`LICTORY_MACHINE_TUNNELS` list of their direct URLs. Each process needs
-its own connection, even behind a load balancer. All must share the same
-database and public settings. Machines need only outbound connections.
+## Check the routes
 
-If the tab says **Update this machine to open the workspace**, the machine
-still runs the engine of another version. [Update it](/factory/machines#update).
+Sign in from two browsers. Check live updates and edit the same page until both show each other's typing and **Saved**.
+
+| You see                                       | Do this                                                                                       |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Sign-ins share one rate limit                 | Check `CADDY_TRUSTED_PROXIES` against your proxy's source address.                            |
+| Updates or typing stall                       | Check WebSocket upgrades and match `Origin` to `PLATFORM_URL`, including the scheme and port. |
+| **Update this machine to open the workspace** | [Update the machine](/factory/machines).                                                      |

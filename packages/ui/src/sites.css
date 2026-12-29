@@ -1,0 +1,66 @@
+/* What lictory.com and docs.lictory.com share: a pale ground, near-black
+   type and one cobalt, which also draws the dot pictures (dots/). Colors are
+   named for their use, not repeated as numbers. Cobalt is links, the main
+   button and whole fields with white on them; green is a passed check.
+
+   Text and headings are Hanken Grotesk, next to this file in fonts/: load it
+   with next/font/local as `--font-hanken`, weights 100 to 900. Views of the
+   product keep the app's Geist. */
+:root {
+  --site-blue: #1b3df0;
+  --site-blue-hover: #1431cc;
+  --site-on-blue: #ffffff;
+  --site-on-blue-quiet: #e4e9ff;
+  --site-ink: #0c0e16;
+  --site-text: #0c0e16;
+  --site-text-quiet: #555a66;
+  --site-link: #1b3df0;
+  /* The page, and what lies on it: product views, cards, menus. */
+  --site-ground: #f3f4f4;
+  --site-paper: #ffffff;
+  --site-field: #eceef0;
+  --site-line: #d6d9df;
+  --site-rule: #e6e8eb;
+  --site-passed: #086a40;
+  --site-added: #c9eed7;
+  --site-removed: #ffe0e0;
+  --site-focus: #1b3df0;
+  --site-shadow:
+    0 0 0 1px rgb(18 24 49 / 0.09), 0 3px 4px rgb(14 22 64 / 0.02),
+    0 20px 46px -14px rgb(21 25 67 / 0.15);
+  --site-display: var(--font-hanken), "Helvetica Neue", Arial, sans-serif;
+}
+.dark {
+  --site-text: #f1f2f6;
+  --site-text-quiet: #a6abb9;
+  --site-link: #9db0ff;
+  --site-ground: #0c0e16;
+  --site-paper: #151823;
+  --site-field: #1c202d;
+  --site-line: #2c3140;
+  --site-rule: #232836;
+  --site-passed: #62d694;
+  --site-added: #12402b;
+  --site-removed: #4b2027;
+  --site-focus: #9db0ff;
+  --site-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
+}
+
+/* Hanken Grotesk, set large and tight. The size is the page's. */
+.site-display {
+  font-family: var(--site-display);
+  font-weight: 550;
+  letter-spacing: -0.055em;
+  line-height: 1.025;
+  text-wrap: balance;
+}
+
+.dots {
+  display: block;
+  pointer-events: none;
+}
+.dots > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

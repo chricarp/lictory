@@ -2,7 +2,10 @@
 // the sitemap and llms.txt, so search engines and AI assistants read one story.
 
 import { openSource } from "@lictory/marketing/lib/open-source";
-import { comparisons } from "@lictory/marketing/content/comparisons";
+import {
+  compareIndexPath,
+  comparisons,
+} from "@lictory/marketing/content/comparisons";
 import { guides } from "@lictory/marketing/content/guides";
 import { roundups } from "@lictory/marketing/content/roundups";
 import { configuredOrigin } from "@lictory/marketing/lib/origin";
@@ -26,25 +29,26 @@ export function absoluteUrl(path: string) {
 }
 
 export const siteName = "Lictory";
-export const siteTitle = "Lictory: From idea to merged code.";
+export const siteTitle =
+  "Lictory: your tracker, docs, chat and coding agents in one app";
 
 export const siteTagline =
-  "Lictory is an open-source, self-hosted workspace for software teams and their coding agents.";
+  "Lictory is an open-source app that a software team hosts itself. It replaces the tracker, the docs and the chat, and coding agents build what the team agreed on.";
 
 /** The short line in the footer of every generated social card. */
-export const siteCardTagline = "From idea to merged code.";
+export const siteCardTagline = "Tracker, docs, chat and coding agents";
 
 export const siteDescription =
-  "Plan software with Work & Spaces, run coding agents on your own machines with the Factory, or use both from idea to merged code. Open source and self-hosted.";
+  "Lictory replaces Jira, Linear, Confluence, Notion, Slack and Google Chat. Coding agents build what your team agreed on. Open source and self-hosted.";
 
 /** A self-contained summary that still makes sense when quoted on its own. */
 export const siteSummary =
   siteTagline +
-  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and documentation. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, with a live Workspace where the team can follow and steer them. With both, one work item goes from the first idea to a merged change on GitHub, GitLab or Bitbucket. People approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
+  " It has two parts, used alone or together. Work & Spaces is for specifications, planning and shared pages, with team chat in Channels. The Factory gives tasks to one coding agent or a crew, in containers on machines you connect, and brings back a pull request on GitHub, GitLab or Bitbucket Cloud. Only people approve specifications. Lictory merges code by itself only when the project allows it and every required check passes. " +
   `${openSource.summary} ${openSource.detail}`;
 
-/** Browser chrome colors: the page's paper and ink backgrounds. */
-export const siteThemeColors = { light: "#f4f5f7", dark: "#0c0d0f" } as const;
+/** Browser chrome colors: the page's ground, and the cobalt of its fields. */
+export const siteThemeColors = { page: "#f3f4f4", field: "#1b3df0" } as const;
 
 /** Search snippet policy for every indexable page. */
 export const indexableRobots = {
@@ -110,12 +114,31 @@ export const publicPages: readonly PublicPage[] = [
     priority: 1,
   },
   {
+    path: "/agents",
+    title: "Set up Lictory with your agent",
+    description:
+      "Paste one line into Claude Code or Codex. It reads your repository and answers with a plan for your team.",
+    changeFrequency: "monthly",
+    priority: 0.9,
+  },
+  {
     path: "/download",
     title: "Download Lictory",
     description:
-      "The Lictory desktop app for macOS, Windows and Linux. It opens your team’s own Lictory server.",
+      "The desktop app for macOS, Windows and Linux. It opens your team’s own Lictory server.",
     changeFrequency: "monthly",
     priority: 0.8,
+  },
+  {
+    path: compareIndexPath,
+    title: "Compare Lictory with other tools",
+    description:
+      "Lictory next to Jira, Linear, Slack, Plane, OpenProject and Taiga, and which open-source or requirements tool to choose.",
+    changeFrequency: "monthly",
+    priority: 0.8,
+    lastModified: latest(
+      [...comparisons, ...roundups].map((item) => item.updated),
+    ),
   },
   ...comparisons.map((item): PublicPage => ({
     path: `/compare/${item.slug}`,
@@ -137,7 +160,7 @@ export const publicPages: readonly PublicPage[] = [
     path: "/guides",
     title: "Guides for software teams and their agents",
     description:
-      "Guides on reviewing requirements, writing acceptance criteria, defining readiness, refining the backlog asynchronously and running coding agents on your own machines.",
+      "Checklists and examples for reviewing requirements, writing acceptance criteria, refining a backlog and running coding agents. Useful with any tool.",
     changeFrequency: "monthly",
     priority: 0.7,
     lastModified: latest(guides.map((item) => item.updated)),

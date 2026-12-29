@@ -18,6 +18,16 @@ export function isLayoutFolder(node: PageTree.Node) {
   );
 }
 
+/**
+ * A folder with no page of its own only repeats its group's name ("Host",
+ * then "Host Lictory"): its pages stand in the group directly.
+ */
+function withoutWrapper(node: PageTree.Node): PageTree.Node[] {
+  return node.type === "folder" && !node.index
+    ? node.children.flatMap(withoutWrapper)
+    : [node];
+}
+
 export function groupedTree(tree: PageTree.Root): PageTree.Root {
   const top: PageTree.Node[] = [];
   let group: PageTree.Folder | undefined;
@@ -33,8 +43,7 @@ export function groupedTree(tree: PageTree.Root): PageTree.Root {
         children: [],
       };
       top.push(group);
-    } else if (group) group.children.push(node);
-    else top.push(node);
+    } else (group?.children ?? top).push(...withoutWrapper(node));
   }
   return {
     ...tree,

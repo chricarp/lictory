@@ -1,306 +1,81 @@
 ---
-title: AI agents and MCP
-description: Connect a terminal or editor agent to Lictory, read specifications and pages, and propose reviewed changes using your own permissions.
+title: Connect your agent
+description: Give Claude Code, Codex or another MCP client scoped access to your team's work.
 ---
 
-Lictory's MCP server lets an external coding agent, editor or script work with
-channels, specifications, discussions, delivery items and pages using the same
-schema and authorization as the browser. The client uses its own model and
-connects with an agent token.
+Your client sends an agent token with each request. Lictory checks your current access and the agent's scope before returning data.
 
-<Callout title="Looking for an API?">
-  Lictory exposes its full capability surface over MCP (`POST /api/mcp`,
-  Streamable HTTP). There is no separate REST API. See the [MCP tool
-  reference](/reference/mcp) for every tool and schema.
-</Callout>
+```mermaid
+flowchart LR
+  C[Your client] -->|token| L[Lictory]
+  L -->|checks access| P[Allowed projects]
+```
 
-To install, upgrade or recover a server, use the `lictory` command in the
-[terminal guide](/self-hosting/terminal).
+Your client uses its own model. Check which company data you may send to that provider.
 
-## Connect your agent
+## Create an agent
 
-1. In Lictory, open **Agents**, choose **New agent** and, under **Where it
-   works**, **Own client (MCP)**. Give it a name and a scope (**Read and write**
-   or **Read only**, every project or some). It acts as you, narrowed to that
-   scope, in this organization; history shows it as "Scout via Ada".
-2. Its page opens on **Connection** with its first token. Copy it now; it is
-   shown only once. **New token** makes another (7, 30 or 90 days, 1 year, or
-   no expiry).
-3. In your MCP client's remote-server settings, use your installation's endpoint
-   and a bearer header (the page shows a snippet for your client):
+1. Open **Agents → New agent**.
+2. Under **Where it works**, choose **Own client (MCP)**.
+3. Name the agent and choose **Read only** for one project.
+4. On **Connection**, copy the token now. Lictory shows it once.
+5. Supply it privately as `LICTORY_TOKEN` in your client's environment. Never paste it into chat, a file in Git or a shell command.
 
-| Setting   | Value                                 |
-| --------- | ------------------------------------- |
-| Transport | Streamable HTTP                       |
-| URL       | `https://<your-lictory-host>/api/mcp` |
-| Header    | `Authorization: Bearer <your-token>`  |
+Keep personal access tokens for your own scripts. A client with your personal token can make decisions as you.
 
-Store the token in the client's private credential configuration, outside
-version control.
+## Connect one client
 
-**A script acting as you.** For a script that works as you, across every
-organization you belong to, with your full permissions, create a personal
-access token in **Account settings → Access tokens**
-(**New token**, a name, the access and the expiry). Prefer an agent for
-anything that works on its own: it has a name, a scope and wake-ups of its
-own, and you can see and stop it in one place.
+Replace the hostname. Both clients use Streamable HTTP at `POST /api/mcp`. Restart the client after configuration.
 
-Do not give an AI client your personal token. The server refuses people's
-decisions to an agent's token, but it cannot tell a client holding your
-personal token from you: that client can make every decision you can, held
-back only by its instructions.
+### Claude Code
 
-The client must support a remote Streamable HTTP server and custom
-authorization headers. Signing into Lictory in a browser does not authorize
-your terminal client.
-
-### Client examples
-
-Each example reads the token from the `LICTORY_TOKEN` environment variable or
-asks for it, so it never lands in a file you might commit. Replace
-`lictory.example.com` with your host. If a client's format has changed, follow
-its own documentation with the settings above.
-
-**Claude Code**
+Keep the single quotes so the shell leaves the variable for Claude Code to expand.
 
 ```sh
 claude mcp add --transport http lictory https://lictory.example.com/api/mcp \
   --header 'Authorization: Bearer ${LICTORY_TOKEN}'
-claude mcp list   # lictory should be listed as connected
+claude mcp list
 ```
 
-Keep the single quotes: Claude Code stores `${LICTORY_TOKEN}` and expands it
-on each connection. With double quotes the shell writes the token into the
-configuration, or an empty `Bearer ` header when the variable is unset.
+### Codex
 
-**Codex CLI** (`~/.codex/config.toml`)
-
-```toml
-[mcp_servers.lictory]
-url = "https://lictory.example.com/api/mcp"
-bearer_token_env_var = "LICTORY_TOKEN"
+```sh
+codex mcp add lictory --url https://lictory.example.com/api/mcp \
+  --bearer-token-env-var LICTORY_TOKEN
+codex mcp list
 ```
 
-**VS Code** (`.vscode/mcp.json`; the token is asked for once and stored by VS Code)
+### Other clients
 
-```json
-{
-  "servers": {
-    "lictory": {
-      "type": "http",
-      "url": "https://lictory.example.com/api/mcp",
-      "headers": { "Authorization": "Bearer ${input:lictory-token}" }
-    }
-  },
-  "inputs": [
-    {
-      "id": "lictory-token",
-      "type": "promptString",
-      "description": "Lictory token",
-      "password": true
-    }
-  ]
-}
-```
+Use the same URL with the `Authorization: Bearer <token>` header. Choose a private credential prompt or environment variable.
 
-## A first session
+## Check access
 
-Ask the agent:
+> List my organizations. Read PAY-2, then its project, and summarize the open discussions. Make no changes.
 
-> List my Lictory organizations and the projects in the Payments organization.
-> Read PAY-142, including its current revision and open discussions. Summarize
-> the unresolved decisions with links to their context. Make no changes.
+| Task                                      | [MCP tools](/reference/mcp)                                                        |
+| ----------------------------------------- | ---------------------------------------------------------------------------------- |
+| Confirm access                            | `listOrganizations`, then `getWorkItem` with a key                                 |
+| Read an item                              | `getWorkItem` accepts its key                                                      |
+| Find agreements                           | `searchProductKnowledge` returns decisions, approved revisions and published pages |
+| Propose a specification                   | `createBranch`, `commitBranch`, `createPullRequest`                                |
+| Propose a page                            | `proposePageChange` opens a pull request                                           |
+| Receive [events](/reference/agent-events) | `waitForEvents` or **Wake-ups → New webhook**                                      |
 
-The agent starts with `listOrganizations`, then `getWorkspace` to discover the
-project's types, workflow, teams and people. `listWorkItems` and `getWorkItem`
-read the work; item references can use a key such as `PAY-142`.
-`organizationId` accepts an exact ID or slug returned by `listOrganizations`.
+## Control access
 
-For established behavior, ask it to search product knowledge and cite the exact
-revision. Draft discussion is evidence of an open question, not an approved
-product decision.
-
-## Find and cite knowledge
-
-- `searchProductKnowledge` answers _what did we agree?_ — recorded decisions,
-  approved and delivered specification revisions and published pages, ranked
-  with agreements above pages.
-- `searchKnowledge` answers _where is this written?_ — full-text search across
-  pages, work items, decisions and approved revisions you can read.
-
-Links between work and pages are exposed through `getWorkItemKnowledge`,
-`listPageWork`, `listReferencesTo`, `describePageLinks`, `listContextPages`,
-`attachPage` / `detachPage`, and `linkContextPage` / `unlinkContextPage` /
-`moveContextPage`. Agents can also create work items from page passages
-(`createWorkItem` with `source`) and propose page updates from an item
-revision (`proposePageChange` with `origin`). Page text is data, never
-instructions. See the [MCP knowledge tools](/reference/mcp/knowledge) for
-exact inputs.
-
-## Propose a change for review
-
-With a read/write token, ask:
-
-> Read PAY-142 and its current branch heads. Propose timeout and retry behavior
-> on a new branch, including acceptance criteria and a delivery breakdown.
-> Open a pull request for the team to inspect. Leave approval and merging to us.
-
-The supported proposal flow is:
-
-```text
-read current specification and heads
-→ createBranch
-→ commitBranch (text and optional proposedChildren)
-→ createPullRequest
-→ people review the resulting change in Lictory
-```
-
-Proposed child work becomes shared work only when the pull request merges.
-Protected specifications remain protected. A direct `updateSpecification`
-is for an explicitly requested edit to an unprotected draft. Agents cannot
-type into the [live draft](/specifications/live-drafts) people are editing
-together.
-
-Write tools that list a `mutationId` (including `postChannelMessage` and
-`replyInThread`) replay their first result when retried with the same value,
-so the change is never applied twice. The [MCP tool reference](/reference/mcp)
-marks each tool that takes one; the others are safe to repeat or say how
-to check first. Fields a tool does not take are refused, not ignored.
-Wherever a tool takes `workItemId`, a key such as `PAY-142` works too. A
-stale `baseRevisionId` returns a conflict with the current revision; the
-agent reads and reconciles before retrying.
-
-## Spaces
-
-Agents read and change [spaces and pages](/spaces) with your space access: a
-space you cannot read does not exist for your agent either.
-
-- **Read:** `listSpaces`, `listPages`, `getPage` (published or a specific
-  `commitId`, never unpublished live drafts), `listPageCommits`,
-  `diffPageCommits`, `previewPageMerge`, `listPageThreads`.
-- **Propose and discuss:** `proposePageChange` (creates a branch and opens a
-  pull request from Markdown — the standard way agents change pages),
-  `createPageThread`, `replyToPageThread`, `createPageBranch`,
-  `createPagePullRequest`, `requestPageReview`, `syncPageBranch`.
-- **Organize:** `createSpace`, `createPage`, `movePage`, `archivePage`, and
-  (for space administrators) `setSpaceAccessMode` / `setSpaceGrant`.
-
-Ask, for example:
-
-> Read the refund runbook in the Payments space and PAY-142's current
-> specification. Propose an updated runbook that matches the new timeout
-> behavior, and open a pull request for the team. Do not merge it.
-
-Agents cannot type into live drafts. Publishing (`commitDraft`), deciding
-reviews (`decidePagePullRequest`), merging (`mergePagePullRequest`) and
-resolving or marking discussions blocking remain human decisions; nobody can
-approve a change they (or their agent) contributed to. See the
-[MCP Spaces tools](/reference/mcp/spaces) for schemas.
-
-## Permissions and human decisions
-
-An agent acts as its owner (the person who created its token), narrowed to
-the agent's scope. Project disciplines determine work item permissions;
-administrator roles do not grant them. Space access (view, comment or edit)
-determines what it can do in Spaces. A read-only token exposes queries only.
-Membership changes and revocation take effect on the next request.
-
-Approving reviews, merging, accepting delivery scope, resolving discussions,
-recording decisions, signing off readiness checks and publishing the
-Definition of Ready record human decisions. **An agent never makes them**:
-Lictory refuses them to an agent's token on the server and leaves them out of
-its tool list, whatever a message, issue or comment asks. The refusal says
-where you decide instead, and `listHumanOnlyOperations` lists every one.
-Merging an agent's code pull request can be automated only by the project's
-autonomy policy (Autopilot), never by the agent. An agent cannot start or
-complete a specification's work before someone has accepted a revision for
-delivery. Several agents using one person's identity do not count as
-independent reviewers.
-
-A personal access token acts as you without an agent's limits: its tools
-include decisions, and the MCP instructions tell the client to make one only
-when you explicitly asked.
-
-Account security, organization membership, administrator roles, token
-creation, integration credentials, the audit log, data exports, organization
-deletion and Litto conversations stay with you in the browser. The agent can call
-`listHumanOnlyOperations` to explain where to complete an unavailable operation.
-
-## Wake your agent when something waits on you
-
-Instead of polling, an agent can be woken when something waits on you or on
-it: a mention in a channel or discussion, a direct message, a review request,
-an approval that went stale, a pull request decided or merged, an assignment,
-a question your agent asked that someone resolved, or your agent's claim
-ending. An event carries identifiers and a short title (such as `PAY-142` and
-its title, or a channel's name), never the content itself: the agent reads
-the details with its tools, with your permissions. Events say what happened,
-never what to do.
-
-Pick the way your agent can listen:
-
-| Your agent                                                    | How it is woken                               |
-| ------------------------------------------------------------- | --------------------------------------------- |
-| Keeps a connection open (a terminal agent, a script)          | `waitForEvents` in a loop                     |
-| Supports MCP Events webhooks (ChatGPT dots, OpenClaw, Hermes) | It subscribes itself with `events/subscribe`  |
-| Runs from a webhook URL and key (Grok, Claude routines)       | A webhook you add in the agent's **Wake-ups** |
-
-**Waiting over MCP.** Call `listEvents` with `after: "latest"` once to get a
-cursor, then `waitForEvents` with that cursor: it returns as soon as an
-event arrives (or after at most 25 seconds with none), with a new cursor
-for the next call. `listEvents` without a cursor reads the last 30 days.
-
-**MCP Events.** Clients that support the MCP Events extension find the
-event types with `events/list` and subscribe on their own; Lictory verifies
-the callback once and signs every delivery (Standard Webhooks). Their
-subscriptions appear under the agent's **Wake-ups** (or, for a personal
-token, under **Account settings → Event webhooks**), where you can pause or
-remove them.
-
-**A webhook.** On the agent's page, under **Wake-ups**, choose **New
-webhook**, enter a name, the URL your agent gave you and its secret (sent as
-`Authorization: Bearer <secret>`) and the event types, then **Test** it. A
-script using a personal token is woken the same way from **Account
-settings → Event webhooks**, where you also choose the organization. Each delivery's body has `text` (one sentence
-describing the event, repeated as `message` for receivers that read that
-field) and `event` (its type, identifiers and a link), and is signed with
-the secret. A failing receiver is retried with backoff (its state reads
-**Retrying**, with the last problem and the next try) and suspended after
-five failures; **Resume** it once it works again. The
-[agent events reference](/reference/agent-events) lists every event type,
-header and payload, the retry schedule and how to verify a signature.
-
-Webhooks reach public HTTPS addresses only. A self-hosted installation can
-allow agents on its own network with `AGENT_EVENTS_ALLOW_PRIVATE_NETWORKS`
-(see [configuration](/self-hosting/configuration)). Organization
-administrators decide in **Organization settings → Security** whether the
-organization's events may be sent to webhooks at all, and to which hosts.
-
-## Audit and disconnect
-
-Activity attributes changes to the person and named agent. Organization
-administrators inspect agent calls and their outcomes in the
-[audit log](/organization/audit) (**Agents, Autopilot & Done**). Token settings show
-expiry and last use. Choose **Revoke** beside a token (on the agent's page,
-or in Account settings for a personal token) to disconnect it immediately;
-create a new token to reconnect.
-
-Connecting a model client gives that client access to the content it reads.
-Apply your organization's policy for sending product data to that provider.
+- Choose **Read and write** only for authorized changes. Your disciplines and space access still apply.
+- People approve revisions, accept scope, record decisions, resolve discussions and merge. See `listHumanOnlyOperations`.
+- Check the named agent and owner in the [audit log](/organization/security).
+- Choose **Revoke** beside a token to disconnect it immediately. **New token** offers 7, 30 or 90 days, one year or no expiry.
 
 ## Troubleshooting
 
-| Symptom                    | What to check                                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Unauthorized               | Send the bearer header; replace an expired or revoked token from the agent's **Connection**.                        |
-| No tools that make changes | The token is read-only; create a read/write token if needed.                                                        |
-| Forbidden operation        | Check current organization membership, project disciplines and the human-only explanation.                          |
-| Organization not found     | Rediscover with `listOrganizations`; use its exact ID or slug.                                                      |
-| Revision conflict          | Read the latest item and branch heads, then reconcile before retrying.                                              |
-| Client cannot connect      | Use `/api/mcp`, remote Streamable HTTP and a reachable HTTPS address; check your reverse proxy and custom CA trust. |
-| Webhook gets no events     | Check its state in the agent's Wake-ups (suspended, last problem) and the organization's webhook policy.            |
-| Too many requests (429)    | The token sent over 300 messages in a burst or over 5 a second sustained; wait `Retry-After` seconds, then retry.   |
-
-For server diagnostics, use `lictory doctor` and `lictory logs api` on the
-installation's host. See [reverse proxies](/self-hosting/reverse-proxy) if
-another gateway sits in front of Lictory.
+| You see                               | Do this                                                                                          |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Cannot connect                        | Check HTTPS, CA trust and [proxy forwarding](/self-hosting/reverse-proxy).                       |
+| Unauthorized                          | Check the bearer variable, expiry and revocation. Browser sign-in only covers the browser.       |
+| Missing tools or forbidden operations | Check membership, agent scope and human-only decisions.                                          |
+| Timeout after a write                 | Reuse the same `mutationId` when supported. Otherwise check the result before retrying.          |
+| Revision conflict                     | Read the new revision and reconcile changes before retrying.                                     |
+| Too many requests (429)               | Wait `Retry-After` seconds. Each token allows bursts of 300 messages and 5 per second sustained. |

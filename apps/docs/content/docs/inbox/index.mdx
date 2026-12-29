@@ -1,103 +1,50 @@
 ---
-title: The Inbox
-description: See what is waiting on you across work items and pages, and keep up with the notifications that matter without an activity feed.
+title: Inbox
+description: See what waits on you, and choose what Lictory tells you about in the app and by email.
 ---
 
-The **Inbox** holds everything addressed to you in an organization, in two
-views:
+<Art name="inbox" />
 
-- **Waiting on you**: what needs you right now?
-- **Updates**: what happened that you should know about?
+![The Inbox on Waiting on you: an agent asks to run a migration on PAY-8; below, PAY-3 changed scope after commitment, PAY-2 is blocked by a discussion and PAY-7 is ready for delivery](/screenshots/detail-inbox-waiting.webp)
 
-Its sidebar badge counts what waits on you, the same queue and number as
-**Waiting on you** on Home; a dot beside it means unread updates.
+**Waiting on you** lists what needs you now. An entry leaves when you have dealt with it, so there is nothing to mark as read. **Updates** lists what happened.
 
-![Sam Rivera’s Inbox, Waiting on you: under Reviews, the QA review requested on PAY-2 revision 2 with one blocking discussion open; under Your work, a suggested change on PAY-4 to accept or reject](/screenshots/inbox-todo.webp)
+| Group                     | What it holds                                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Agents waiting on you** | An agent's question or request for approval                                                                                                                                 |
+| **Reviews**               | Specifications, page changes and code that ask for your review, and suggestions to accept                                                                                   |
+| **Your work**             | Changes requested, blocking discussions and scope changes on items you created or are assigned to; items ready to start; changes ready to merge; agent sessions that failed |
 
-## When to use it
+## What you are told about
 
-- At the start of the day, to see which reviews and blockers wait on you.
-- After time away, to catch up on work you are part of.
-- Instead of watching every specification.
+You get updates about items you created, are assigned to, review, discuss or watch.
 
-## Waiting on you
+| Default             | Notifications                                                                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Inbox and email** | Review requests and decisions, stale approvals, mentions, blocking discussions, assignments, items ready for delivery, agents that wait on you |
+| **Inbox only**      | Replies, resolved discussions, status changes, sprints, direct messages, finished agent sessions                                               |
+| **Off**             | Each new revision of a specification                                                                                                           |
 
-**Waiting on you** is built from the current state of your work, not from events. An
-entry leaves as soon as its cause is gone (you reviewed, a blocking
-discussion was resolved, changes were made), so nothing needs marking as
-read.
+- Your own actions never notify you.
+- **Watch** on an item adds its updates. Choose it again to stop status changes, replies and new discussions; reviews, mentions and assignments still arrive.
+- Pages cannot be watched. You hear about pages you wrote, review or are mentioned on, while you can read their space.
 
-It is grouped by what you do about it: **Agents waiting on you** (an agent
-is stopped until you answer), **Reviews** others wait on, then **Your work**
-(a failed agent session to retry, changes requested, blockers, page changes
-to merge). Home's **Waiting on you** shows the first rows in the same order.
+## Choose your notifications
 
-For work items:
+1. In the Inbox, open **Notification settings**.
+2. Under **Settings for**, choose the organization, a project or a team.
+3. Switch each notification on or off. Tick **Also send an email** for a copy by email.
 
-| Entry                              | When it appears                                                                                                                           |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Review requested**               | A review of the item is requested from you or one of your disciplines and not completed. It names who asked, the review and the revision. |
-| **Suggestion to accept**           | A suggested change on the item waits for you to accept or reject it.                                                                      |
-| **Changes requested**              | A reviewer requested changes on an item you created or are assigned to.                                                                   |
-| **Blocked**                        | Your item has open blocking discussions.                                                                                                  |
-| **Scope changed after commitment** | Your item's specification changed after a revision was accepted for delivery.                                                             |
-| **Requirements need attention**    | Delivery of your item is underway, but its readiness checks no longer all pass.                                                           |
-| **Ready for delivery**             | Your item's readiness checks pass and it can be selected for delivery.                                                                    |
+![Notification settings for the organization: each notification has a switch and Also send an email](/screenshots/detail-notification-settings.webp)
 
-For pages of [Lictory Spaces](/spaces), marked **Page**:
+A team's settings win over its project's, and a project's over the organization's. They change only what you receive. Turning off review requests does not remove them from **Waiting on you**.
 
-| Entry                 | When it appears                                                             |
-| --------------------- | --------------------------------------------------------------------------- |
-| **Review requested**  | A page change asks for your review and you have not decided on it.          |
-| **Review again**      | The page change was updated after your review, so your decision went stale. |
-| **Changes requested** | A reviewer asked for changes to your page change.                           |
-| **Ready to merge**    | Your page change is approved and nothing blocks it.                         |
+Notices that your organization will be deleted always reach every member.
 
-Entries are sorted by urgency (reviews first, ready work last), then by what
-changed most recently. Draft pull requests ask nothing of anyone, and a page
-change you contributed to does not ask for your review. Losing access to a
-space removes its entries.
+## If something is missing
 
-Each project also has a **Needs my review** view with the same review
-requests for that project ([review requests](/review/requests)).
-
-## Updates
-
-**Updates** lists your [notifications](/inbox/notifications), newest first;
-unread ones have a dot.
-
-- **Unread**, **All** and **Archived** switch what is shown.
-- Narrow the list by organization (this one or **All organizations**),
-  project (**Any project**), team (**Any team**) and type (**Any type**,
-  such as **Reviews and approvals** or **Pages**). When other organizations
-  have unread updates, the Inbox says so with a link to each.
-- Opening a notification takes you to what it is about and marks it read.
-
-New notifications arrive while the Inbox is open, without reloading.
-
-### Mark as read and archive
-
-- **Mark as read** or **Mark as unread** on a notification.
-- **Mark all read** marks every unread notification in this organization
-  read (in every organization, when **All organizations** is selected).
-- **Archive** removes a notification from **Unread** and **All**. Find it
-  under **Archived** and choose **Restore** to bring it back. Nothing is
-  deleted.
-
-## What to watch for
-
-- **Waiting on you follows your work, not your role.** Changes requested, blockers and
-  readiness appear on items you created or are assigned to. Watching an item
-  sends you its updates, not to-dos.
-- **Updates you cannot read disappear.** A page notification is shown only
-  while you can read its space; it returns if you regain access.
-- **There is no digest.** Lictory notifies sparingly instead. Choose what
-  reaches you, and what is emailed, in
-  [notification settings](/inbox/notifications#choose-what-notifies-you).
-
-## Tips
-
-- Work through **Waiting on you** from the top: agents and reviews unblock others.
-- Archive updates once handled, so **All** stays a useful history.
-- Ask Litto "What is waiting on me?" from the Inbox for a summary with links
-  ([Litto](/ai/litto)).
+| You see                   | Why, and what to do                                                                                                   |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| No email at all           | Your server may have no email set up. Ask whoever runs it to check the [email settings](/self-hosting/configuration). |
+| A page update disappeared | You lost access to its space. The update returns with your access.                                                    |
+| An update you archived    | Open **Archived** under **Updates** and choose **Restore**.                                                           |

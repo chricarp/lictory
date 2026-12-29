@@ -30,10 +30,8 @@ Suppressions in tracked `*.{ts,tsx,js,mjs,cjs}`:
   `packages/core/src/release/suppressions.test.ts`. The largest groups are
   `react-hooks/exhaustive-deps` (18), `jsx-a11y/*` (16) and
   `@typescript-eslint/only-throw-error` (6, all in
-  `apps/platform/src/router.tsx`). Six more sit in vendored stageshow, which
-  ESLint ignores.
-- `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`: none. `any`: two casts,
-  both in vendored stageshow.
+  `apps/platform/src/router.tsx`).
+- `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `any` casts: none.
 - `as unknown as`: 165 (123 in tests and helpers), a double cast past the type
   checker and the most copyable escape hatch left.
 

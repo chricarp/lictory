@@ -1,43 +1,30 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search } from "lucide-react";
 
-import { Logo } from "@lictory/ui/logo";
-import { Button } from "@lictory/ui/button";
-import { StatusPage } from "@lictory/ui/status-page";
-import {
-  getStartedLabel,
-  repositoryLabel,
-  repositoryUrl,
-  tryUrl,
-} from "@lictory/marketing/lib/get-started";
+import { Dots } from "@lictory/ui/dots/dots";
+import palm from "@lictory/ui/dots/palm.webp";
+import palmPhone from "@lictory/ui/dots/palm-phone.webp";
+import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
+import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 
 export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
-    <StatusPage
-      illustration="search"
-      brand={<Logo />}
-      icon={Search}
-      title="This page does not exist"
-      actions={
-        <>
-          <Button size="lg" render={<Link href={tryUrl} />}>
-            {getStartedLabel}
-          </Button>
-          <Button
-            size="lg"
-            variant="secondary"
-            render={<Link href={repositoryUrl} />}
-          >
-            {repositoryLabel}
-          </Button>
-          <Button size="lg" variant="ghost" render={<Link href="/" />}>
-            Go home
-          </Button>
-        </>
-      }
-    />
+    <>
+      <MarketingHeader page="not_found" />
+      <main id="main-content" className="site-main">
+        <div className="site-width site-lost">
+          <div>
+            <h1 className="site-display">This page does not exist</h1>
+            <Link href="/" className="btn" data-size="lg">
+              Go home
+            </Link>
+          </div>
+          <Dots art={palm} phone={palmPhone} first />
+        </div>
+      </main>
+      <MarketingFooter />
+    </>
   );
 }

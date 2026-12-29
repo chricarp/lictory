@@ -1,59 +1,61 @@
-import Link from "next/link";
 import { Logo } from "@lictory/ui/logo";
-import { HeaderGetStartedLinks } from "@lictory/marketing/components/marketing/get-started-cta";
+import { HeaderGetStartedLink } from "@lictory/marketing/components/marketing/get-started-cta";
 import { MobileNav } from "@lictory/marketing/components/marketing/mobile-nav";
+import {
+  SiteNavLink,
+  type NavLink,
+} from "@lictory/marketing/components/marketing/nav-link";
 import { SiteBehaviors } from "@lictory/marketing/components/site-behaviors";
 import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 import {
+  docsUrl,
   downloadLabel,
   downloadPath,
+  repositoryLabel,
+  repositoryUrl,
 } from "@lictory/marketing/lib/get-started";
 
-// Server-rendered: the scroll state, the section being read and the phone
-// menu are behaviors on this markup (behaviors/header.ts, mobile-nav.ts),
-// started by SiteBehaviors with the page.
+const navLinks: readonly NavLink[] = [
+  { label: "Product", href: "/#product" },
+  { label: "Docs", href: docsUrl },
+  { label: "Guides", href: "/guides", page: "guide" },
+  { label: downloadLabel, href: downloadPath, page: "download" },
+];
+const repositoryLink: NavLink = { label: repositoryLabel, href: repositoryUrl };
 
-/** Section anchors point home when this header appears on an article. */
+/** The header of every page. `overlay` lays it over the page's first screen. */
 export function MarketingHeader({
-  sections = "",
   page,
+  overlay = false,
+  field,
 }: {
-  sections?: string;
-  /** Reported with the header's calls to action. */
+  /** Which page it is on, also reported with its calls to action. */
   page: CtaPageType;
+  overlay?: boolean;
+  /** On cobalt: white. */
+  field?: "blue";
 }) {
-  const links = [
-    ["Product", `${sections}#product`],
-    ["Factory", `${sections}#factory`],
-    ["How it works", `${sections}#how-it-works`],
-    ["Self-hosted", `${sections}#self-hosted`],
-    ["Guides", "/guides"],
-    [downloadLabel, downloadPath],
-  ] as const;
-
   return (
-    <header className="marketing-header" data-marketing-header="">
+    <header
+      className="site-header"
+      data-overlay={overlay || undefined}
+      data-field={field}
+    >
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>
-      <div className="header-inner">
-        <Logo className="header-logo" />
-        <nav aria-label="Sections" className="desktop-nav">
-          <span
-            aria-hidden
-            className="nav-indicator"
-            style={{ opacity: 0, transform: "translateX(0px)" }}
-          />
-          {links.map(([label, href]) => (
-            <Link key={href} href={href}>
-              {label}
-            </Link>
+      <div className="site-width">
+        <Logo className="site-logo" />
+        <nav aria-label="Main" className="site-nav">
+          {navLinks.map((link) => (
+            <SiteNavLink key={link.href} link={link} page={page} />
           ))}
         </nav>
-        <div className="header-account">
-          <HeaderGetStartedLinks page={page} />
+        <div className="site-header-end">
+          <SiteNavLink link={repositoryLink} page={page} />
+          <HeaderGetStartedLink page={page} />
+          <MobileNav links={[...navLinks, repositoryLink]} page={page} />
         </div>
-        <MobileNav links={links} />
       </div>
       <SiteBehaviors />
     </header>

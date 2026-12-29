@@ -3,7 +3,14 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 
-import { formatDate } from "@lictory/marketing/components/marketing/comparison-parts";
+import "./pages.css";
+import mark from "@lictory/ui/dots/mark.webp";
+import markPhone from "@lictory/ui/dots/mark-phone.webp";
+import palm from "@lictory/ui/dots/palm-white.webp";
+import palmPhone from "@lictory/ui/dots/palm-white-phone.webp";
+import point from "@lictory/ui/dots/point-white.webp";
+import pointPhone from "@lictory/ui/dots/point-white-phone.webp";
+import { Dots } from "@lictory/ui/dots/dots";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 import {
@@ -12,28 +19,35 @@ import {
   RepositoryCta,
 } from "@lictory/marketing/components/marketing/get-started-cta";
 import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
-import { cn } from "@lictory/core/lib/utils";
 
-/** Shared marketing frame for public guides and comparisons. */
+/** The frame of every page below the home page. */
 export function MarketingPage({
   page,
+  hero,
+  field,
+  closing,
   children,
 }: {
   /** Reported with the page's calls to action. */
   page: CtaPageType;
-  children: ReactNode;
+  /** The first screen, as wide as the window. */
+  hero?: ReactNode;
+  /** A cobalt first screen. */
+  field?: "blue";
+  /** The heading of the field that ends the page; without it there is none. */
+  closing?: string;
+  children?: ReactNode;
 }) {
   return (
-    <div className="marketing-site min-h-dvh bg-background text-foreground">
-      <MarketingHeader sections="/" page={page} />
-      <main
-        id="main-content"
-        className="marketing-article px-5 py-16 sm:px-8 sm:py-24"
-      >
-        <div className="mx-auto max-w-3xl">{children}</div>
+    <>
+      <MarketingHeader page={page} field={field} />
+      <main id="main-content" className="site-main">
+        {hero ? <div data-field={field}>{hero}</div> : null}
+        <div className="site-width page">{children}</div>
+        {closing ? <TryLictory page={page} title={closing} /> : null}
       </main>
-      <MarketingFooter sections="/" />
-    </div>
+      <MarketingFooter field={closing ? "blue" : undefined} />
+    </>
   );
 }
 
@@ -44,21 +58,15 @@ export function Breadcrumbs({
   items: ReadonlyArray<{ name: string; href?: string }>;
 }) {
   return (
-    <nav aria-label="Breadcrumb" className="text-[13px] text-muted-foreground">
-      <ol className="flex flex-wrap items-center gap-1.5">
+    <nav aria-label="Breadcrumb" className="page-trail">
+      <ol>
         {items.map((item, index) => (
-          <li key={item.name} className="flex items-center gap-1.5">
-            {index > 0 ? (
-              <ChevronRight aria-hidden className="size-3.5 opacity-60" />
-            ) : null}
+          <li key={item.name}>
+            {index > 0 ? <ChevronRight aria-hidden /> : null}
             {item.href ? (
-              <Link href={item.href} className="hover:text-foreground">
-                {item.name}
-              </Link>
+              <Link href={item.href}>{item.name}</Link>
             ) : (
-              <span aria-current="page" className="text-foreground/80">
-                {item.name}
-              </span>
+              <span aria-current="page">{item.name}</span>
             )}
           </li>
         ))}
@@ -67,24 +75,26 @@ export function Breadcrumbs({
   );
 }
 
+/** The page's name, what it is in a sentence or two, and its picture. */
 export function PageHeading({
   title,
   lead,
+  picture,
   children,
 }: {
   title: string;
   lead: string;
+  picture?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <header className="mt-6">
-      <h1 className="text-4xl leading-[1.05] font-semibold tracking-[-0.03em] text-balance sm:text-6xl">
-        {title}
-      </h1>
-      <p className="mt-5 text-base leading-7 text-balance text-muted-foreground sm:text-lg sm:leading-8">
-        {lead}
-      </p>
-      {children}
+    <header className="page-head" data-picture={picture ? "" : undefined}>
+      <div>
+        <h1 className="site-display">{title}</h1>
+        <p className="page-lead">{lead}</p>
+        {children}
+      </div>
+      {picture}
     </header>
   );
 }
@@ -98,15 +108,51 @@ export function Updated({
   reviewed?: string;
 }) {
   return (
-    <p className="mt-4 text-[13px] text-muted-foreground">
-      Updated <time dateTime={date}>{formatDate(date)}</time>
+    <p className="page-date">
+      <span>
+        Updated <time dateTime={date}>{formatDate(date)}</time>
+      </span>
       {reviewed ? (
-        <>
-          {" · "}Last reviewed{" "}
-          <time dateTime={reviewed}>{formatDate(reviewed)}</time>
-        </>
+        <span>
+          Facts checked <time dateTime={reviewed}>{formatDate(reviewed)}</time>
+        </span>
       ) : null}
     </p>
+  );
+}
+
+export function formatDate(date: string) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** A section with a display heading. */
+export function PageSection({
+  id,
+  title,
+  className,
+  children,
+}: {
+  id: string;
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-title`}
+      className={className ? `page-section ${className}` : "page-section"}
+    >
+      <h2 id={`${id}-title`} className="site-display">
+        {title}
+      </h2>
+      {children}
+    </section>
   );
 }
 
@@ -123,17 +169,13 @@ function textOf(node: ReactNode): string {
   return "";
 }
 
+const checkbox = "[ ] ";
+
 const markdownComponents: Components = {
   h2: ({ children }) => (
-    <h2
-      id={headingId(textOf(children))}
-      className="mt-14 scroll-mt-24 text-2xl font-semibold tracking-[-0.03em] text-foreground sm:text-3xl"
-    >
+    <h2 id={headingId(textOf(children))} className="site-display">
       {children}
     </h2>
-  ),
-  h3: ({ children }) => (
-    <h3 className="mt-8 text-lg font-medium text-foreground">{children}</h3>
   ),
   a: ({ href = "", children }) =>
     href.startsWith("/") ? (
@@ -143,95 +185,227 @@ const markdownComponents: Components = {
         {children}
       </a>
     ),
+  // A checklist (`- [ ] …`) keeps its Markdown form in the page's .md twin.
+  li: ({ children }) => {
+    const [first, ...rest] = Array.isArray(children)
+      ? (children as ReactNode[])
+      : [children];
+    return typeof first === "string" && first.startsWith(checkbox) ? (
+      <li className="check">
+        {first.slice(checkbox.length)}
+        {rest}
+      </li>
+    ) : (
+      <li>{children}</li>
+    );
+  },
 };
 
-/** Long-form copy. Internal links stay client-side navigations. */
-export function Prose({
-  children,
-  className,
+const inlineComponents: Components = {
+  ...markdownComponents,
+  p: ({ children }) => children,
+};
+
+/** Markdown inside a line of text. */
+export function Inline({ children }: { children: string }) {
+  return (
+    <ReactMarkdown components={inlineComponents}>{children}</ReactMarkdown>
+  );
+}
+
+/** What a cell says before its value on a phone: "Price:", "Ready?". */
+function cellLabel(column: string) {
+  return column.endsWith("?") ? column : `${column}:`;
+}
+
+/**
+ * A table of a few words per cell. On a phone each row becomes a block that
+ * names its cells, so nothing scrolls sideways.
+ */
+export function Table({
+  caption,
+  columns,
+  rows,
 }: {
-  children: string;
-  className?: string;
+  caption?: string;
+  columns: readonly string[];
+  rows: ReadonlyArray<readonly ReactNode[]>;
 }) {
   return (
-    <div
-      className={cn(
-        "text-[15px] leading-7 text-foreground/80 sm:text-base sm:leading-8",
-        "[&_li]:pl-1 [&_ol]:mt-5 [&_ol]:list-decimal [&_ol]:space-y-2 [&_ol]:pl-5 [&_p]:mt-5 [&_ul]:mt-5 [&_ul]:list-disc [&_ul]:space-y-2 [&_ul]:pl-5",
-        "[&_strong]:font-medium [&_strong]:text-foreground",
-        "[&_code]:text-[0.9em] [&_code]:[overflow-wrap:anywhere]",
-        "[&_a]:text-foreground [&_a]:underline [&_a]:decoration-foreground/25 [&_a]:underline-offset-4 [&_a:hover]:decoration-foreground",
-        "[&_blockquote]:mt-6 [&_blockquote]:border-l-2 [&_blockquote]:border-primary/50 [&_blockquote]:pl-5 [&_blockquote]:text-foreground/90",
-        className,
+    <table className="site-table" data-columns={columns.length}>
+      {caption ? <caption className="sr-only">{caption}</caption> : null}
+      <thead>
+        <tr>
+          {columns.map((column) => (
+            <th key={column} scope="col">
+              {column}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, ...cells], row) => (
+          <tr key={row}>
+            <th scope="row">{name}</th>
+            {cells.map((cell, index) => (
+              <td key={index} data-label={cellLabel(columns[index + 1]!)}>
+                {cell}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function MarkdownTable({ children }: { children: string }) {
+  const [columns, , ...rows] = children
+    .trim()
+    .split("\n")
+    .map((line) =>
+      line
+        .split("|")
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+  return (
+    <Table
+      columns={columns!}
+      rows={rows.map((row) =>
+        row.map((cell, index) => <Inline key={index}>{cell}</Inline>),
       )}
-    >
-      <ReactMarkdown components={markdownComponents}>{children}</ReactMarkdown>
+    />
+  );
+}
+
+/** The level-2 headings of a Markdown document, as links to them. */
+export function markdownContents(markdown: string) {
+  return [...markdown.matchAll(/^## (.+)$/gm)].map(([, title]) => ({
+    id: headingId(title!),
+    title: title!,
+  }));
+}
+
+/**
+ * Long-form copy: CommonMark, plus tables, which its renderer does not have.
+ * Cells hold a few words and never a "|".
+ */
+export function Prose({ children }: { children: string }) {
+  return (
+    <div className="prose">
+      {children.split(/((?:^\|.*\|(?:\n|$))+)/m).map((part, index) =>
+        part.startsWith("|") ? (
+          <MarkdownTable key={index}>{part}</MarkdownTable>
+        ) : (
+          <ReactMarkdown key={index} components={markdownComponents}>
+            {part}
+          </ReactMarkdown>
+        ),
+      )}
     </div>
   );
 }
 
-export function TryLictory({
-  page,
-  title = "Try Lictory on your computer",
-  children = "Give an agent a task on the sample project, or write your first specification.",
+/** Up to three questions, side by side. */
+export function Answers({
+  faqs,
 }: {
-  page: CtaPageType;
-  title?: string;
-  children?: ReactNode;
+  faqs: ReadonlyArray<{ question: string; answer: string }>;
 }) {
   return (
-    <aside className="mt-16 flex flex-col gap-6 rounded-xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
-      <div>
-        <p className="text-[15px] font-medium">{title}</p>
-        <p className="mt-1 text-sm leading-6 text-muted-foreground">
-          {children}
-        </p>
-        <InstallServerLink
-          placement="final"
-          page={page}
-          className="mt-3 text-sm leading-6 text-muted-foreground"
-        />
-      </div>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <GetStartedCta
-          placement="final"
-          page={page}
-          className="w-full sm:w-auto"
-        />
-        <RepositoryCta
-          placement="final"
-          page={page}
-          className="w-full sm:w-auto"
-        />
+    <section id="faq" aria-label="Questions" className="page-section page-row">
+      {faqs.map(({ question, answer }) => (
+        <div key={question}>
+          <h2>{question}</h2>
+          <p>{answer}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/**
+ * What to do after reading: a cobalt field that runs into the footer. On the
+ * pages about other tools a hand reaches for the button; elsewhere it holds
+ * the mark.
+ */
+function TryLictory({ page, title }: { page: CtaPageType; title: string }) {
+  const reaches = page === "comparison" || page === "alternatives";
+  return (
+    <aside className="page-next" data-field="blue">
+      <div className="site-width">
+        <div className="page-next-hand">
+          {reaches ? (
+            <Dots art={point} phone={pointPhone} className="point" />
+          ) : (
+            <>
+              <Dots art={palm} phone={palmPhone} />
+              <Dots art={mark} phone={markPhone} className="mark" />
+            </>
+          )}
+        </div>
+        <div>
+          <h2 className="site-display">{title}</h2>
+          <div className="site-actions">
+            <GetStartedCta placement="final" page={page} />
+            <RepositoryCta placement="final" page={page} />
+          </div>
+          <InstallServerLink placement="final" page={page} />
+        </div>
       </div>
     </aside>
   );
 }
 
-export function LinkCard({
-  href,
-  title,
+/** Long text with its contents beside it, which stay in view on a wide screen. */
+export function Article({
+  label,
+  contents,
   children,
 }: {
-  href: string;
-  title: string;
+  /** The accessible name of the contents. */
+  label: string;
+  contents: ReadonlyArray<{ id: string; title: string }>;
   children: ReactNode;
 }) {
   return (
-    <Link
-      href={href}
-      className="group block rounded-xl border border-border bg-card p-5 transition-colors hover:bg-muted"
-    >
-      <span className="flex items-center justify-between gap-3 text-[15px] font-medium text-foreground">
-        {title}
-        <ArrowRight
-          aria-hidden
-          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-        />
-      </span>
-      <span className="mt-2 block text-sm leading-6 text-muted-foreground">
-        {children}
-      </span>
-    </Link>
+    <div className="page-article">
+      <nav aria-label={label}>
+        <p>On this page</p>
+        <ol>
+          {contents.map(({ id, title }) => (
+            <li key={id}>
+              <a href={`#${id}`}>{title}</a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <article>{children}</article>
+    </div>
+  );
+}
+
+/** Links to other pages, one line each. */
+export function LinkList({
+  links,
+  large = false,
+}: {
+  /** The page's main content, not a footnote to it. */
+  large?: boolean;
+  links: ReadonlyArray<{ href: string; title: string; description?: string }>;
+}) {
+  return (
+    <ul className="page-links" data-large={large || undefined}>
+      {links.map(({ href, title, description }) => (
+        <li key={href}>
+          <Link href={href}>
+            <span>{title}</span>
+            {description ? <span>{description}</span> : null}
+            <ArrowRight aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

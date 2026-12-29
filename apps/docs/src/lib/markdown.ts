@@ -1,6 +1,8 @@
 import { renderPlaceholder } from "fumadocs-core/mdx-plugins/remark-llms.runtime";
 
+import { art, type ArtName } from "@lictory/docs/lib/art";
 import { bootstrap, commands, type CliCommand } from "@lictory/docs/lib/cli";
+import { homeMarkdown } from "@lictory/docs/lib/home";
 import { absoluteUrl, site } from "@lictory/docs/lib/site";
 import type { source } from "@lictory/docs/lib/source";
 
@@ -29,7 +31,6 @@ type Placeholder = {
 const block = (text: string) => `\n\n${text.trim()}\n\n`;
 
 // The components source.ts lists as placeholders, written as plain Markdown.
-// Illustrations repeat what the surrounding text says, so they are dropped.
 const renderers = {
   Steps: ({ children }: Placeholder) => block(children),
   Step: ({ children }: Placeholder) => block(children),
@@ -54,10 +55,6 @@ const renderers = {
     block(
       `\`\`\`sh\n${commandList(attributes.command).map(usage).join("\n")}\n\`\`\``,
     ),
-  CliNotice: () =>
-    block(
-      "> **The lictory CLI:** commands marked _lictory CLI_ run the `lictory` command on the server. Each takes `--env` for another environment on the same server; `lictory <command> --help` lists its options. See the [command reference](/self-hosting/commands).",
-    ),
   CliReference: () =>
     block(
       [
@@ -67,14 +64,20 @@ const renderers = {
         ),
       ].join("\n"),
     ),
-  AgentWorkplaces: () => "",
-  FactoryLoop: () => "",
-  ReadyToDone: () => "",
-  Lifecycle: () => "",
-  DirectPublishing: () => "",
-  ReviewedChange: () => "",
-  SpaceAccess: () => "",
+  Home: () => block(homeMarkdown()),
+  Art: ({ attributes }: Placeholder) => {
+    const { light, alt } = art[attributes.name as ArtName];
+    return block(`![${alt}](${light.src})`);
+  },
 };
+
+/** Without the comments of the source and the gaps they and components leave. */
+function tidy(markdown: string) {
+  return markdown
+    .replace(/^\{\/\*[\s\S]*?\*\/\}$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
 
 /** Root-relative links and images become absolute, so the text stands alone. */
 function absoluteLinks(markdown: string) {
@@ -93,6 +96,6 @@ export async function pageMarkdown(page: DocsPage) {
 
 Canonical URL: ${absoluteUrl(page.url)}
 
-${absoluteLinks(body.replace(/\n{3,}/g, "\n\n").trim())}
+${absoluteLinks(tidy(body))}
 `;
 }

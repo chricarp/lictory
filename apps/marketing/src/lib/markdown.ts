@@ -1,10 +1,18 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
-  capabilityCellText,
+  capabilityCell,
+  capabilityNote,
   capabilityRows,
-  comparisonProfiles,
-  comparisonReviewed,
+  compareIndexPath,
   comparisonPath,
+  comparisonReviewed,
   comparisons,
+  competitorProfiles,
+  factoryOnTop,
+  replacements,
+  type CapabilityCell,
   type Comparison,
 } from "@lictory/marketing/content/comparisons";
 import { guides, type Guide } from "@lictory/marketing/content/guides";
@@ -15,6 +23,8 @@ import {
 import {
   glanceColumns,
   glanceValue,
+  roundupGroups,
+  roundupMethod,
   roundupProducts,
   roundupReviewed,
   roundups,
@@ -25,13 +35,8 @@ import { absoluteUrl, publicPage } from "@lictory/marketing/lib/site";
 // Markdown versions of the public guides, comparisons and roundups, served at the page
 // URL with `.md` appended (the llms.txt convention). AI assistants and agents
 // read them without navigation, styling or scripts. They carry the same copy as
-// the HTML pages, which stay canonical.
-
-const comparisonNote =
-  "Built-in capabilities as we understand them. Add-ons may change the picture.";
-
-const checkedNote = (competitor: string) =>
-  `Built-in capabilities, checked against ${competitor}’s public documentation. “Not documented” means we could not find it there.`;
+// the HTML pages, which stay canonical, and the license, hosting and pricing of
+// each product in full, where a page has room for a few words.
 
 /** The `.md` URL path of a public page that has a Markdown version. */
 export function markdownPath(path: string) {
@@ -82,96 +87,127 @@ export function guideMarkdown(guide: Guide) {
   return `${header(guidePath(guide), guide.headline, guide.description)}
 Published: ${guide.published}. Updated: ${guide.updated}.
 
+${guide.answer}
+
 ${guide.body.trim()}`;
 }
 
+function answer(cell: CapabilityCell) {
+  const { text, detail } = capabilityCell(cell);
+  return detail ? `${text} (${detail})` : text;
+}
+
+const list = (items: readonly string[]) =>
+  items.map((item) => `- ${item}`).join("\n");
+
+const questions = (faqs: Comparison["faqs"]) => `## Frequently asked questions
+
+${faqs.map(({ question, answer }) => `### ${question}\n\n${answer}`).join("\n\n")}`;
+
 /** The comparison as one Markdown document, headings starting at level 1. */
 export function comparisonMarkdown(item: Comparison) {
-  const profiles = comparisonProfiles(item);
-  const table = [
-    `| Capability | Lictory | ${item.competitor} |`,
-    "| --- | --- | --- |",
-    ...capabilityRows(item).map(
-      (row) =>
-        `| ${row.feature}${row.note ? ` (${row.note})` : ""} | ${capabilityCellText[row.lictory]} | ${capabilityCellText[row.competitor]} |`,
-    ),
-  ].join("\n");
+  const others = competitorProfiles(item);
+  const { differences, shared } = capabilityRows(item);
   const lastReviewed = comparisonReviewed(item);
-  const reviewed = lastReviewed ? ` Last reviewed: ${lastReviewed}.` : "";
-  return `${header(comparisonPath(item), item.headline, item.description)}
-Updated: ${item.updated}.${reviewed}
+  return [
+    `${header(comparisonPath(item), item.headline, item.description)}
+Updated: ${item.updated}.${lastReviewed ? ` Facts checked: ${lastReviewed}.` : ""}`,
+    item.intro,
+    `## What Lictory replaces
 
-${item.intro}
+- **Factory** comes on top. ${factoryOnTop}
+${replacements(item)
+  .map(
+    ({ name, does, instead, from }) =>
+      `- **${name}** ${from ? `replaces ${from}` : `can also replace ${instead}`}: ${does.join("; ")}.`,
+  )
+  .join("\n")}`,
+    `## Choose Lictory if\n\n${list(item.choose.lictory)}`,
+    `## Choose ${item.competitor} if\n\n${list(item.choose.competitor)}`,
+    `## What is different
 
-## Verdict
+| Capability | Lictory | ${item.competitor} |
+| --- | --- | --- |
+${[...differences, ...shared]
+  .map(
+    (row) =>
+      `| ${row.feature} | ${answer(row.lictory)} | ${answer(row.competitor)} |`,
+  )
+  .join("\n")}
 
-- **Lictory:** ${item.verdict.lictory}
-- **${item.competitor}:** ${item.verdict.competitor}
-
-## Capabilities at a glance
-
-${table}
-
-${item.capabilities ? checkedNote(item.competitor) : comparisonNote}
-${profiles.length ? `\n## Licensing, hosting and pricing\n\n${factsTable(profiles)}\n` : ""}
-${item.sections.map((section) => `## ${section.title}\n\n${section.body.trim()}`).join("\n\n")}
-
-## Frequently asked questions
-
-${item.faqs.map(({ question, answer }) => `### ${question}\n\n${answer}`).join("\n\n")}${profiles.length ? `\n\n## Sources\n\n${sourcesList(profiles)}` : ""}`;
+${capabilityNote(item)}`,
+    others.length
+      ? `## License, hosting and pricing\n\n${factsTable([product("lictory"), ...others])}`
+      : undefined,
+    ...item.differences.map(({ title, body }) => `## ${title}\n\n${body}`),
+    `## When ${item.competitor} is the better fit\n\n${item.betterFit}`,
+    questions(item.faqs),
+    others.length ? `## Sources\n\n${sourcesList(others)}` : undefined,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** The roundup as one Markdown document, headings starting at level 1. */
 export function roundupMarkdown(item: Roundup) {
   const profiles = roundupProducts(item);
+  const columns = item.columns.map((column) => glanceColumns[column]);
   const glance = [
-    `| Tool | ${item.columns.map((column) => glanceColumns[column]).join(" | ")} | Best for |`,
-    `| --- | ${item.columns.map(() => "---").join(" | ")} | --- |`,
+    `| Tool | Best for | Watch out for | ${columns.join(" | ")} |`,
+    `| --- | --- | --- | ${columns.map(() => "---").join(" | ")} |`,
     ...item.entries.map((entry) => {
       const profile = product(entry.product);
-      return `| ${profile.name} | ${item.columns.map((column) => glanceValue(profile, column)).join(" | ")} | ${entry.bestFor} |`;
+      return `| ${profile.name} | ${entry.bestFor} | ${entry.limit} | ${item.columns.map((column) => glanceValue(profile, column)).join(" | ")} |`;
     }),
   ].join("\n");
-  const entries = item.entries.map((entry, index) => {
-    const profile = product(entry.product);
-    const compare = comparisons.find(
-      (other) => other.product === entry.product,
-    );
-    return `## ${index + 1}. ${profile.name}
+  const tools = roundupGroups(item).map(({ name, entries }) => {
+    const level = name ? "###" : "##";
+    const sections = entries.map((entry) => {
+      const profile = product(entry.product);
+      const compare = comparisons.find(
+        (other) => other.product === entry.product,
+      );
+      return `${level} ${profile.name}
 
-${entry.summary.trim()}
+${entry.summary}
 
-- **Best for:** ${entry.bestFor}
-- **Weigh before choosing:** ${entry.considerations}
 - **License:** ${profile.license}
 - **Hosting:** ${profile.hosting}
-- **Pricing model:** ${profile.pricing}
+- **Pricing:** ${profile.pricing}
 - **Website:** ${entry.product === "lictory" ? absoluteUrl("/") : profile.website}${compare ? `\n- **Comparison:** [${compare.headline}](${absoluteUrl(markdownPath(comparisonPath(compare)))})` : ""}`;
+    });
+    return [name ? `## ${name}` : undefined, ...sections]
+      .filter(Boolean)
+      .join("\n\n");
   });
-  return `${header(item.path, item.headline, item.description)}
-Updated: ${item.updated}. Last reviewed: ${roundupReviewed(item)}.
+  return [
+    `${header(item.path, item.headline, item.description)}
+Updated: ${item.updated}. Facts checked: ${roundupReviewed(item)}.`,
+    item.intro,
+    item.timeline
+      ? `## ${item.timeline.title}\n\n${list(item.timeline.dates.map(({ label, body }) => `**${label}:** ${body}`))}`
+      : undefined,
+    `## The tools side by side\n\n${glance}\n\n${roundupMethod}`,
+    ...tools,
+    ...item.sections.map(({ title, body }) => `## ${title}\n\n${body.trim()}`),
+    questions(item.faqs),
+    `## Sources\n\n${sourcesList(profiles)}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
-${item.intro}
+function compareIndexMarkdown() {
+  const { title, description } = publicPage(compareIndexPath);
+  return `${header(compareIndexPath, title, description)}
 
-## At a glance
+## One tool
 
-${glance}
+${linkList(comparisons.map((item) => ({ path: comparisonPath(item) })))}
 
-## How we chose
+## Several tools
 
-${item.method.trim()}
-
-${entries.join("\n\n")}
-
-${item.sections.map((section) => `## ${section.title}\n\n${section.body.trim()}`).join("\n\n")}
-
-## Frequently asked questions
-
-${item.faqs.map(({ question, answer }) => `### ${question}\n\n${answer}`).join("\n\n")}
-
-## Sources
-
-${sourcesList(profiles)}`;
+${linkList(roundups)}`;
 }
 
 function guidesIndexMarkdown() {
@@ -182,6 +218,17 @@ ${linkList(guides.map((guide) => ({ path: guidePath(guide) })))}`;
 }
 
 const documents = new Map<string, () => string>([
+  [
+    "/agents",
+    () =>
+      readFileSync(
+        resolve(
+          dirname(fileURLToPath(import.meta.url)),
+          "../../../../skills/lictory/references/adopt.md",
+        ),
+        "utf8",
+      ).trimEnd(),
+  ],
   ["/guides", guidesIndexMarkdown],
   ...guides.map(
     (guide) =>
@@ -195,11 +242,21 @@ const documents = new Map<string, () => string>([
           )}`,
       ] as const,
   ),
+  [compareIndexPath, compareIndexMarkdown],
   ...comparisons.map(
     (item) => [comparisonPath(item), () => comparisonMarkdown(item)] as const,
   ),
   ...roundups.map((item) => [item.path, () => roundupMarkdown(item)] as const),
 ]);
+
+/** Links between pages become absolute, to the Markdown version if there is one. */
+export function absoluteLinks(markdown: string) {
+  return markdown.replace(
+    /\]\((\/[^)#\s]*)/g,
+    (_, path: string) =>
+      `](${absoluteUrl(hasMarkdown(path) ? markdownPath(path) : path)}`,
+  );
+}
 
 /** Public pages that have a Markdown version. */
 export const markdownPages: readonly string[] = [...documents.keys()];
@@ -210,7 +267,7 @@ export function hasMarkdown(path: string) {
 
 export function markdownDocument(path: string) {
   const document = documents.get(path);
-  return document ? `${document()}\n` : undefined;
+  return document ? `${absoluteLinks(document())}\n` : undefined;
 }
 
 /** Nests a document under a parent heading by demoting every heading. */

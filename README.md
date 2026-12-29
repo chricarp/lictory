@@ -2,10 +2,10 @@
   <img src="packages/ui/public/brand/lictory-logo.svg" alt="Lictory" width="240" />
 </p>
 
-<h1 align="center">From idea to merged code.</h1>
+<h1 align="center">Your own software factory.</h1>
 
 <p align="center">
-  Plan software with Work &amp; Spaces, run a crew of coding agents on your own machines with the Factory, or use both. Open source and self-hosted.
+  Plan the work with your team. Coding agents build it on your machines. People review and merge. Open source and self-hosted.
 </p>
 
 <p align="center">
@@ -23,7 +23,7 @@ two parts. Use one or both, and change your mind later without losing anything:
 - **Factory: give a task to one agent or a crew.** Claude Code, Codex, GitHub
   Copilot, OpenCode or Pi does it in a container on a machine you connect. The
   team follows it live, answers its questions and reviews the pull request on
-  GitHub, GitLab or Bitbucket. Budgets limit what it may spend.
+  GitHub, GitLab or Bitbucket Cloud. Budgets limit what it may spend.
 - **Work & Spaces: agree on what to build.** Specifications reviewed like code,
   boards, backlogs, sprints and cycles, pages written together, team chat, and
   Litto, an assistant on the model you connect.
@@ -82,7 +82,7 @@ every readiness check passes.
 
 ### Refine the specification together
 
-![PAY-2 at revision 2 with one open blocking discussion, two of four readiness checks passing, Engineering's approval of revision 1 outdated, and Engineering and QA reviews requested again](apps/docs/public/screenshots/specification-review.webp)
+![PAY-2 at revision 2: one open blocking discussion, two of four readiness checks passing, and Engineering's approval of revision 1 outdated](apps/docs/public/screenshots/detail-specification-review.webp)
 
 The specification stays in the center. The right panel shows who reviewed which
 revision and the evidence behind readiness. Editing the text makes earlier
@@ -91,7 +91,7 @@ check passes.
 
 ### Review a specification's changes and breakdown
 
-![A pull request on PAY-4 proposing three new tasks, waiting on the required QA and Engineering approvals, with the Lictory Intelligence review passed](apps/docs/public/screenshots/reviewed-breakdown.webp)
+![A proposed breakdown into three new tasks, waiting on QA and Engineering approval, with the Lictory Intelligence review passed](apps/docs/public/screenshots/detail-proposed-breakdown.webp)
 
 Branches let teammates and agents propose text changes and child delivery items
 without overwriting the agreed specification. Approvals and unresolved blockers
@@ -99,7 +99,7 @@ gate merging.
 
 ### Keep the agreement visible during delivery
 
-![PAY-7 accepted for delivery: revision 1 with Engineering and QA approvals, four of four readiness checks and Accepted revision 1 under Delivery](apps/docs/public/screenshots/accepted-scope.webp)
+![Refund reason codes, accepted for delivery: four of four readiness checks, two of two approvals and Accepted revision 1](apps/docs/public/screenshots/detail-accepted-scope.webp)
 
 Accepting a revision records what the team agreed to build, separate from
 readiness. Later edits stay reviewable, and delivery runs natively in Lictory:
@@ -108,7 +108,7 @@ or automatic cycles, estimates, burndown, velocity and relations.
 
 ### Turn a conversation into a proposal
 
-![A message in #payments promoted to a proposal: the thread shows the card linking the new work item PAY-10](apps/docs/public/screenshots/channel-promotion.webp)
+![A message in #payments promoted to a proposal: the thread shows the card linking the new work item PAY-10](apps/docs/public/screenshots/detail-channel-promotion.webp)
 
 Channels are team chat with agents as members. When a conversation reaches a
 conclusion, promote the message to a proposal, a decision or a discussion on a
@@ -123,6 +123,16 @@ page changes for people to review.
 
 Screenshots show the application with fictional data. See [getting
 started](https://docs.lictory.com/getting-started) for the complete workflow.
+
+## Ask your coding agent
+
+Open your project in Claude Code, Codex or another coding agent and ask:
+
+> Read https://lictory.com/agents.md. What should we do to set up Lictory in our
+> company?
+
+It reads your repository, asks a few questions and answers with a plan. Nothing
+is installed before you approve it.
 
 ## Try it on your computer
 
@@ -166,8 +176,8 @@ optional S3-compatible bucket. Single sign-on supports OpenID Connect. See
 ### Operate from the terminal
 
 ```sh
-lictory status                        # address, release, services, backups, access
-lictory doctor                        # checks with the fix for each problem
+sudo lictory status                   # address, release, services, backups, access
+sudo lictory doctor                   # checks with the fix for each problem
 sudo lictory ai setup                 # configure or test the AI model provider
 sudo lictory upgrade                  # upgrade to the newest release
 sudo lictory support-bundle           # redacted archive for bug reports

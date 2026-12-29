@@ -1,201 +1,109 @@
 ---
-title: The Factory
-description: Give agents tasks, follow and steer their work, answer what they ask, review the change and send back what is not right yet.
+title: Give an agent a task
+description: Start an agent, follow its work, answer its questions, and merge its change or send it back.
 ---
 
-The **Factory** is the part of Lictory where agents work for you. You write
-what you want, an agent does it on [a machine you control](/factory/machines),
-in its own git branch, and you approve the change or send it back.
+<Art name="factory" />
 
-It works alone or with Work & Spaces, where people agree on larger work first
-([getting started](/getting-started)). It has no page of its own: a task is a
-work item in your project, and **Agents** and **Machines** are in the sidebar.
+An agent works on a [machine of yours](/factory/machines), in its own branch,
+and opens a pull request. A person reviews it and merges it or sends it back.
 
-<FactoryLoop />
+```mermaid
+flowchart TD
+  T(You write a task) --> M[Agent works on a machine]
+  M --> P[Agent opens a pull request]
+  P --> R{{You review}}
+  R -->|Send back| M
+  R -->|Merge| D[The task is done]
+```
 
-## Set up the first task
+New here? Follow [your first agent task](/getting-started/factory).
 
-On **Home**, administrators can follow the setup list. Link a repository to
-the project, [connect a model](/factory/models), then [connect a machine](/factory/machines).
-Choose **Add an agent** if you need one. The list checks off each step as you
-go and opens the task form after you create the agent.
+## Start a task
 
-You can also [prepare the repository](/factory/environment) or
-[set a budget](/factory/spend) before starting work.
+1. Choose **New → New task**, or press `N`. With the Factory alone, the same field
+   is on **Home**.
+2. Write what you want. The first sentence becomes the title.
+3. Check the agent, its model and the repository. To use
+   [several agents](/factory/crew), open **How**.
+4. Choose **Start**.
 
-## Give an agent a task
+![The field for a new task, with the agent, the model, the repository and Start](/screenshots/detail-new-task.webp)
 
-Choose **New task** in the sidebar (or press `N`). With the Factory alone, the
-same field is on **Home** under **What should we build?**.
+- **Work that exists:** open the item and choose **Start agent**. The agent reads
+  its description or specification; add only what is missing.
+- **No work item:** choose **Start** beside an agent on **Agents**, or
+  [mention it in a channel](/channels).
+- **Context:** type `#` to point to a work item, a page or a channel.
+- **Files:** paste or attach up to 10 files of 10 MB each, 20 MB together. They
+  stay outside the change. An agent that works in Lictory takes no files.
+- **Agents you can use:** yours and those shared with the organization.
 
-1. Say what you want, as you would tell a colleague. The first sentence becomes
-   the title.
-2. Check the agent, the repository and, if you have several, the project.
-   Lictory remembers your last choice.
-3. To use another model this time, open the model beside the agent. **Agent's
-   default** keeps the one the agent is set to. See
-   [a model for one task](/factory/models#choose-a-model-for-one-task).
-4. For [agents working together](/factory/crew), open **How** or type `@`
-   to add an agent or model. Leave **One agent** selected to work alone.
-5. Press `Enter` or choose **Start**. `Shift Enter` starts a new line.
-
-The task gets a key (`PAY-12`), is in progress and assigned to you, and opens on
-**Activity**. If something is missing (a machine, a repository, an agent), the
-form says so and takes you there. If no machine that runs the agent is online,
-the task waits and starts when one is.
-
-You can use your own agents and those shared with the organization. A shared
-agent still acts as its owner.
-
-### Add what the agent should know
-
-Type `#` to point to a work item, a page or a channel. For one thread, paste
-its link. Paste files or pictures, drop them on the field, or choose **Attach
-files**: up to 10 files of 10 MB each, 20 MB together. The agent gets them on
-its machine, beside the repository, so they never end up in the change. A model
-that reads pictures also sees them directly.
-
-![Start agent on TRY-1: words for the agent, buttons for files, the agent and how it works, and the open list of the organization's models](/screenshots/factory-start-agent.webp)
-
-What you wrote stays in this browser until you start. **Activity** shows your
-words and files first, as your message.
-
-An agent that works in Lictory takes your words, but no files.
-
-### Work that already exists
-
-Open the work item and choose **Start agent**, also in its menu on a list or
-the board. The item is the task: the agent reads its description or
-specification. You can start without a word, or add in the field below what is
-not in the item, with files if you like. Agent, model, repository and base
-branch are in the same place. If the item's scope is agreed, it moves to
-In Progress, and is assigned to you when nobody has it.
-
-To talk to an agent without a work item, choose the start button beside it on
-**Agents**, or [mention it in a channel](/channels#ask-an-agent). A coding
-agent needs a repository. Name it in your message or link it to the project.
-An agent that works in Lictory can answer without a machine or a repository.
-
-## The page of a task
-
-The task keeps the conversation and the change together.
-
-| Tab           | What you find there                                                                       |
-| ------------- | ----------------------------------------------------------------------------------------- |
-| **Overview**  | What was asked, or the specification, and the item's properties and checks                |
-| **Activity**  | The conversation with the agent: messages, commands, changed files, questions and answers |
-| **Changes**   | The pull request: its files, checks, reviews and the button to merge                      |
-| **Workspace** | While the agent works on a machine: its live conversation, files, changes and terminal    |
-
-![A task ready for review, open on Changes: the files the agent changed on the left; on the right the passed checks, Approve and merge, and What was asked; below, a field to send the change back](/screenshots/factory-review.webp)
-
-If an agent hands over a file, select its name in the session summary under **Activity** to download it.
-
-See [the live workspace](/factory/crew#open-the-live-workspace) for who can open **Workspace** and its terminal.
-
-Next to the title, one line says where the work stands and one button is the
-next step:
-
-| It says                                                           | You can                                   |
-| ----------------------------------------------------------------- | ----------------------------------------- |
-| **Forge is working**                                              | **Stop**                                  |
-| **Forge asks for your approval**, **Forge asks you something**    | **Decide**, **Answer**                    |
-| **Forge waits for your reply**                                    | **Reply**                                 |
-| **No machine is online for Forge**                                | Start or [connect one](/factory/machines) |
-| **Forge failed**, **Stopped**                                     | **Retry**                                 |
-| **Checks failed**, **Changes requested**, **Conflicts with main** | **Send back**                             |
-| **Ready for your review**, **Approved, ready to merge**           | **Review changes**, **Merge**             |
-
-The page opens on the tab this is about.
-
-If a machine stops, another can continue from the last save. A question
-can wait without occupying a machine. Answer in **Activity** to queue
-the work again. If a budget or connection holds up the task, **Activity**
-explains why and when it can continue.
-
-If the code host could not take the changes, choose **Publish again**
-in **Activity**. Lictory sends the saved work without running the agent again.
+If no machine is online, the task waits and starts when one is.
 
 ## Follow and steer
 
-**Activity** is live. Write below it at any time:
+A task has four tabs. The line beside its title says where the work stands and
+whose turn it is.
 
-- **While the agent works**, your message reaches it when its current step ends.
-- **After it finished**, **Ask Forge for more…** continues on the same branch and
-  the same pull request. You can pick another model for it.
+| Tab           | What it holds                                                                  |
+| ------------- | ------------------------------------------------------------------------------ |
+| **Overview**  | What was asked, properties and checks                                          |
+| **Activity**  | The conversation: messages, commands, questions and files the agent hands over |
+| **Changes**   | The pull request, its checks and the merge                                     |
+| **Workspace** | The agent's live files and terminal, while it works                            |
 
-Files and `#` work here too. The line above the conversation names the model
-that does the work.
+Write in **Activity** at any time. A working agent reads your message when its
+current step ends. A finished agent continues on the same branch.
 
-More is in the menu above the conversation:
+| Action                                  | What it does                                                         | Who can                                                                              |
+| --------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Write to the agent, answer it           | Steers the work                                                      | Members of the project, the person who started it, the agent's owner, administrators |
+| **Interrupt, and let me say something** | Ends the current step and waits for you. The work stays.             | The same people                                                                      |
+| **Stop**                                | Ends the task                                                        | The person who started it, the agent's owner, administrators                         |
+| **Retry**                               | Starts a failed or stopped task again, with the same words and files | The person who started it, the agent's owner                                         |
 
-- **Interrupt, and let me say something** stops the current step. The agent
-  keeps its work and waits for you.
-- **Stop** (next to the title) ends the session for good, after you confirm.
-- **Retry** runs a failed or stopped session again, with the same model and the
-  messages and files you sent. **Change the task…** lets you say it differently
-  or choose another model first.
+When the agent uses a [personal connection](/factory/models), only that connection's owner can write to it, interrupt it or answer it.
 
-The members of the session's project can steer it, and so can the person who
-started it, the agent's owner and organization administrators. Only the person
-who started it and the agent's owner can retry it; they and administrators can
-stop it.
+## Answer a question
 
-## Answer what the agent asks
+An agent asks before it does something it may not do alone, or when the task
+leaves something open. You find the question under **Waiting on you** on
+**Home**, in the [Inbox](/inbox) and in the task.
 
-An agent asks when it needs permission, such as a command it may not run by
-itself, or when it needs an answer. The request is in **Waiting on you** on
-Home and in the [Inbox](/inbox), and on the task. For a permission request,
-read the exact command or file, then choose **Approve** or **Deny**. For a
-question, type an answer and choose **Send answer**, or choose **Dismiss**.
+Read the exact command or file, then choose **Approve** or **Deny**. For a
+question, write the answer and choose **Send answer**. An agent cannot answer
+for a person.
 
-Whoever may steer the session can answer. An agent never answers for them, and
-Lictory never approves an action on its title alone.
-
-A session waits at most 30 minutes for an answer. Then it fails: nothing is
-pushed, and **Retry** runs it again.
+There is no deadline. After 5 minutes the machine saves the work and takes other
+tasks; your answer puts the task back in the queue.
 
 ## Review the change
 
-When the agent finishes, Lictory commits what is left, pushes the branch and
-opens a pull request on your code host. Open **Changes**. What was asked, or the
-acceptance criteria, stands beside the files.
+![A finished task open on Changes: ready to merge with its checks passed, the merge button, and the changed files with their diff](/screenshots/detail-task-review.webp)
 
-### Send it back
+- **Send back:** select one or more lines, write what should be different and
+  choose **Send back**. Or write one message below the files. The same agent
+  updates the same pull request.
+- **Merge:** possible once the required checks passed, nobody asks for changes
+  and there is no conflict. It merges exactly the commit you saw.
+- **Merge without checks:** offered when the code host reported no checks. The
+  [audit log](/organization/security) records who chose it. Agents and Autopilot
+  cannot.
 
-1. Select a line number, or drag over several (`Shift` with the arrow keys on
-   the keyboard).
-2. Write what should be different, and choose **Send back**. To collect several
-   comments, add them and send them together.
-3. Or write one message for the whole change in the bar below the files.
+The item moves to **Done** when its
+[Definition of Done](/factory/autonomy#definition-of-done) passes, never because
+an agent says so.
 
-The same agent continues on the same branch and updates the same pull request.
-Your unsent comments survive a reload. Once the change is merged or closed,
-start a new task for what is left.
+## If the work stops
 
-### Merge it
+| You see                                                    | Do this                                                                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **No machine is online for Forge**                         | Start the machine or [connect one](/factory/machines).                                                  |
+| **Waiting for budget**, **Waiting for a model connection** | Follow the button beside it: raise the [budget](/factory/models#set-a-budget) or repair the connection. |
+| **Waiting to continue**                                    | The machine stopped. Another one continues from the last save.                                          |
+| **Forge failed**                                           | Read the reason, then **Retry**, or **Change the task…** to reword it or pick another model.            |
+| **Work saved but not published**                           | The code host refused the push. Choose **Publish again**; the agent does not run again.                 |
+| **Checks failed**, **Conflicts with main**                 | Choose **Send back**.                                                                                   |
 
-**Approve** or **Merge** beside the files. **Merge** works once the required
-checks passed, nobody asks for changes and there are no conflicts; until then it
-says what is missing. It merges exactly the commit you saw.
-
-If your code host reports no checks for the commit, Lictory does not guess: you
-can choose **Merge without checks**. The [audit log](/organization/audit) keeps
-who did it. Agents and Autopilot cannot.
-
-Merging moves the item to **Done** when its [Definition of
-Done](/factory/autonomy#definition-of-done) passes. An agent that says it is
-finished never moves it.
-
-What agents and people changed in a project's code is under **Changes** ([code hosts](/integrations/code-hosts)).
-
-## When something goes wrong
-
-- **It failed.** It is in **Waiting on you** until you retry it, or for a week.
-- **The machine stopped responding.** Another machine can continue from the
-  last checkpoint. [Check the machine and recover work](/factory/machines#when-work-stops).
-- **An agent took the item by itself** ([autonomy](/factory/autonomy)). If it
-  fails, the item returns to the project's **Agent queue**; retry it there.
-
-To see what every agent is doing or did, open **Agents → Activity** and filter by
-state, agent or who started it.
+**Agents → Activity** lists every task of every agent.

@@ -1,181 +1,197 @@
 ---
 title: lictory CLI reference
-description: Every lictory CLI command and option (install, ai, admin, config, database, backup, upgrade), environment variables and exit codes.
+description: Install, configure and recover a self-hosted server using the lictory command.
 ---
 
-The `lictory` command runs on the server, as root (`sudo`) or the deploy
-user. `lictory help` lists the commands; `lictory <command> --help` shows one
-command's options. In bash, **Tab** completes commands, options, environment
-names, services and setting names.
+Run commands on the server as root or the deploy user. The installer needs root.
 
-## Options of every command
+The installer checks your settings before you apply them. Verify the running services afterwards.
 
-| Option               | Meaning                                                                   |
-| -------------------- | ------------------------------------------------------------------------- |
-| `--env <name>`, `-e` | The environment, when the server hosts several (one is found by itself)   |
-| `--yes`, `-y`        | No questions: confirmations are answered yes, prompts take their defaults |
-| `--help`, `-h`       | The command's usage and options                                           |
+```mermaid
+flowchart LR
+    A[Preview settings] --> B{{Review plan}}
+    B --> C[Install]
+    C --> D[Check health]
+```
 
-## Set up
+## Get started
 
-### Install
+<Cli command={["bootstrap", "install"]} />
 
-`sudo lictory install [options]` installs Lictory, or changes an installed
-environment's settings. On a terminal it asks for everything
-([install](/self-hosting/install)); with `--yes` it takes the options below
-and keeps the current value of the rest. Every option can also be a
-`LICTORY_<OPTION>` variable (hyphens as underscores, for example
-`LICTORY_SMTP_PASSWORD`), keeping secrets out of the process list and shell
-history. Invalid values are refused before anything changes.
+Use the arrow keys to choose an answer. Press Enter to keep a default. Run `sudo lictory install` again to change settings.
 
-**Address and certificates**
+| Command or option                             | Effect                                                                                                         |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `sudo lictory help [command]`, `--help`, `-h` | Show commands or one command's options                                                                         |
+| `sudo lictory help --json`                    | List commands, long options and exit codes (releases after 0.30.0)                                             |
+| `--env <name>`, `-e`                          | Select an environment. The CLI detects a single environment and defaults to production for a new installation. |
+| `--yes`, `-y`                                 | Accept confirmations and defaults. Piped input also skips installer questions.                                 |
+| `sudo lictory completion bash`                | Print Bash completions for commands, options, environments, services and settings                              |
 
-- `--tls acme|proxy|internal|http`: automatic HTTPS (default), behind your
-  proxy, your internal CA, or plain HTTP for an evaluation
-- `--host <name>`: the host name users open (required)
-- `--acme-email <email>`: for certificate notices (`acme`, and `internal`
-  with `--acme-ca`)
-- `--acme-ca <url>`: your CA's ACME directory (`internal`; empty: the
-  gateway's own CA)
-- `--http-port <port>`, `--bind 127.0.0.1|0.0.0.0`: where the gateway
-  listens behind a proxy or for plain HTTP (8080, this host only)
-- `--public-url <origin>`: the address your proxy serves (`proxy`)
-- `--trusted-proxies <ips>`: the addresses your proxy connects from
+## Install
 
-**Database:** `--database bundled|external` (a PostgreSQL container on
-this server, or [your own server or managed service](/self-hosting/database));
-for `external`: `--database-host` (the direct endpoint, never a pooler),
-`--database-port` (5432), `--database-sslmode verify-full|require`,
-`--database-ca-file` and `--database-admin-url` (an administrator connection
-that creates Lictory's roles once and is never stored).
+Releases after 0.30.0 have `sudo lictory install --plan`, which checks unattended inputs, host requirements, DNS and ports without installing. It skips checks that need a running service. `sudo lictory install --help` lists what your release has.
 
-**Email:** `--email smtp|resend|none`; `--smtp-host`, `--smtp-port` (587),
-`--smtp-user`, `--smtp-password`, `--smtp-from`; `--resend-api-key`,
-`--email-from`.
+| Install option                                                                               | Values and defaults                                                                                             |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--plan [--json]`                                                                            | Report settings and missing inputs. JSON includes `ready`, `missing`, `checks` and changed setting names.       |
+| `--host`, `--tls`                                                                            | Hostname and `acme` (default), `proxy`, `internal` or `http` (evaluation only)                                  |
+| `--acme-email`, `--acme-ca`                                                                  | Certificate contact for ACME. Internal TLS uses the gateway's CA unless you supply an ACME directory and email. |
+| `--http-port`, `--bind`                                                                      | Proxy or HTTP listener, default 8080 on `127.0.0.1`. Use `0.0.0.0` for all interfaces.                          |
+| `--public-url`, `--trusted-proxies`                                                          | Proxy HTTPS origin and space-separated proxy IPs or CIDRs                                                       |
+| `--database`                                                                                 | `bundled` PostgreSQL (default) or [external](/self-hosting/database). Switching requires data migration.        |
+| `--database-host`, `--database-port`                                                         | External direct endpoint and port (5432). Avoid poolers.                                                        |
+| `--database-sslmode`, `--database-ca-file`                                                   | `verify-full` (default) or `require` (no certificate verification). Optional PEM bundle.                        |
+| `--database-admin-url`                                                                       | One-time connection to create roles. Use `LICTORY_DATABASE_ADMIN_URL`.                                          |
+| `--email`                                                                                    | `smtp`, `resend` or `none` (default, no invitations or password resets)                                         |
+| `--smtp-host`, `--smtp-port`, `--smtp-user`, `--smtp-password`, `--smtp-from`                | SMTP host, port (587), optional credentials and sender                                                          |
+| `--resend-api-key`, `--email-from`                                                           | Resend key and sender on a verified domain                                                                      |
+| `--storage`                                                                                  | `s3` or `none` (default, attachments disabled)                                                                  |
+| `--s3-endpoint`, `--s3-region`, `--s3-bucket`, `--s3-force-path-style`                       | Omit endpoint for AWS. Path style takes `true` or `false`.                                                      |
+| `--s3-access-key-id`, `--s3-secret-access-key`                                               | Attachment bucket credentials                                                                                   |
+| `--oidc`, `--oidc-issuer`, `--oidc-client-id`, `--oidc-client-secret`, `--oidc-display-name` | Single sign-on (`yes` or `no`), issuer URL, client credentials and label (SSO)                                  |
+| `--backup`, `--backup-path`                                                                  | `local` (default), `s3`, `rclone` or `none`. Without a path, local backups stay on this server.                 |
+| `--backup-bucket`, `--backup-s3-provider`, `--backup-s3-endpoint`, `--backup-s3-region`      | Separate backup bucket, provider, endpoint and region                                                           |
+| `--backup-s3-access-key-id`, `--backup-s3-secret-access-key`, `--backup-rclone-remote`       | Backup credentials or rclone remote                                                                             |
+| `--backup-age-recipient`, `--backup-identity-file`                                           | Public age key, `generate` or `none` (unencrypted). Store generated identity files separately.                  |
+| `--signup-mode`, `--allowed-email-domains`                                                   | `invite` (default), `closed` or `open`. Optional comma-separated domains.                                       |
+| `--organization-creation`                                                                    | `administrators` (default) or `everyone`                                                                        |
+| `--organization`, `--organization-handle`, `--admin-name`, `--admin-email`                   | Organization, optional handle and first administrator. Supply `LICTORY_ADMIN_PASSWORD` for password login.      |
+| `--channel`, `--version`, `--deploy-user`                                                    | `stable` or `nightly`, release number and deployment user                                                       |
+| `--ignore-requirements`                                                                      | Treat memory and disk minimums as warnings                                                                      |
 
-**Attachments:** `--storage s3|none`; `--s3-endpoint` (empty: AWS S3),
-`--s3-region`, `--s3-bucket`, `--s3-access-key-id`,
-`--s3-secret-access-key`, `--s3-force-path-style true|false`.
+### Unattended example
 
-**Single sign-on:** `--oidc yes|no`; `--oidc-issuer`, `--oidc-client-id`,
-`--oidc-client-secret`, `--oidc-display-name` (`SSO`).
+Use environment variables or hidden prompts for secrets. Keep them out of chat, arguments and shell history. Inject `LICTORY_SMTP_PASSWORD` into the privileged process because sudo may drop shell variables.
 
-**Backups:** `--backup local|s3|rclone|none`; `--backup-path` (local: a NAS
-mount or second disk; empty: a Docker volume on this server);
-`--backup-bucket`, `--backup-s3-provider`, `--backup-s3-endpoint`,
-`--backup-s3-region`, `--backup-s3-access-key-id`,
-`--backup-s3-secret-access-key`; `--backup-rclone-remote`;
-`--backup-age-recipient <age1…|generate|none>` and `--backup-identity-file`
-(where a generated private key is written).
+```sh
+sudo lictory install --plan --json \
+  --host lictory.example.com --acme-email ops@example.com \
+  --email smtp --smtp-host smtp.example.com --smtp-user lictory \
+  --backup local --backup-path /mnt/backups
+```
 
-**Access policy:** `--signup-mode invite|closed|open`,
-`--allowed-email-domains <a.com,b.com>`,
-`--organization-creation administrators|everyone`.
+Check the off-server mount. Resolve failures, then replace `--plan --json` with `--yes`. On 0.30.0, start with `--yes`. Without administrator details, finish interactively.
 
-**First administrator:** `--organization`, `--organization-handle`,
-`--admin-name`, `--admin-email`; the password only in
-`LICTORY_ADMIN_PASSWORD`.
+```sh
+sudo lictory admin setup
+sudo lictory status --json
+sudo lictory doctor --json
+```
 
-**Release:** `--channel stable|nightly`, `--version <x.y.z>`,
-`--deploy-user <user>`, `--ignore-requirements` (memory and disk minimums as
-warnings).
+## AI providers
 
-### AI providers
+Use `sudo lictory ai <command>` for [installation providers](/self-hosting/ai-providers). Factory coding plans use [machine sign-in](/factory/models).
 
-`sudo lictory ai <command>` manages the installation's language model and
-optional dictation provider ([AI providers](/self-hosting/ai-providers)). Run
-`lictory help ai setup` for every unattended flag and secret environment
-variable.
+| Command                   | Effect                                                                                              |
+| ------------------------- | --------------------------------------------------------------------------------------------------- |
+| `setup [--yes] [options]` | Test and encrypt credentials. Environment configuration takes precedence and prevents changes here. |
+| `status [--json]`         | Active providers and configuration source                                                           |
+| `check [--json]`          | Send synthetic requests. Exit 1 for a missing model or failed check.                                |
+| `providers`               | Supported language and dictation provider IDs                                                       |
 
-| Command           | What it does                                                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------- |
-| `setup [options]` | Interactive or `--yes` setup for language model and dictation, with live test before save    |
-| `status [--json]` | Active language and dictation providers and where they are set (console or environment)      |
-| `check [--json]`  | Live check of the saved configuration; exits `1` when no model is connected or a check fails |
-| `providers`       | Every supported language and dictation provider identifier                                   |
+### Unattended model setup
 
-### Instance administration
+With the approved model ID in `MODEL_ID` and `LICTORY_AI_API_KEY` injected privately, run the following for Anthropic.
+
+```sh
+sudo lictory ai setup --yes --provider anthropic --model "$MODEL_ID" --dictation none
+sudo lictory ai check --json
+```
+
+| Setup option                                                                                    | Value                                                                                        |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `--provider`, `--model`, `--base-url`                                                           | Provider ID, model ID or deployment name, optional API URL                                   |
+| `--region`, `--project`, `--location`                                                           | AWS region or Google Cloud project and region                                                |
+| `--tenant-id`, `--client-id`                                                                    | Microsoft Entra tenant and client                                                            |
+| `--structured-output`, `--timeout`                                                              | `json-schema` or `json-object` for compatible endpoints, request timeout in seconds (30–480) |
+| `--dictation`, `--dictation-model`, `--dictation-base-url`                                      | Provider ID, `default` or `none`, model ID and API URL                                       |
+| `--dictation-project`, `--dictation-location`, `--dictation-tenant-id`, `--dictation-client-id` | Dictation provider's Google Cloud or Microsoft Entra settings                                |
+| `--no-test`                                                                                     | Skip the live provider check before saving                                                   |
+
+## Instance administration
 
 `sudo lictory admin <command>` runs inside the api container, so it works when nobody can sign in.
 
-| Command                                                                         | What it does                                                                          |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `setup`                                                                         | The first instance administrator and their organization (exit 3 once one exists)      |
-| `status [--json]`                                                               | Access policy and the number of administrators, accounts and organizations            |
-| `list`                                                                          | Instance administrators                                                               |
-| `grant <email>`, `revoke <email>`                                               | Appoints or removes an instance administrator; the last one cannot be removed         |
-| `create-user <email> --name <name> [--admin] [--organization <h> [--role <r>]]` | An account with a verified email; password from the prompt or `LICTORY_USER_PASSWORD` |
-| `set-password <email>`                                                          | A new password; signs the account out everywhere                                      |
-| `deactivate <email>`, `reactivate <email>`                                      | Blocks sign-in and ends every session, or allows it again                             |
+| Command                                                                         | What it does                                                                                     |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `setup`                                                                         | The first instance administrator and their organization (exit 3 once one exists)                 |
+| `status [--json]`                                                               | Access policy and the number of administrators, accounts and organizations                       |
+| `list`                                                                          | Instance administrators                                                                          |
+| `grant <email>`, `revoke <email>`                                               | Grant or revoke administration. Keep at least one administrator.                                 |
+| `create-user <email> --name <name> [--admin] [--organization <h> [--role <r>]]` | Create an account with verified email. Enter a password privately or use `LICTORY_USER_PASSWORD` |
+| `set-password <email>`                                                          | Reset the password and sign out everywhere                                                       |
+| `deactivate <email>`, `reactivate <email>`                                      | Blocks sign-in and ends every session, or allows it again                                        |
 
 ## Operate
 
-| Command                                                      | What it does                                                                                                                          |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `status [--json]`                                            | Address, release, services, backup timer and access policy                                                                            |
-| `doctor [--json]`                                            | Every check of the host, settings, routes, certificates, database, backups, access and timers, with fixes                             |
-| `database check [--json]`                                    | The database against Lictory's requirements, with the fix for each gap ([database](/self-hosting/database))                           |
-| `database setup`                                             | An external database: creates Lictory's roles and databases with an administrator connection (`LICTORY_DATABASE_ADMIN_URL`)           |
-| `config show [--reveal] [--json]`                            | The settings, secrets masked                                                                                                          |
-| `config get <KEY>`                                           | One value, for scripts (exit 1 when unset)                                                                                            |
-| `config set <KEY=value>…`, `unset <KEY>…`                    | Changes settings and applies them; undone if the services reject them ([configuration](/self-hosting/configuration))                  |
-| `config edit`                                                | The settings in `$EDITOR`, with a review before saving                                                                                |
-| `config apply`                                               | Restarts the services with the current settings, after a hand edit                                                                    |
-| `config rotate <KEY>`                                        | Replaces a generated secret with a new random one, in PostgreSQL too ([rotate a secret](/self-hosting/configuration#rotate-a-secret)) |
-| `logs [service] [-f] [--tail N] [--since 2h] [--timestamps]` | Logs of `proxy`, `api`, `worker`, `collaboration`, `zero-cache` or the bundled `postgres`; `--since` reads an incident window         |
-| `support-bundle [--output F] [--since 24h]`                  | A redacted archive for a bug report ([troubleshooting](/self-hosting/troubleshooting))                                                |
-| `version [--json]`                                           | The tools' release and every environment's release                                                                                    |
-| `completion bash`                                            | The bash completion script                                                                                                            |
+| Command                                                                  | What it does                                                                                                                          |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `status [--json]`                                                        | Address, release, services, backup timer and access policy                                                                            |
+| `doctor [--json]`                                                        | Every check of the host, settings, routes, certificates, database, backups, access and timers, with fixes                             |
+| `database check [--json]`                                                | The database against Lictory's requirements, with the fix for each gap ([database](/self-hosting/database))                           |
+| `database setup`                                                         | An external database: creates Lictory's roles and databases with an administrator connection (`LICTORY_DATABASE_ADMIN_URL`)           |
+| `config show [--reveal] [--json]`                                        | Mask secrets by default. Keep `--reveal` and secret values out of transcripts.                                                        |
+| `config get <KEY>`                                                       | One value, for scripts (exit 1 when unset)                                                                                            |
+| `config set <KEY=value>…`, `unset <KEY>…`                                | Apply changes and revert them if services reject them ([configuration](/self-hosting/configuration))                                  |
+| `config edit`                                                            | The settings in `$EDITOR`, with a review before saving                                                                                |
+| `config apply`                                                           | Restarts the services with the current settings, after a hand edit                                                                    |
+| `config rotate <KEY>`                                                    | Replaces a generated secret with a new random one, in PostgreSQL too ([rotate a secret](/self-hosting/configuration#rotate-a-secret)) |
+| `logs [service] [-f or --follow] [--tail N] [--since 2h] [--timestamps]` | Logs of `proxy`, `api`, `worker`, `collaboration`, `zero-cache` or the bundled `postgres`. `--since` reads an incident window         |
+| `support-bundle [--output F] [--since 24h]`                              | A redacted archive for a bug report ([troubleshooting](/self-hosting/troubleshooting))                                                |
+| `version [--json]`                                                       | The tools' release and every environment's release                                                                                    |
 
 `config set`, `unset` and `edit` take `--no-apply` (write only) and `--force`
-(also unknown keys and generated secrets). On an external database,
-`config rotate` does not change role passwords itself: set the new value with
-`--no-apply`, run `database setup`, then `config apply`.
+(also unknown keys and generated secrets). For external database role passwords, use `sudo lictory config edit --force --no-apply`, run `database setup`, then run `config apply`.
 
 ## Releases and data
 
-| Command                                                           | What it does                                                                                                   |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `upgrade [version] [--check [--json]]`                            | The channel's newest release, or that version; `--check` only reports one ([upgrades](/self-hosting/upgrades)) |
-| `rollback`                                                        | The previous release's images; migrations stay                                                                 |
-| `backup [list [--json]]`                                          | A backup now, or the stored backups with their keys ([backups](/self-hosting/backups))                         |
-| `restore <identity-file\|none> [latest\|<key>\|<file>] [--drill]` | Replaces the database with a backup after checking it; `--drill` tests it in a throwaway stack                 |
-| `uninstall [--purge [--no-backup]]`                               | Stops the environment and keeps its data; `--purge` deletes it after a final backup                            |
-| `registry-login [--username U]`                                   | Stores a registry token (from standard input) for private images                                               |
+| Command                                                           | What it does                                                                                                                       |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `upgrade [version] [--check [--json]]`                            | Install the latest or a specified newer version. Use `--check` to check availability ([upgrades](/self-hosting/upgrades))          |
+| `rollback`                                                        | Reactivate previous images. Migrations stay applied.                                                                               |
+| `backup [list [--json]]`                                          | A backup now, or the stored backups with their keys ([backups](/self-hosting/backups))                                             |
+| `restore <identity-file\|none> [latest\|<key>\|<file>] [--drill]` | Replace the live database. Use `--drill` for a disposable test instead.                                                            |
+| `uninstall [--purge [--no-backup]]`                               | Keep data unless you pass `--purge`. This deletes local data. `--no-backup` skips the final backup and `--yes` skips confirmation. |
+| `registry-login [--username U]`                                   | Stores a registry token (from standard input) for private images                                                                   |
 
-An external database is backed up and restored by its provider: `backup` and
-`restore` refuse it, and `uninstall --purge` never touches it.
+Your provider handles external database backups and recovery. The CLI refuses `backup` and `restore` for external databases. Even `uninstall --purge` leaves them intact.
 
 ## Variables
 
-| Variable                     | Read by                             | Meaning                                                 |
-| ---------------------------- | ----------------------------------- | ------------------------------------------------------- |
-| `LICTORY_<OPTION>`           | `install`                           | Any install option, for example `LICTORY_SMTP_PASSWORD` |
-| `LICTORY_ENV`                | every command                       | The environment, like `--env`                           |
-| `LICTORY_DATABASE_ADMIN_URL` | `install`, `database setup`         | An administrator connection to an external database     |
-| `LICTORY_ADMIN_PASSWORD`     | `install`, `admin setup`            | The first administrator's password, without a prompt    |
-| `LICTORY_USER_PASSWORD`      | `admin create-user`, `set-password` | A password, without a prompt                            |
-| `LICTORY_ROOT`               | every command                       | The tooling root (default `/srv/lictory`)               |
-| `GITHUB_TOKEN`               | `install`, `upgrade`                | Raises GitHub's rate limit when releases are looked up  |
-| `NO_COLOR`                   | every command                       | Plain output on a terminal                              |
-| `VISUAL`, `EDITOR`           | `config edit`                       | The editor                                              |
+| Variable                                                                                                                   | Read by                             | Meaning                                                                                                |
+| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `LICTORY_<OPTION>`                                                                                                         | `install`                           | Install values only. Replace hyphens with underscores and use uppercase, e.g. `LICTORY_SMTP_PASSWORD`. |
+| `LICTORY_ENV`                                                                                                              | every command                       | The environment, like `--env`                                                                          |
+| `LICTORY_DATABASE_ADMIN_URL`                                                                                               | `install`, `database setup`         | An administrator connection to an external database                                                    |
+| `LICTORY_ADMIN_PASSWORD`                                                                                                   | `install`, `admin setup`            | The first administrator's password, without a prompt                                                   |
+| `LICTORY_USER_PASSWORD`                                                                                                    | `admin create-user`, `set-password` | A password, without a prompt                                                                           |
+| `LICTORY_AI_API_KEY`, `LICTORY_AI_AWS_ACCESS_KEY_ID`, `LICTORY_AI_AWS_SECRET_ACCESS_KEY`, `LICTORY_AI_AZURE_CLIENT_SECRET` | `ai setup`                          | Language model credentials                                                                             |
+| `LICTORY_TRANSCRIPTION_API_KEY`, `LICTORY_TRANSCRIPTION_AZURE_CLIENT_SECRET`                                               | `ai setup`                          | Dictation credentials                                                                                  |
+| `LICTORY_ROOT`                                                                                                             | every command                       | The tooling root (default `/srv/lictory`)                                                              |
+| `GITHUB_TOKEN`                                                                                                             | `install`, `upgrade`                | Raises GitHub's rate limit when releases are looked up                                                 |
+| `NO_COLOR`                                                                                                                 | every command                       | Plain output on a terminal                                                                             |
+| `VISUAL`, `EDITOR`                                                                                                         | `config edit`                       | The editor                                                                                             |
 
 Piped or redirected output is always plain text.
 
 ## Exit codes
 
-Every Lictory command line uses `64` for a usage error and `1` for a
-failure: `lictory` and the host's helpers, `get.sh`, the laptop trial's
-`try.sh`, [`lictory-machine`](/factory/machines), `lictory admin` (and
-`bun run admin`) and `bun run verify`. Below are `lictory`'s codes.
+| Code  | Meaning                                                                   |
+| ----- | ------------------------------------------------------------------------- |
+| `0`   | Success. For `status`, read `healthy` in the JSON.                        |
+| `1`   | Command failure or a failed check                                         |
+| `3`   | `admin setup`: an instance administrator already exists                   |
+| `10`  | `upgrade --check`: a newer release is available                           |
+| `64`  | Invalid command, option or value, or missing inputs                       |
+| `65`  | `config`: an unknown key or a generated secret, refused without `--force` |
+| `75`  | Another deployment or settings change holds the lock                      |
+| `130` | Interrupted (Ctrl-C)                                                      |
 
-| Code  | Meaning                                                                        |
-| ----- | ------------------------------------------------------------------------------ |
-| `0`   | Done (for `status`, the inspection worked; read `healthy` in its JSON)         |
-| `1`   | Failed, or `doctor` found a failing check; the message says why and what to do |
-| `3`   | `admin setup`: an instance administrator already exists                        |
-| `10`  | `upgrade --check`: a newer release is available                                |
-| `64`  | Invalid command, option or value; nothing was changed                          |
-| `65`  | `config`: an unknown key or a generated secret, refused without `--force`      |
-| `75`  | `restore`: another deployment of the environment is running                    |
-| `130` | Interrupted (Ctrl-C)                                                           |
+## Troubleshooting
+
+| You see                       | Do this                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Installer stops               | Read the log under `/srv/lictory/<env>/logs`. Fix the failed check and rerun with the same environment. |
+| A service fails               | Inspect `sudo lictory logs api --since 2h --tail 100`, substituting the service.                        |
+| You need to share diagnostics | Review the redacted support bundle privately. Logs can still contain project data.                      |

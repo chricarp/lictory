@@ -9,10 +9,9 @@ of third-party dependencies or a guarantee of copyright in generated artwork.
 
 ## Materials distributed as source
 
-| Material                                          | Location                              | Upstream and retained terms                                                                                                |
-| ------------------------------------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Stageshow kit used by the website's illustrations | `apps/marketing/src/vendor/stageshow` | [Benji Taylor's Stageshow kit](https://github.com/benjitaylor/skills/tree/main/stageshow), MIT; license alongside the copy |
-| UI primitives adapted through shadcn              | `packages/ui/src`                     | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt)                                         |
+| Material                             | Location          | Upstream and retained terms                                                        |
+| ------------------------------------ | ----------------- | ---------------------------------------------------------------------------------- |
+| UI primitives adapted through shadcn | `packages/ui/src` | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt) |
 
 The engine image that sessions run in, and the page of their live workspace, are
 built from [T3 Code](https://github.com/pingdotgg/t3code) (MIT) at the commit in
@@ -31,10 +30,47 @@ The UI uses Geist and Geist Mono through `@fontsource-variable/geist` and
 the [Geist](LICENSES/geist.txt) and [Geist Mono](LICENSES/geist-mono.txt) notices
 when distributing the font files; keep the reserved font-name terms intact.
 
+The websites are set in
+[Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), under the SIL
+Open Font License 1.1. The Latin subset (from
+`@fontsource-variable/hanken-grotesk`) is
+`packages/ui/src/fonts/hanken-grotesk-latin-wght.woff2`, and its 600 weight, for
+social cards, `hanken-grotesk-latin-600.woff` (from `@fontsource/hanken-grotesk`
+5.2.8); preserve the [notice](LICENSES/hanken-grotesk.txt).
+
 Lucide React supplies icons and contains ISC and Feather-derived MIT notices.
 The complete installed notice is retained in [LICENSES/lucide.txt](LICENSES/lucide.txt).
 Other bundled dependencies also have notice obligations: generate a report for
 the exact installed build rather than assuming this short inventory is exhaustive.
+
+## Pictures on the websites
+
+The dot pictures in `packages/ui/src/dots`, and their copies for social cards in
+`apps/marketing/src/lib/card-art`, are drawn by our own code from two kinds of
+source.
+
+Photographs of The Metropolitan Museum of Art, Open Access, under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/). It asks for no
+credit; the list is here so that the sources can be found again.
+
+| Picture                                     | Work                                         | Reference                    |
+| ------------------------------------------- | -------------------------------------------- | ---------------------------- |
+| Every other hand and arm                    | Auguste Rodin, studies of hands              | Files DP368639, DP-12973-001 |
+|                                             | Auguste Rodin, _Meditation_                  | File 217679                  |
+| `scale`                                     | Henry N. Hooper and Company, _Balance scale_ | Object 629597                |
+| `docs-agent`, `docs-prompt`, `docs-factory` | _Left-Hand Duelling Gauntlet_                | File DP-12881-034            |
+| `docs-start`                                | _Surveyor's Compass_                         | File 238384                  |
+| `docs-inbox`                                | _Church Bell_                                | File 223720                  |
+| `docs-people`                               | _Palace key_                                 | File 12104                   |
+| `docs-search`                               | _Magnifying Glass_                           | File 255262                  |
+
+Files are named as on Wikimedia Commons; objects are numbers of the museum's
+collection.
+
+Four photographs made with an image generator: `grip`, `place`, `server` and
+`book`. `sheet`, `docs-specifications` and `docs-channels` are drawn from `grip`,
+`docs-host` and `docs-code` from `server`, `docs-book-dark` and `docs-spaces`
+from `book`. The `river` pictures have no source: code draws them.
 
 ## Dependency and artifact review
 
@@ -61,6 +97,8 @@ where the build removes the original `node_modules` files.
 The initial installed macOS ARM64 tree includes these cases for artifact review:
 
 - Geist fonts: OFL-1.1; caniuse-lite data: CC-BY-4.0.
+- elkjs: EPL-2.0. beautiful-mermaid (MIT) uses it to lay out the documentation's
+  diagrams while the site builds; the site ships only the drawings.
 - lightningcss, axe-core and @postgresql-typed/oids: MPL-2.0 declarations.
 - sharp's libvips binary package: LGPL-3.0-or-later declaration, including its
   own dependencies. [sharp documents these dependencies](https://sharp.pixelplumbing.com/).

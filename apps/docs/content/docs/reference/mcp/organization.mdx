@@ -25,10 +25,10 @@ No fields.
 
 The organization's projects (with their delivery settings, workflow statuses, enabled types, members, disciplines, teams and sprints), work item types and the AI model Lictory Intelligence uses, plus your application role and your capabilities in each project. Pass `projectId` to limit projects, statuses, teams, sprints and disciplines to that project. Organization roles are admin or member. Use it to resolve ids for other tools.
 
-| Field            | Type   | Required | Description                                                                         |
-| ---------------- | ------ | -------- | ----------------------------------------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                               |
-| `projectId`      | string |          | When set, the workspace is limited to this project. A missing project is not found. |
+| Field            | Type   | Required | Description                                                                                                                                                                        |
+| ---------------- | ------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations.                                                                                                                              |
+| `projectId`      | string |          | When set, the workspace is limited to this project. A missing project is not found. An agent limited to some projects must give one; getWorkItem returns the projectId of an item. |
 
 ```json title="getWorkspace arguments"
 {

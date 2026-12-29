@@ -1,110 +1,125 @@
 ---
-title: Security and sign-in
-description: Require two-factor authentication, reset a member's second factor, how single sign-on works, and the organization's name, handle and branding.
+title: Security, audit and data
+description: Require two-factor authentication, trace an action and keep a copy of the organization before deletion.
 ---
 
-Most sign-in settings belong to people and the installation, not an
-organization:
+Open **Organization settings → Security** as an organization administrator.
 
-| Setting                                      | Who sets it                 | Where                                                                                                  |
-| -------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Password, two-factor, passkeys, sessions     | Each person                 | [Account settings](/basics/account#sign-in-and-security)                                               |
-| Require two-factor for an organization       | Organization administrators | **Organization settings → Security** (below)                                                           |
-| Single sign-on, Google and Microsoft sign-in | The installation's operator | The server's configuration ([sign-in and SSO](/self-hosting/configuration#sign-in-and-single-sign-on)) |
-| Who may create an account or an organization | The installation's operator | The [access policy](/organization/instance#access-policy)                                              |
-
-![Organization settings, Security: Require two-factor authentication, still off, each member with Two-factor off, and Event webhooks](/screenshots/org-security.webp)
+![The two-factor switch is off. The member list shows who still needs to enroll.](/screenshots/detail-org-security.webp)
 
 ## Require two-factor authentication
 
-In **Organization settings → Security**, switch on **Require two-factor
-authentication**. Members without it stay members and can sign in, but see
-none of the organization's work until they set it up; doing so lifts the
-hold at once.
+1. [Set up an authenticator](/basics/navigation#sign-in-and-security) on your own account first.
+2. Switch on **Require two-factor authentication**.
+3. Check **Members** for people who still need to enroll.
 
-- You need two-factor on your own account first.
-- The section shows each member's two-factor state and how many cannot open
-  the organization yet.
-- Any administrator who is not held can turn the requirement off.
-- It applies to password sign-ins. Google, Microsoft and company single
-  sign-on rely on the provider's own checks; use your identity provider's
-  multi-factor policy for those.
-- A passkey does not count as two-factor authentication.
+| Rule       | Effect                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enrollment | Members without two-factor can sign in. The server blocks their organization access through the app, MCP and Litto until they enroll. Email notifications continue. |
+| Sign-in    | Password sign-ins ask for a code. A passkey alone doesn’t satisfy enrollment. Google, Microsoft and company sign-ins use the provider’s own checks.                 |
+| Reversal   | Any administrator who can open the organization can turn the requirement off. Lictory logs changes and resets.                                                      |
 
-The server enforces it for the app, agents connected through MCP and Litto.
-Email notifications are not affected.
+### Reset a member’s two-factor
 
-## Reset a member's two-factor
+If the member lost their authenticator and backup codes, verify their identity outside Lictory first.
 
-When someone has lost both their authenticator and backup codes, confirm
-their identity outside Lictory (a call, for example), then choose **Reset
-two-factor** in the member list and **Confirm reset**.
+1. Find the member in **Security**.
+2. Choose **Reset two-factor**.
+3. Choose **Confirm reset**.
 
-- Their password and passkeys stay. Where two-factor is required, they set
-  it up again before opening the organization.
-- You need two-factor yourself, and cannot reset your own (use Account
-  settings). Only an owner can reset an owner.
-- Requirement changes and resets are recorded in the
-  [audit log](/organization/audit).
+- You need two-factor yourself. Only an owner can reset another owner. Manage your own codes in **Account settings**.
+- A reset removes the authenticator and backup codes across the account. Password and passkeys stay. The member must enroll again wherever required.
 
 ## Single sign-on
 
-The installation's operator can let people sign in with your company's
-identity provider over OpenID Connect (Okta, Microsoft Entra ID, Keycloak,
-Authentik, Google Workspace and others), once for the whole installation.
-The sign-in page then shows **Continue with** and the provider's name.
-Password sign-in can be turned off so everyone uses the provider.
+Your operator configures [OpenID Connect](/self-hosting/configuration) for the installation and can disable password sign-in. Connect an existing account under **Account settings → Connected accounts**.
 
-Single sign-on decides who can sign in and grants nothing inside Lictory:
-membership comes from invitations, roles and disciplines from
-administrators. People connect the provider to an existing
-account from **Account settings → Connected accounts**.
+- Enforce multi-factor sign-in at your identity provider.
+- Sign-in grants no membership, role or discipline. Lictory has no group sync, SCIM, SAML or per-organization sign-on.
 
-<Callout title="Not available">
-  Lictory has no per-organization single sign-on, no SAML, and no SCIM or group
-  synchronization. Groups in your identity provider do not create memberships or
-  disciplines.
-</Callout>
+## Event webhooks
 
-## Sessions
+In **Security → Event webhooks**, switch off **Allow webhook destinations** to keep [events](/reference/agent-events) from leaving by webhook. To limit destinations instead, choose **Only to these hosts**. Enter exact hosts or `*.example.com` for subdomains.
 
-Each person sees how many devices are signed in and can **Sign out other
-sessions** from Account settings. Changing a password signs out every other
-session. An instance administrator who deactivates an account signs it out
-everywhere ([instance administration](/organization/instance#people)).
+Changes apply to existing destinations immediately. Events include IDs and short titles.
+
+## Audit log
+
+Only organization administrators can read the log. It’s available in the browser only.
+
+1. Open **Organization settings → Audit log**.
+2. Filter by **Activity**, **Person** or UTC dates (**From** and **To**).
+3. Choose **Export CSV** to download matching entries, newest first. The log records the export and its filters.
+
+| Look for                     | What you’ll find                                                                                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Members & roles**          | Invitations, membership and role changes                                                                                                                                               |
+| **Access**                   | Two-factor changes, machines, agents, private channel access, Slack and webhooks. Token creation, permissions, expiry and revocation appear in each organization the owner belongs to. |
+| **Organization**             | Creation, name and handle changes, exports, deletion requests and cancellations                                                                                                        |
+| **Configuration**            | Changes to settings and access, with previous definitions                                                                                                                              |
+| **Agents, Autopilot & Done** | MCP and Litto calls with actor and outcome, Autopilot merges and policy owners, manual overrides and withdrawals, merges without checks                                                |
+
+For a security monitoring system, export regularly and deduplicate by **Entry**. Lictory offers no live stream.
+
+- Rows include ISO 8601 UTC time, category, action, summary, target and JSON details. The actor is Lictory or the person’s name, ID and email at the time.
+- Entries never expire. Even administrators cannot edit or delete individual entries.
+- Account deletion removes that person’s agent call records. Other entries retain their recorded name and email.
+- The log leaves out [members-only projects](/organization/projects#who-can-see-a-project) you are not in. Their administrators read them in **Project settings → Audit log**.
+- The log excludes sign-ins, personal account settings, credentials and specification text.
+
+## Export the data
+
+An organization administrator can export a snapshot containing sensitive material, including channel messages, live drafts and agent memory.
+
+1. Choose **Organization settings → Data export → Export data**.
+2. When the status reaches **Ready**, choose **Download**.
+3. Store the archive securely outside Lictory.
+
+| Archive      | Contents                                                                                                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.tar.gz`    | `manifest.json`, JSON Lines files with original IDs, `work-items.csv` and attachment files when storage is configured                                                                                |
+| Organization | Branding, members, former members’ names, invitations, projects, settings, planning history and audit log                                                                                            |
+| Work         | Items, relations, versions, branches, reviews, approvals, sign-offs, discussions, decisions, spaces, pages and knowledge links                                                                       |
+| Automation   | AI runs and context, agent session records, usage, code links and local reviews                                                                                                                      |
+| Excluded     | Credentials, personal notifications and preferences, private Litto chats, host mirrors and previous message bodies. Machine session files, conversation archives and unpublished code also stay out. |
+
+- Members-only projects are included only if you are in them.
+- One export runs at a time. Lictory logs requests and downloads.
+- Archives occupy database space for seven days. Export history stays.
+- Lictory cannot import these archives. Keep [server backups](/self-hosting/backups) for recovery.
+
+## Delete an organization
+
+Only an owner can schedule or cancel deletion. **Scheduling locks the organization immediately** and emails all members.
+
+1. [Download an export](#export-the-data) before scheduling.
+2. Open **Organization settings → Delete organization**.
+3. Enter the organization’s handle.
+4. Choose **Schedule deletion**.
+
+| When                              | What remains possible                                                                                                                                                                                                                                                                               |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Grace period (30 days by default) | Owners can still export or **Cancel deletion** to reopen the organization. Others see the lock and date. Queued work finishes. Nothing new starts.                                                                                                                                                  |
+| Sole owner deletes their account  | Deletion still runs. Nobody can cancel it. Instance administrators cannot cancel or accelerate deletion.                                                                                                                                                                                            |
+| Deadline passes                   | Lictory permanently deletes the organization, all work and history (members-only projects too), attachments, stored credentials and audit log. Accounts and other organizations remain. [Instance history](/organization/instance#history) records who scheduled deletion and what Lictory removed. |
 
 ## Name, handle and branding
 
-**Organization settings → General** holds what every member sees:
+Under **Organization settings → General**, use PNG, JPEG or WebP images up to 512 KB each.
 
-- **Organization name**, shown in the sidebar and wherever the organization is named.
-- **Handle**, the organization's part of every address
-  (`lictory.example.com/northwind`). Changing it breaks every previously
-  shared link.
-- **Logomark**, a square symbol (at least 64×64), shown when the sidebar is
-  collapsed and in the list of organizations; and **Full logo**, a wide logo
-  that includes the name (about 6:1) and replaces the name in the sidebar.
-  Without one, the initial is shown.
-- **Browser icon**, a square favicon (at least 48×48) for the browser tab
-  while someone works in the organization. Without one, the tab shows the
-  logomark, or Lictory's icon when there is none.
-- **Brand color**, one color (for example `#1d4ed8`) that tints primary
-  buttons and accents for everyone in the organization. Lictory adjusts the
-  shade so text stays readable in light and dark mode; the preview shows the
-  result before you save. **Reset** returns to Lictory's colors. People with
-  their own color theme in Account settings keep it.
+| Setting                              | Effect                                                                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **Organization name** and **Handle** | Changing the name preserves links. Changing the handle breaks every shared organization link.                              |
+| **Logomark** and **Full logo**       | Use a square mark of at least 64×64 and a wide logo around 6:1. The sidebar falls back to the initial and name.            |
+| **Browser icon**                     | Square, at least 48×48. Defaults to your mark, then Lictory’s icon.                                                        |
+| **Brand color**                      | Tints buttons and accents with contrast adjustments. Personal themes take precedence. **Reset** restores Lictory’s colors. |
 
-Images are PNG, JPEG or WebP, at most 512 KB.
+Invitations and notification emails use your branding. Sign-in, verification and password resets keep Lictory’s.
 
-The organization's invitations and notification emails show its full logo
-(or logomark beside its name) and use the brand color for buttons and links.
-Verification and password-reset emails belong to the account, so they keep
-Lictory's look, as do the sign-in pages.
+## Troubleshooting
 
-## Tips
-
-- Require two-factor once your administrators have it, then watch the
-  member list for who is still held.
-- With single sign-on, rely on the provider's multi-factor policy; it covers
-  every sign-in, not only passwords.
-- Change the organization handle rarely, and before you share many links.
+| You see                                              | Do this                                                                           |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A member can sign in but can’t open the organization | Check **Two-factor off** in **Security**. Enrollment restores access immediately. |
+| A review or revision is missing from the log         | Check the item or page activity for discussions, approvals and merges.            |
+| **Expired**                                          | Request a fresh export.                                                           |

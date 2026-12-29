@@ -6,9 +6,6 @@ import {
   agentJobs,
   autonomyLevels,
   codingTools,
-  comparisonCellText,
-  comparisonProducts,
-  comparisonRows,
   factoryFacts,
   faqs,
   loopStages,
@@ -20,6 +17,7 @@ import {
 } from "@lictory/marketing/components/landing/content";
 import {
   comparisonMarkdown,
+  absoluteLinks,
   demoteHeadings,
   guideMarkdown,
   hasMarkdown,
@@ -70,12 +68,12 @@ function moduleLines(group: "part" | "connects") {
 
 const concepts = `## How ${siteName} works
 
-Every piece of work follows one loop. Agents do the work inside each stage; moving past a gate is a recorded act by a person, or evidence.
+A team can follow one change from the first message through review and delivery.
 
 ${loopStages
   .map(
     (stage, index) =>
-      `${index + 1}. **${stage.name}: ${stage.title}.** ${stage.body} Gate: ${stage.gate.text}`,
+      `${index + 1}. **${stage.name}: ${stage.title}.** ${stage.body} Gate: ${stage.gate}`,
   )
   .join("\n")}
 
@@ -100,7 +98,7 @@ Examples of agents with a job:
 ${agentJobs
   .map(
     (job) =>
-      `- **${job.role}** (${job.runsOn ?? job.workplace}). ${job.trigger.text}: ${job.task}${job.reads ? ` Reads: ${job.reads}.` : ""}`,
+      `- **${job.role}** (${job.workplace}). ${job.trigger}: ${job.task}${job.reads ? ` Reads: ${job.reads}.` : ""}`,
   )
   .join("\n")}
 
@@ -148,13 +146,13 @@ Coding tools: ${codingTools.join(", ")}. The result is a pull request on the cod
 
 ${factoryFacts.map((fact) => `- **${fact.title}.** ${fact.body}`).join("\n")}
 
-Everyone in the project can open the Workspace and write to the agent. The terminal needs a permission of its own.
+While a task runs, the members of its project can open the Workspace and write to the agent. So can the person who started it, the agent's owner and administrators, as long as they can see the project. When the agent uses a person's own model key or plan, only that person can. A review by an agent has no Workspace. The terminal needs a permission of its own.
 
 Each project chooses an autonomy policy:
 
 ${autonomyLevels.map((level) => `- **${level.name}**${level.isDefault ? " (default)" : ""}: ${level.body}`).join("\n")}
 
-Code hosts (GitHub, GitLab, Bitbucket; cloud or self-managed) own every mirrored field. Lictory links branches, pull requests, issues and commits to work items and writes to the host only through explicit commands.
+Code hosts (GitHub and GitLab, cloud or self-managed, and Bitbucket Cloud) own every mirrored field. Lictory links branches, pull requests, issues and commits to work items and writes to the host only through explicit commands.
 
 ## Agents you can trust
 
@@ -169,22 +167,6 @@ Lictory Spaces keeps runbooks, architecture notes and handbooks in spaces of nes
 ## Lictory Intelligence
 
 Lictory Intelligence is the models, the organization, project and team context, agents' memory and Litto, the conversational assistant. An administrator connects one AI provider, cloud or self-hosted, for the installation; an organization can use its own provider key instead. Litto finds missing information, contradictions, ambiguity and edge cases, and proposes acceptance criteria, rewrites and delivery decomposition. Its output is always a proposal: people decide, and it never silently rewrites, resolves, approves or publishes.`;
-
-function comparison() {
-  const header = `| Capability | ${comparisonProducts.map((p) => p.label).join(" | ")} |`;
-  const divider = `| --- | ${comparisonProducts.map(() => "---").join(" | ")} |`;
-  const rows = comparisonRows.map(
-    (row) =>
-      `| ${row.feature} | ${comparisonProducts
-        .map((p) => comparisonCellText[row[p.key]])
-        .join(" | ")} |`,
-  );
-  return `## ${siteName} compared with Jira and Linear
-
-Built-in capabilities as we understand them. Add-ons may change the picture.
-
-${[header, divider, ...rows].join("\n")}`;
-}
 
 function stackComparison() {
   return `## ${siteName} compared with a stack of separate tools
@@ -228,30 +210,62 @@ ${faqs.map(({ question, answer }) => `### ${question}\n\n${answer}`).join("\n\n"
 
 /** The short index served at /llms.txt. */
 export function llmsIndex() {
-  return `${overview}
+  const links = (guidesOnly: boolean) =>
+    publicPages
+      .filter(
+        ({ path }) =>
+          hasMarkdown(path) &&
+          path !== "/agents" &&
+          path.startsWith("/guides") === guidesOnly,
+      )
+      .map(
+        ({ title, path }) => `- [${title}](${absoluteUrl(markdownPath(path))})`,
+      )
+      .join("\n");
+  return `# ${siteName}
 
-## Pages
+> One app in place of Jira, Linear, Confluence, Notion, Slack and Google Chat. Coding agents build what the team agreed on. Open source (MIT) and self-hosted. No hosted plan.
 
-${pageLinks()}
+## Plan a pilot
 
-${projectLinks}
+- [Read the adoption playbook first](${absoluteUrl("/agents.md")})
+- [Install the Lictory skill](${repositoryUrl}/tree/main/skills/lictory)
+
+## Install and connect
+
+- [Try locally with Docker](${tryUrl}.md)
+- [Install on Linux](${installUrl}.md)
+- [Run server commands](https://docs.lictory.com/self-hosting/commands.md)
+- [Connect your agent over MCP](https://docs.lictory.com/integrations/agents.md)
+- [Download Lictory](${absoluteUrl(downloadPath)})
+- [Documentation](https://docs.lictory.com)
+- [Browse documentation by task](https://docs.lictory.com/llms.txt)
+- [Source code](${repositoryUrl})
+
+${faq()}
+
+## Compare tools
+
+${links(false)}
+
+## Follow a guide
+
+${links(true)}
 
 ## Optional
 
-- [Full product overview](${absoluteUrl("/llms-full.txt")}): how ${siteName} works, key concepts, comparisons, frequently asked questions and the full text of every comparison, roundup and guide.
-- [Guides feed](${absoluteUrl(guidesFeedPath)}): RSS feed of new and updated guides.
+- [Full product overview and articles](${absoluteUrl("/llms-full.txt")})
+- [Guides feed](${absoluteUrl(guidesFeedPath)})
 `;
 }
 
 /** The complete overview served at /llms-full.txt. */
 export function llmsFull() {
-  return `${overview}
+  return absoluteLinks(`${overview}
 
 ${concepts}
 
 ${stackComparison()}
-
-${comparison()}
 
 ${faq()}
 
@@ -266,5 +280,5 @@ ${guideArticles()}
 ${pageLinks()}
 
 ${projectLinks}
-`;
+`);
 }

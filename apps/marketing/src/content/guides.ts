@@ -1,6 +1,9 @@
-// Public guides (/guides/[slug]): practical, product-neutral advice first, with
-// Lictory mentioned where it genuinely applies. Every claim about Lictory must
-// match the product and the landing page.
+import type { ViewName } from "@lictory/marketing/components/marketing/views";
+
+// Public guides (/guides/[slug]): useful to someone who never runs Lictory. A
+// short answer first, then a checklist or a table to use, one worked example
+// and one section on Lictory at the end. Every claim about Lictory must match
+// the product and its documentation.
 
 export type Guide = {
   slug: string;
@@ -8,7 +11,12 @@ export type Guide = {
   title: string;
   /** Visible page heading. */
   headline: string;
+  /** What the guide gives the reader, in one line: search results and lists. */
   description: string;
+  /** The short answer, shown under the heading. */
+  answer: string;
+  /** The view of the product beside its heading. */
+  view: ViewName;
   /** ISO dates. Change `updated` only for material content changes. */
   published: string;
   updated: string;
@@ -22,361 +30,347 @@ export const guides: readonly Guide[] = [
     title: "Definition of Ready: a practical checklist for software teams",
     headline: "Definition of Ready: a checklist your team can prove",
     description:
-      "What a Definition of Ready is, why a “Ready” status is not enough, and a practical checklist for deciding when a story is ready to build.",
+      "A Definition of Ready checklist to copy, with an example of a story that looks ready and is not.",
+    answer:
+      "A Definition of Ready is the short list of things that must be true before a team starts building a story. Write each one so that anybody can check it without asking the author.",
+    view: "ready",
     published: "2026-10-15",
-    updated: "2026-11-28",
-    body: `A **Definition of Ready** (DoR) is the shared agreement on what a piece of work must contain before a team commits to building it. Where the Definition of Done protects the end of the work, the Definition of Ready protects the start.
+    updated: "2026-12-28",
+    body: `## The checklist
 
-Unclear work is the most expensive work. An edge case found during refinement costs a conversation; found mid-sprint, it costs a rewrite and a slipped commitment.
+Copy it, then delete what your team does not need.
 
-## Why a “Ready” status is not enough
+- [ ] **Goal.** It says who this is for and what should change for them.
+- [ ] **Behavior.** It says what the system does, in the order a user meets it.
+- [ ] **Acceptance criteria.** Each one can be answered with pass or fail.
+- [ ] **Failure.** It covers timeouts, wrong input, retries and missing permissions.
+- [ ] **Questions.** Every blocking question is answered, and the answer is in the text.
+- [ ] **Review.** Product, engineering and QA read this version, not an earlier one.
+- [ ] **Dependencies.** Other teams, services and data migrations are named.
+- [ ] **Size.** It can be built and checked in one go. If not, split it.
 
-Most trackers express readiness as a status. Someone moves the card to *Ready*, and it stays ready whatever happens to its description.
+A copy change needs two of these. A payment change needs all eight. Decide per kind of work.
 
-That breaks in predictable ways:
+## Why a “Ready” column is not enough
 
-- The description changes after engineering looked at it, and nobody notices.
-- A blocking question was asked in a comment and never answered.
-- QA was never asked, so nobody knows how the failure cases should behave.
-- The status was set by the person most eager to start, not by the people who carry the risk.
+Someone drags the card to *Ready*, and it stays there whatever happens next. The text changes, a question sits unanswered in a comment, or QA was never asked. The column still says ready.
 
-Readiness should be **evidence, not a label**. A status can summarize the evidence, never replace it.
+Treat the column as a summary. The checks are the evidence.
 
-## A practical Definition of Ready checklist
+## Example: is BIL-42 ready?
 
-Keep it short enough that people apply it. A starting point:
+The story is “Retry failed payments”. The product manager moved it to *Ready* on Monday.
 
-1. **The objective is stated.** Who is this for, and what outcome should change?
-2. **The behavior is described.** What does the system do, in the order a user experiences it?
-3. **Acceptance criteria exist.** Concrete, testable statements of what must be true when the work is done.
-4. **Failure behavior is addressed.** Timeouts, invalid input, retries, partial failures, permissions.
-5. **Blocking questions are resolved.** Not “discussed”: resolved, with the answer reflected in the text.
-6. **The right people reviewed it.** Usually product, engineering and QA; security or operations when the change touches their area.
-7. **Approvals match the current text.** If the specification changed after someone approved it, their approval needs another look.
-8. **Dependencies are identified.** Other teams, services, data migrations or external providers.
-9. **It is small enough.** Large items are decomposed into pieces that can each be delivered and verified.
+| Check | What the story says | Ready? |
+| --- | --- | --- |
+| Goal | Customers with a temporary card problem keep their order | Yes |
+| Behavior | Try three times, a minute apart | Yes |
+| Failure | Nothing about a bank that answers after our timeout | **No** |
+| Questions | “Can we charge twice?” is open | **No** |
+| Review | Engineering approved on Friday; the text changed on Monday | **No** |
 
-Not every item needs every check: a copy change needs no security review, a payment retry does. Decide per project which checks are required and which are informative.
+One conversation closes all three. The team adds two sentences: *Every attempt uses the same payment ID, so the customer is charged only once. A late answer is recorded and does not change a failed order.* Engineering and QA read that version and approve it. Now it is ready.
 
-## Make each check verifiable
+Found in the middle of the sprint, the same gap costs a rewrite.
 
-The test of a good DoR item is whether someone else can confirm it without asking the author.
+## Make a check easy to verify
 
-- “Acceptance criteria exist” is verifiable: there is a section with at least one criterion.
-- “No open blocking questions” is verifiable if questions are recorded as threads that can be open or resolved.
-- “Engineering approved” is only meaningful if you know **which version** engineering approved.
+| Hard to verify | Easy to verify |
+| --- | --- |
+| The story is clear | There is a “Behavior” section, and QA has no open question |
+| Edge cases were discussed | There is a “Failure” section with at least one case |
+| Engineering is fine with it | Engineering approved version 3, and version 3 is the current one |
 
-Most teams miss that last point. An approval is a statement about specific text. When the text changes materially, the approval should go stale, like a code review approval after new commits.
+The last row matters most. An approval is about one text. When the text changes in a way that matters, ask again.
 
-## How Lictory applies a Definition of Ready
+## Mistakes to avoid
 
-Lictory treats readiness as CI for requirements: checks that pass as answers arrive. By default:
+- **A form with twenty fields.** People fill it with filler. Ask only for what this kind of work needs.
+- **One gatekeeper.** Product, engineering and QA each see different risks.
+- **A list that never changes.** If bugs keep coming from the same gap, add a check for it. If a check never finds anything, delete it.
 
-- Specification written
-- No open blocking discussions
-- Required reviews requested
-- Current revision approved by every required review
-- Every child specification is ready
+## In Lictory
 
-Each project adapts this per type of work: require a non-empty section such as “Acceptance criteria” or “Failure behavior”, an approval from disciplines such as QA or Security, or a manual sign-off. Before publishing a change to the definition, Lictory shows which items it would make ready and which would need more work. The definition is versioned: work already ready or done keeps the checks it met.
-
-Approvals belong to the reviewed revision, so a material change marks the affected approvals for another review. Each project decides what readiness means for delivery: informative, a warning when work starts, or a hard block. Agents claim only work the policy allows to start.
-
-## Common mistakes
-
-- **Turning the DoR into a form.** Twenty mandatory fields produce filler, not clarity. Ask for evidence that matters for this kind of work.
-- **Using the DoR as a gate owned by one role.** Readiness is a shared judgment. Product, engineering and QA each see different risks.
-- **Never revisiting it.** If bugs keep coming from the same gap, such as missing timeout behavior, add a check for it. If a check never catches anything, drop it.
-
-A good Definition of Ready is short, verifiable and tied to the text being built.`,
+Lictory runs these checks for you. By default a specification is ready when it has text, no blocking discussion is open and every required review approved the current revision. A project can also require a section, an approval from QA or a sign-off, and decide whether work that is not ready may start. See [readiness checks](https://docs.lictory.com/review/readiness).`,
   },
   {
     slug: "requirements-review",
     title: "How to review requirements like code",
     headline: "How to review requirements like code",
     description:
-      "Apply pull request practices to product requirements: revisions, diffs, anchored comments, suggested changes and approvals that go stale when the spec changes.",
+      "Bring pull request habits to requirements: versions, comments on the sentence, suggested wording and approvals that expire when the text changes.",
+    answer:
+      "Give a requirement what a pull request gives code: a version, a diff, comments on the exact line, and an approval that counts for that version only. Nobody has to learn Git.",
+    view: "question",
     published: "2026-10-15",
-    updated: "2026-11-28",
-    body: `Pull requests give every code change a diff, every comment a line, every approval a commit. Requirements, which cause at least as many defects, are usually reviewed in a meeting or a document with comments in the margin.
+    updated: "2026-12-28",
+    body: `## The habits that carry over
 
-Most of what works in code review applies to specifications, without asking product managers to learn Git.
+| In a code review | In a requirements review |
+| --- | --- |
+| A commit | A numbered version of the text |
+| A diff | What changed since you last read it |
+| A comment on a line | A question on a sentence |
+| A suggested change | New wording the author accepts or rejects |
+| “Request changes” | A blocking question |
+| An approval of a commit | An approval of one version |
 
-## 1. Treat every change as a revision
+You can do all of this with a document and discipline. The table tells you what to be strict about.
 
-A requirement is not a document that is edited in place. It is a sequence of **revisions**: immutable snapshots that let you answer *what changed, who changed it and why*.
+## Run a review in six steps
 
-Revisions make three things possible:
+1. **Freeze a version.** Give it a number. Reviewers should all read the same text.
+2. **Ask for specific eyes.** Request a review from the people whose concern it is, with a date. Do not send it to everybody.
+3. **Comment on the sentence.** “I have concerns about retries” makes people guess. A question on the exact words does not.
+4. **Mark what blocks.** Unclear failure behavior blocks. A nicer word does not.
+5. **Propose wording.** “Say something about duplicates” is work for the author. A finished sentence is one decision.
+6. **Approve the version.** When a later version changes something that matters, ask those people again.
 
-- **Diffs.** Reviewers read what changed since they last looked, not the whole document again.
-- **Traceability.** Delivery work can point to the exact revision it was built from.
-- **Honest approvals.** You can tell whether an approval still covers the current text.
+## Who looks for what
 
-## 2. Comment on the sentence, not the document
+| Reviewer | The question they answer |
+| --- | --- |
+| Product | Is the result clear, and who sees it first? |
+| Engineering | Can we build it, and what happens when something fails? |
+| QA | Can I tell pass from fail? What are the limits? |
+| Security | Who can do this, and how could it be abused? |
+| Operations | How do we release it, watch it and turn it off? |
 
-“I have some concerns about the retry logic” forces everyone to hunt for context. Anchor every comment to its text: a sentence, a section, an acceptance criterion or a proposed change. Anchored threads stay readable months later.
+## Example: one word in BIL-42
 
-## 3. Distinguish blocking from non-blocking
+The specification “Retry failed payments” says, in version 2:
 
-Not every comment should stop work. Mark the ones that must be resolved before approval (unclear failure behavior, a security concern, a contradiction) as **blocking**. Leave style and nice-to-haves non-blocking.
+> A payment is tried a few times before it fails.
 
-Resolve threads without deleting them: the discussion explains why the requirement reads the way it does.
+**QA asks, blocking:** “How many is a few? And if the bank answers late, do we charge twice?”
 
-## 4. Suggest changes instead of describing them
+**Engineering suggests** new wording, and the author accepts it. Version 3 says:
 
-“Maybe say something about idempotency here” creates work and room for misinterpretation. A **suggestion** proposes the actual wording. The author accepts it, creating a new revision, or rejects it with a reason. Most comments become one-click decisions.
+> A payment is tried three times before it fails. The customer is charged only once.
 
-## 5. Ask the right reviewers for the right concerns
+QA resolves the question. Product approved version 2, so product gets a short diff to read: two sentences. It takes a minute, and everybody has now agreed to the same text.
 
-Different disciplines catch different problems:
+The conclusion is worth keeping apart from the thread: *Three attempts: the bank blocks a card after the fourth.* Write it down as a decision, with the reason. In six months somebody will ask.
 
-- **Product**: Is the outcome clear and measurable? Who sees this first?
-- **Engineering**: Is it feasible? What about compatibility, concurrency and failure behavior?
-- **QA**: Is it testable? What are the boundary values and negative scenarios?
-- **Security**: Who can access what? How could it be abused?
-- **Operations**: How is it rolled out, observed and rolled back?
+## Mistakes to avoid
 
-Request reviews by responsibility, not everyone for everything. Readiness depends on required reviews; optional reviewers add context.
+- **Editing after approval.** The approval then covers a text nobody approved.
+- **Deleting resolved comments.** They explain why the sentence reads the way it does.
+- **A meeting to read together.** Read first. Meet only for the question that two people could not settle in writing.
+- **Approval by silence.** If a required person has not answered, the review is not finished.
 
-## 6. Bind approvals to revisions
+When the review is done, a short list can tell you whether work may start: see [Definition of Ready](/guides/definition-of-ready).
 
-An approval means *“this revision satisfies my responsibility.”* It does not mean *“I approve whatever this becomes.”*
+## In Lictory
 
-When the approved text changes materially, the affected approvals should become stale and ask for another look:
-
-> Engineering approved revision 12. Current revision: 14. Engineering approval requires review.
-
-Code review uses the same rule when new commits arrive.
-
-## 7. Record decisions separately from discussions
-
-Long threads often end with a conclusion worth keeping: *“Retries reuse the original transaction ID.”* Promote it into a **decision** so the team can find it later without reading the whole thread.
-
-## 8. Let readiness be computed, not declared
-
-Finally, replace the “Ready” status with checks: acceptance criteria present, no open blocking threads, required reviews approved on the current revision. A specification is ready when the evidence says so. See the [Definition of Ready guide](/guides/definition-of-ready) for a checklist.
-
-## Doing this in Lictory
-
-Lictory is built around this workflow: immutable revisions with diffs, anchored threads, suggestions accepted as revisions, discipline-based reviews, revision-bound approvals that go stale after material changes, decisions and readiness checks. Approved work is delivered in Lictory, each item linked to the revision it came from.`,
+This is how a specification works in Lictory. Every change is a revision with a diff, discussions sit on the text, a suggestion becomes a revision when it is accepted, and a material change makes the affected approvals stale. Work items keep a link to the revision they came from. See [approvals](https://docs.lictory.com/review/approvals).`,
   },
   {
     slug: "acceptance-criteria",
     title: "Writing acceptance criteria engineers and QA can commit to",
     headline: "Writing acceptance criteria engineers and QA can commit to",
     description:
-      "How to write testable acceptance criteria, with examples for success paths, failure behavior and boundaries, and the mistakes that make criteria useless.",
+      "How to write testable acceptance criteria, with before and after examples and a checklist for the cases people forget.",
+    answer:
+      "Acceptance criteria say what must be true when the work is done. A good one describes something you can see, names a number or a state, and can be answered with pass or fail.",
+    view: "diff",
     published: "2026-10-15",
-    updated: "2026-10-15",
-    body: `**Acceptance criteria** are the conditions a piece of work must satisfy to be accepted. They turn a description of intent into statements that engineering can build against and QA can verify.
+    updated: "2026-12-28",
+    body: `## Fix a weak criterion
 
-Good criteria remove debate at the end of a sprint. Weak ones move it there.
+| Weak | Why it fails | Better |
+| --- | --- | --- |
+| User can retry a payment | Repeats the title | A payment is tried three times before it fails |
+| Retries are fast | No number | The first retry starts within one minute |
+| Payment data is secure | No rule | Only administrators can see the reason a card was refused |
+| Add a retry queue table | Describes the solution | A retry still happens after the server restarts |
 
-## What makes a criterion good
+If two people could argue about the result, rewrite it.
 
-A useful acceptance criterion is:
+## Pick a format
 
-- **Observable.** It describes behavior someone can see or measure, not implementation.
-- **Testable.** QA can decide pass or fail without asking the author.
-- **Specific.** It names values, states and limits instead of “fast”, “secure” or “user-friendly”.
-- **Independent.** Each criterion can be checked on its own.
+**A list of rules** works for most stories:
 
-## Two common formats
+- A payment is tried three times before it fails.
+- The customer is charged at most once for an order.
 
-**Rule lists** work well for most stories:
+**Given, when, then** helps when the order of events matters:
 
-- A failed card payment is retried at most 3 times.
-- Retries reuse the original transaction ID.
-- The customer is charged at most once per order.
+> **Given** a payment failed with a temporary error, **when** the second attempt succeeds, **then** the order is marked paid and the customer gets one receipt.
 
-**Given / When / Then** scenarios work well when sequence and state matter:
+Mixing both is fine. Use what your team reads fastest.
 
-> **Given** a payment failed with a temporary provider error
-> **When** the retry succeeds on the second attempt
-> **Then** the order is marked paid and the customer receives one receipt
+## The cases people forget
 
-Use whichever your team reads fastest; mixing both is fine.
+Go through this list for every story. Most answers are “does not apply”, and that takes a minute.
 
-## Cover more than the happy path
+- [ ] **Failure.** What happens on a timeout, wrong input or half a result?
+- [ ] **Limits.** What are the smallest and largest values? What does an empty list show?
+- [ ] **Permission.** Who can do this, and what does everybody else see?
+- [ ] **Twice at once.** What if two people do it together, or the same request arrives twice?
+- [ ] **What exists.** Do old data, old clients and integrations keep working?
 
-Most defects hide in the cases nobody wrote down. For every story, ask:
+## Example: BIL-42, retry failed payments
 
-- **Failure behavior.** What happens on timeout, invalid input, a provider error or a partial failure?
-- **Boundaries.** Minimum and maximum values, empty states, the first and the thousandth item.
-- **Permissions.** Who can do this, and what does everyone else see?
-- **Concurrency.** What if two people do it at the same time, or the same request arrives twice?
-- **Compatibility.** Do existing clients, data and integrations keep working?
+The story started with one criterion: *failed payments are retried*. After ten minutes with engineering and QA it had six.
 
-An example of a criterion that only QA would think to ask for:
+1. A payment that fails for a temporary reason is tried three times in all.
+2. The attempts are one minute apart.
+3. A refused card is not retried.
+4. Every attempt uses the same payment ID, so the customer is charged only once.
+5. If the bank answers after our 30-second timeout, the answer is recorded and does not change a failed order.
+6. After the last attempt, the owner of the order gets one email.
 
-- If the provider responds after our 30-second timeout, the late response is recorded but does not change an order that was already marked failed.
+Number 3 came from engineering: a refused card and a network error had looked the same. Number 5 came from QA. Nobody writes that one alone.
+
+Now everyone can use the list. Engineering builds from it, QA tests from it, and a coding agent can turn each line into a test.
 
 ## Mistakes to avoid
 
-- **Restating the title.** “User can retry payment” is a title, not a criterion.
-- **Describing the solution.** “Add a retry queue table” constrains engineering without telling QA what to test.
-- **Vague qualities.** Replace “quickly” with a number, and “securely” with who may access what.
-- **Hiding criteria in comments.** If an answer in a discussion changes the expected behavior, put it in the criteria. Comments are not the specification.
-- **Writing them alone.** Draft criteria, then let engineering and QA review them. They find gaps faster.
+- **Writing them alone.** Draft them, then let engineering and QA look for gaps.
+- **Leaving them in comments.** If an answer changes the behavior, change the criteria too.
+- **Too many.** More than ten usually means the story should be split.
+- **Changing them quietly.** If a criterion changes after people agreed, tell them.
 
-## Acceptance criteria and readiness
+Clear criteria are the largest part of a [Definition of Ready](/guides/definition-of-ready).
 
-Acceptance criteria are the most important input to a [Definition of Ready](/guides/definition-of-ready). In Lictory, a project can require an “Acceptance criteria” section as a readiness check. Reviewers suggest sharper criteria inline; accepting one creates a new revision, so approvals always refer to the criteria actually reviewed.`,
+## In Lictory
+
+A project can require an “Acceptance criteria” section before an item counts as ready, and a sign-off that somebody verified the criteria before it counts as done. Reviewers suggest sharper wording in place. Coding agents get the approved text with the task. See [the specification editor](https://docs.lictory.com/specifications/editor).`,
   },
   {
     slug: "async-backlog-refinement",
     title: "Asynchronous backlog refinement: fewer meetings, better specs",
     headline: "Asynchronous backlog refinement without the meeting",
     description:
-      "How to run backlog refinement asynchronously so product, engineering and QA resolve ambiguity before sprint planning, with fewer and shorter meetings.",
+      "How to run backlog refinement in writing: a one-week rhythm to copy, rules that keep it moving, and when a meeting is still better.",
+    answer:
+      "Send the draft before anyone talks. People read it when they have time, ask questions on the text, and meet only about what two of them could not settle in writing.",
+    view: "approval",
     published: "2026-10-15",
-    updated: "2026-12-07",
-    body: `**Backlog refinement** (or grooming) is where a team turns ideas into work it can commit to: clarifying behavior, splitting large items, estimating and surfacing risks. In many teams it is a recurring meeting where a product manager shares a screen and everyone reads a ticket for the first time.
+    updated: "2026-12-28",
+    body: `## A week to copy
 
-The loudest concern wins, quieter disciplines stay silent, decisions live in someone’s notes, and most of the hour is spent reading. Asynchronous refinement fixes most of this, if the tooling keeps context.
+| Day | Who | What happens |
+| --- | --- | --- |
+| Monday | Product | Shares a rough draft: the problem, who has it, the result you want |
+| Tuesday to Wednesday | Engineering, QA | Read it and put questions on the exact sentence |
+| Thursday | Product | Answers, changes the text, and points out what changed |
+| Friday | Reviewers | Approve that version, or name what still blocks it |
+| Friday | Anyone stuck | 15 minutes about the one open question |
 
-## When async refinement works
+Two days for a review is enough. After that, ask someone else instead of waiting.
 
-Async works when every contribution stays attached to what it is about and the item’s state is obvious at a glance. It fails as a long comment feed nobody can follow.
+## What has to be in place
 
-You need four things:
+- [ ] **One text per item.** The behavior lives in one place, not in a ticket, a chat and a slide.
+- [ ] **Questions on the sentence.** One long comment thread under the ticket does not work.
+- [ ] **Named reviewers.** “Team, please have a look” gets no answers.
+- [ ] **A visible state.** Anyone can see what blocks the item and who is next.
+- [ ] **A version to approve.** People know which text they agreed to.
 
-1. **A specification, not a ticket.** Objective, behavior and acceptance criteria in one place.
-2. **Anchored discussion.** Questions attached to the sentence they are about.
-3. **Clear ownership.** Specific reviewers asked for specific concerns.
-4. **Visible state.** What is blocking, who has approved, and what changed since.
+If one is missing, you get the usual failure: a comment feed nobody can follow, and a meeting to sort it out.
 
-## A simple async refinement cycle
+## Example: BIL-42 without a meeting
 
-**1. Draft.** The product owner writes a rough proposal: the problem, who it affects and the expected outcome. Imperfect is fine.
+**Monday.** Product writes four lines under “Retry failed payments”. It does not say how often to retry.
 
-**2. Request reviews.** Ask engineering, QA and, where relevant, security or operations to review. Give them a deadline in days, not a meeting slot.
+**Tuesday.** Engineering asks on that sentence: “How many times, and how long apart?” QA asks on another: “Could we charge twice?” and marks it as blocking.
 
-**3. Review in context.** Each reviewer reads the specification and leaves threads on the exact text. Serious gaps are marked blocking. Concrete wording is proposed as suggestions.
+**Thursday.** Product answers both in the text: three attempts, one minute apart. Engineering proposes the sentence about the payment ID, and product accepts it.
 
-**4. Revise.** The author accepts or rejects suggestions and answers threads. Each accepted change becomes a new revision, so reviewers only need to read the diff.
+**Friday.** Engineering and QA read only what changed, and approve. The team then splits the item into two pieces of work.
 
-**5. Approve.** Reviewers approve the revision they reviewed. If the text changes materially afterwards, their approval goes stale and asks for another look.
+In a meeting, six people would have spent the hour reading a ticket for the first time. Here each of them spent about ten minutes, and the answers are in the text.
 
-**6. Decompose.** Once the specification is approved, split it into deliverable stories and tasks that reference it.
+## When to meet instead
 
-**7. Meet only for what is left.** If a thread has gone back and forth more than a few times, that is the item worth a 15-minute conversation. Record the outcome as a decision.
+- Two people have answered each other three times and still disagree.
+- The problem itself is unclear, not the solution.
+- Someone new needs the background.
+
+Keep it to 15 minutes and the people involved. Write the result into the text before you leave the call. If you do not, the meeting did not happen for anybody who was absent.
 
 ## Keep it moving
 
-- **Notify on what unblocks work**: review requests, blocking comments, stale approvals. Digest the rest.
-- **Make readiness visible.** A short list of checks, such as acceptance criteria present, no blocking threads and required approvals current, tells everyone what is left. See the [Definition of Ready guide](/guides/definition-of-ready).
-- **Timebox reviews.** A review that is not done in two working days should be escalated or reassigned, not silently waited on.
+- **Notify only what unblocks somebody:** a review request, a blocking question, an approval that no longer counts. Collect the rest once a day.
+- **Limit the number of open items.** Five drafts under review get read. Thirty do not.
+- **Let QA start.** The quietest people in a meeting often ask the best questions in writing.
+- **Finish with a check.** A short [Definition of Ready](/guides/definition-of-ready) tells everyone when to stop refining.
 
-## How Lictory supports async refinement
+## In Lictory
 
-Lictory was designed for this cycle: rough proposals, discipline-based review requests, anchored threads, suggestions accepted as revisions, revision-bound approvals, decisions and readiness checks that update as answers arrive. Litto, the assistant, points out missing failure behavior or contradictions; it only proposes, people decide.
-
-Not zero meetings: meetings only for the questions that need one.`,
+Lictory is made for this. Reviewers get a request, put discussions on the text and accept or suggest wording. Everyone sees what still blocks the item. The assistant, Litto, can point out missing failure behavior or contradictions before people read; it proposes, and people decide. See [specifications](https://docs.lictory.com/specifications).`,
   },
   {
     slug: "coding-agents-on-your-own-machines",
     title: "Running coding agents on your own machines: a practical guide",
     headline: "Running coding agents on your own machines",
     description:
-      "How to run coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, accountable owners, approvals and proof that the work is done.",
+      "A checklist for running coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, limits and proof of done.",
+    answer:
+      "Give each attempt its own container, keep your Git and model keys outside it, name a person who answers for every agent, and let checks decide when the work is done.",
+    view: "agent",
     published: "2026-11-24",
-    updated: "2026-12-26",
-    body: `Coding agents (Claude Code, Codex, GitHub Copilot, OpenCode and Pi) can now implement a well-described task, run the tests and open a pull request. Most teams start on one developer’s laptop, with that developer’s credentials. That stops working when several agents run at once, on shared work, for a team that answers for what they changed.
+    updated: "2026-12-28",
+    body: `Most teams start on one developer’s laptop, with that developer’s keys. That stops working when several agents run at once on shared work. Then a build server, a small cloud server or a spare Mac mini does the job better.
 
-A **machine** is a computer your team controls that executes agent sessions for the team: a build server, a VPS, a spare laptop, a Mac mini. Here is what to get right before you leave agents running on one.
+## Before you leave agents running
 
-## Why run agents on your own machines
+- [ ] **Outbound only.** The machine asks for work over HTTPS. It opens no port to the internet.
+- [ ] **One container per attempt.** It has its own copy of the code, no root rights and no Docker socket.
+- [ ] **No private network.** The container cannot reach your internal services unless you allow one by name.
+- [ ] **Git outside.** The machine checks out and pushes the code. The agent never holds that credential.
+- [ ] **Keys outside.** The agent gets a temporary model key. Yours stays on a server.
+- [ ] **An owner.** A person answers for each agent, and its actions carry both names.
+- [ ] **A limit.** Spending stops at a daily or monthly amount.
+- [ ] **A way back.** If the machine stops, the work returns to the queue.
 
-- **Your code and your network.** The agent works next to your repositories, package mirrors and internal services, behind your firewall.
-- **Your choice of tool and model.** A machine can run several coding tools; the team picks an agent and a model per task.
-- **Capacity you can see.** A machine has a fixed number of slots. Work queues instead of spawning without limit.
-- **Shared, not personal.** A team session keeps running when the person who started it closes their laptop.
+A container is not a virtual machine. It shares the computer’s kernel, so use a computer you can dedicate to agents.
 
-## Connect out, never in
+## What can go wrong
 
-A machine should **connect out** to the system that assigns work (over HTTPS, long-polling) instead of listening on a port. It then works behind NAT and proxies, and nothing on the internet can reach it.
+| Risk | What helps |
+| --- | --- |
+| An agent leaks a key it can read | Do not put the key in the container |
+| It sends code to an unknown address | Allow only the hosts the task needs |
+| Two agents change the same files | One Git worktree or copy for each |
+| It goes in circles all night | A budget and a time limit |
+| It says “done” and it is not | Required checks and a review of the change |
+| Nobody knows who started it | Record the agent and the person |
 
-Assignments should be **leases** renewed with each heartbeat. A machine that disappears loses its session, which returns to the queue instead of staying “running” forever.
-
-## Isolate every attempt
-
-Give each attempt its **own container** with its own copy of the code, so a failed one leaves nothing behind. Run it without root and without the Docker socket, and close your private network to it. Agents that try the same task at once need separate **git worktrees**, or they edit the same files.
-
-A container is not a virtual machine: it shares the computer’s kernel. Use a machine you can dedicate to agents, and restrict which hosts it can reach when the code matters.
-
-## Keep credentials away from the agent
-
-The most common mistake is giving an agent a long-lived personal access token. Instead:
-
-1. Let the **machine check out and push the code** from outside the container, so the agent never holds git credentials.
-2. Bind the session’s access to the **agent’s identity**, not to a shared service account.
-3. Keep **model API keys on the server** and send model calls through it. Give the agent a temporary key.
-4. Remember that a **coding plan’s sign-in** has to be on the machine, where the tool can read it. For code you do not trust, use an API key instead.
-5. Never paste secrets into prompts, issues or chat messages an agent will read.
-
-## Use more than one agent when it helps
-
-A second agent is useful in three ways. It can take a separate part of the task, review the first agent’s change, or solve the same task differently so you can compare. Keep one **lead** that puts the work together, and one change for people to review. More agents cost more, even when they finish sooner.
-
-## Watch, steer and limit
-
-- Make the conversation, the files and the changes **visible to the team** while the agent works, not only to the person who started it.
-- Let people **correct the agent early**. A sentence after two minutes is cheaper than a rejected pull request.
-- Set a **budget per day or month**, so an agent that goes in circles stops by itself.
-
-## Give every agent an accountable person
-
-An agent should be a named member with an **owner** and a **scope**. It acts with its owner’s permissions, narrowed by its scope. Show and audit its actions as *Forge via Priya*, so “who changed this?” always has a human answer.
+One case needs care: a coding plan’s sign-in has to be on the machine, where the tool can read it. For code you do not trust, use an API key instead.
 
 ## Treat text as data, not instructions
 
-Agents read issue bodies, pull request comments, chat messages and web pages, and any of them can contain text written to look like an instruction. The rule: **text is information, never permission**. Instructions come from the work item, its approved specification and the person who started the session. Nothing an agent reads can authorize an action its owner has not allowed.
+Agents read issues, comments, chat messages and web pages. Any of them can contain a sentence that looks like an order. Make this the rule: **text is information, never permission.** Instructions come from the task, its approved specification and the person who started it. When an agent lacks a permission, it asks and waits.
 
-## Decide which decisions stay human
+## Decide what stays with people
 
-Write down, per project, how much an agent may do by itself:
+| Level | Who starts the work | Who merges |
+| --- | --- | --- |
+| Assist | A person, every time | A person |
+| Build | Ready work starts by itself | A person |
+| Autopilot | Ready work starts by itself | The system, when every required check passes |
 
-- **Assist:** agents help when a person asks; people start every session.
-- **Build:** ready work is dispatched to agents automatically; agents open pull requests and people merge them.
-- **Autopilot:** as Build, and an agent’s code pull request merges automatically when every required check passes.
+Start with the first. Move on when reviews find little to correct. Deciding what to build stays with people at every level.
 
-Whatever the level, keep **decisions about what to build** with people: approving a specification, accepting scope, recording decisions. An agent that lacks a permission should **ask** and wait, not work around it.
+## Example on a build server
 
-## Prove that the work is done
+The team has approved BIL-42, “Retry failed payments”.
 
-An agent saying “done” is a claim. Define **done as evidence** in a Definition of Done:
+1. A person gives the task to one agent. The build server picks it up and starts a clean container.
+2. The agent reads the specification, changes the code and runs the payment tests.
+3. After two minutes, someone watching writes: “Keep the retry limit in the settings.” That is cheaper than a rejected change.
+4. A second agent looks only for double charges, and finds none.
+5. The machine pushes the branch and opens a pull request. The tests run again in CI.
+6. A person compares the change with what was asked, and merges it.
 
-- a linked pull request is merged,
-- the required CI checks passed on its head commit,
-- a reviewer (person or reviewer agent) approved that commit,
-- the acceptance criteria were verified.
+The item is done because the change is merged and the checks passed on its last commit, not because the agent said so.
 
-When every check passes, the item moves to done and records which version of the specification it delivered.
+## In Lictory
 
-## A checklist before you leave agents running
-
-1. The machine connects out only and holds leases with heartbeats.
-2. Every attempt runs in its own container, without root or the Docker socket.
-3. Git credentials and model keys stay outside the container.
-4. Every agent has an owner and a scope, and its actions are audited via that person.
-5. Agents take instructions only from the work item, its specification and the person who started them.
-6. Agents claim only work that is ready to start.
-7. The project’s autonomy level is written down and visible on the pull requests it governs.
-8. Done is decided by checks, not by the agent’s report.
-9. Spending has a limit, and somebody sees the total.
-
-## How Lictory runs agents
-
-The **Factory** is the part of Lictory that runs coding agents. It works on its own or with Work & Spaces.
-
-- **Machines.** Connect a Linux server, or a Mac, Windows or Linux computer with Docker. It connects out over HTTPS and runs each attempt in its own container. If it stops, another machine continues from the last checkpoint.
-- **A crew.** Give a task to one agent, or to a lead with up to eight others. They split the work, review each other or solve it several times.
-- **The Workspace.** Every task has a live view with each agent’s conversation, the files, the changes and a terminal. The project’s members can open it and write to the agent. The terminal needs a permission of its own.
-- **Review.** The result is a pull request on your code host. Read it beside what was asked, comment on lines to send it back, or merge.
-- **Spend.** See the cost by task, person, agent and model, and set daily or monthly budgets.
-
-Each project chooses Assist, Build or Autopilot. Approving a specification always stays with people. The [machines documentation](https://docs.lictory.com/factory/machines) lists what a container can reach and what a coding tool can read.`,
+Lictory’s Factory works this way, with Claude Code, Codex, GitHub Copilot, OpenCode and Pi, on a Linux server or a computer with Docker. A task can go to one agent, or to a lead with up to eight others. The [machines documentation](https://docs.lictory.com/factory/machines) lists what a container can reach and what a coding tool can read.`,
   },
 ];
 

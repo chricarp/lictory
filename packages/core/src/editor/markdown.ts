@@ -729,9 +729,16 @@ function renderInline(nodes: MarkdownJSON[] = [], options: Inline): string {
   const open = (mark: Mark) => {
     out += mark.type === "link" ? "[" : (emphasis[mark.type] ?? "");
   };
-  for (const node of expelWhitespace(nodes)) {
+  const runs = expelWhitespace(nodes);
+  for (const [i, node] of runs.entries()) {
     // Marks already open stay open (in their order) while still wanted;
-    // new ones open inside them.
+    // new ones open inside them, the one that reaches furthest outermost, so
+    // that none has to close around another ("***a** b*").
+    const reach = (mark: Mark) => {
+      let end = i + 1;
+      while (runs[end]?.marks?.some((m) => sameMark(m, mark))) end++;
+      return end;
+    };
     const marks = (node.marks ?? []).filter((m) => markOrder.includes(m.type));
     let keep = 0;
     while (keep < stack.length && marks.some((m) => sameMark(m, stack[keep]!)))
@@ -740,7 +747,11 @@ function renderInline(nodes: MarkdownJSON[] = [], options: Inline): string {
       ...stack.slice(0, keep),
       ...marks
         .filter((m) => !stack.slice(0, keep).some((s) => sameMark(s, m)))
-        .sort((a, b) => markOrder.indexOf(a.type) - markOrder.indexOf(b.type)),
+        .sort(
+          (a, b) =>
+            reach(b) - reach(a) ||
+            markOrder.indexOf(a.type) - markOrder.indexOf(b.type),
+        ),
     ];
     while (stack.length > keep) close(stack.pop()!);
     for (const mark of wanted.slice(keep)) {

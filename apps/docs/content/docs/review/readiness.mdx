@@ -1,175 +1,65 @@
 ---
 title: Readiness checks
-description: See the evidence that makes a specification ready, define what your project requires for each type, and decide how strictly delivery waits for it.
+description: See what a specification still needs, choose what ready means, and decide whether work may start earlier.
 ---
 
-Lictory checks facts, like CI for requirements: is the specification
-written, is any blocking discussion open, did the required reviews approve
-this revision. When every check passes, the item becomes **ready** by itself;
-when one stops passing, it is no longer ready.
+![Readiness of PAY-2: the text and the requested review pass, one blocking discussion is open, and Engineering and QA have not approved revision 2](/screenshots/detail-readiness-checks.webp)
 
-![Readiness of PAY-2, with 2 of 4 checks passed: the specification is not empty and a required review is requested, “No blocking discussion is open” fails with 1 blocking discussion open, and the approvals wait on Engineering and QA for revision 2](/screenshots/detail-readiness-checks.webp)
+Lictory checks facts about the current revision. When all pass, the item becomes ready by itself, and when one stops passing, it is no longer ready.
 
-## Read an item's readiness
+By default, a specification is ready when it has text, no open blocking discussion and at least one required review, all approved. Its child specifications must be ready too. A person still decides to build it.
 
-The item's workflow card says how many checks pass (_3/5 checks_); the
-**Readiness** section of the review rail shows what each one verified. A failing check says what would make it pass:
+```mermaid
+flowchart TD
+  T[Has text] --> Y[Ready]
+  B[No blockers] --> Y
+  R{{Approvals}} --> Y
+  C[Children ready] --> Y
+  Y --> A{{Accept}}
+```
 
-- _The description is empty._
-- _1 blocking discussion open._ (in red: it stops readiness, it is not merely
-  waiting)
-- _Request at least one required review._
-- _Waiting on QA for revision 2._
-- _Add a “Failure behavior” section._ or _The “Failure behavior” section is
-  empty._
-- _1 of 2 child specifications is not ready._
+## Choose what ready means
 
-When all pass, the item's workflow card says **Ready for delivery**. Ready is
-eligibility; [accepting it for delivery](/delivery) is a separate decision by
-a person, and agents claim only accepted work.
+Project administrators set the rules per type in **Project settings → Definition of Ready**.
 
-### Refinement state
+![The Definition of Ready for a Story: built-in checks with switches, and buttons to require a section, an approval, a Lictory Intelligence review or a sign-off](/screenshots/detail-definition-of-ready.webp)
 
-Spec-backed items have a refinement state next to their delivery status:
-_draft_, _refinement_, _in review_ and _ready_, never one field. Requesting
-the first review moves a draft to _in review_; Lictory sets _ready_ when the
-checks pass. The first time a specification becomes ready, it is protected and
-later changes go through [proposed changes](/specifications/branches).
+| Add                                       | Passes when                                                                                    |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| **Require a section**                     | A heading with that name exists and has text under it                                          |
+| **Require a discipline's approval**       | The disciplines you chose approved this revision                                               |
+| **Require a Lictory Intelligence review** | Its latest review of this revision found no blocker or, if you choose, no major finding either |
+| **Add a sign-off**                        | A person from the disciplines you choose confirms it, such as _Designs attached_               |
 
-## The default checks
+- Each type needs 1 to 30 checks.
+- A sign-off counts for one revision. A new revision needs a new one.
+- An Intelligence review can only be required beside a person's approval or sign-off. If it is wrong or fails to run, anyone with a discipline in the project can **Override for this revision**.
 
-A project that never edits its Definition of Ready, and any type it adds
-later, uses Lictory's defaults:
+### Publish the rules
 
-| Check                                                 | Passes when                                                 |
-| ----------------------------------------------------- | ----------------------------------------------------------- |
-| _The specification is not empty_                      | The current revision has text                               |
-| _No blocking discussion is open_                      | Every blocking discussion is resolved                       |
-| _At least one required review is requested_           | A required review exists on the current revision            |
-| _Every required review approved the current revision_ | Each required review has a valid approval of this revision  |
-| _Every child specification is ready_                  | Every spec-backed child is ready (skipped without children) |
+1. Choose **Review changes…** to see which items would become ready, and which would need more work.
+2. Say why, then choose **Publish version**.
 
-## Define what ready means
+Items that are ready, done or canceled keep the version they passed. All others follow the new one at once. **History** shows every version, and **Restore** loads one to publish again.
 
-Project administrators edit the Definition of Ready per work item type in
-**Project settings → Readiness** (_A Story is ready when…_), grouped by what
-the checks look at.
+## When work starts before it's ready
 
-![The Definition of Ready settings: the Definition of Ready per type (Epic and Story) with its built-in checks switched on, options to require a section, a discipline’s approval, a Lictory Intelligence review or a sign-off, and When work starts before it’s ready set to Warn](/screenshots/project-readiness.webp)
+This setting, on the same page, applies when someone accepts an item that is not ready or moves it to a started status.
 
-| Group                               | Checks you can add                                                             |
-| ----------------------------------- | ------------------------------------------------------------------------------ |
-| **Written**                         | **Require a section**: a heading whose section is not empty                    |
-| **Reviewed**                        | **Require a discipline’s approval**: chosen disciplines approved this revision |
-| **Checked by Lictory Intelligence** | **Require a Lictory Intelligence review**                                      |
-| **Confirmed by people**             | **Add a sign-off**: a named confirmation by a person                           |
-| **Decomposed**                      | The built-in children check                                                    |
+| Choice             | Effect                                                    |
+| ------------------ | --------------------------------------------------------- |
+| **Allow**          | The work starts. The checks are only information          |
+| **Warn** (default) | The work starts, and the item records which checks failed |
+| **Block**          | The move is refused, naming the failing checks            |
 
-Switch the built-in checks on and off in the same list. **Start from…**
-copies another type's rules, or goes back to **Lictory’s defaults**.
+Tasks under a specification follow that specification's readiness. Work on an accepted revision continues while a later one is in review.
 
-Labels are derived from what a check verifies, so a check never claims more
-than it does: _It has a non-empty “Acceptance criteria” section_ proves the
-section exists and has content, not that it is correct. Only sign-offs are
-named by people.
+## When a check does not pass
 
-### Sign-offs
-
-A sign-off is a confirmation that a check cannot compute, such as _Designs
-attached_. Give it a **Sign-off name**, optional guidance shown on the item,
-and who may confirm it: chosen disciplines, or **Anyone with a discipline**.
-
-On the item, an eligible person chooses **Sign off**; the check then says
-_Signed off by_ who and when. A sign-off belongs to the revision it was given
-on: a new revision needs a new one. **Withdraw sign-off** withdraws it and
-keeps the record.
-
-### Lictory Intelligence check
-
-**Require a Lictory Intelligence review** passes when the latest Lictory
-Intelligence review of the item analysed the current revision and found no
-blocker (or, if you choose, no blocker or major finding). The check names the
-run it relies on (_Automated check · Lictory Intelligence review scored 85_),
-never a discipline's approval.
-
-- It can only be required **beside a person's decision**: the type must also
-  require approved reviews, a discipline's approval or a sign-off.
-- Anyone holding a discipline in the project can choose **Override for this
-  revision** when the check is wrong, and **Withdraw override** later. The
-  override is recorded like a sign-off.
-- If the AI provider fails to run a review, the check does not pass by itself;
-  retry once the provider recovers, or override it for this revision.
-
-See [Lictory Intelligence reviews](/ai/reviews).
-
-### Publish a new version
-
-The Definition of Ready is versioned. Your edits stay a draft, marked
-**New**, **Changed** or **Removed**, until you publish them:
-
-1. Choose **Review changes…**. Lictory evaluates the draft against the
-   project's items: how many keep their version, which _become Ready when you
-   publish_, which _will need more work_ and why, and how many are
-   unaffected.
-2. Add a change summary (_Why is this changing?_) and choose **Publish version
-   N**.
-
-Items that are ready, done or canceled keep the version they were evaluated
-under, so finished work never loses readiness when the rules change. Such an
-item says so (_Kept on Definition of Ready version 2; moves to version 3 if it
-stops being ready or done._). Every other item follows the new version at
-once.
-
-**History** lists every version, who published it and what it changed;
-**Restore** loads an earlier one into the editor to publish it again. If
-someone else publishes while you edit, Lictory asks you to start again from
-their version rather than overwrite it.
-
-## Readiness and delivery
-
-The **readiness policy** (_When work starts before it’s ready_, in the same
-settings) decides what happens when a spec-backed item that is not ready is
-accepted for delivery or first moves into a _started_ status:
-
-| Policy             | Effect                                                         |
-| ------------------ | -------------------------------------------------------------- |
-| **Allow**          | Readiness is informative only                                  |
-| **Warn** (default) | The move succeeds, and the activity records the failing checks |
-| **Block**          | The move is refused, naming the failing checks                 |
-
-Plain work under a specification (Tasks, Subtasks) follows its nearest
-specification's readiness, so splitting unsettled behavior into tasks does not
-bypass the policy. Once a revision is accepted for delivery, work on it
-continues while a later change is refined; a new blocking problem on the
-accepted revision itself still applies the policy.
-See [delivery](/delivery).
-
-## Find ready work
-
-- **Refinement → Ready** lists specifications whose checks pass and that are
-  not yet accepted for delivery.
-- **Inbox → Waiting on you** shows _Ready for delivery_ for items you created or are
-  assigned.
-- People involved in an item are notified when it becomes ready (_Ready for
-  delivery_, in the app and by email) and when it stops being ready (_No
-  longer ready_, in the app).
-
-## What to watch for
-
-- **A check proves only what its label says.** A non-empty section is not a
-  reviewed one; approvals are what say the behavior is right.
-- **A type needs at least one check**, and at most 30. Each built-in check
-  and the Lictory Intelligence check can be required once per type.
-- **A type with no check that applies** to an item (for example only the
-  children check, and no children) can never become ready; the item says so.
-- **Publishing rules sends no notifications.** Items that change state
-  because of a new version record it in their activity.
-
-## Tips
-
-- Add required sections for what reviewers always ask about, such as
-  _Acceptance criteria_ and _Failure behavior_, so authors see the gap first.
-- Require a discipline's approval for types where it must always agree (QA on
-  Stories, say) instead of relying on people to request it.
-- Start with the defaults. Add a check when the same problem reaches delivery
-  twice, not before.
+| You see                                     | Do this                                            |
+| ------------------------------------------- | -------------------------------------------------- |
+| _1 blocking discussion open._               | Resolve it in the **Discussions** panel            |
+| _Request at least one required review._     | [Request one](/review/approvals)                   |
+| _Waiting on QA for revision 2._             | A QA member approves this revision                 |
+| _Add a "Failure behavior" section._         | Add that heading, at any level, and write under it |
+| _1 of 2 child specifications is not ready._ | Finish the child, or move it elsewhere             |

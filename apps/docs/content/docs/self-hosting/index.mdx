@@ -1,72 +1,46 @@
 ---
-title: Overview and requirements
-description: What a self-hosted Lictory installation runs, what the server needs, and the commands that operate it.
+title: What runs where
+description: Docker Compose runs Lictory on one Linux server, and coding agents run on machines you connect.
 ---
 
-A Lictory installation is one Linux server running Docker Compose. Images are
-deployed by digest; your data never leaves the server unless you configure a
-service that needs it ([privacy and telemetry](/self-hosting/privacy)).
+<Art name="host" />
 
-```text
-https://lictory.example.com ──▶ proxy (Caddy: TLS, routing, security headers)
-                                 ├─ api            Hono API, sign-in, files, sync endpoints
-                                 ├─ worker         AI runs, email, cycles
-                                 ├─ collaboration  live editing of pages and specifications
-                                 └─ zero-cache ──▶ postgres
+Caddy routes HTTPS from browsers and machines to the API, sync and live editing services, which share PostgreSQL with the worker.
+
+```mermaid
+flowchart TD
+  B(Browser) --> P[Caddy]
+  M[Machine] --> P
+  P --> S[API, zero-cache, collaboration]
+  S --> D[PostgreSQL]
+  W[Worker] --> D
 ```
-
-| Service         | Purpose                                                                                                                                                                               |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `proxy`         | The only public entry point: the app, the API, streaming and the sync and live editing sockets                                                                                        |
-| `api`           | API, authentication, file access and the application's pages                                                                                                                          |
-| `worker`        | Background jobs: AI runs, notifications and their email, cycles                                                                                                                       |
-| `collaboration` | Live editing of [pages](/spaces/editing) and [specification drafts](/specifications/live-drafts) (`/collaboration`); exactly one per installation, it stores every edit in PostgreSQL |
-| `zero-cache`    | Realtime sync engine with a replica that can always be rebuilt                                                                                                                        |
-| `postgres`      | The source of truth: the only data that must be backed up. Optional: any compatible [external database](/self-hosting/database) works instead                                         |
-| `migrate`       | One-shot: applies database migrations before a release is activated                                                                                                                   |
-| `ops`           | One-shot: backups, restores and monitoring checks                                                                                                                                     |
-
-PostgreSQL, zero-cache and the collaboration service sit on an internal
-network with no route to or from the internet; they and migrations reach
-an external database over TLS instead. Only the proxy publishes ports (80 and 443).
-
-Coding agents don't run on this server. They run on [machines](/factory/machines)
-you connect: other computers with Docker, which reach the server over HTTPS.
 
 ## Requirements
 
-- A Linux host with **Docker Engine** and the **Docker Compose v2** plugin,
-  plus `bash`, `curl`, `jq`, `openssl` and `flock` (util-linux).
-- A dedicated host name, such as `lictory.example.com`, with `A`/`AAAA`
-  records pointing at the server. Lictory must own the root of its host;
-  hosting under a path (`example.com/lictory/`) is not supported.
-- Ports 80 and 443 reachable for automatic certificates, unless TLS ends at
-  [your own reverse proxy](/self-hosting/reverse-proxy).
-- Memory for the default service limits: about 4.5 GB in total (PostgreSQL
-  1.5 GB, zero-cache 1 GB, API 768 MB, worker 512 MB, collaboration
-  384 MB), adjustable in the configuration. These are ceilings: an idle
-  installation uses about 0.6 GB and one with 150 people active about
-  1.6 GB, so 2 GB is the minimum and 4 GB recommended.
-- **A language model**, for Work & Spaces: an API key for a cloud provider
-  (OpenAI, Anthropic, Google, Azure, Bedrock…) or a model server you run
-  (Ollama, vLLM, LM Studio, llama.cpp). See [AI
-  providers](/self-hosting/ai-providers).
-- An email service (SMTP or Resend) for address verification and
-  invitations.
+| Resource      | Minimum for [installation](/self-hosting/install)                                                                                                                                                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Host          | Linux on amd64 or arm64, root access, Docker Engine 25+, Compose plugin 2.24+ (2.24.4+ for [external PostgreSQL](/self-hosting/database))                                                                                |
+| Tools         | `bash`, `curl`, `jq`, `openssl`, `flock` (util-linux). Without systemd, schedule [backups](/self-hosting/backups) and [monitoring](/self-hosting/monitoring) yourself.                                                   |
+| RAM           | 2 GB minimum, 4 GB recommended. Service limits total about 4 GB. [Measured use](https://github.com/chricarp/lictory/blob/main/docs/operations/self-hosting.md#requirements) was 0.6 GB idle and 1.6 GB with 150 clients. |
+| Disk          | 10 GB free on Docker's filesystem, 20 GB recommended. Allow extra room for backups and restores.                                                                                                                         |
+| DNS           | Dedicated host name with A or AAAA records. Use the root of the host. A path such as `example.com/lictory/` won't work.                                                                                                  |
+| Network       | Inbound TCP 80 and 443 for automatic HTTPS, or [your own proxy](/self-hosting/reverse-proxy). Allow outbound HTTPS to GitHub Releases and image registries.                                                              |
+| Work & Spaces | A [language model](/self-hosting/ai-providers) through a cloud account or your own inference server                                                                                                                      |
+| Email         | SMTP or Resend for verification, invitations and password resets                                                                                                                                                         |
 
-Optional: an S3-compatible bucket for attachments, a speech-to-text provider
-for dictation, your company identity provider for single sign-on, and storage
-for off-server backups.
+## Inside the server
 
-## Operating the server
+Only `proxy` publishes ports (TCP 80 and 443 by default). With bundled PostgreSQL, the database, zero-cache, collaboration and migrations have no internet route. With an external database, clients connect over TLS.
 
-The [terminal guide](/self-hosting/terminal) covers interactive setup,
-health and logs, unattended installation and account recovery.
+| Service                      | Job                                                                   | Memory limit |
+| ---------------------------- | --------------------------------------------------------------------- | ------------ |
+| `proxy`                      | Caddy serves assets, terminates TLS and sets security headers.        |              |
+| `api` (3002)                 | Sign-in, application routes, files and streams                        | 768 MB       |
+| `worker`                     | AI jobs, notifications, email and cycles                              | 512 MB       |
+| `collaboration` (3004)       | Live page and specification drafts. Run one per database.             | 384 MB       |
+| `zero-cache` (4848)          | Realtime sync from a rebuildable replica                              | 1 GB         |
+| `postgres` (5432)            | Records, history and live drafts                                      | 1.5 GB       |
+| `migrate`, `database`, `ops` | One-off migrations, database checks, backups, restores and monitoring |              |
 
-<CliNotice />
-
-<CliReference />
-
-Evaluating Lictory? [Try it on your computer](/self-hosting/try) first, then
-[install a server](/self-hosting/install). Common problems and their fixes are
-in [troubleshooting](/self-hosting/troubleshooting).
+[Machines](/factory/machines) need Docker and outbound HTTPS. [Attachments](/self-hosting/configuration#file-storage) need a private bucket reachable from browsers.

@@ -1,14 +1,4 @@
 {
-  "title": "Organization and access",
-  "pages": [
-    "index",
-    "rollout",
-    "members",
-    "projects",
-    "disciplines",
-    "security",
-    "audit",
-    "data",
-    "instance"
-  ]
+  "title": "Organization",
+  "pages": ["index", "projects", "security", "instance"]
 }
