@@ -381,6 +381,7 @@
   .site-footer-end {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0 28px;
     margin-top: 56px;
     color: var(--site-text-quiet);
@@ -426,6 +427,11 @@
   }
   .site-lost .btn {
     margin-top: 32px;
+  }
+  /* The arm comes in from the edge of the window. */
+  .site-lost .dots {
+    margin-right: calc(-1 * max(var(--side), (100vw - 1280px) / 2));
+    transform: scaleX(-1);
   }
 
   /* The consent banner comes in with the shared components (packages/ui). */
@@ -477,8 +483,10 @@
     padding-block: 11px;
   }
 }
-/* A script opens the menu. Without it, the footer has the same links. */
+/* A script opens the menu and copies texts. Without it the footer has the
+   menu's links, and the text can be selected. */
 @media (scripting: none) {
+  [data-copy],
   .mobile-nav {
     display: none;
   }

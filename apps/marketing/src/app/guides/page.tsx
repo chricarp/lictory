@@ -1,6 +1,6 @@
 import { Dots } from "@lictory/ui/dots/dots";
-import scroll from "@lictory/ui/dots/scroll.webp";
-import scrollPhone from "@lictory/ui/dots/scroll-phone.webp";
+import book from "@lictory/ui/dots/book.webp";
+import bookPhone from "@lictory/ui/dots/book-phone.webp";
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import {
   Breadcrumbs,
@@ -29,7 +29,7 @@ export default function GuidesPage() {
         title={title}
         lead={description}
         picture={
-          <Dots art={scroll} phone={scrollPhone} first className="scroll" />
+          <Dots art={book} phone={bookPhone} first className="arm-right" />
         }
       />
       <LinkList

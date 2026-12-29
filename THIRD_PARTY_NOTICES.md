@@ -53,24 +53,22 @@ Photographs of The Metropolitan Museum of Art, Open Access, under
 [CC0](https://creativecommons.org/publicdomain/zero/1.0/). It asks for no
 credit; the list is here so that the sources can be found again.
 
-| Picture                                     | Work                                                                             | Reference                    |
-| ------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------- |
-| Every other hand and arm                    | Auguste Rodin, studies of hands                                                  | Files DP368639, DP-12973-001 |
-|                                             | Auguste Rodin, _Meditation_                                                      | File 217679                  |
-| `clasp`                                     | Harriet Goodhue Hosmer, _Clasped Hands of Robert and Elizabeth Barrett Browning_ | Object 11156                 |
-| `scroll`                                    | _Marble left hand holding a scroll_                                              | Object 251036                |
-| `scale`                                     | Henry N. Hooper and Company, _Balance scale_                                     | Object 629597                |
-| `docs-agent`, `docs-prompt`, `docs-factory` | _Left-Hand Duelling Gauntlet_                                                    | File DP-12881-034            |
-| `docs-start`                                | _Surveyor's Compass_                                                             | File 238384                  |
-| `docs-inbox`                                | _Church Bell_                                                                    | File 223720                  |
-| `docs-people`                               | _Palace key_                                                                     | File 12104                   |
-| `docs-search`                               | _Magnifying Glass_                                                               | File 255262                  |
+| Picture                                     | Work                                         | Reference                    |
+| ------------------------------------------- | -------------------------------------------- | ---------------------------- |
+| Every other hand and arm                    | Auguste Rodin, studies of hands              | Files DP368639, DP-12973-001 |
+|                                             | Auguste Rodin, _Meditation_                  | File 217679                  |
+| `scale`                                     | Henry N. Hooper and Company, _Balance scale_ | Object 629597                |
+| `docs-agent`, `docs-prompt`, `docs-factory` | _Left-Hand Duelling Gauntlet_                | File DP-12881-034            |
+| `docs-start`                                | _Surveyor's Compass_                         | File 238384                  |
+| `docs-inbox`                                | _Church Bell_                                | File 223720                  |
+| `docs-people`                               | _Palace key_                                 | File 12104                   |
+| `docs-search`                               | _Magnifying Glass_                           | File 255262                  |
 
 Files are named as on Wikimedia Commons; objects are numbers of the museum's
 collection.
 
 Four photographs made with an image generator: `grip`, `place`, `server` and
-`book`. `docs-specifications` and `docs-channels` are drawn from `grip`,
+`book`. `sheet`, `docs-specifications` and `docs-channels` are drawn from `grip`,
 `docs-host` and `docs-code` from `server`, `docs-book-dark` and `docs-spaces`
 from `book`. The `river` pictures have no source: code draws them.
 

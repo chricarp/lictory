@@ -28,7 +28,7 @@ export async function GET(
           title: `${previewLabels[kind as keyof typeof previewLabels]} in Lictory`,
           subtitle: "Sign in with an account that has access.",
           footer: siteCardTagline,
-          picture: "together",
+          picture: "open",
         }),
     headers: {
       "Cache-Control": "public, max-age=86400",

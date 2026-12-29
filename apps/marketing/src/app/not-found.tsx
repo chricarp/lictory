@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Dots } from "@lictory/ui/dots/dots";
-import offer from "@lictory/ui/dots/offer.webp";
-import offerPhone from "@lictory/ui/dots/offer-phone.webp";
+import palm from "@lictory/ui/dots/palm.webp";
+import palmPhone from "@lictory/ui/dots/palm-phone.webp";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 
@@ -21,7 +21,7 @@ export default function NotFound() {
               Go home
             </Link>
           </div>
-          <Dots art={offer} phone={offerPhone} first />
+          <Dots art={palm} phone={palmPhone} first />
         </div>
       </main>
       <MarketingFooter />

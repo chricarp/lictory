@@ -14,9 +14,9 @@ const ground = "#f3f4f4";
 const pictures = {
   /** A hand sets the parts of Lictory on top of each other. */
   parts: { file: "place", size: [650, 272], at: { right: -20, bottom: 134 } },
-  /** The end of every page: two hands. */
-  together: { file: "clasp", size: [700, 339], at: { right: -50, bottom: 40 } },
-  guide: { file: "scroll", size: [530, 327], at: { right: -46, bottom: 34 } },
+  /** An open hand under the mark. */
+  open: { file: "open", size: [600, 470], at: { right: 0, bottom: 36 } },
+  guide: { file: "book", size: [600, 279], at: { right: 0, bottom: 40 } },
   choice: { file: "scale", size: [500, 467], at: { right: 44, bottom: 52 } },
 } as const;
 export type CardPicture = keyof typeof pictures;
@@ -61,7 +61,7 @@ export async function ogCard({
     readFile(join(process.cwd(), `src/lib/card-art/${file}.png`)),
   ]);
   const parts = picture === "parts";
-  const onBlue = parts || picture === "together";
+  const onBlue = parts || picture === "open";
   const color = onBlue ? "#ffffff" : ink;
   return new ImageResponse(
     <div

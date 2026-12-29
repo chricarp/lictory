@@ -92,7 +92,8 @@ h1 + .page-lead {
 .page-head > .view {
   justify-self: stretch;
 }
-/* The arm comes in from the right edge of the window. */
+/* The arm comes in from the right edge of the window. An `arm-left` was drawn
+   coming from the left. */
 .arm-left,
 .arm-right {
   margin-right: calc(-1 * max(var(--side), (100vw - 1280px) / 2));
@@ -104,11 +105,11 @@ h1 + .page-lead {
   max-height: min(330px, 60vw);
   object-fit: contain;
 }
+.roundup-art.tall > img {
+  max-height: min(440px, 104vw);
+}
 .arm-left > img {
   object-position: left;
-}
-.arm-right > img {
-  object-position: right;
 }
 .page-prompt,
 .page-desktop {
@@ -139,7 +140,7 @@ h1 + .page-lead {
 .page-desktop .dots {
   position: absolute;
   top: calc(100% - 122px);
-  left: calc(100% - 92px);
+  left: calc(100% - 58px);
   width: 226px;
 }
 
@@ -150,11 +151,6 @@ h1 + .page-lead {
   .scale {
     width: min(360px, 100%);
     margin-inline: auto;
-  }
-  .scroll {
-    width: calc(100% + 30px);
-    max-width: 480px;
-    margin-left: 0;
   }
 }
 @media (min-width: 900px) {
@@ -173,9 +169,6 @@ h1 + .page-lead {
   .page-head:has(> .roundup-art) {
     min-height: 0;
   }
-  .scroll {
-    width: 112%;
-  }
   .page-prompt {
     align-self: start;
     margin-top: clamp(24px, 5vw, 70px);
@@ -192,7 +185,7 @@ h1 + .page-lead {
     position: absolute;
     top: calc(100% - 74px);
     right: calc(-1 * max(var(--side), (100vw - 1280px) / 2));
-    width: clamp(480px, 50vw, 960px);
+    width: clamp(420px, 47vw, 960px);
     margin: 0;
   }
   .page-desktop {
@@ -200,8 +193,10 @@ h1 + .page-lead {
   }
   .page-desktop .dots {
     top: calc(100% - 88px);
-    left: calc(94% - 84px);
-    width: clamp(260px, 25vw, 380px);
+    left: calc(94% - 44px);
+    width: calc(max(var(--side), (100vw - 1280px) / 2) + 230px);
+    transform: rotate(-26deg);
+    transform-origin: 0 10%;
   }
 }
 
@@ -456,10 +451,10 @@ h1 + .page-lead {
   }
 }
 
-/* A row of short texts under a rule: questions, steps. */
+/* A row of short texts under a rule: questions, steps. They come in threes:
+   one under the other, or all side by side. */
 .page-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 36px clamp(28px, 3.4vw, 48px);
 }
 .page-row > * {
@@ -492,11 +487,34 @@ ol.page-row h2::before {
 /* Views of the product, with a heading and a sentence or two. */
 .page-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 48px 28px;
 }
-.page-cards .view {
-  height: 270px;
+@media (min-width: 640px) and (max-width: 899px) {
+  .page-cards > li {
+    display: grid;
+    grid-template: auto 1fr / minmax(0, 1.15fr) minmax(0, 1fr);
+    column-gap: 32px;
+  }
+  .page-cards .view {
+    grid-row: 1 / 3;
+  }
+  .page-cards > li > h3 {
+    margin-top: 4px;
+  }
+}
+@media (min-width: 900px) {
+  .page-row,
+  .page-cards {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  /* The views of a row are as tall as the tallest. */
+  .page-cards > li {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 3;
+    row-gap: 0;
+  }
 }
 .page-cards h3 {
   margin-top: 26px;
@@ -904,8 +922,15 @@ section + .page-table {
 }
 .page-tools {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
   gap: 48px clamp(28px, 4vw, 64px);
+}
+@media (min-width: 900px) {
+  .page-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .page-tools:has(> :nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .page-tools > article {
   padding-top: 20px;
@@ -931,9 +956,6 @@ section + .page-table {
 }
 .page-tools-group + .page-tools-group {
   margin-top: clamp(56px, 6vw, 88px);
-}
-.page-tools-group .page-tools {
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
 }
 .page-timeline {
   display: grid;
@@ -1028,13 +1050,19 @@ section + .page-table {
 @media (min-width: 900px) {
   .page-article {
     display: grid;
-    grid-template-columns: minmax(0, 260px) minmax(0, 720px);
-    gap: clamp(40px, 8.5vw, 124px);
+    grid-template-columns: 190px minmax(0, 720px);
+    gap: 36px;
   }
   .page-article > nav {
     position: sticky;
     top: 28px;
     align-self: start;
+  }
+}
+@media (min-width: 1200px) {
+  .page-article {
+    grid-template-columns: 260px minmax(0, 720px);
+    gap: clamp(40px, 8.5vw, 124px);
   }
 }
 .prose {
@@ -1237,7 +1265,22 @@ section + .page-table {
 
 /* What to do after reading: a cobalt field that runs into the footer. */
 .page-next {
+  position: relative;
   overflow: clip;
+}
+.page-next-hand {
+  position: relative;
+}
+/* The wrist ends outside the window. */
+.page-next .point {
+  margin-left: -6%;
+}
+.page-next .mark {
+  position: absolute;
+  bottom: 0;
+  left: 60%;
+  width: 30%;
+  margin-bottom: 31%;
 }
 .page-next > .site-width {
   display: grid;
@@ -1260,10 +1303,13 @@ section + .page-table {
   text-decoration: underline;
 }
 @media (max-width: 899px) {
-  .page-next .dots {
+  .page-next-hand {
     order: 1;
-    justify-self: center;
-    width: min(430px, calc(100% + 20px));
+    width: min(460px, 104%);
+    margin: 0 0 0 calc(-1 * var(--side));
+  }
+  .page-next-hand:has(.mark) {
+    padding-top: 24%;
   }
 }
 @media (min-width: 900px) {
@@ -1271,11 +1317,17 @@ section + .page-table {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
     align-items: center;
     gap: clamp(32px, 5vw, 80px);
-    min-height: 620px;
+    min-height: max(600px, 41vw);
   }
-  .page-next .dots {
-    width: calc(100% + var(--side) * 0.8);
-    margin-left: calc(var(--side) * -0.8);
+  .page-next > .site-width > :last-child {
+    grid-column: 2;
+  }
+  .page-next-hand {
+    position: absolute;
+    top: 50%;
+    left: calc(-1 * max(0px, (100vw - 1280px) / 2 - var(--side)));
+    width: 53vw;
+    transform: translateY(-37%);
   }
 }
 
@@ -1398,9 +1450,15 @@ ul.download-files {
   font-size: 16px;
 }
 @media (min-width: 900px) {
-  /* Cookie names stay in one piece. */
-  .legal-section > .site-table tbody th {
-    min-width: 15rem;
+  .legal-section > .site-table {
+    table-layout: fixed;
+  }
+  /* Wide enough for the longest cookie name, in one piece. */
+  .legal-section > .site-table thead th:first-child {
+    width: 248px;
+  }
+  .legal-section > .site-table :is(th, td) {
+    padding-right: 14px;
   }
 }
 
@@ -1466,9 +1524,16 @@ ul.download-files {
   /* Two columns stay columns; a long product name breaks instead of widening. */
   .site-table[data-columns="2"] {
     table-layout: fixed;
+    font-size: 16px;
   }
   .site-table[data-columns="2"] thead th:first-child {
-    width: 42%;
+    width: 41%;
+  }
+  .site-table[data-columns="2"] :is(th, td) {
+    padding-right: 12px;
+  }
+  .site-table[data-columns="2"] :is(th, td):last-child {
+    padding-right: 0;
   }
   /* The question on its own line, the two answers under their names. */
   .versus,
@@ -1503,9 +1568,6 @@ ul.download-files {
     grid-column: 1 / -1;
     padding: 14px 0 10px;
     font-weight: 570;
-  }
-  .page-cards .view {
-    height: auto;
   }
   .site-actions .btn,
   .download-hero .btn {

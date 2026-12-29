@@ -1,10 +1,10 @@
-import book from "@lictory/ui/dots/book.webp";
-import bookPhone from "@lictory/ui/dots/book-phone.webp";
 import { Dots } from "@lictory/ui/dots/dots";
 import scale from "@lictory/ui/dots/scale.webp";
 import scalePhone from "@lictory/ui/dots/scale-phone.webp";
 import server from "@lictory/ui/dots/server.webp";
 import serverPhone from "@lictory/ui/dots/server-phone.webp";
+import sheet from "@lictory/ui/dots/sheet.webp";
+import sheetPhone from "@lictory/ui/dots/sheet-phone.webp";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -52,12 +52,7 @@ const pictures: Record<string, ReactNode> = {
     />
   ),
   "/best-requirements-management-tools": (
-    <Dots
-      art={book}
-      phone={bookPhone}
-      first
-      className="roundup-art arm-right"
-    />
+    <Dots art={sheet} phone={sheetPhone} first className="roundup-art tall" />
   ),
 };
 

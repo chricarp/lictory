@@ -4,8 +4,12 @@ import type { ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 
 import "./pages.css";
-import clasp from "@lictory/ui/dots/clasp.webp";
-import claspPhone from "@lictory/ui/dots/clasp-phone.webp";
+import mark from "@lictory/ui/dots/mark.webp";
+import markPhone from "@lictory/ui/dots/mark-phone.webp";
+import palm from "@lictory/ui/dots/palm-white.webp";
+import palmPhone from "@lictory/ui/dots/palm-white-phone.webp";
+import point from "@lictory/ui/dots/point-white.webp";
+import pointPhone from "@lictory/ui/dots/point-white-phone.webp";
 import { Dots } from "@lictory/ui/dots/dots";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
@@ -321,12 +325,26 @@ export function Answers({
   );
 }
 
-/** What to do after reading: a cobalt field that runs into the footer. */
+/**
+ * What to do after reading: a cobalt field that runs into the footer. On the
+ * pages about other tools a hand reaches for the button; elsewhere it holds
+ * the mark.
+ */
 function TryLictory({ page, title }: { page: CtaPageType; title: string }) {
+  const reaches = page === "comparison" || page === "alternatives";
   return (
     <aside className="page-next" data-field="blue">
       <div className="site-width">
-        <Dots art={clasp} phone={claspPhone} />
+        <div className="page-next-hand">
+          {reaches ? (
+            <Dots art={point} phone={pointPhone} className="point" />
+          ) : (
+            <>
+              <Dots art={palm} phone={palmPhone} />
+              <Dots art={mark} phone={markPhone} className="mark" />
+            </>
+          )}
+        </div>
         <div>
           <h2 className="site-display">{title}</h2>
           <div className="site-actions">
