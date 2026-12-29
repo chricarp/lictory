@@ -22,7 +22,7 @@ export const installCommand = `curl -fsSL ${scripts}/get.sh | sudo sh\nsudo lict
 /** The source repository. */
 export const repositoryUrl = "https://github.com/chricarp/lictory";
 
-export const getStartedLabel = "Get started";
+export const getStartedLabel = "Try Lictory";
 export const tryLabel = "Try it now";
 export const installLabel = "Install on a server";
 export const repositoryLabel = "GitHub";

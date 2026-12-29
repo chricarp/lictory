@@ -16,13 +16,14 @@ import {
 } from "@lictory/marketing/lib/get-started";
 
 const navLinks: readonly NavLink[] = [
+  { label: "Product", href: "/#product" },
   { label: "Docs", href: docsUrl },
   { label: "Guides", href: "/guides", page: "guide" },
   { label: downloadLabel, href: downloadPath, page: "download" },
-  { label: repositoryLabel, href: repositoryUrl },
 ];
+const repositoryLink: NavLink = { label: repositoryLabel, href: repositoryUrl };
 
-/** The header of every page. The home page lays it over its orange field. */
+/** The header of every page. `overlay` lays it over the page's first screen. */
 export function MarketingHeader({
   page,
   overlay = false,
@@ -43,8 +44,11 @@ export function MarketingHeader({
             <SiteNavLink key={link.href} link={link} page={page} />
           ))}
         </nav>
-        <HeaderGetStartedLink page={page} />
-        <MobileNav links={navLinks} page={page} />
+        <div className="site-header-end">
+          <SiteNavLink link={repositoryLink} page={page} />
+          <HeaderGetStartedLink page={page} />
+          <MobileNav links={[...navLinks, repositoryLink]} page={page} />
+        </div>
       </div>
       <SiteBehaviors />
     </header>

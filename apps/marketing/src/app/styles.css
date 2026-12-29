@@ -1,8 +1,8 @@
-/* The website's look: white pages, black type set tight, one orange field at
-   the start and end of the home page, and the scene kit's people and agents.
-   One deliberate look, in both system themes. The home page's own styles are
-   in components/landing/landing.css, every other page's in
-   components/marketing/pages.css. */
+/* What every page of the website shares: color names, type, buttons, the
+   header and the footer. Colors, the display type and the dot pictures come
+   from packages/ui/src/sites.css. The home page's own styles are in
+   components/landing, every other page's in components/marketing/pages.css.
+   One deliberate look, in both system themes. */
 @layer ui-sdk;
 @import "tailwindcss";
 @import "../../../../packages/ui/src/sites.css";
@@ -17,23 +17,23 @@
 
 /* The names shared components and the pages' utilities use for colors. */
 @theme inline {
-  --color-background: #ffffff;
-  --color-foreground: #111214;
-  --color-card: #ffffff;
-  --color-popover: #ffffff;
-  --color-popover-foreground: #111214;
-  --color-primary: #111214;
-  --color-primary-foreground: #ffffff;
-  --color-muted: #eff1f3;
-  --color-muted-foreground: #55585f;
-  --color-accent: #eff1f3;
-  --color-accent-foreground: #111214;
-  --color-border: #dfe1e6;
-  --color-input: #898a8e;
-  --color-ring: #2f49c4;
-  --font-sans: var(--font-geist-sans), ui-sans-serif, sans-serif;
+  --color-background: var(--site-ground);
+  --color-foreground: var(--site-text);
+  --color-card: var(--site-paper);
+  --color-popover: var(--site-paper);
+  --color-popover-foreground: var(--site-text);
+  --color-primary: var(--site-blue);
+  --color-primary-foreground: var(--site-on-blue);
+  --color-muted: var(--site-field);
+  --color-muted-foreground: var(--site-text-quiet);
+  --color-accent: var(--site-field);
+  --color-accent-foreground: var(--site-text);
+  --color-border: var(--site-line);
+  --color-input: #858a96;
+  --color-ring: var(--site-focus);
+  --font-sans: var(--site-display);
+  --font-ui: var(--font-geist-sans), ui-sans-serif, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-display: var(--site-display);
 }
 
 @layer base {
@@ -42,16 +42,17 @@
   }
   html {
     color-scheme: light;
-    background: #fff;
+    background: var(--site-ground);
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 24px;
   }
   body {
     color: var(--site-text);
     font-family: var(--font-sans);
-    font-size: 17px;
-    line-height: 1.55;
-    letter-spacing: -0.008em;
+    font-size: 18px;
+    font-weight: 440;
+    line-height: 1.45;
+    letter-spacing: -0.012em;
     /* Even word spaces: Chromium on Linux rounds glyph advances otherwise. */
     text-rendering: geometricPrecision;
     -webkit-font-smoothing: antialiased;
@@ -62,20 +63,19 @@
     text-rendering: inherit;
   }
   code {
-    letter-spacing: 0;
+    letter-spacing: -0.03em;
   }
   ::selection {
-    background: #ffc9ae;
-    color: var(--site-ink);
+    background: var(--site-blue);
+    color: var(--site-on-blue);
   }
   :focus-visible {
     outline: 3px solid var(--site-focus);
     outline-offset: 3px;
     border-radius: 4px;
   }
-  /* Blue on orange is hard to see; ink is not. */
-  :is(.hero, .home-end, [data-field="blue"], [data-overlay]) :focus-visible {
-    outline-color: var(--site-ink);
+  [data-field="blue"] :focus-visible {
+    outline-color: var(--site-on-blue);
   }
 }
 /* The shared logo brings a ring of its own; here it focuses like every link. */
@@ -85,64 +85,105 @@
     outline-offset: 3px;
     box-shadow: none;
   }
-  [data-overlay] .site-logo:focus-visible {
-    outline-color: var(--site-ink);
+  [data-field="blue"] .site-logo:focus-visible {
+    outline-color: var(--site-on-blue);
   }
 }
 
 @layer components {
   .site-width {
+    --side: 20px;
+    position: relative;
     width: 100%;
-    max-width: 1440px;
+    max-width: calc(1280px + 2 * var(--side));
     margin-inline: auto;
-    padding-inline: clamp(20px, 4.45vw, 64px);
+    padding-inline: var(--side);
+  }
+  @media (min-width: 640px) {
+    .site-width {
+      --side: clamp(32px, 5.556vw, 80px);
+    }
+  }
+
+  /* A field of cobalt, with white on it. */
+  [data-field="blue"] {
+    background: var(--site-blue);
+    color: var(--site-on-blue);
+  }
+
+  /* A view of the product: the app's own type on white paper. */
+  .product-view {
+    border-radius: 15px;
+    background: var(--site-paper);
+    box-shadow: var(--site-shadow);
+    color: var(--site-text);
+    font: 440 16px/1.45 var(--font-ui);
+    letter-spacing: -0.015em;
   }
 
   /* Buttons, and links that look like them. */
   .btn {
-    --icon: 17px;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
     justify-content: center;
     gap: 9px;
-    min-height: 42px;
+    min-height: 44px;
     padding-inline: 16px;
-    border-radius: 10px;
-    font-size: 16px;
-    font-weight: 530;
+    border-radius: 9px;
+    background: var(--site-blue);
+    color: var(--site-on-blue);
+    font-size: 15px;
+    font-weight: 610;
     line-height: 1.2;
     white-space: nowrap;
-    background: var(--site-ink);
-    color: #fff;
     transition:
       background-color 150ms,
-      box-shadow 150ms,
-      transform 150ms;
+      box-shadow 150ms;
   }
   .btn:hover {
-    background: #303237;
-  }
-  .btn:active {
-    transform: scale(0.98);
+    background: var(--site-blue-hover);
   }
   .btn[data-size="lg"] {
-    min-height: 48px;
-    padding-inline: 20px;
-    border-radius: 12px;
+    min-height: 52px;
+    padding-inline: 22px;
+    font-size: 17px;
+  }
+  .btn[data-look="dark"] {
+    background: var(--site-ink);
+  }
+  .btn[data-look="dark"]:hover {
+    background: #2a2d38;
   }
   .btn[data-look="secondary"] {
     background: transparent;
-    color: var(--site-ink);
-    box-shadow: inset 0 0 0 1.5px var(--site-ink);
+    color: inherit;
+    box-shadow: inset 0 0 0 1px #bec2c9;
   }
   .btn[data-look="secondary"]:hover {
-    background: rgb(17 18 20 / 0.07);
+    background: rgb(12 14 22 / 0.04);
+    box-shadow: inset 0 0 0 1px #858a96;
+  }
+  [data-field="blue"] .btn {
+    background: var(--site-on-blue);
+    color: var(--site-blue);
+  }
+  [data-field="blue"] .btn:hover {
+    background: var(--site-on-blue-quiet);
+  }
+  [data-field="blue"] .btn[data-look="secondary"] {
+    background: transparent;
+    color: inherit;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.57);
+  }
+  [data-field="blue"] .btn[data-look="secondary"]:hover {
+    background: rgb(255 255 255 / 0.1);
+    box-shadow: inset 0 0 0 1px var(--site-on-blue);
   }
   .btn svg {
-    width: var(--icon);
-    height: var(--icon);
     flex: none;
+    width: 18px;
+    height: 18px;
     stroke-width: 1.9;
   }
   .copy-icon {
@@ -155,6 +196,11 @@
   [data-copied] .copy-icon > :first-child {
     visibility: hidden;
   }
+  .site-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px 12px;
+  }
 
   /* Header */
   .skip-link {
@@ -163,7 +209,7 @@
     top: 12px;
     left: 12px;
     padding: 10px 16px;
-    border-radius: 10px;
+    border-radius: 9px;
     background: var(--site-ink);
     color: #fff;
     transform: translateY(-200%);
@@ -174,40 +220,51 @@
   .site-header {
     position: relative;
     z-index: 10;
+    font-size: 16px;
+    font-weight: 550;
   }
   .site-header[data-overlay] {
     position: absolute;
     inset: 0 0 auto;
   }
   .site-header > .site-width {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 28px;
-    height: 84px;
+    gap: 24px;
+    height: 90px;
   }
   .site-logo {
-    margin-right: auto;
+    justify-self: start;
     border-radius: 6px;
   }
   .site-logo > span {
-    height: 26px;
+    height: 28px;
   }
-  .site-nav {
+  .site-nav,
+  .site-header-end {
     display: flex;
-    gap: 2px;
+    align-items: center;
+    gap: clamp(4px, 1vw, 14px);
   }
-  .site-nav a {
-    padding: 9px 14px;
-    border-radius: 10px;
-    font-size: 16px;
-    font-weight: 500;
-    transition: background-color 150ms;
+  .site-header-end {
+    justify-self: end;
   }
-  .site-nav a:hover {
-    background: rgb(17 18 20 / 0.08);
+  .site-header :is(.site-nav, .site-header-end) > a:not(.btn) {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 44px;
+    padding-inline: 11px;
   }
+  .site-header-end > a > svg {
+    width: 16px;
+    height: 16px;
+  }
+  .site-nav a:hover,
+  .site-header-end > a:not(.btn):hover,
   .site-nav a[aria-current] {
-    background: var(--site-field);
+    color: var(--site-blue);
   }
 
   /* The phone's menu */
@@ -220,12 +277,12 @@
     width: 44px;
     height: 44px;
     margin-right: -10px;
-    border-radius: 10px;
   }
   .mobile-nav > button > svg {
     grid-area: 1 / 1;
-    width: 24px;
-    height: 24px;
+    width: 25px;
+    height: 25px;
+    stroke-width: 1.75;
     transition: opacity 120ms;
   }
   .mobile-nav:not([data-open]) > button > :last-child,
@@ -234,91 +291,113 @@
   }
   .mobile-nav > nav {
     position: absolute;
-    top: 64px;
+    top: 66px;
     right: 12px;
     left: 12px;
     display: grid;
-    padding: 8px;
-    border-radius: 16px;
-    background: #fff;
+    padding: 8px 20px;
+    border-radius: 15px;
+    background: var(--site-paper);
     box-shadow:
-      0 0 0 1px rgb(17 18 20 / 0.08),
-      0 24px 48px -16px rgb(17 18 20 / 0.35);
+      var(--site-shadow),
+      0 0 0 100vmax rgb(12 14 22 / 0.14);
     visibility: hidden;
     opacity: 0;
-    transform: translateY(-6px);
     transition:
       opacity 150ms,
-      transform 150ms,
       visibility 150ms;
   }
   .mobile-nav[data-open] > nav {
     visibility: visible;
     opacity: 1;
-    transform: none;
   }
   .mobile-nav[data-keyboard] * {
     transition: none;
   }
   .mobile-nav > nav a {
-    padding: 13px 14px;
-    border-radius: 10px;
-    font-size: 18px;
-    font-weight: 530;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 62px;
+    font-size: 25px;
+    letter-spacing: -0.04em;
   }
-  .mobile-nav > nav a:is(:hover, [aria-current]) {
-    background: var(--site-field);
+  .mobile-nav > nav a + a {
+    border-top: 1px solid var(--site-rule);
+  }
+  .mobile-nav > nav a[aria-current] {
+    color: var(--site-blue);
   }
 
   /* Footer */
   .site-footer {
-    font-size: 15px;
+    font-size: 16px;
   }
   .site-footer > .site-width {
-    padding-bottom: 40px;
+    padding-block: 56px 28px;
   }
-  .site-footer nav {
+  .site-footer:not([data-field]) > .site-width::before {
+    content: "";
+    position: absolute;
+    inset: 0 var(--side) auto;
+    border-top: 1px solid var(--site-line);
+  }
+  .site-footer-links {
     display: grid;
-    grid-template-columns: repeat(5, auto);
-    justify-content: space-between;
-    gap: 36px 32px;
-    padding-block: 40px 56px;
-    border-top: 1.5px solid var(--site-ink);
+    grid-template-columns: 1.5fr 1fr 1fr 1.5fr;
+    gap: 40px 32px;
   }
-  .site-footer nav > div {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+  .site-footer-links > .site-logo {
+    align-self: start;
   }
-  .site-footer nav p {
+  .site-footer-links ul {
+    display: grid;
+    justify-items: start;
+  }
+  .site-footer-links p {
     margin-bottom: 6px;
-    font-weight: 600;
+    font-weight: 610;
   }
-  .site-footer nav p a {
-    padding: 0;
-    color: inherit;
+  .site-footer .site-logo > span {
+    height: 26px;
   }
-  .site-footer :is(a, button) {
-    padding-block: 4px;
-    text-align: left;
+  .site-footer :is(li a, button) {
+    display: inline-block;
+    padding-block: 5px;
     color: var(--site-text-quiet);
+    text-align: left;
     text-underline-offset: 4px;
   }
-  .site-footer :is(a, button):hover {
-    color: var(--site-ink);
+  .site-footer :is(li a, button):hover {
+    color: var(--site-blue);
     text-decoration: underline;
   }
-  .site-footer[data-field="blue"] {
-    background: var(--site-blue);
-  }
-  .site-footer[data-field="blue"] :is(a, button) {
-    color: var(--site-ink);
-  }
-
-  .site-actions {
+  .site-footer-end {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 0 28px;
+    margin-top: 56px;
+    color: var(--site-text-quiet);
+    font-size: 15px;
+  }
+  .site-footer-end > :first-child {
+    margin-right: auto;
+    padding-block: 5px;
+  }
+  .site-footer-end ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 28px;
+  }
+  /* Without analytics there are no privacy preferences. */
+  .site-footer-end li:empty {
+    display: none;
+  }
+  .site-footer[data-field="blue"] :is(li a, button, .site-footer-end) {
+    color: var(--site-on-blue-quiet);
+  }
+  .site-footer[data-field="blue"] :is(li a, button):hover {
+    color: var(--site-on-blue);
   }
 
   /* The page that does not exist. */
@@ -327,19 +406,15 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
     gap: 40px;
-    min-height: calc(100dvh - 84px);
+    min-height: calc(100dvh - 90px);
     padding-bottom: 84px;
   }
   .site-lost h1 {
     max-width: 6em;
-    font-size: clamp(48px, 7vw, 96px);
-    line-height: 0.92;
+    font-size: clamp(48px, 6.4vw, 92px);
   }
   .site-lost .btn {
     margin-top: 32px;
-  }
-  .site-lost .scene {
-    width: 100%;
   }
 
   /* The consent banner comes in with the shared components (packages/ui). */
@@ -354,19 +429,29 @@
   }
 }
 
+@media (max-width: 1000px) {
+  .site-footer-links {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 820px) {
   .site-header > .site-width {
-    gap: 8px;
-    height: 68px;
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+    height: 72px;
   }
-  .site-nav {
+  .site-nav,
+  .site-header-end > a:not(.btn) {
     display: none;
+  }
+  .site-logo > span {
+    height: 25px;
+  }
+  .site-header-end {
+    gap: 8px;
   }
   .mobile-nav {
     display: block;
-  }
-  .site-header .btn {
-    min-height: 44px;
   }
   .site-lost {
     grid-template-columns: minmax(0, 1fr);
@@ -374,16 +459,24 @@
     min-height: 0;
     padding-block: 28px 64px;
   }
-  .site-footer nav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .site-footer :is(a, button) {
-    padding-block: 6px;
+  .site-footer :is(li a, button) {
+    padding-block: 9px;
   }
 }
-@media (max-width: 360px) {
-  .site-logo > span {
-    height: 22px;
+@media (max-width: 640px) {
+  .site-footer > .site-width {
+    padding-top: 44px;
+  }
+  .site-footer-links > .site-footer-wide {
+    grid-column: 1 / -1;
+  }
+  .site-footer-end {
+    margin-top: 32px;
+  }
+  .site-footer-end > :first-child {
+    order: 1;
+    width: 100%;
+    padding-top: 16px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

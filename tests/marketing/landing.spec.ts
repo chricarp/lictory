@@ -148,7 +148,7 @@ test("the phone menu opens, closes and leads to a guide", async ({ page }) => {
   await toggle.press("Enter");
   await expect(menu).toBeVisible();
   await page.keyboard.press("Tab");
-  await expect(menu.getByRole("link", { name: "Docs" })).toBeFocused();
+  await expect(menu.getByRole("link", { name: "Product" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(toggle).toBeFocused();

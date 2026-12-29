@@ -16,7 +16,7 @@ export function CtaLink({
   href: string;
   tracking: CtaTracking;
   children: ReactNode;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "dark";
   size?: "md" | "lg";
   className?: string;
 }) {

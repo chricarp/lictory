@@ -1,6 +1,7 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 
+import { Logo } from "@lictory/ui/logo";
 import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import {
   compareIndexPath,
@@ -18,64 +19,79 @@ import {
 
 function Column({
   title,
+  wide = false,
   children,
 }: {
   title: ReactNode;
+  /** Long names: the whole width on a phone. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div>
+    <div className={wide ? "site-footer-wide" : undefined}>
       <p>{title}</p>
-      {children}
+      <ul>
+        {Children.map(children, (link) => (
+          <li>{link}</li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-/** The footer of every page; the home page ends on its orange field. */
+/** The footer of every page; `field` continues a cobalt section above it. */
 export function MarketingFooter({ field }: { field?: "blue" }) {
   return (
     <footer className="site-footer" data-field={field}>
       <div className="site-width">
-        <nav aria-label="Footer">
+        <nav aria-label="Footer" className="site-footer-links">
+          <Logo className="site-logo site-footer-wide" />
           <Column title="Lictory">
             <a href={docsUrl}>Docs</a>
             <Link href="/guides">Guides</Link>
             <Link href={downloadPath}>{downloadLabel}</Link>
+            <Link href="/agents">Set up with your agent</Link>
             <a href={repositoryUrl}>{repositoryLabel}</a>
-          </Column>
-          {/* Free and MIT-licensed: help is the community's, and security
-              reports go to the private advisory channel. */}
-          <Column title="Help">
+            {/* Free and MIT-licensed: help is the community's, and security
+                reports go to the private advisory channel. */}
             <a href={`${repositoryUrl}/blob/main/SUPPORT.md`}>Get help</a>
             <a href={`${repositoryUrl}/security/policy`}>
               Report a vulnerability
             </a>
-            <Link href="/agents">Set up with your agent</Link>
           </Column>
-          <Column title={<Link href={compareIndexPath}>Compare</Link>}>
+          <Column title="Compare">
             {comparisons.map((comparison) => (
               <Link key={comparison.slug} href={comparisonPath(comparison)}>
                 <span className="sr-only">Lictory vs </span>
                 {comparison.competitor}
               </Link>
             ))}
+            <Link href={compareIndexPath}>All comparisons</Link>
           </Column>
-          <Column title="Choose a tool">
+          <Column title="Choose a tool" wide>
             {roundups.map((roundup) => (
               <Link key={roundup.path} href={roundup.path}>
                 {roundup.headline}
               </Link>
             ))}
           </Column>
-          <Column title="Legal">
-            <Link href="/privacy">Privacy Notice</Link>
-            <Link href="/terms-of-service">Terms of Use</Link>
-            <PrivacyPreferencesButton>
-              Privacy preferences
-            </PrivacyPreferencesButton>
-          </Column>
         </nav>
-        <p>© {new Date().getFullYear()} Christian Carpinelli</p>
+        <div className="site-footer-end">
+          <p>© {new Date().getFullYear()} Christian Carpinelli</p>
+          <ul>
+            <li>
+              <Link href="/privacy">Privacy Notice</Link>
+            </li>
+            <li>
+              <Link href="/terms-of-service">Terms of Use</Link>
+            </li>
+            <li>
+              <PrivacyPreferencesButton>
+                Privacy preferences
+              </PrivacyPreferencesButton>
+            </li>
+          </ul>
+        </div>
       </div>
     </footer>
   );

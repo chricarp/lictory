@@ -1,3 +1,4 @@
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
@@ -27,6 +28,7 @@ export function SiteNavLink({
         tracking={{ cta: "github", placement: "header", page }}
       >
         {link.label}
+        <ArrowUpRight aria-hidden />
       </TrackedLink>
     );
   return (
