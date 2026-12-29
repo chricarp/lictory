@@ -90,7 +90,8 @@ test("every page in the navigation loads, and its links and screenshots resolve"
   for (const path of publishedAddresses)
     expect((await request.get(path)).status(), path).toBe(200);
 
-  await page.goto("/");
+  // The home page has no sidebar; every article has the whole of it.
+  await page.goto("/getting-started");
   const pages = [
     ...new Set(
       await page

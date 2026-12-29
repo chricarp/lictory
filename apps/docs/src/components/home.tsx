@@ -12,6 +12,7 @@ import { CopyButton } from "@lictory/docs/components/copy";
 import { HomeSearch } from "@lictory/docs/components/home-search";
 import { LegalLinks } from "@lictory/docs/components/legal-links";
 import { Wordmark } from "@lictory/docs/components/wordmark";
+import { art } from "@lictory/docs/lib/art";
 import { agentPrompt, contents, parts, starts } from "@lictory/docs/lib/home";
 import { site } from "@lictory/docs/lib/site";
 import book from "@lictory/ui/dots/book.webp";
@@ -110,7 +111,7 @@ export function Home() {
               Copy prompt
             </CopyButton>
           </div>
-          <Dots art={promptArt} phone={agentWhite} />
+          <Dots art={promptArt} phone={agentWhite} alt={art.agent.alt} />
         </section>
         <div className="docs-contents">
           {contents().map(({ title, pages }) => (
