@@ -59,7 +59,7 @@ export function PageActions({
       </button>
       <ul id={id} hidden={!open}>
         {links.map(({ label, href }) => (
-          <li key={label}>
+          <li key={label} data-local={href.startsWith("/") ? "" : undefined}>
             <a
               href={href}
               onClick={() => setOpen(false)}

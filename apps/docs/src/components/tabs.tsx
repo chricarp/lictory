@@ -43,5 +43,12 @@ export function Tab({
   value: string;
   children: ReactNode;
 }) {
-  return <TabsContent value={id(value)}>{children}</TabsContent>;
+  // Every variant is in the page: without script they stand below each other,
+  // each under its name (styles.css, `scripting: none`).
+  return (
+    <TabsContent value={id(value)} forceMount className="docs-tab">
+      <p className="docs-tab-name">{value}</p>
+      {children}
+    </TabsContent>
+  );
 }

@@ -59,6 +59,42 @@ test("a picture reserves its space and opens larger from the keyboard", async ({
   await page.keyboard.press("Escape");
   await expect(enlarged).toBeHidden();
   await expect(enlarge).toBeFocused();
+
+  // On a phone it opens larger than it is in the page, and moves both ways.
+  await page.setViewportSize({ width: 390, height: 700 });
+  const inline = (await picture.boundingBox())!;
+  expect(inline.width).toBeLessThanOrEqual(390);
+  await enlarge.click();
+  const large = enlarged.getByRole("img");
+  expect((await large.boundingBox())!.width).toBeGreaterThan(
+    inline.width * 1.5,
+  );
+  const left = () =>
+    enlarged.getByRole("group").evaluate((pane) => pane.scrollLeft);
+  const start = await left();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(left).toBeLessThan(start);
+  await enlarged.getByRole("button").click();
+  await expect(enlarged).toBeHidden();
+});
+
+test("without script every tab's commands and the Markdown link are on the page", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto("/factory/machines");
+  for (const command of ["--uninstall", "--update", "--remove"])
+    await expect(
+      page.locator("pre").filter({ hasText: command }).first(),
+    ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "View as Markdown" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /copy|search/i })).toHaveCount(
+    0,
+  );
+  await context.close();
 });
 
 test("a page can be copied as Markdown or opened in an assistant", async ({
@@ -69,7 +105,9 @@ test("a page can be copied as Markdown or opened in an assistant", async ({
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/factory/machines");
   await page.getByRole("button", { name: "Copy page" }).click();
-  await expect(page.getByRole("status")).toHaveText("Page copied as Markdown");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Page copied as Markdown" }),
+  ).toHaveCount(1);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     await (await request.get("/factory/machines.md")).text(),
   );

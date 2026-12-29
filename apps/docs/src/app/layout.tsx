@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist_Mono } from "next/font/google";
 import localFont from "next/font/local";
 import { RootProvider } from "fumadocs-ui/provider/next";
 
@@ -9,7 +9,6 @@ import { SiteConsent } from "@lictory/docs/components/consent/site-consent";
 import { SearchOnDemand } from "@lictory/docs/components/search-on-demand";
 import { site } from "@lictory/docs/lib/site";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -36,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${hanken.variable} antialiased`}
+      className={`${geistMono.variable} ${hanken.variable} antialiased`}
     >
       <body className="flex min-h-screen flex-col">
         <a className="docs-skip" href="#nd-page">

@@ -1,12 +1,9 @@
-import {
-  ImageZoom,
-  type ImageZoomProps,
-} from "fumadocs-ui/components/image-zoom";
-import type { StaticImageData } from "next/image";
+import Image, { type StaticImageData } from "next/image";
 import type { CSSProperties, ReactNode } from "react";
 
+import { Enlarge } from "@lictory/docs/components/enlarge";
+import { ThemedDots } from "@lictory/docs/components/themed-dots";
 import { art, type ArtName } from "@lictory/docs/lib/art";
-import { Dots } from "@lictory/ui/dots/dots";
 
 // What a page shows beside its text, all in the same frame: a quiet field
 // with a hairline, and the caption below. lib/mdx/rehype-figures.ts writes
@@ -21,23 +18,31 @@ function displaySize({ width, height }: StaticImageData) {
   };
 }
 
-type ScreenshotProps = { image: StaticImageData } & Omit<
-  ImageZoomProps,
-  "src" | "width" | "height" | "zoomInProps"
->;
-
-function Screenshot({ image, ...props }: ScreenshotProps) {
+function Screenshot({
+  image,
+  alt,
+  loading,
+}: {
+  image: StaticImageData;
+  alt: string;
+  loading?: "eager";
+}) {
+  const size = displaySize(image);
   return (
-    <ImageZoom
-      {...props}
-      {...displaySize(image)}
-      src={image}
-      zoomInProps={{}}
-    />
+    <div className="docs-shot">
+      <Image {...size} src={image} alt={alt} loading={loading} />
+      <Enlarge
+        src={image.src}
+        width={image.width}
+        height={image.height}
+        shown={size.width}
+        alt={alt}
+      />
+    </div>
   );
 }
 
-/** A Markdown image. It opens at full size on a click. */
+/** A Markdown image. It opens larger on a click. */
 export function Picture({
   src,
   dark,
@@ -59,9 +64,6 @@ export function Picture({
       <div
         className="docs-plate docs-picture"
         data-pair={dark ? "" : undefined}
-        style={
-          { "--shot-width": `${displaySize(src).width}px` } as CSSProperties
-        }
       >
         <Screenshot image={src} alt={alt} loading={loading} />
         {dark && <Screenshot image={dark} alt={alt} />}
@@ -131,8 +133,7 @@ export function Art({ name }: { name: ArtName }) {
       className="docs-art not-prose"
       style={{ "--art-width": `${light.width / 2}px` } as CSSProperties}
     >
-      <Dots art={light} alt={alt} />
-      <Dots art={dark} alt={alt} />
+      <ThemedDots light={light} dark={dark} alt={alt} />
     </div>
   );
 }

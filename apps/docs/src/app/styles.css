@@ -89,14 +89,23 @@ pre {
 }
 
 /* A picture that is drawn once for each theme. */
-html:not(.dark) .dots + .dots,
-.dark .dots:has(+ .dots) {
+html:not(.dark) .docs-dots-dark,
+.dark .docs-dots-light {
   display: none;
 }
 
 /* The search dialog is its field: an outline inside it says nothing. */
 [role="dialog"] input:focus-visible {
   outline: none;
+}
+
+.docs-search-close {
+  font-family: inherit;
+}
+@media (max-width: 767px) {
+  .docs-search-close {
+    height: 2.75rem;
+  }
 }
 
 /* The layout animates its sidebar column (a registered custom property),
@@ -382,8 +391,7 @@ html:not(.dark) .dots + .dots,
   padding: 0.375rem 0.625rem;
   white-space: nowrap;
 }
-.docs-actions > button + button,
-.docs-actions > [role="status"] + button {
+.docs-actions > button[aria-expanded] {
   border-inline-start: 1px solid var(--border);
   border-start-start-radius: 0;
   border-end-start-radius: 0;
@@ -432,12 +440,41 @@ html:not(.dark) .dots + .dots,
     margin-top: 0;
   }
   .docs-actions > button {
+    min-width: 2.75rem;
     min-height: 2.75rem;
+    justify-content: center;
     padding-inline: 0.875rem;
   }
-  .docs-actions ul {
+  .docs-actions li a {
+    min-height: 2.75rem;
+  }
+  .docs-actions :is(ul, .docs-copy-failed) {
     inset-inline: -1px auto;
   }
+}
+
+/* Beside a copy button when the browser refused the clipboard. */
+.docs-copy-failed {
+  border-radius: 0.5rem;
+  padding: 0.375rem 0.625rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.docs-copy-failed a {
+  color: var(--site-link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.docs-actions > .docs-copy-failed {
+  position: absolute;
+  z-index: 10;
+  inset-inline-end: -1px;
+  top: calc(100% + 0.375rem);
+  width: max-content;
+  box-shadow: var(--site-shadow);
 }
 
 /* ---- Text ---- */
@@ -626,13 +663,40 @@ html:not(.dark) .dots + .dots,
 
 /* ---- Commands and code ---- */
 .docs-body figure.shiki {
+  overflow: visible;
   margin-block: 1.25rem;
   border-color: var(--border);
   border-radius: 0.75rem;
   background: var(--card);
   box-shadow: none;
 }
+.docs-code-copy button {
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto auto;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--muted-foreground);
+}
+.docs-code-copy button:hover {
+  color: var(--foreground);
+}
+.docs-code-copy button svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* Above the block, not over the text it selected. */
+.docs-code-copy > .docs-copy-failed {
+  position: absolute;
+  z-index: 2;
+  inset: auto 0 calc(100% + 0.375rem) auto;
+  box-shadow: var(--site-shadow);
+}
 .docs-body figure.shiki figcaption {
+  padding-inline-end: 2rem;
   font-size: 0.875rem;
 }
 /* Commands wrap instead of scrolling sideways, so the whole command is
@@ -693,9 +757,13 @@ html:not(.dark) .shiki code span[style*="--shiki-light:#E36209"] {
 .docs-figure[data-wide] .docs-picture {
   padding: clamp(0.5rem, 2%, 1.125rem);
 }
-.docs-picture [data-rmiz-content] {
-  display: flex;
-  justify-content: center;
+.docs-shot {
+  position: relative;
+  width: fit-content;
+  margin-inline: auto;
+}
+.docs-figure[data-wide] .docs-shot {
+  width: 100%;
 }
 .docs-picture img {
   height: auto;
@@ -703,53 +771,91 @@ html:not(.dark) .shiki code span[style*="--shiki-light:#E36209"] {
   box-shadow:
     0 0 0 1px rgb(18 24 49 / 0.08),
     0 14px 30px -14px rgb(21 25 67 / 0.24);
-  cursor: zoom-in;
 }
 .docs-figure[data-wide] img {
   width: 100%;
 }
-/* The zoom library's buttons, which Fumadocs hides: without them the keyboard
-   cannot enlarge a picture. One lies over the picture (which takes the
-   clicks), the other closes it. */
-[data-rmiz-ghost] > [data-rmiz-btn-zoom] {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 0.5rem;
-}
-[data-rmiz-btn-zoom] svg {
-  display: none;
-}
-[data-rmiz-modal] [data-rmiz-btn-unzoom] {
+/* The whole picture is the button; a narrow one says so with an icon below. */
+.docs-enlarge {
   position: absolute;
-  z-index: 1;
-  inset: 1rem 1rem auto auto;
+  inset: 0;
   display: grid;
-  width: 2.5rem;
-  height: 2.5rem;
-  place-items: center;
-  border-radius: 0.625rem;
-  background: var(--muted);
-  color: var(--foreground);
+  width: 100%;
+  place-items: end;
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+  cursor: zoom-in;
 }
-[data-rmiz-btn-unzoom] svg {
+.docs-enlarge svg {
+  display: none;
   width: 1rem;
   height: 1rem;
+  color: var(--muted-foreground);
 }
-
-/* In a narrow column a whole window would be a stamp: it keeps a size its
-   text can be read at, starts at its left edge, and its plate scrolls. */
 @container figure (max-width: 34rem) {
   .docs-picture {
-    overflow-x: auto;
+    padding: 0.5rem;
   }
-  .docs-picture [data-rmiz-content] {
-    justify-content: safe center;
+  .docs-shot {
+    padding-bottom: 1.75rem;
   }
-  .docs-picture [data-rmiz-content] img {
-    width: min(var(--shot-width), 36rem);
-    max-width: none;
+  .docs-enlarge svg {
+    display: block;
   }
+}
+/* Enlarged, a picture fills the window but is never smaller than in the page:
+   where that is more than the window has, it scrolls both ways. */
+.docs-viewer {
+  max-width: none;
+  max-height: none;
+  width: 100dvw;
+  height: 100dvh;
+  background: var(--background);
+  color: var(--foreground);
+}
+.docs-viewer > div {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  place-content: safe center;
+  padding: 1rem;
+}
+.docs-viewer > div:focus-visible {
+  outline-offset: -2px;
+}
+.docs-viewer img {
+  width: min(
+    var(--width),
+    max(var(--shown) * 1.25, min(100dvw - 2rem, (100dvh - 2rem) * var(--ratio)))
+  );
+  max-width: none;
+  height: auto;
+  border-radius: 0.5rem;
+}
+@media (max-width: 767px) {
+  .docs-viewer img {
+    width: min(var(--width), max(var(--shown), 200vw));
+  }
+}
+.docs-viewer > button {
+  position: absolute;
+  inset: 0.75rem 0.75rem auto auto;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: var(--card);
+  box-shadow: var(--site-shadow);
+}
+.docs-viewer > button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+html:has(.docs-viewer[open]) {
+  overflow: hidden;
 }
 
 html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
@@ -757,7 +863,7 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
   display: none;
 }
 /* A light capture without a dark version glares out of a near-black page;
-   enlarged, outside the page, it shows as taken. */
+   enlarged, it shows as taken. */
 .dark .docs-picture:not([data-pair]) img:not([src*="-dark."]) {
   filter: brightness(0.86);
 }
@@ -1034,7 +1140,7 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
   font-weight: 550;
 }
 .docs-home-bar nav {
-  gap: 1.5rem;
+  gap: clamp(0.75rem, 4vw, 1.5rem);
 }
 .docs-home-bar a {
   display: flex;
@@ -1045,7 +1151,7 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
 .docs-home-bar nav a:hover {
   color: var(--site-link);
 }
-.docs-home-bar nav svg {
+.docs-home-bar nav a svg {
   width: 1rem;
 }
 @media (max-width: 899px) {
@@ -1174,6 +1280,16 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
 .docs-prompt button svg {
   width: 1rem;
   height: 1rem;
+}
+.docs-prompt .docs-copy-failed {
+  display: block;
+  padding: 0.625rem 0 0;
+  background: none;
+  color: var(--site-on-blue);
+}
+.docs-prompt ::selection {
+  background: var(--site-on-blue);
+  color: var(--site-blue);
 }
 .docs-prompt :focus-visible {
   outline-color: var(--site-on-blue);
@@ -1375,5 +1491,67 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
   }
   .docs-contents {
     margin-top: 5rem;
+  }
+}
+
+/* ---- Without script ----
+   Everything there is to read is on the page; what only a script can do goes. */
+.docs-tab-name {
+  display: none;
+}
+.docs-body [role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 767px) {
+  .docs-body [role="tab"] {
+    min-height: 2.75rem;
+  }
+}
+@media (scripting: none) {
+  .docs-home-search,
+  .docs-enlarge,
+  [data-copy],
+  [data-theme-toggle],
+  [data-search],
+  [data-search-full],
+  [data-sidebar-panel],
+  [data-toc-popover],
+  .docs-actions > button,
+  .docs-actions li:not([data-local]),
+  .docs-nav-folder > button,
+  .docs-nav-section h2 svg,
+  #nd-sidebar [aria-controls="nd-sidebar"],
+  #nd-subnav [aria-controls="nd-sidebar-mobile"],
+  .docs-body [role="tablist"] {
+    display: none !important;
+  }
+  .docs-actions ul {
+    position: static;
+    min-width: 0;
+    box-shadow: none;
+  }
+  #nd-sidebar [data-radix-scroll-area-viewport] {
+    overflow-y: auto !important;
+  }
+  .docs-nav-section h2 button {
+    pointer-events: none;
+  }
+  .docs-body .docs-tab[data-state="inactive"] {
+    display: block;
+  }
+  .docs-tab-name {
+    display: block;
+    margin-bottom: 0.75rem;
+    font-weight: 600;
+  }
+}
+/* Tailwind hides [hidden] with an !important in its base layer; only one in a
+   layer before that is stronger. */
+@layer theme {
+  @media (scripting: none) {
+    .docs-actions ul[hidden],
+    .docs-nav ul[hidden] {
+      display: block !important;
+    }
   }
 }

@@ -7,10 +7,12 @@ import {
   MessagesSquare,
 } from "lucide-react";
 import Link from "next/link";
+import { ThemeSwitch } from "fumadocs-ui/layouts/shared/slots/theme-switch";
 
 import { CopyButton } from "@lictory/docs/components/copy";
 import { HomeSearch } from "@lictory/docs/components/home-search";
 import { LegalLinks } from "@lictory/docs/components/legal-links";
+import { ThemedDots } from "@lictory/docs/components/themed-dots";
 import { Wordmark } from "@lictory/docs/components/wordmark";
 import { art } from "@lictory/docs/lib/art";
 import { agentPrompt, contents, parts, starts } from "@lictory/docs/lib/home";
@@ -29,7 +31,6 @@ const icons = {
   Channels: MessagesSquare,
   Factory: Boxes,
 };
-const bookAlt = "An open book held in one hand.";
 
 /** Under the search field, or on a phone after the four parts. */
 function Starts({ place }: { place: "desktop" | "phone" }) {
@@ -59,22 +60,19 @@ export function Home() {
           <a href={site.repository}>
             GitHub <ArrowUpRight aria-hidden="true" />
           </a>
+          <ThemeSwitch />
         </nav>
       </header>
       <main id="nd-page">
         <div className="docs-ask">
           <h1 className="site-display">What do you want to do?</h1>
           <HomeSearch />
-          <Dots
-            art={book}
-            phone={bookPhone}
-            alt={bookAlt}
-            className="docs-book"
-          />
-          <Dots
-            art={bookDark}
-            phone={bookDarkPhone}
-            alt={bookAlt}
+          <ThemedDots
+            light={book}
+            lightPhone={bookPhone}
+            dark={bookDark}
+            darkPhone={bookDarkPhone}
+            alt="An open book held in one hand."
             className="docs-book"
           />
           <Starts place="desktop" />
@@ -106,8 +104,8 @@ export function Home() {
             <h2 id="prompt-title" className="site-display">
               Let your agent set it up.
             </h2>
-            <p>{agentPrompt}</p>
-            <CopyButton text={agentPrompt} done="Prompt copied">
+            <p id="agent-prompt">{agentPrompt}</p>
+            <CopyButton from="agent-prompt" done="Prompt copied">
               Copy prompt
             </CopyButton>
           </div>
