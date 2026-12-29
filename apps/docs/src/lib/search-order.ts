@@ -18,7 +18,7 @@ export function titlesFirst<T extends Result>(results: T[], query: string) {
       group =
         typeof result.content === "string" &&
         // Highlighted words arrive between <mark> tags.
-        letters(result.content.replace(/<[^>]*>/g, "")).startsWith(term)
+        letters(result.content.replace(/<\/?mark>/g, "")).startsWith(term)
           ? first
           : rest;
     group.push(result);

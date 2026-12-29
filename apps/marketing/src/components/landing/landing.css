@@ -606,8 +606,9 @@
     background: #e1f7e9;
   }
 }
-.home :is(.agent, .specification, .done, .proposal) .mock-body:last-child {
-  padding-bottom: 32px;
+/* The last words end above the tag. */
+.home :is(.agent, .done) .mock-body {
+  padding-bottom: 34px;
 }
 
 /* Live workspace, setup and closing */

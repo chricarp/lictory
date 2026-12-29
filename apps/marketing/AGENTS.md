@@ -2,7 +2,7 @@
 
 Follow root `AGENTS.md`. Positioning strings live in `src/lib/site.ts`; say
 "agent", never "AI employee". Brand assets come from `packages/ui`
-(`bun run --cwd apps/marketing assets`). `public/pictures` shows the real product:
+(`bun run --cwd apps/marketing assets`). Product views show the real app:
 fictional people, no real model name beside scripted output. After changing routes or
 metadata, run `bun run --cwd apps/marketing build:cloudflare`: it checks the
 static export's canonicals, and only the deploy workflow runs it otherwise.

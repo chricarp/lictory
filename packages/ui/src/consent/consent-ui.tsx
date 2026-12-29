@@ -33,12 +33,12 @@ import { popupContainer } from "@lictory/ui/popup";
 
 // Consent surfaces are built on c15t's headless hooks. They are ink with white
 // text in both themes, so they read the same over the website's white and
-// orange, the documentation and the application. The website and the
+// cobalt, the documentation and the application. The website and the
 // documentation load no default styles for ui-sdk's parts and scan only this
 // folder for classes, so every part is styled here.
 
 const surface =
-  "lictory-enter bg-[#18191c] text-white shadow-[0_0_0_1px_rgb(255_255_255/0.12),0_24px_48px_-16px_rgb(0_0_0/0.5)]";
+  "lictory-enter bg-[#0c0e16] text-white shadow-[0_0_0_1px_rgb(255_255_255/0.12),0_24px_48px_-16px_rgb(0_0_0/0.5)]";
 const quiet = "text-[#b9bcc3]";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
@@ -52,7 +52,7 @@ function ConsentButton({
   return (
     <Button
       className={cn(
-        "inline-flex h-10 items-center justify-center rounded-[10px] bg-white px-4 text-sm font-medium whitespace-nowrap text-[#111214] transition-colors duration-150 select-none hover:bg-[#dfe1e6] disabled:pointer-events-none disabled:opacity-50",
+        "inline-flex h-10 items-center justify-center rounded-[10px] bg-white px-4 text-sm font-medium whitespace-nowrap text-[#0c0e16] transition-colors duration-150 select-none hover:bg-[#e4e9ff] disabled:pointer-events-none disabled:opacity-50",
         focus,
         className,
       )}
@@ -320,7 +320,7 @@ function ConsentRow({
           focus,
         )}
       >
-        <SwitchThumb className="size-5 rounded-full bg-white transition-transform duration-150 ease-out data-checked:translate-x-4 data-checked:bg-[#18191c]" />
+        <SwitchThumb className="size-5 rounded-full bg-white transition-transform duration-150 ease-out data-checked:translate-x-4 data-checked:bg-[#0c0e16]" />
       </Switch>
     </li>
   );

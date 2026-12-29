@@ -28,9 +28,9 @@ const render = (source: string, tight = false) =>
     layerSpacing: tight ? 30 : 44,
   });
 
-/** Identifiers joined by arrows or `&`, once labels are out of the way. */
-const flowchartLink =
-  /^\w+(?:-\w+)*(?:\s*(?:&|<?(?:-{2,}|={2,}|-\.+-|~{3})[>ox]?)\s*\w+(?:-\w+)*)*;?$/;
+/** What joins two steps, once labels are out of the way: an arrow or `&`. */
+const link = /\s*(?:&|<?(?:-{2,}|={2,}|-\.+-|~{3})[>ox]?)\s*/;
+const step = /^\w+(?:-\w+)*$/;
 const styling = /^(classDef|class|style|linkStyle|click)\b/;
 
 function assertFlowchartLine(line: string) {
@@ -42,7 +42,9 @@ function assertFlowchartLine(line: string) {
     .replace(/\{\{[^{}]*\}\}|\(\([^()]*\)\)|\[\([^()]*\)\]/g, "")
     .replace(/\[[^[\]]*\]|\([^()]*\)|\{[^{}]*\}/g, "");
   if (/[[\](){}]/.test(bare)) throw new Error("a bracket is not closed");
-  if (!flowchartLink.test(bare.trim())) throw new Error("not a step or a link");
+  const steps = bare.trim().replace(/;$/, "").split(link);
+  if (!steps.every((name) => step.test(name)))
+    throw new Error("not a step or a link");
 }
 
 /**
@@ -85,12 +87,13 @@ function assertEveryLineIsDrawn(source: string) {
 
 const decode = (value: string) =>
   value
+    // Markup in a label, such as a line break, is not part of its words.
+    .replace(/&lt;\/?\w+&gt;/g, "")
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
-    .replace(/<\/?\w+>/g, "")
     .replace(/\s+/g, " ");
 
 const escape = (value: string) =>
@@ -165,7 +168,11 @@ function roundedPath(points: string) {
 function bounds(drawing: string, width: number, height: number) {
   const xs: number[] = [];
   const ys: number[] = [];
-  const shapes = drawing.replace(/<(style|defs)>[\s\S]*?<\/\1>/g, "");
+  // Styles and definitions draw nothing: skip what is between their tags.
+  const shapes = drawing
+    .split(/<\/?(?:style|defs)>/)
+    .filter((_, index) => index % 2 === 0)
+    .join("");
   for (const [, tag, list, content] of shapes.matchAll(
     /<(\w+)((?: [\w-]+="[^"]*")*)[^>]*>([^<]*)/g,
   )) {
