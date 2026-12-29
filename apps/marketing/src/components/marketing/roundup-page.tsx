@@ -13,7 +13,6 @@ import {
   PageSection,
   Prose,
   Table,
-  TryLictory,
   Updated,
 } from "@lictory/marketing/components/marketing/page";
 import {
@@ -41,7 +40,7 @@ import { roundupStructuredData } from "@lictory/marketing/lib/comparison-structu
 export function RoundupPage({ roundup }: { roundup: Roundup }) {
   const others = roundups.filter((other) => other.path !== roundup.path);
   return (
-    <MarketingPage page={roundup.page}>
+    <MarketingPage page={roundup.page} closing="Try it with one task.">
       <Breadcrumbs
         items={[
           { name: "Lictory", href: "/" },
@@ -54,7 +53,7 @@ export function RoundupPage({ roundup }: { roundup: Roundup }) {
       </PageHeading>
 
       {roundup.timeline ? (
-        <section aria-label={roundup.timeline.title} className="page-field">
+        <section aria-label={roundup.timeline.title}>
           <ol className="page-timeline">
             {roundup.timeline.dates.map(({ date, label, body }) => (
               <li key={date}>
@@ -116,7 +115,6 @@ export function RoundupPage({ roundup }: { roundup: Roundup }) {
       ))}
 
       <Answers faqs={roundup.faqs} />
-      <TryLictory page={roundup.page} />
       <Sources products={roundupProducts(roundup)} />
       <nav aria-label="Keep reading">
         <LinkList

@@ -4,7 +4,9 @@ import type { ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 
 import "./pages.css";
-import { Scene } from "@lictory/ui/scenes/scene";
+import clasp from "@lictory/ui/dots/clasp.webp";
+import claspPhone from "@lictory/ui/dots/clasp-phone.webp";
+import { Dots } from "@lictory/ui/dots/dots";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
 import {
@@ -17,19 +19,30 @@ import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 /** The frame of every page below the home page. */
 export function MarketingPage({
   page,
+  hero,
+  field,
+  closing,
   children,
 }: {
   /** Reported with the page's calls to action. */
   page: CtaPageType;
-  children: ReactNode;
+  /** The first screen, as wide as the window. */
+  hero?: ReactNode;
+  /** A cobalt first screen. */
+  field?: "blue";
+  /** The heading of the field that ends the page; without it there is none. */
+  closing?: string;
+  children?: ReactNode;
 }) {
   return (
     <>
-      <MarketingHeader page={page} />
-      <main id="main-content" className="site-width page">
-        {children}
+      <MarketingHeader page={page} field={field} />
+      <main id="main-content" className="site-main">
+        {hero ? <div data-field={field}>{hero}</div> : null}
+        <div className="site-width page">{children}</div>
+        {closing ? <TryLictory page={page} title={closing} /> : null}
       </main>
-      <MarketingFooter />
+      <MarketingFooter field={closing ? "blue" : undefined} />
     </>
   );
 }
@@ -58,23 +71,26 @@ export function Breadcrumbs({
   );
 }
 
-/** The page's name on the left, and what it is in a sentence or two. */
+/** The page's name, what it is in a sentence or two, and its picture. */
 export function PageHeading({
   title,
   lead,
+  picture,
   children,
 }: {
   title: string;
   lead: string;
+  picture?: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <header className="page-head">
-      <h1 className="site-display">{title}</h1>
+    <header className="page-head" data-picture={picture ? "" : undefined}>
       <div>
+        <h1 className="site-display">{title}</h1>
         <p className="page-lead">{lead}</p>
         {children}
       </div>
+      {picture}
     </header>
   );
 }
@@ -305,25 +321,21 @@ export function Answers({
   );
 }
 
-/** What to do after reading: the page's orange field. */
-export function TryLictory({
-  page,
-  title = "Try it with one task.",
-}: {
-  page: CtaPageType;
-  title?: string;
-}) {
+/** What to do after reading: a cobalt field that runs into the footer. */
+function TryLictory({ page, title }: { page: CtaPageType; title: string }) {
   return (
     <aside className="page-next" data-field="blue">
-      <div>
-        <h2 className="site-display">{title}</h2>
-        <div className="site-actions">
-          <GetStartedCta placement="final" page={page} />
-          <RepositoryCta placement="final" page={page} />
+      <div className="site-width">
+        <Dots art={clasp} phone={claspPhone} />
+        <div>
+          <h2 className="site-display">{title}</h2>
+          <div className="site-actions">
+            <GetStartedCta placement="final" page={page} />
+            <RepositoryCta placement="final" page={page} />
+          </div>
+          <InstallServerLink placement="final" page={page} />
         </div>
-        <InstallServerLink placement="final" page={page} />
       </div>
-      <Scene name="task" field="orange" />
     </aside>
   );
 }
@@ -359,11 +371,14 @@ export function Article({
 /** Links to other pages, one line each. */
 export function LinkList({
   links,
+  large = false,
 }: {
+  /** The page's main content, not a footnote to it. */
+  large?: boolean;
   links: ReadonlyArray<{ href: string; title: string; description?: string }>;
 }) {
   return (
-    <ul className="page-links">
+    <ul className="page-links" data-large={large || undefined}>
       {links.map(({ href, title, description }) => (
         <li key={href}>
           <Link href={href}>

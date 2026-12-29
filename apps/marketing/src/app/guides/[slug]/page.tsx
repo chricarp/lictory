@@ -9,9 +9,9 @@ import {
   MarketingPage,
   PageHeading,
   Prose,
-  TryLictory,
   Updated,
 } from "@lictory/marketing/components/marketing/page";
+import { ProductView } from "@lictory/marketing/components/marketing/views";
 import { guide as findGuide, guides } from "@lictory/marketing/content/guides";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
 import { absoluteUrl } from "@lictory/marketing/lib/site";
@@ -20,7 +20,6 @@ import {
   schemaIds,
   webPageId,
 } from "@lictory/marketing/lib/structured-data";
-import { Scene } from "@lictory/ui/scenes/scene";
 
 export const dynamicParams = false;
 
@@ -47,7 +46,7 @@ export default async function GuidePage({
   const path = `/guides/${guide.slug}`;
   const related = guides.filter((other) => other.slug !== guide.slug);
   return (
-    <MarketingPage page="guide">
+    <MarketingPage page="guide" closing="Try it with one task.">
       <Breadcrumbs
         items={[
           { name: "Lictory", href: "/" },
@@ -55,21 +54,19 @@ export default async function GuidePage({
           { name: guide.headline },
         ]}
       />
-      <div className="page-guide-head">
-        <PageHeading title={guide.headline} lead={guide.answer}>
-          <Updated date={guide.updated} />
-        </PageHeading>
-        <div className="page-picture">
-          <Scene name={guide.scene} title field="light" />
-        </div>
-      </div>
+      <PageHeading
+        title={guide.headline}
+        lead={guide.answer}
+        picture={<ProductView name={guide.view} />}
+      >
+        <Updated date={guide.updated} />
+      </PageHeading>
       <Article
         label={`${guide.headline} contents`}
         contents={markdownContents(guide.body)}
       >
         <Prose>{guide.body}</Prose>
       </Article>
-      <TryLictory page="guide" />
       <nav aria-label="More guides">
         <LinkList
           links={related.map((other) => ({

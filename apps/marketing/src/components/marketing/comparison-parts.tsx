@@ -1,10 +1,11 @@
-import { Check, Minus } from "lucide-react";
+import { Minus } from "lucide-react";
 
 import {
   capabilityCell,
   type CapabilityCell,
 } from "@lictory/marketing/content/comparisons";
 import { formatDate } from "@lictory/marketing/components/marketing/page";
+import { Tick } from "@lictory/marketing/components/marketing/views";
 import type { ProductProfile } from "@lictory/marketing/content/products";
 
 // Building blocks shared by the comparison, alternatives and roundup pages, so
@@ -13,11 +14,15 @@ import type { ProductProfile } from "@lictory/marketing/content/products";
 /** One answer of the comparison table: a mark or a word, and what qualifies it. */
 export function CapabilityValue({ value }: { value: CapabilityCell }) {
   const { answer, detail, text } = capabilityCell(value);
-  const Mark = { yes: Check, no: Minus }[answer as string];
   return (
     <span className="answer" data-answer={answer}>
-      {Mark ? <Mark role="img" aria-label={text} /> : text}
-      {detail ? <span>{detail}</span> : null}
+      {answer === "yes" ? (
+        <Tick />
+      ) : answer === "no" ? (
+        <Minus aria-hidden />
+      ) : null}
+      <span>{text}</span>
+      {detail ? <small>{detail}</small> : null}
     </span>
   );
 }

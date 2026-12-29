@@ -1,4 +1,4 @@
-import type { SceneName } from "@lictory/ui/scenes/scene";
+import type { ViewName } from "@lictory/marketing/components/marketing/views";
 import {
   product as findProduct,
   type ProductId,
@@ -35,6 +35,9 @@ export type CapabilityRow = {
   competitor: CapabilityCell;
 };
 
+/** The parts that can take the place of another tool. */
+export type ReplacingPart = "work" | "spaces" | "channels";
+
 export type Comparison = {
   /** URL segment after /compare/. */
   slug:
@@ -58,6 +61,13 @@ export type Comparison = {
   summary: string;
   /** One sentence: how the two differ. */
   intro: string;
+  /**
+   * What Lictory's parts take over from it, in the competitor's own terms. The
+   * other parts come on top.
+   */
+  replaces: Partial<
+    Record<ReplacingPart, { from: string; does: readonly string[] }>
+  >;
   /** Who each is for: each entry ends "Choose … if". */
   choose: { lictory: readonly string[]; competitor: readonly string[] };
   /** The table. What both have is shown after the differences. */
@@ -67,9 +77,9 @@ export type Comparison = {
    * otherwise the table says it is our understanding.
    */
   documented?: boolean;
-  /** At most three differences that matter, each with a picture. */
+  /** At most three differences that matter, each with a view of the product. */
   differences: ReadonlyArray<{
-    scene: SceneName;
+    view: ViewName;
     title: string;
     body: string;
   }>;
@@ -94,6 +104,16 @@ export const comparisons: readonly Comparison[] = [
     summary: "Chat and tickets in one self-hosted app.",
     intro:
       "Teams talk in Slack and track work in Jira. Lictory does both in one self-hosted app, and runs the coding agents too.",
+    replaces: {
+      work: {
+        from: "Jira",
+        does: ["Issues, boards and backlog", "Sprints and estimates"],
+      },
+      channels: {
+        from: "Slack",
+        does: ["Channels and threads", "Direct messages"],
+      },
+    },
     choose: {
       lictory: [
         "Decisions get lost between the chat and the tickets.",
@@ -151,17 +171,17 @@ export const comparisons: readonly Comparison[] = [
     documented: true,
     differences: [
       {
-        scene: "talk",
+        view: "message",
         title: "A message becomes the work",
         body: "Promote a message into a proposal, a decision or a discussion. It keeps a link back to the conversation. Nobody copies it into a ticket.",
       },
       {
-        scene: "gate",
+        view: "approval",
         title: "An approval names a version",
         body: "Reviewers approve one revision of the specification. After a material change, their approval needs another look. A Jira description is edited in place.",
       },
       {
-        scene: "crew",
+        view: "agent",
         title: "Agents are members",
         body: "An agent has a name, an owner and a scope. It takes only work that is ready, and asks a person when it needs an answer. Slack and Jira have agent features of their own: check where those run and which keys they hold.",
       },
@@ -198,6 +218,16 @@ export const comparisons: readonly Comparison[] = [
     summary: "Agree on the work first, or configure how it is tracked.",
     intro:
       "Jira tracks the work. Lictory tracks it too, gets people to agree on it first, and runs the coding agents that build it.",
+    replaces: {
+      work: {
+        from: "Jira",
+        does: [
+          "Issues, boards and backlog",
+          "Sprints and estimates",
+          "Burndown and velocity",
+        ],
+      },
+    },
     choose: {
       lictory: [
         "People must agree on what gets built before anyone starts.",
@@ -269,17 +299,17 @@ export const comparisons: readonly Comparison[] = [
     ],
     differences: [
       {
-        scene: "gate",
+        view: "approval",
         title: "An approval names a version",
-        body: "Engineering approves revision 12. When the text becomes revision 14, that approval needs another look. In Jira the description can change at any time.",
+        body: "QA approves revision 2. When the text becomes revision 3, that approval needs another look. In Jira the description can change at any time.",
       },
       {
-        scene: "talk",
+        view: "question",
         title: "Questions sit on the sentence",
         body: "A discussion attaches to the exact words and can keep the item from being ready until someone resolves it. Jira comments belong to the whole issue.",
       },
       {
-        scene: "crew",
+        view: "agent",
         title: "Agents build in the same place",
         body: "One agent or a crew takes the item and works on a machine you connect. The team watches live and reviews the pull request. Jira has agent features of its own: check where those run and which keys they hold.",
       },
@@ -318,6 +348,16 @@ export const comparisons: readonly Comparison[] = [
       "A fast issue tracker, or one where people agree on the issue first.",
     intro:
       "Linear is a fast issue tracker. Lictory also gets people to agree on what the issue says, and runs the coding agents that build it.",
+    replaces: {
+      work: {
+        from: "Linear",
+        does: [
+          "Issues, boards and backlog",
+          "Cycles and estimates",
+          "Progress charts",
+        ],
+      },
+    },
     choose: {
       lictory: [
         "Product, engineering and QA must agree on behavior before anyone builds.",
@@ -394,17 +434,17 @@ export const comparisons: readonly Comparison[] = [
     ],
     differences: [
       {
-        scene: "gate",
+        view: "approval",
         title: "Review comes before the work",
         body: "Product, engineering, QA or security review the specification, and each approves one revision. After a material change, those approvals need another look.",
       },
       {
-        scene: "plan",
+        view: "ready",
         title: "Ready is checked, not declared",
         body: "By default an item is ready when its specification is written, no blocking discussion is open and every required review approved the current revision. Each project can add its own checks.",
       },
       {
-        scene: "crew",
+        view: "agent",
         title: "Agents run on your machines",
         body: "One agent or a crew takes a ready item, with its owner’s permissions. The team watches live and reviews the pull request. Linear’s own coding agent runs in its cloud; its Workbench beta runs Codex or Claude Code on your computer.",
       },
@@ -436,6 +476,16 @@ export const comparisons: readonly Comparison[] = [
     summary: "Two open-source tools: one broad, one narrower.",
     intro:
       "Both are open source and run on your server. Plane is a broad project tool. Lictory is narrower: agree on a specification, then have people and agents build it.",
+    replaces: {
+      work: {
+        from: "Plane’s work items",
+        does: ["Boards and backlog", "Cycles and estimates"],
+      },
+      spaces: {
+        from: "Plane’s pages",
+        does: ["Pages people and agents write"],
+      },
+    },
     choose: {
       lictory: [
         "People must approve a specification before work starts.",
@@ -503,17 +553,17 @@ export const comparisons: readonly Comparison[] = [
     documented: true,
     differences: [
       {
-        scene: "gate",
+        view: "approval",
         title: "Approve the text, not the status",
         body: "Plane documents approvals as steps between work item states. In Lictory people approve one revision of the specification, and a material change makes that approval stale.",
       },
       {
-        scene: "crew",
+        view: "agent",
         title: "Agents are part of the product",
         body: "Lictory runs one agent or a crew on machines you connect, and brings back a pull request. Plane documents an MCP server, so agents you run elsewhere can work with its items.",
       },
       {
-        scene: "administer",
+        view: "history",
         title: "One edition",
         body: "Lictory has one edition, with reviews, OpenID Connect sign-in and audit history. Plane says its Commercial Edition adds workflows, approvals, SSO and audit trails to the open-source one.",
       },
@@ -550,6 +600,16 @@ export const comparisons: readonly Comparison[] = [
     summary: "A full project management suite, or a tool for software teams.",
     intro:
       "OpenProject is a full project management suite. Lictory is for software teams: approve a specification, then have people and coding agents build it.",
+    replaces: {
+      work: {
+        from: "OpenProject’s work packages",
+        does: ["Agile boards and backlog", "Sprints"],
+      },
+      spaces: {
+        from: "OpenProject’s wiki",
+        does: ["Pages people and agents write"],
+      },
+    },
     choose: {
       lictory: [
         "A software team must agree on the exact text before work starts.",
@@ -617,17 +677,17 @@ export const comparisons: readonly Comparison[] = [
     documented: true,
     differences: [
       {
-        scene: "write",
+        view: "diff",
         title: "Every change is a version",
         body: "In Lictory each change to a specification is a numbered revision you can compare. OpenProject’s documents can be edited together, but its documentation says they have no versions.",
       },
       {
-        scene: "gate",
+        view: "approval",
         title: "Reviews decide what is ready",
         body: "People approve one revision. A blocking discussion keeps it from being ready until someone resolves it. OpenProject lists approval workflows and inline comments on its roadmap.",
       },
       {
-        scene: "crew",
+        view: "agent",
         title: "Agents build the item",
         body: "One agent or a crew works on machines you connect, and a person reviews the pull request. We did not compare agents you connect to OpenProject through its API.",
       },
@@ -665,6 +725,13 @@ export const comparisons: readonly Comparison[] = [
       "Simple Scrum and Kanban, with or without specifications and agents.",
     intro:
       "Taiga is a simple Scrum and Kanban tool. Lictory has the same boards and sprints, and adds reviewed specifications and coding agents.",
+    replaces: {
+      work: {
+        from: "Taiga’s stories",
+        does: ["Epics and subtasks", "Kanban, backlog and sprints"],
+      },
+      spaces: { from: "Taiga’s wiki", does: ["Pages people and agents write"] },
+    },
     choose: {
       lictory: [
         "Product, engineering and QA must agree on the exact text of a story.",
@@ -727,17 +794,17 @@ export const comparisons: readonly Comparison[] = [
     documented: true,
     differences: [
       {
-        scene: "write",
+        view: "diff",
         title: "The story is a reviewed text",
         body: "In Taiga a requirement is the description of a story, with comments and wiki pages. In Lictory it is a specification with revisions, and people discuss the exact sentence.",
       },
       {
-        scene: "gate",
+        view: "approval",
         title: "Ready is a check",
         body: "An item is ready when its specification is written, no blocking discussion is open and the required reviews approved the current revision.",
       },
       {
-        scene: "crew",
+        view: "agent",
         title: "Agents build the item",
         body: "One agent or a crew works on machines you connect, and a person reviews the pull request. We did not compare agents you connect to Taiga through its API.",
       },
@@ -767,6 +834,34 @@ export const comparisons: readonly Comparison[] = [
 
 export function comparison(slug: string) {
   return comparisons.find((item) => item.slug === slug);
+}
+
+const parts = {
+  work: {
+    name: "Work",
+    does: ["Specifications, boards, sprints"],
+    instead: "your tracker",
+  },
+  spaces: {
+    name: "Spaces",
+    does: ["Shared pages, reviewed like code"],
+    instead: "Confluence or Notion",
+  },
+  channels: {
+    name: "Channels",
+    does: ["Team chat, with agents in it"],
+    instead: "Slack or Google Chat",
+  },
+} as const satisfies Record<ReplacingPart, unknown>;
+
+/**
+ * The parts of Lictory below the Factory, first the ones that take the place
+ * of the product (`from`).
+ */
+export function replacements(item: Comparison) {
+  return (Object.keys(parts) as ReplacingPart[])
+    .map((part) => ({ part, from: "", ...parts[part], ...item.replaces[part] }))
+    .sort((a, b) => Number(!a.from) - Number(!b.from));
 }
 
 /** The rows where the two differ, and the ones where both answer yes. */

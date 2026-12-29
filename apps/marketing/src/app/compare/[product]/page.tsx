@@ -1,20 +1,22 @@
 import { notFound } from "next/navigation";
 
 import { JsonLd } from "@lictory/marketing/components/json-ld";
+import { CompareHero } from "@lictory/marketing/components/marketing/compare-hero";
 import {
   CapabilityValue,
   Sources,
 } from "@lictory/marketing/components/marketing/comparison-parts";
 import {
   Answers,
-  Breadcrumbs,
   LinkList,
   MarketingPage,
-  PageHeading,
   PageSection,
-  TryLictory,
   Updated,
 } from "@lictory/marketing/components/marketing/page";
+import {
+  ProductView,
+  Tick,
+} from "@lictory/marketing/components/marketing/views";
 import {
   capabilityCell,
   capabilityNote,
@@ -30,7 +32,6 @@ import {
 import { roundups } from "@lictory/marketing/content/roundups";
 import { comparisonStructuredData } from "@lictory/marketing/lib/comparison-structured-data";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
-import { Scene } from "@lictory/ui/scenes/scene";
 
 export const dynamicParams = false;
 
@@ -56,18 +57,12 @@ export default async function ComparisonPage({
     roundup.entries.some((entry) => entry.product === item.product),
   );
   return (
-    <MarketingPage page="comparison">
-      <Breadcrumbs
-        items={[
-          { name: "Lictory", href: "/" },
-          { name: "Compare", href: compareIndexPath },
-          { name: item.headline },
-        ]}
-      />
-      <PageHeading title={item.headline} lead={item.intro}>
-        <Updated date={item.updated} reviewed={comparisonReviewed(item)} />
-      </PageHeading>
-
+    <MarketingPage
+      page="comparison"
+      hero={<CompareHero item={item} />}
+      field="blue"
+      closing="Try it with one task."
+    >
       <div className="page-choose">
         <Choice name="Lictory" reasons={item.choose.lictory} />
         <Choice name={item.competitor} reasons={item.choose.competitor} />
@@ -75,15 +70,14 @@ export default async function ComparisonPage({
 
       <PageSection id="table" title="What is different">
         <Differences item={item} />
+        <Updated date={item.updated} reviewed={comparisonReviewed(item)} />
       </PageSection>
 
       <PageSection id="differences" title="Why it matters">
         <ul className="page-cards">
-          {item.differences.map(({ scene, title, body }) => (
+          {item.differences.map(({ view, title, body }) => (
             <li key={title}>
-              <div className="page-picture">
-                <Scene name={scene} field="light" />
-              </div>
+              <ProductView name={view} />
               <h3>{title}</h3>
               <p>{body}</p>
             </li>
@@ -104,7 +98,6 @@ export default async function ComparisonPage({
       </PageSection>
 
       <Answers faqs={item.faqs} />
-      <TryLictory page="comparison" />
       <Sources products={competitorProfiles(item)} />
       <nav aria-label="Keep reading">
         <LinkList
@@ -130,18 +123,18 @@ function Choice({
   name: string;
   reasons: readonly string[];
 }) {
-  const own = name === "Lictory";
   return (
     <section
       aria-label={`Choose ${name} if`}
-      className="page-field"
-      data-own={own || undefined}
+      data-own={name === "Lictory" || undefined}
     >
-      {own ? <Scene name="trio" field="light" /> : null}
       <h2>Choose {name} if</h2>
       <ul>
         {reasons.map((reason) => (
-          <li key={reason}>{reason}</li>
+          <li key={reason}>
+            <Tick />
+            {reason}
+          </li>
         ))}
       </ul>
     </section>

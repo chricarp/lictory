@@ -1,11 +1,12 @@
-import Link from "next/link";
-
+import { Dots } from "@lictory/ui/dots/dots";
+import scroll from "@lictory/ui/dots/scroll.webp";
+import scrollPhone from "@lictory/ui/dots/scroll-phone.webp";
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import {
   Breadcrumbs,
   MarketingPage,
   PageHeading,
-  TryLictory,
+  LinkList,
 } from "@lictory/marketing/components/marketing/page";
 import { guides } from "@lictory/marketing/content/guides";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
@@ -14,32 +15,31 @@ import {
   publicPageStructuredData,
   webPageId,
 } from "@lictory/marketing/lib/structured-data";
-import { Scene } from "@lictory/ui/scenes/scene";
 
 export const metadata = publicPageMetadata("/guides");
 
 export default function GuidesPage() {
   const { title, description } = publicPage("/guides");
   return (
-    <MarketingPage page="guide">
+    <MarketingPage page="guide" closing="Try it with one task.">
       <Breadcrumbs
         items={[{ name: "Lictory", href: "/" }, { name: "Guides" }]}
       />
-      <PageHeading title={title} lead={description} />
-      <ul className="page-cards page-guides">
-        {guides.map((guide) => (
-          <li key={guide.slug}>
-            <Link href={`/guides/${guide.slug}`}>
-              <div className="page-picture">
-                <Scene name={guide.scene} field="light" />
-              </div>
-              <h2>{guide.headline}</h2>
-              <p>{guide.description}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      <TryLictory page="guide" />
+      <PageHeading
+        title={title}
+        lead={description}
+        picture={
+          <Dots art={scroll} phone={scrollPhone} first className="scroll" />
+        }
+      />
+      <LinkList
+        large
+        links={guides.map((guide) => ({
+          href: `/guides/${guide.slug}`,
+          title: guide.headline,
+          description: guide.description,
+        }))}
+      />
       <JsonLd
         data={publicPageStructuredData("/guides", {
           pageType: "CollectionPage",

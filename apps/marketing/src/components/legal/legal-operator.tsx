@@ -6,7 +6,7 @@ export function LegalOperator() {
   return (
     <section
       aria-label="Website operator and privacy contact"
-      className="page-field legal-operator"
+      className="legal-operator"
     >
       <h2>Website operator and privacy contact</h2>
       <dl>

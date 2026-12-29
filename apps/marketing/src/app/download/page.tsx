@@ -2,6 +2,9 @@ import {
   latestReleaseUrl,
   repositoryReleasesUrl,
 } from "@lictory/core/release/downloads";
+import { Dots } from "@lictory/ui/dots/dots";
+import turn from "@lictory/ui/dots/turn.webp";
+import turnPhone from "@lictory/ui/dots/turn-phone.webp";
 import { DownloadHero } from "@lictory/marketing/components/download/download-hero";
 import { FileLink } from "@lictory/marketing/components/download/parts";
 import { JsonLd } from "@lictory/marketing/components/json-ld";
@@ -10,8 +13,8 @@ import {
   MarketingPage,
   PageHeading,
   PageSection,
-  TryLictory,
 } from "@lictory/marketing/components/marketing/page";
+import { DesktopWindow } from "@lictory/marketing/components/marketing/views";
 import {
   checksumFiles,
   desktopDownloads,
@@ -30,22 +33,28 @@ import {
   schemaIds,
   webPageId,
 } from "@lictory/marketing/lib/structured-data";
-import { Scene } from "@lictory/ui/scenes/scene";
 
 export const metadata = publicPageMetadata(downloadPath);
 
 export default function DownloadPage() {
   const { title, description } = publicPage(downloadPath);
   return (
-    <MarketingPage page="download">
+    <MarketingPage page="download" closing="No Lictory server yet?">
       <Breadcrumbs
         items={[{ name: "Lictory", href: "/" }, { name: "Download" }]}
       />
-      <PageHeading title={title} lead={description} />
-      <div className="page-field page-download">
+      <PageHeading
+        title={title}
+        lead={description}
+        picture={
+          <div className="page-desktop">
+            <DesktopWindow />
+            <Dots art={turn} phone={turnPhone} first />
+          </div>
+        }
+      >
         <DownloadHero />
-        <Scene name="host" title field="light" />
-      </div>
+      </PageHeading>
 
       <PageSection id="files" title="Every file">
         <div className="page-row download-files">
@@ -101,7 +110,6 @@ export default function DownloadPage() {
         </div>
       </PageSection>
 
-      <TryLictory page="download" title="No Lictory server yet?" />
       <JsonLd
         data={publicPageStructuredData(downloadPath, {
           nodes: [

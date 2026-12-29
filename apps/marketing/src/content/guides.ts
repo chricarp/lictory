@@ -1,4 +1,4 @@
-import type { SceneName } from "@lictory/ui/scenes/scene";
+import type { ViewName } from "@lictory/marketing/components/marketing/views";
 
 // Public guides (/guides/[slug]): useful to someone who never runs Lictory. A
 // short answer first, then a checklist or a table to use, one worked example
@@ -15,8 +15,8 @@ export type Guide = {
   description: string;
   /** The short answer, shown under the heading. */
   answer: string;
-  /** The guide's drawing. */
-  scene: SceneName;
+  /** The view of the product beside its heading. */
+  view: ViewName;
   /** ISO dates. Change `updated` only for material content changes. */
   published: string;
   updated: string;
@@ -33,7 +33,7 @@ export const guides: readonly Guide[] = [
       "A Definition of Ready checklist to copy, with an example of a story that looks ready and is not.",
     answer:
       "A Definition of Ready is the short list of things that must be true before a team starts building a story. Write each one so that anybody can check it without asking the author.",
-    scene: "gate",
+    view: "ready",
     published: "2026-10-15",
     updated: "2026-12-28",
     body: `## The checklist
@@ -101,7 +101,7 @@ Lictory runs these checks for you. By default a specification is ready when it h
       "Bring pull request habits to requirements: versions, comments on the sentence, suggested wording and approvals that expire when the text changes.",
     answer:
       "Give a requirement what a pull request gives code: a version, a diff, comments on the exact line, and an approval that counts for that version only. Nobody has to learn Git.",
-    scene: "talk",
+    view: "question",
     published: "2026-10-15",
     updated: "2026-12-28",
     body: `## The habits that carry over
@@ -173,7 +173,7 @@ This is how a specification works in Lictory. Every change is a revision with a 
       "How to write testable acceptance criteria, with before and after examples and a checklist for the cases people forget.",
     answer:
       "Acceptance criteria say what must be true when the work is done. A good one describes something you can see, names a number or a state, and can be answered with pass or fail.",
-    scene: "write",
+    view: "diff",
     published: "2026-10-15",
     updated: "2026-12-28",
     body: `## Fix a weak criterion
@@ -246,7 +246,7 @@ A project can require an “Acceptance criteria” section before an item counts
       "How to run backlog refinement in writing: a one-week rhythm to copy, rules that keep it moving, and when a meeting is still better.",
     answer:
       "Send the draft before anyone talks. People read it when they have time, ask questions on the text, and meet only about what two of them could not settle in writing.",
-    scene: "plan",
+    view: "approval",
     published: "2026-10-15",
     updated: "2026-12-28",
     body: `## A week to copy
@@ -310,7 +310,7 @@ Lictory is made for this. Reviewers get a request, put discussions on the text a
       "A checklist for running coding agents such as Claude Code or Codex on machines your team controls: isolation, credentials, limits and proof of done.",
     answer:
       "Give each attempt its own container, keep your Git and model keys outside it, name a person who answers for every agent, and let checks decide when the work is done.",
-    scene: "machine",
+    view: "agent",
     published: "2026-11-24",
     updated: "2026-12-28",
     body: `Most teams start on one developer’s laptop, with that developer’s keys. That stops working when several agents run at once on shared work. Then a build server, a small cloud server or a spare Mac mini does the job better.

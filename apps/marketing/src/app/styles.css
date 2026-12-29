@@ -261,10 +261,13 @@
     width: 16px;
     height: 16px;
   }
-  .site-nav a:hover,
-  .site-header-end > a:not(.btn):hover,
-  .site-nav a[aria-current] {
+  .site-header:not([data-field])
+    :is(.site-nav, .site-header-end)
+    > a:not(.btn):is(:hover, [aria-current]) {
     color: var(--site-blue);
+  }
+  .site-header[data-field="blue"] a:not(.btn):hover {
+    opacity: 0.8;
   }
 
   /* The phone's menu */
@@ -298,6 +301,7 @@
     padding: 8px 20px;
     border-radius: 15px;
     background: var(--site-paper);
+    color: var(--site-text);
     box-shadow:
       var(--site-shadow),
       0 0 0 100vmax rgb(12 14 22 / 0.14);
@@ -324,6 +328,9 @@
   }
   .mobile-nav > nav a + a {
     border-top: 1px solid var(--site-rule);
+  }
+  .mobile-nav > nav :focus-visible {
+    outline-color: var(--site-focus);
   }
   .mobile-nav > nav a[aria-current] {
     color: var(--site-blue);
@@ -398,6 +405,11 @@
   }
   .site-footer[data-field="blue"] :is(li a, button):hover {
     color: var(--site-on-blue);
+  }
+
+  /* Pictures may reach over the edge of the window. */
+  .site-main {
+    overflow-x: clip;
   }
 
   /* The page that does not exist. */

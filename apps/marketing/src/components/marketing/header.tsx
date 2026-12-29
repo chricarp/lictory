@@ -27,13 +27,20 @@ const repositoryLink: NavLink = { label: repositoryLabel, href: repositoryUrl };
 export function MarketingHeader({
   page,
   overlay = false,
+  field,
 }: {
   /** Which page it is on, also reported with its calls to action. */
   page: CtaPageType;
   overlay?: boolean;
+  /** On cobalt: white. */
+  field?: "blue";
 }) {
   return (
-    <header className="site-header" data-overlay={overlay || undefined}>
+    <header
+      className="site-header"
+      data-overlay={overlay || undefined}
+      data-field={field}
+    >
       <a className="skip-link" href="#main-content">
         Skip to content
       </a>

@@ -1,3 +1,6 @@
+import { Dots } from "@lictory/ui/dots/dots";
+import palm from "@lictory/ui/dots/palm.webp";
+import palmPhone from "@lictory/ui/dots/palm-phone.webp";
 import { agentPrompt } from "@lictory/marketing/components/landing/content";
 import { JsonLd } from "@lictory/marketing/components/json-ld";
 import { CopyButton } from "@lictory/marketing/components/marketing/copy-button";
@@ -12,7 +15,6 @@ import { docsUrl, repositoryUrl } from "@lictory/marketing/lib/get-started";
 import { publicPageMetadata } from "@lictory/marketing/lib/public-metadata";
 import { publicPage } from "@lictory/marketing/lib/site";
 import { publicPageStructuredData } from "@lictory/marketing/lib/structured-data";
-import { Scene } from "@lictory/ui/scenes/scene";
 
 // For people: the prompt, and what will happen. The agent reads the playbook,
 // /agents.md (skills/lictory/references/adopt.md): keep the steps true to it.
@@ -44,14 +46,19 @@ export default function AgentsPage() {
       <Breadcrumbs
         items={[{ name: "Lictory", href: "/" }, { name: "For agents" }]}
       />
-      <PageHeading title={title} lead={description} />
-      <div className="page-field page-prompt">
-        <div>
-          <p id="agent-prompt">{agentPrompt}</p>
-          <CopyButton source="agent-prompt">Copy prompt</CopyButton>
-        </div>
-        <Scene name="agent-setup" title field="light" />
-      </div>
+      <PageHeading
+        title={title}
+        lead={description}
+        picture={
+          <div className="page-prompt">
+            <div className="product-view">
+              <p id="agent-prompt">{agentPrompt}</p>
+              <CopyButton source="agent-prompt">Copy prompt</CopyButton>
+            </div>
+            <Dots art={palm} phone={palmPhone} first />
+          </div>
+        }
+      />
 
       <section aria-label="What happens" className="page-section">
         <ol className="page-row">
