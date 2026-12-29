@@ -20,10 +20,10 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const specialGothic = localFont({
-  src: "../../../../packages/ui/src/fonts/special-gothic-latin-wght.woff2",
-  weight: "400 700",
-  variable: "--font-special-gothic",
+const hanken = localFont({
+  src: "../../../../packages/ui/src/fonts/hanken-grotesk-latin-wght.woff2",
+  weight: "100 900",
+  variable: "--font-hanken",
 });
 
 export const metadata: Metadata = {
@@ -41,7 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${specialGothic.variable} antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${hanken.variable} antialiased`}
     >
       <body className="flex min-h-screen flex-col">
         <a className="docs-skip" href="#nd-page">

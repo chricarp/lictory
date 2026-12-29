@@ -6,6 +6,7 @@
 @layer ui-sdk;
 @import "tailwindcss";
 @import "../../../../packages/ui/src/sites.css";
+@import "../../../../packages/ui/src/scenes/scenes.css";
 
 /* Tailwind only detects classes below this app: scan what it shares. */
 @source "../../../../packages/ui/src/consent";
@@ -73,7 +74,7 @@
     border-radius: 4px;
   }
   /* Blue on orange is hard to see; ink is not. */
-  :is(.hero, .home-end, [data-field="orange"], [data-overlay]) :focus-visible {
+  :is(.hero, .home-end, [data-field="blue"], [data-overlay]) :focus-visible {
     outline-color: var(--site-ink);
   }
 }
@@ -307,10 +308,10 @@
     color: var(--site-ink);
     text-decoration: underline;
   }
-  .site-footer[data-field="orange"] {
-    background: var(--site-orange);
+  .site-footer[data-field="blue"] {
+    background: var(--site-blue);
   }
-  .site-footer[data-field="orange"] :is(a, button) {
+  .site-footer[data-field="blue"] :is(a, button) {
     color: var(--site-ink);
   }
 

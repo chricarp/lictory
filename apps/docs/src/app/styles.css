@@ -3,6 +3,7 @@
    Of Fumadocs' own styles only the layout this site uses is loaded. */
 @import "../../../../packages/ui/src/styles.css";
 @import "../../../../packages/ui/src/sites.css";
+@import "../../../../packages/ui/src/scenes/scenes.css";
 @import "fumadocs-ui/css/shadcn.css";
 @import "fumadocs-ui/css/lib/base.css";
 @import "fumadocs-ui/css/lib/shiki.css";
@@ -120,7 +121,7 @@ body {
   width: 0.1875rem;
   height: 1rem;
   border-radius: 1rem;
-  background: var(--site-orange);
+  background: var(--site-blue);
   translate: 0 -50%;
 }
 .docs-nav-section h2 button {
@@ -912,7 +913,7 @@ html:not(.dark) .docs-picture[data-pair] > :nth-child(2),
   display: flex;
   height: 28rem;
   overflow: hidden;
-  background: var(--site-orange);
+  background: var(--site-blue);
   color: var(--site-ink);
 }
 .docs-banner-text {

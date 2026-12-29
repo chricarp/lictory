@@ -20,7 +20,7 @@
 .hero {
   position: relative;
   overflow: hidden;
-  background: var(--site-orange);
+  background: var(--site-blue);
 }
 .hero-words {
   position: relative;
@@ -443,7 +443,7 @@
 .home-end {
   margin-top: var(--gap);
   overflow: hidden;
-  background: var(--site-orange);
+  background: var(--site-blue);
 }
 .home-end > .site-width {
   display: grid;
@@ -618,7 +618,7 @@
 .mock-card blockquote {
   margin: 0 14px 4px;
   padding: 5px 10px;
-  border-left: 2px solid var(--site-orange);
+  border-left: 2px solid var(--site-blue);
   border-radius: 0 6px 6px 0;
   background: #fdf0e9;
   font-size: 13.5px;
@@ -715,7 +715,7 @@
 }
 .mock mark {
   padding-block: 1px;
-  border-bottom: 2px solid var(--site-orange);
+  border-bottom: 2px solid var(--site-blue);
   background: #ffe0cf;
   color: inherit;
 }

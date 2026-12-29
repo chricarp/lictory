@@ -24,10 +24,10 @@ const geistMono = Geist_Mono({
 });
 
 /** Headings (packages/ui/src/sites.css). */
-const specialGothic = localFont({
-  src: "../../../../packages/ui/src/fonts/special-gothic-latin-wght.woff2",
-  weight: "400 700",
-  variable: "--font-special-gothic",
+const hanken = localFont({
+  src: "../../../../packages/ui/src/fonts/hanken-grotesk-latin-wght.woff2",
+  weight: "100 900",
+  variable: "--font-hanken",
   adjustFontFallback: "Arial",
 });
 
@@ -54,7 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${specialGothic.variable}`}
+      className={`${geistSans.variable} ${geistMono.variable} ${hanken.variable}`}
     >
       <body>
         <SiteConsent privacyHref="/privacy" site="marketing" />

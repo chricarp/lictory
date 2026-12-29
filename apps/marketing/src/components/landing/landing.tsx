@@ -61,7 +61,7 @@ export function Landing() {
         <Answers />
         <End />
       </main>
-      <MarketingFooter field="orange" />
+      <MarketingFooter field="blue" />
       <StructuredData />
     </>
   );

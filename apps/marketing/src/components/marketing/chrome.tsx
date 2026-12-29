@@ -32,7 +32,7 @@ function Column({
 }
 
 /** The footer of every page; the home page ends on its orange field. */
-export function MarketingFooter({ field }: { field?: "orange" }) {
+export function MarketingFooter({ field }: { field?: "blue" }) {
   return (
     <footer className="site-footer" data-field={field}>
       <div className="site-width">

@@ -316,7 +316,7 @@ ol.page-row h2::before {
   background: var(--site-ink);
 }
 .page-choose [data-own] li::before {
-  background: var(--site-orange);
+  background: var(--site-blue);
 }
 
 /* Several tools */
@@ -390,7 +390,7 @@ ol.page-row h2::before {
 }
 .page-timeline li:last-child::after {
   border-radius: 5px;
-  background: var(--site-orange);
+  background: var(--site-blue);
 }
 .page-timeline time {
   font: 600 clamp(21px, 1.8vw, 26px)/1.1 var(--site-display);
@@ -532,13 +532,13 @@ ol.page-row h2::before {
 }
 .prose blockquote {
   padding: 18px 22px;
-  border-left: 4px solid var(--site-orange);
+  border-left: 4px solid var(--site-blue);
   border-radius: 0 14px 14px 0;
   background: #fdf0e9;
 }
 .prose a {
   text-decoration: underline;
-  text-decoration-color: var(--site-orange);
+  text-decoration-color: var(--site-blue);
   text-decoration-thickness: 1.5px;
 }
 .prose a:hover {
@@ -638,7 +638,7 @@ ol.page-row h2::before {
   margin-top: var(--gap);
   padding: clamp(28px, 5vw, 72px);
   border-radius: 28px;
-  background: var(--site-orange);
+  background: var(--site-blue);
   color: var(--site-ink);
 }
 .page-next h2 {

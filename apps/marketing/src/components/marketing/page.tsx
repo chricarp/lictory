@@ -314,7 +314,7 @@ export function TryLictory({
   title?: string;
 }) {
   return (
-    <aside className="page-next" data-field="orange">
+    <aside className="page-next" data-field="blue">
       <div>
         <h2 className="site-display">{title}</h2>
         <div className="site-actions">
