@@ -30,17 +30,48 @@ The UI uses Geist and Geist Mono through `@fontsource-variable/geist` and
 the [Geist](LICENSES/geist.txt) and [Geist Mono](LICENSES/geist-mono.txt) notices
 when distributing the font files; keep the reserved font-name terms intact.
 
-The websites set their headings in
-[Special Gothic](https://github.com/AlistairMcCready/Special-Gothic), under the
-SIL Open Font License 1.1. The Latin subset (from `@fontsource-variable/special-gothic`
-6.0.0) is `packages/ui/src/fonts/special-gothic-latin-wght.woff2`, and its 600
-weight, for social cards, `special-gothic-latin-600.woff`; preserve the
-[notice](LICENSES/special-gothic.txt).
+The websites are set in
+[Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), under the SIL
+Open Font License 1.1. The Latin subset (from
+`@fontsource-variable/hanken-grotesk`) is
+`packages/ui/src/fonts/hanken-grotesk-latin-wght.woff2`, and its 600 weight, for
+social cards, `hanken-grotesk-latin-600.woff` (from `@fontsource/hanken-grotesk`
+5.2.8); preserve the [notice](LICENSES/hanken-grotesk.txt).
 
 Lucide React supplies icons and contains ISC and Feather-derived MIT notices.
 The complete installed notice is retained in [LICENSES/lucide.txt](LICENSES/lucide.txt).
 Other bundled dependencies also have notice obligations: generate a report for
 the exact installed build rather than assuming this short inventory is exhaustive.
+
+## Pictures on the websites
+
+The dot pictures in `packages/ui/src/dots`, and their copies for social cards in
+`apps/marketing/src/lib/card-art`, are drawn by our own code from two kinds of
+source.
+
+Photographs of The Metropolitan Museum of Art, Open Access, under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/). It asks for no
+credit; the list is here so that the sources can be found again.
+
+| Picture                      | Work                                                                             | Reference                    |
+| ---------------------------- | -------------------------------------------------------------------------------- | ---------------------------- |
+| Every other hand and arm     | Auguste Rodin, studies of hands                                                  | Files DP368639, DP-12973-001 |
+|                              | Auguste Rodin, _Meditation_                                                      | File 217679                  |
+| `clasp`                      | Harriet Goodhue Hosmer, _Clasped Hands of Robert and Elizabeth Barrett Browning_ | Object 11156                 |
+| `scroll`                     | _Marble left hand holding a scroll_                                              | Object 251036                |
+| `scale`                      | Henry N. Hooper and Company, _Balance scale_                                     | Object 629597                |
+| `docs-agent`, `docs-factory` | _Left-Hand Duelling Gauntlet_                                                    | File DP-12881-034            |
+| `docs-start`                 | _Surveyor's Compass_                                                             | File 238384                  |
+| `docs-inbox`                 | _Church Bell_                                                                    | File 223720                  |
+| `docs-people`                | _Palace key_                                                                     | File 12104                   |
+| `docs-search`                | _Magnifying Glass_                                                               | File 255262                  |
+
+Files are named as on Wikimedia Commons; objects are numbers of the museum's
+collection.
+
+Four photographs made with an image generator: `grip`, `place`, `server` and
+`book`. `docs-book-dark`, `docs-spaces`, `docs-host` and `docs-code` are drawn
+from the last two. The `river` pictures have no source: code draws them.
 
 ## Dependency and artifact review
 

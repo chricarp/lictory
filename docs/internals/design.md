@@ -93,23 +93,23 @@ primary actions and accents; see [organization branding](./branding.md).
 
 ## The public website
 
-lictory.com and docs.lictory.com have their own look: large type, one flat
-orange, and small isometric people and agents at work. Its colors and heading
-type are in `packages/ui/src/sites.css`; the marketing site's header, buttons,
-footer and text pages are in `apps/marketing/src/app/styles.css`.
+lictory.com and docs.lictory.com have their own look: large type, one cobalt and
+pictures made of dots. Colors, the heading style and the fonts are in
+`packages/ui/src/sites.css`; the marketing site's header, buttons, footer and
+product views are in `apps/marketing/src/app/styles.css`.
 
-- **Orange is a field, never an accent on text.** Text on it is ink: white on
-  this orange has too little contrast. The home page is orange where it starts
-  and where it ends. Pages of text are white.
-- **Headings** are Special Gothic 600, set tight. Everything else is Geist.
-- **Scenes** (`packages/ui/src/scenes`, `<Scene name="…" />`) are drawn in code
-  on one 2:1 grid and rendered on the server. People are round, agents are
-  square, work moves on a line, and a black gate is a person's decision. A scene
-  shows something the product does; it is not decoration for an empty corner.
-- **Product pictures** are the application's own window with one example, PAY-2,
-  from plan to merge. They show what the application shows.
-- **Motion** is the line in the first picture: one step, then a pause. It has a
-  pause button and stands still under reduced motion.
+- **One color.** Cobalt is links, the main button and whole fields with white on
+  them. The rest is ink on a pale ground.
+- **Type** is Hanken Grotesk, headings large and tight. Views of the product
+  keep Geist, as in the app.
+- **Pictures** (`packages/ui/src/dots`, `<Dots art phone />`) are real things
+  redrawn in dots: a hand, a scale, a server. A phone has its own drawing, with
+  dots the right size. A picture says something about the page. Sources are in
+  `THIRD_PARTY_NOTICES.md`.
+- **Product views** are simplified from the application, on white paper with a
+  soft shadow. People, agents and work in them are made up, and no model is
+  named beside output.
+- **Motion** stands still under reduced motion, and a page is complete without it.
 - **One look in both themes.** The website is light whatever the system says;
   the documentation follows the reader's theme.
 
