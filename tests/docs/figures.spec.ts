@@ -69,8 +69,7 @@ test("a picture reserves its space and opens larger from the keyboard", async ({
   expect((await large.boundingBox())!.width).toBeGreaterThan(
     inline.width * 1.5,
   );
-  const left = () =>
-    enlarged.getByRole("group").evaluate((pane) => pane.scrollLeft);
+  const left = () => enlarged.evaluate((dialog) => dialog.scrollLeft);
   const start = await left();
   await page.keyboard.press("ArrowLeft");
   await expect.poll(left).toBeLessThan(start);
