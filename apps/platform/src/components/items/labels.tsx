@@ -15,6 +15,7 @@ import { labelColors, type LabelColor } from "@lictory/core/contracts/protocol";
 import { Popover, Picker } from "@lictory/ui/popover";
 import { Button } from "@lictory/ui/button";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr, msg, type Message } from "@lictory/core/i18n/text";
 
 export function LabelChip({
   label,
@@ -36,7 +37,7 @@ export function LabelChip({
       {onRemove && (
         <button
           type="button"
-          aria-label={`Remove label ${label.name}`}
+          aria-label={tr("Remove label {name}", { name: label.name })}
           onClick={onRemove}
           className="ml-0.5 opacity-60 hover:opacity-100"
         >
@@ -64,6 +65,17 @@ export function ColorDot({
     />
   );
 }
+
+const colorNames: Record<LabelColor, Message> = {
+  gray: msg("gray"),
+  blue: msg("blue"),
+  green: msg("green"),
+  amber: msg("amber"),
+  red: msg("red"),
+  purple: msg("purple"),
+  pink: msg("pink"),
+  teal: msg("teal"),
+};
 
 // Multi-select label picker with inline creation for the current project.
 export function LabelPicker({
@@ -120,7 +132,9 @@ export function LabelPicker({
             // The name contains what the button shows (WCAG 2.5.3).
             aria-label={
               compact
-                ? `Labels${selected.length ? `, ${selected.length}` : ""}`
+                ? selected.length
+                  ? tr("Labels, {count}", { count: selected.length })
+                  : tr("Labels")
                 : undefined
             }
             className={cn(
@@ -131,8 +145,8 @@ export function LabelPicker({
             <Tag className="size-3.5" aria-hidden />
             {!compact && (
               <>
-                <span className="sr-only">Labels: </span>
-                {selected.length ? "Edit" : "Add label"}
+                <span className="sr-only">{tr("Labels:")} </span>
+                {selected.length ? tr("Edit") : tr("Add label")}
               </>
             )}
             {compact && selected.length > 0 && (
@@ -153,13 +167,13 @@ export function LabelPicker({
               autoFocus
               value={name}
               onValueChange={setName}
-              placeholder="Label name"
-              aria-label="Label name"
+              placeholder={tr("Label name")}
+              aria-label={tr("Label name")}
               className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-primary/60 touch:text-base"
             />
             <RadioGroup<LabelColor>
               className="flex flex-row flex-wrap gap-1"
-              aria-label="Color"
+              aria-label={tr("Color")}
               value={color}
               onValueChange={(next) => {
                 if (next) setColor(next);
@@ -169,7 +183,7 @@ export function LabelPicker({
                 <Radio
                   key={c}
                   value={c}
-                  aria-label={c}
+                  aria-label={tr(colorNames[c])}
                   className="grid size-6 place-items-center rounded-md hover:bg-muted data-checked:ring-2 data-checked:ring-ring/60"
                 >
                   <ColorDot color={c} />
@@ -183,17 +197,17 @@ export function LabelPicker({
                 variant="ghost"
                 onClick={() => setCreating(false)}
               >
-                Back
+                {tr("Back")}
               </Button>
               <Button type="submit" size="sm" disabled={!name.trim()}>
-                Create label
+                {tr("Create label")}
               </Button>
             </div>
           </form>
         ) : (
           <Picker
             multiple
-            title="Labels"
+            title={tr("Labels")}
             options={available.map((l) => ({
               value: l.id,
               label: l.name,
@@ -201,10 +215,11 @@ export function LabelPicker({
             }))}
             value={labelIds}
             onSelect={toggle}
-            emptyText="No labels"
+            emptyText={tr("No labels")}
             footer={
               <DropdownItem type="button" onClick={() => setCreating(true)}>
-                <Plus className="size-3.5 text-muted-foreground" /> New label
+                <Plus className="size-3.5 text-muted-foreground" />{" "}
+                {tr("New label")}
               </DropdownItem>
             }
           />
@@ -264,7 +279,7 @@ export function MilestonePicker({
           {/* The name is what the button shows (WCAG 2.5.3). */}
           {current ? (
             <span className="truncate">
-              <span className="sr-only">Milestone: </span>
+              <span className="sr-only">{tr("Milestone:")} </span>
               {current.name}
               {current.targetDate && (
                 <span className="text-muted-foreground">
@@ -274,7 +289,7 @@ export function MilestonePicker({
               )}
             </span>
           ) : (
-            <span className="text-muted-foreground">No milestone</span>
+            <span className="text-muted-foreground">{tr("No milestone")}</span>
           )}
         </button>
       )}
@@ -291,15 +306,15 @@ export function MilestonePicker({
             autoFocus
             value={name}
             onValueChange={setName}
-            placeholder="Milestone name"
-            aria-label="Milestone name"
+            placeholder={tr("Milestone name")}
+            aria-label={tr("Milestone name")}
             className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-primary/60 touch:text-base"
           />
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            aria-label="Target date"
+            aria-label={tr("Target date")}
             className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-primary/60 touch:text-base"
           />
           <div className="flex justify-end gap-1">
@@ -309,24 +324,24 @@ export function MilestonePicker({
               variant="ghost"
               onClick={() => setCreating(false)}
             >
-              Back
+              {tr("Back")}
             </Button>
             <Button type="submit" size="sm" disabled={!name.trim()}>
-              Create milestone
+              {tr("Create milestone")}
             </Button>
           </div>
         </form>
       ) : (
         <Picker
-          title="Milestone"
+          title={tr("Milestone")}
           options={[
-            { value: "none", label: "No milestone" },
+            { value: "none", label: tr("No milestone") },
             ...available.map((m) => ({
               value: m.id,
               label: m.name,
               hint: m.targetDate
                 ? formatDate(m.targetDate)
-                : milestoneStatusMeta[m.status],
+                : tr(milestoneStatusMeta[m.status]),
               icon: <Flag className="size-3.5" />,
             })),
           ]}
@@ -334,7 +349,8 @@ export function MilestonePicker({
           onSelect={(v) => onChange(v === "none" ? null : v)}
           footer={
             <DropdownItem type="button" onClick={() => setCreating(true)}>
-              <Plus className="size-3.5 text-muted-foreground" /> New milestone
+              <Plus className="size-3.5 text-muted-foreground" />{" "}
+              {tr("New milestone")}
             </DropdownItem>
           }
         />
@@ -349,7 +365,7 @@ export function MilestoneBadge({ milestone }: { milestone: Milestone }) {
       className="inline-flex h-5 items-center gap-1 rounded bg-muted px-1.5 text-[11px] whitespace-nowrap text-muted-foreground"
       title={
         milestone.targetDate
-          ? `Target ${formatDate(milestone.targetDate)}`
+          ? tr("Target {date}", { date: formatDate(milestone.targetDate) })
           : undefined
       }
     >

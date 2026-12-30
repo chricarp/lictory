@@ -4,6 +4,7 @@ import { Toaster } from "@lictory/ui/toast";
 import { LoadingState } from "@lictory/ui/spinner";
 import { publicConfig } from "@lictory/platform/lib/public-config";
 import { ConsentRoot } from "@lictory/platform/routes/consent";
+import { tr } from "@lictory/core/i18n/text";
 
 export function RootLayout() {
   return (
@@ -25,7 +26,7 @@ export function RootLayout() {
 export function LoadingScreen() {
   return (
     <main className="min-h-dvh bg-background">
-      <LoadingState label="Loading Lictory" className="min-h-dvh" />
+      <LoadingState label={tr("Loading Lictory")} className="min-h-dvh" />
     </main>
   );
 }

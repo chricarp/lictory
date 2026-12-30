@@ -23,6 +23,8 @@ import {
   useSignInOptions,
 } from "@lictory/platform/lib/session";
 import { PageTitle } from "@lictory/platform/routes/title";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Account flows: public pages inside the auth layout. Every destination after
 // a step comes from `callbackUrl`/`next` and is limited to this app.
@@ -73,8 +75,8 @@ export function SignInPage() {
   const here = `/sign-in?callbackUrl=${encodeURIComponent(callbackURL)}`;
   return (
     <>
-      <PageTitle title="Sign in" />
-      <AuthHeading title="Sign in to Lictory" />
+      <PageTitle title={tr("Sign in")} />
+      <AuthHeading title={tr("Sign in to Lictory")} />
       <SocialButtons
         providers={providers}
         ssoName={ssoName}
@@ -91,19 +93,25 @@ export function SignInPage() {
           <AuthFooter>
             {canSignUp(signUpMode, callbackURL) ? (
               <>
-                New to Lictory?{" "}
-                <AuthLink
-                  href={`/sign-up?callbackUrl=${encodeURIComponent(callbackURL)}`}
-                >
-                  Create an account
-                </AuthLink>
+                {rich("New to Lictory? <link>Create an account</link>", {
+                  link: (text) => (
+                    <AuthLink
+                      href={`/sign-up?callbackUrl=${encodeURIComponent(callbackURL)}`}
+                    >
+                      {text}
+                    </AuthLink>
+                  ),
+                })}
               </>
             ) : (
               <>
-                No account yet? Your Lictory administrator{" "}
                 {signUpMode === "closed"
-                  ? "creates it for you."
-                  : "or an organization admin invites you."}
+                  ? tr(
+                      "No account yet? Your Lictory administrator creates it for you.",
+                    )
+                  : tr(
+                      "No account yet? Your Lictory administrator or an organization admin invites you.",
+                    )}
               </>
             )}
           </AuthFooter>
@@ -125,14 +133,16 @@ export function SignUpPage() {
     return <SignUpClosed callbackURL={callbackURL} />;
   return (
     <>
-      <PageTitle title="Create your account" />
+      <PageTitle title={tr("Create your account")} />
       <AuthHeading
-        title="Create your account"
+        title={tr("Create your account")}
         description={
           fromInvitation(callbackURL)
-            ? "Use the email address your invitation was sent to."
+            ? tr("Use the email address your invitation was sent to.")
             : signUpMode === "invite"
-              ? "Accounts here need an invitation. Use the link in your invitation email."
+              ? tr(
+                  "Accounts here need an invitation. Use the link in your invitation email.",
+                )
               : undefined
         }
       />
@@ -149,12 +159,15 @@ export function SignUpPage() {
         <SignUpForm callbackURL={callbackURL} defaultEmail={invitedEmail} />
       )}
       <AuthFooter>
-        Already have an account?{" "}
-        <AuthLink
-          href={`/sign-in?callbackUrl=${encodeURIComponent(callbackURL)}`}
-        >
-          Sign in
-        </AuthLink>
+        {rich("Already have an account? <link>Sign in</link>", {
+          link: (text) => (
+            <AuthLink
+              href={`/sign-in?callbackUrl=${encodeURIComponent(callbackURL)}`}
+            >
+              {text}
+            </AuthLink>
+          ),
+        })}
       </AuthFooter>
     </>
   );
@@ -164,19 +177,24 @@ export function SignUpPage() {
 function SignUpClosed({ callbackURL }: { callbackURL: string }) {
   return (
     <>
-      <PageTitle title="Accounts are managed by your administrator" />
+      <PageTitle title={tr("Accounts are managed by your administrator")} />
       <StateIllustration kind="inbox" />
       <AuthHeading
-        title="Ask your administrator for an account"
-        description="Once yours exists, sign in with the email address they used."
+        title={tr("Ask your administrator for an account")}
+        description={tr(
+          "Once yours exists, sign in with the email address they used.",
+        )}
       />
       <AuthFooter>
-        Already have an account?{" "}
-        <AuthLink
-          href={`/sign-in?callbackUrl=${encodeURIComponent(callbackURL)}`}
-        >
-          Sign in
-        </AuthLink>
+        {rich("Already have an account? <link>Sign in</link>", {
+          link: (text) => (
+            <AuthLink
+              href={`/sign-in?callbackUrl=${encodeURIComponent(callbackURL)}`}
+            >
+              {text}
+            </AuthLink>
+          ),
+        })}
       </AuthFooter>
     </>
   );
@@ -186,14 +204,14 @@ export function ForgotPasswordPage() {
   if (!useSignInOptions().password) return <PasswordLoginDisabled />;
   return (
     <>
-      <PageTitle title="Reset your password" />
+      <PageTitle title={tr("Reset your password")} />
       <AuthHeading
-        title="Reset your password"
-        description="We’ll email you a reset link."
+        title={tr("Reset your password")}
+        description={tr("We’ll email you a reset link.")}
       />
       <ForgotPasswordForm />
       <AuthFooter>
-        <AuthLink href="/sign-in">Back to sign in</AuthLink>
+        <AuthLink href="/sign-in">{tr("Back to sign in")}</AuthLink>
       </AuthFooter>
     </>
   );
@@ -208,33 +226,33 @@ export function ResetPasswordPage() {
   if (!token || params.get("error"))
     return (
       <>
-        <PageTitle title="Reset link expired" />
+        <PageTitle title={tr("Reset link expired")} />
         <AuthHeading
-          title="This reset link no longer works"
-          description="Reset links expire after an hour and work once."
+          title={tr("This reset link no longer works")}
+          description={tr("Reset links expire after an hour and work once.")}
         />
         <Button
           size="lg"
           className="w-full"
           render={<Link href="/forgot-password" />}
         >
-          Send a new reset link
+          {tr("Send a new reset link")}
         </Button>
         <AuthFooter>
-          <AuthLink href="/sign-in">Back to sign in</AuthLink>
+          <AuthLink href="/sign-in">{tr("Back to sign in")}</AuthLink>
         </AuthFooter>
       </>
     );
   return (
     <>
-      <PageTitle title="Choose a new password" />
+      <PageTitle title={tr("Choose a new password")} />
       <AuthHeading
-        title="Choose a new password"
-        description="At least 10 characters."
+        title={tr("Choose a new password")}
+        description={tr("At least 10 characters.")}
       />
       <ResetPasswordForm token={token} />
       <AuthFooter>
-        <AuthLink href="/sign-in">Back to sign in</AuthLink>
+        <AuthLink href="/sign-in">{tr("Back to sign in")}</AuthLink>
       </AuthFooter>
     </>
   );
@@ -243,13 +261,13 @@ export function ResetPasswordPage() {
 function PasswordLoginDisabled() {
   return (
     <>
-      <PageTitle title="Passwords are turned off" />
+      <PageTitle title={tr("Passwords are turned off")} />
       <AuthHeading
-        title="Passwords are turned off"
-        description="Sign in with your company account."
+        title={tr("Passwords are turned off")}
+        description={tr("Sign in with your company account.")}
       />
       <AuthFooter>
-        <AuthLink href="/sign-in">Back to sign in</AuthLink>
+        <AuthLink href="/sign-in">{tr("Back to sign in")}</AuthLink>
       </AuthFooter>
     </>
   );
@@ -260,7 +278,7 @@ export function VerifyEmailPage() {
   const callbackURL = useCallbackPath();
   return (
     <>
-      <PageTitle title="Verify your email" />
+      <PageTitle title={tr("Verify your email")} />
       <VerificationStatus
         callbackURL={callbackURL}
         email={params.get("email") ?? undefined}
@@ -274,14 +292,14 @@ export function VerifyEmailPage() {
 export function AuthErrorPage() {
   const message =
     oauthErrorMessage(useSearchParams().get("error"), "sign-in") ??
-    "The authentication request could not be completed.";
+    tr("The authentication request could not be completed.");
   return (
     <>
-      <PageTitle title="Sign-in interrupted" />
+      <PageTitle title={tr("Sign-in interrupted")} />
       <StateIllustration kind="recovery" />
-      <AuthHeading title="Sign-in interrupted" description={message} />
+      <AuthHeading title={tr("Sign-in interrupted")} description={message} />
       <Button size="lg" className="w-full" render={<Link href="/sign-in" />}>
-        Try again
+        {tr("Try again")}
       </Button>
     </>
   );

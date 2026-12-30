@@ -7,25 +7,28 @@ import { templateHints } from "@lictory/core/spaces/templates";
 // writes in its place is their text and does not inherit that.
 export const TemplateHint = Extension.create({
   name: "templateHint",
-  addProseMirrorPlugins: () => [
-    new Plugin({
-      appendTransaction(transactions, before, state) {
-        const { italic } = state.schema.marks;
-        const { $from } = state.selection;
-        const hint = before.selection.$from.parent.textContent;
-        if (
-          !italic ||
-          !transactions.some((tr) => tr.docChanged) ||
-          transactions.some(isChangeOrigin) ||
-          !$from.parent.isTextblock ||
-          !templateHints.has(hint) ||
-          $from.parent.textContent === hint
-        )
-          return null;
-        return state.tr
-          .removeMark($from.start(), $from.end(), italic)
-          .removeStoredMark(italic);
-      },
-    }),
-  ],
+  addProseMirrorPlugins: () => {
+    const hints = templateHints();
+    return [
+      new Plugin({
+        appendTransaction(transactions, before, state) {
+          const { italic } = state.schema.marks;
+          const { $from } = state.selection;
+          const hint = before.selection.$from.parent.textContent;
+          if (
+            !italic ||
+            !transactions.some((tr) => tr.docChanged) ||
+            transactions.some(isChangeOrigin) ||
+            !$from.parent.isTextblock ||
+            !hints.has(hint) ||
+            $from.parent.textContent === hint
+          )
+            return null;
+          return state.tr
+            .removeMark($from.start(), $from.end(), italic)
+            .removeStoredMark(italic);
+        },
+      }),
+    ];
+  },
 });

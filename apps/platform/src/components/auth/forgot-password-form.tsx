@@ -9,6 +9,7 @@ import { Button } from "@lictory/ui/button";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { track } from "@lictory/core/lib/analytics/client";
 import { formValue } from "@lictory/core/lib/utils";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function ForgotPasswordForm() {
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +28,9 @@ export function ForgotPasswordForm() {
     });
 
     if (result.error) {
-      setError(result.error.message ?? "We could not send the reset email.");
+      setError(
+        errorText(result.error, tr("We could not send the reset email.")),
+      );
       setPending(false);
       return;
     }
@@ -41,8 +44,9 @@ export function ForgotPasswordForm() {
     return (
       <div className="grid gap-4">
         <FormMessage tone="success">
-          If an account exists for that address, a password reset link is on its
-          way.
+          {tr(
+            "If an account exists for that address, a password reset link is on its way.",
+          )}
         </FormMessage>
         <Button
           size="lg"
@@ -50,7 +54,7 @@ export function ForgotPasswordForm() {
           className="w-full"
           onClick={() => setSent(false)}
         >
-          Send to another address
+          {tr("Send to another address")}
         </Button>
       </div>
     );
@@ -61,10 +65,10 @@ export function ForgotPasswordForm() {
       <FormField
         id="email"
         name="email"
-        label="Account email"
+        label={tr("Account email")}
         type="email"
         autoComplete="email"
-        placeholder="e.g. you@company.com"
+        placeholder={tr("e.g. you@company.com")}
         required
         autoFocus
       />
@@ -75,7 +79,7 @@ export function ForgotPasswordForm() {
         className="mt-1 w-full"
         disabled={pending}
       >
-        {pending ? "Sending link…" : "Send reset link"}
+        {pending ? tr("Sending link…") : tr("Send reset link")}
       </Button>
     </ValidatedForm>
   );

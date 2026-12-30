@@ -8,6 +8,7 @@ import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { cn } from "@lictory/core/lib/utils";
 import { docsUrl, type DocsPage } from "@lictory/core/lib/docs-links";
 import { Heading, HeadingScope } from "@lictory/ui/heading";
+import { tr } from "@lictory/core/i18n/text";
 
 // Shared surfaces for settings pages. A group names a context ("Workspace",
 // "People & access"); a section is one card inside it with a stable anchor id
@@ -236,7 +237,7 @@ export function ReadOnlyNotice({ children }: { children: ReactNode }) {
 // a new tab, so the settings being read stay where they are.
 export function LearnMore({
   page,
-  children = "Learn more",
+  children,
 }: {
   page: DocsPage;
   children?: string;
@@ -248,8 +249,8 @@ export function LearnMore({
       rel="noreferrer"
       className="font-medium whitespace-nowrap text-foreground underline decoration-foreground/30 underline-offset-2 hover:decoration-foreground"
     >
-      {children}
-      <span className="sr-only"> (opens in a new tab)</span>
+      {children ?? tr("Learn more")}{" "}
+      <span className="sr-only"> {tr("(opens in a new tab)")}</span>
     </a>
   );
 }

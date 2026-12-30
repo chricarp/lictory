@@ -26,6 +26,7 @@ import {
   type AnyCapability,
 } from "@lictory/core/capabilities/core";
 import { searchProductKnowledge } from "@lictory/core/capabilities/product-knowledge";
+import { tr } from "@lictory/core/i18n/text";
 
 // Proposal intake: rough material in, proposed proposals out. It reads and
 // analyses; it never creates work. A person chooses which drafts become
@@ -98,11 +99,17 @@ const draftProposals = defineCapability({
       (p) => p.id === input.projectId && !p.archivedAt,
     );
     if (!project)
-      throw new CapabilityError("not_found", "This project is unavailable.");
+      throw new CapabilityError(
+        "not_found",
+        tr("This project is unavailable."),
+      );
     if (!capabilitiesOf(roster, userId, project.id).editSpecifications)
       throw new CapabilityError(
         "forbidden",
-        `Your disciplines in ${project.key} cannot create proposals. Ask a project administrator for a discipline that edits specifications.`,
+        tr(
+          "Your disciplines in {projectKey} cannot create proposals. Ask a project administrator for a discipline that edits specifications.",
+          { projectKey: project.key },
+        ),
       );
     // Nothing is converted or read while the organization has no usable model.
     await requireWorkModel(ctx.db, input.organizationId);
@@ -121,7 +128,7 @@ const draftProposals = defineCapability({
       } else material.push({ label: item.label, text: item.text ?? "" });
     const { sources, truncated } = boundSources(material);
     if (!sources.length)
-      throw new CapabilityError("validation", "The material is empty.");
+      throw new CapabilityError("validation", tr("The material is empty."));
 
     const [found, composed] = await Promise.all([
       searchProductKnowledge.run(ctx, {

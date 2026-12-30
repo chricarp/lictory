@@ -1,4 +1,5 @@
 import type { SessionEventRow } from "@lictory/core/factory/entities";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where a session's work stands, read from its event log: the last step
 // that says what the agent did (a command, a tool, a file change, an
@@ -61,13 +62,21 @@ function stepOf(event: SessionEventRow): SessionStep | null {
         kind: "files",
         text:
           paths.length === 1
-            ? `Changed ${paths[0]}`
-            : `Changed ${paths[0]} and ${paths.length - 1} more`,
+            ? tr("Changed {path}", { path: paths[0]! })
+            : tr(
+                {
+                  one: "Changed {path} and {count} more",
+                  other: "Changed {path} and {count} more",
+                },
+                { path: paths[0]!, count: paths.length - 1 },
+              ),
       };
     }
     case "approval_request": {
       const text = firstLine(str(data.title));
-      return text ? { kind: "approval", text: `Asked: ${text}` } : null;
+      return text
+        ? { kind: "approval", text: tr("Asked: {text}", { text }) }
+        : null;
     }
     default:
       return null;
@@ -109,9 +118,13 @@ export function sessionProgress(
 
 // "1 file changed", "3+ files changed" when the window may miss some.
 export function filesChangedLabel(progress: SessionProgress) {
-  const n = progress.files.length;
-  const count = `${n}${progress.partial ? "+" : ""}`;
-  return `${count} ${n === 1 && !progress.partial ? "file" : "files"} changed`;
+  const count = progress.files.length;
+  return progress.partial
+    ? tr("{count}+ files changed", { count })
+    : tr(
+        { one: "{count} file changed", other: "{count} files changed" },
+        { count },
+      );
 }
 
 // The exact action an approval request asks for, from the request's own

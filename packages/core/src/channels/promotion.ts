@@ -21,6 +21,7 @@ import {
 } from "@lictory/core/channels/access";
 import { appendSystemMessage } from "@lictory/core/channels/writer";
 import type { ChannelPromotionKind } from "@lictory/core/channels/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 // Promotion (docs/internals/channels.md#promotion): what matters in a
 // conversation becomes a durable object instead of scrollback. Each kind is
@@ -127,11 +128,11 @@ export async function promoteMessage(
         ),
       );
     if (!message)
-      throw new DomainError("not_found", "This message is unavailable.");
+      throw new DomainError("not_found", tr("This message is unavailable."));
     if (message.deletedAt || message.kind !== "message")
       throw new DomainError(
         "validation",
-        "Only messages people or agents wrote can be promoted.",
+        tr("Only messages people or agents wrote can be promoted."),
       );
     const quote = await quoted(
       tx,
@@ -167,7 +168,7 @@ export async function promoteMessage(
       // The same mutation id was used outside promotion.
       throw new DomainError(
         "conflict",
-        "Mutation ID was already used for a different command.",
+        tr("Mutation ID was already used for a different command."),
       );
     }
     const decisionId = target.kind === "decision" ? ids.decisionId : null;
@@ -197,10 +198,16 @@ export async function promoteMessage(
         threadRootId: root,
         body:
           target.kind === "proposal"
-            ? `promoted this to a proposal: ${reference}`
+            ? tr("promoted this to a proposal: {reference}", { reference })
             : target.kind === "decision"
-              ? `recorded a decision on ${formatReference({ kind: "item", id: workItemId }, label)}: ${reference}`
-              : `opened a discussion on ${reference}`,
+              ? tr("recorded a decision on {item}: {reference}", {
+                  item: formatReference(
+                    { kind: "item", id: workItemId },
+                    label,
+                  ),
+                  reference,
+                })
+              : tr("opened a discussion on {reference}", { reference }),
         payload: {
           promotion: target.kind,
           promotionId,
@@ -398,7 +405,7 @@ async function commandFor(
     .orderBy(desc(s.specificationRevision.number))
     .limit(1);
   if (!revision)
-    throw new DomainError("not_found", "This work item is unavailable.");
+    throw new DomainError("not_found", tr("This work item is unavailable."));
   if (target.kind === "decision")
     return {
       workItemId: target.workItemId,
@@ -471,7 +478,9 @@ async function defaultProposalType(
   if (!chosen)
     throw new DomainError(
       "validation",
-      "This project has no work item type with a specification. Enable one in the project's settings, or name `typeId`.",
+      tr(
+        "This project has no work item type with a specification. Enable one in the project's settings, or name `typeId`.",
+      ),
     );
   return chosen.id;
 }

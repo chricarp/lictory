@@ -1,14 +1,21 @@
 // What the collaboration service and the browser editor agree on, without
 // any server dependency so the platform bundle can import it.
 
+import { msg, sourceText } from "@lictory/core/i18n/text";
+
+// A reason travels, and is compared, as its English text; whoever shows it
+// calls `trServer`.
+
 // Why the service closes a draft connection (the close reason the provider
 // reports). Short, without content; the editor shows them and, for
 // `replaced`, reopens the page's current draft.
 export const CLOSE_REASONS = {
-  signedOut: "Sign in again to edit this page.",
-  noAccess: "You do not have access to this page.",
-  revoked: "You no longer have access to this page.",
-  replaced: "This draft was closed or replaced. Reopen the page.",
+  signedOut: sourceText(msg("Sign in again to edit this page.")),
+  noAccess: sourceText(msg("You do not have access to this page.")),
+  revoked: sourceText(msg("You no longer have access to this page.")),
+  replaced: sourceText(
+    msg("This draft was closed or replaced. Reopen the page."),
+  ),
 } as const;
 
 // Why the service refused to store an editor's change (the close reason of
@@ -17,24 +24,26 @@ export const CLOSE_REASONS = {
 // change unstored until the editor offers it again, so the editor shows that
 // saving failed. Short, without content.
 export const SAVE_REFUSALS = {
-  tooLarge: "This change is too large to save at once.",
-  unreadable: "This change could not be read.",
-  cannotEdit: "You can no longer edit this page.",
-  draftGone: "This draft is no longer available.",
+  tooLarge: sourceText(msg("This change is too large to save at once.")),
+  unreadable: sourceText(msg("This change could not be read.")),
+  cannotEdit: sourceText(msg("You can no longer edit this page.")),
+  draftGone: sourceText(msg("This draft is no longer available.")),
 } as const;
 
 // The same reasons for live drafts of specifications
 // (docs/internals/specification-drafts.md), whose editors are decided by
 // disciplines and branch collaborators instead of space access.
 export const SPECIFICATION_CLOSE_REASONS = {
-  signedOut: "Sign in again to edit this specification.",
-  noAccess: "You cannot edit this specification draft.",
-  revoked: "You can no longer edit this specification draft.",
-  replaced: "This draft was closed or replaced. Reopen the editor.",
+  signedOut: sourceText(msg("Sign in again to edit this specification.")),
+  noAccess: sourceText(msg("You cannot edit this specification draft.")),
+  revoked: sourceText(msg("You can no longer edit this specification draft.")),
+  replaced: sourceText(
+    msg("This draft was closed or replaced. Reopen the editor."),
+  ),
 } as const satisfies Record<keyof typeof CLOSE_REASONS, string>;
 export const SPECIFICATION_SAVE_REFUSALS = {
   ...SAVE_REFUSALS,
-  cannotEdit: "You can no longer edit this specification.",
+  cannotEdit: sourceText(msg("You can no longer edit this specification.")),
 } as const;
 
 // Specification drafts are addressed `spec.<draft id>.<epoch>`; page drafts

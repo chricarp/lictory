@@ -15,6 +15,7 @@ import { authClient } from "@lictory/platform/lib/auth-client";
 import { refreshSession } from "@lictory/platform/lib/session";
 import { formValue } from "@lictory/core/lib/utils";
 import { identifyUser, track } from "@lictory/core/lib/analytics/client";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function SignInForm({
   callbackURL,
@@ -59,7 +60,9 @@ export function SignInForm({
       .catch(() => undefined);
     if (!result) {
       track("sign_in_failed", { method: "email", status_code: 0 });
-      setError("Couldn’t reach Lictory. Check your connection and try again.");
+      setError(
+        tr("Couldn’t reach Lictory. Check your connection and try again."),
+      );
       setPending(false);
       return;
     }
@@ -74,9 +77,13 @@ export function SignInForm({
       setError(
         result.error.status === 403 &&
           (!result.error.code || result.error.code === "EMAIL_NOT_VERIFIED")
-          ? "Verify your email before signing in. We sent you a new verification link."
-          : (result.error.message ??
-              "We could not sign you in with those details."),
+          ? tr(
+              "Verify your email before signing in. We sent you a new verification link.",
+            )
+          : errorText(
+              result.error,
+              tr("We could not sign you in with those details."),
+            ),
       );
       setPending(false);
       return;
@@ -106,17 +113,17 @@ export function SignInForm({
       <FormField
         id="email"
         name="email"
-        label="Email"
+        label={tr("Email")}
         type="email"
         autoComplete="email"
         defaultValue={defaultEmail}
-        placeholder="e.g. you@company.com"
+        placeholder={tr("e.g. you@company.com")}
         required
       />
       <PasswordInput
         id="password"
         name="password"
-        label="Password"
+        label={tr("Password")}
         autoComplete="current-password"
         required
         hint={
@@ -124,13 +131,13 @@ export function SignInForm({
             href="/forgot-password"
             className="rounded outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            Forgot password?
+            {tr("Forgot password?")}
           </Link>
         }
       />
       <label className="flex min-h-5 cursor-pointer items-center gap-2 text-[13px] text-muted-foreground select-none">
         <Checkbox name="rememberMe" defaultChecked />
-        Keep me signed in
+        {tr("Keep me signed in")}
       </label>
       <FormMessage>{error}</FormMessage>
       <Button
@@ -139,7 +146,7 @@ export function SignInForm({
         className="mt-1 w-full"
         disabled={pending}
       >
-        {pending ? "Signing in…" : "Sign in"}
+        {pending ? tr("Signing in…") : tr("Sign in")}
       </Button>
     </ValidatedForm>
   );

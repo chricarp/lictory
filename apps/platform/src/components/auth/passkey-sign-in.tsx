@@ -7,6 +7,7 @@ import { authClient } from "@lictory/platform/lib/auth-client";
 import { useRouter } from "@lictory/platform/lib/navigation";
 import { refreshSession } from "@lictory/platform/lib/session";
 import { identifyUser, track } from "@lictory/core/lib/analytics/client";
+import { tr } from "@lictory/core/i18n/text";
 
 // Better Auth error codes, when the error carries one.
 const errorCode = (error: object) => (error as { code?: string }).code;
@@ -33,8 +34,10 @@ export function PasskeySignIn({ callbackURL }: { callbackURL: string }) {
       setError(
         errorCode(result.error) === "AUTH_CANCELLED" ||
           errorCode(result.error) === "ERROR_CEREMONY_ABORTED"
-          ? "Passkey sign-in was cancelled."
-          : "That passkey is not registered on Lictory. Sign in another way and add it in Account settings.",
+          ? tr("Passkey sign-in was cancelled.")
+          : tr(
+              "That passkey is not registered on Lictory. Sign in another way and add it in Account settings.",
+            ),
       );
       setPending(false);
       return;
@@ -57,7 +60,9 @@ export function PasskeySignIn({ callbackURL }: { callbackURL: string }) {
         onClick={signIn}
       >
         <Fingerprint aria-hidden className="size-4" />
-        {pending ? "Waiting for your passkey…" : "Sign in with a passkey"}
+        {pending
+          ? tr("Waiting for your passkey…")
+          : tr("Sign in with a passkey")}
       </Button>
     </div>
   );

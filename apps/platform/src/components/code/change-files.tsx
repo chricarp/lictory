@@ -15,6 +15,8 @@ import { message, shortSha } from "@lictory/platform/components/code/parts";
 import { PatchView } from "@lictory/platform/components/code/patch-view";
 import { ReviewPatch } from "@lictory/platform/components/code/review-patch";
 import { type SendBack } from "@lictory/platform/components/code/send-back";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Files = {
   headSha: string;
@@ -76,8 +78,6 @@ export function useFiles(pr: CodePullRequestEntity) {
   };
 }
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
 // More files than this start folded, so the page stays quick to scan.
 const OPEN_FILES = 12;
 
@@ -112,14 +112,16 @@ export function FilesChanged({
   const added = files?.reduce((n, f) => n + f.additions, 0) ?? 0;
   const removed = files?.reduce((n, f) => n + f.deletions, 0) ?? 0;
   return (
-    <section aria-label="Files changed" className="space-y-3">
+    <section aria-label={tr("Files changed")} className="space-y-3">
       {!files && !error && (
         <p
           role="status"
           className="flex items-center gap-2 text-[13px] text-muted-foreground"
         >
           <Loader2 aria-hidden className="size-3.5 animate-spin" />
-          Reading the files of {shortSha(pr.headSha)}…
+          {tr("Reading the files of {commit}…", {
+            commit: shortSha(pr.headSha),
+          })}
         </p>
       )}
       {error && (
@@ -128,11 +130,13 @@ export function FilesChanged({
           className="flex flex-wrap items-center gap-2 rounded-xl bg-destructive/6 px-4 py-3 text-[13px] shadow-(--shadow-border)"
         >
           <span className="min-w-0 flex-1 basis-60">
-            <span className="font-medium">The files could not be read.</span>{" "}
+            <span className="font-medium">
+              {tr("The files could not be read.")}
+            </span>{" "}
             {error}
           </span>
           <Button size="sm" variant="secondary" onClick={load} disabled={busy}>
-            Try again
+            {tr("Try again")}
           </Button>
         </div>
       )}
@@ -142,11 +146,16 @@ export function FilesChanged({
           className="flex flex-wrap items-center gap-2 rounded-xl bg-warning/8 px-4 py-2.5 text-[13px] shadow-(--shadow-border)"
         >
           <span className="min-w-0 flex-1 basis-60">
-            New commits arrived: these files are not{" "}
-            <code className="font-mono text-xs">{shortSha(pr.headSha)}</code>.
+            {rich("New commits arrived: these files are not {commit}.", {
+              commit: (
+                <code className="font-mono text-xs">
+                  {shortSha(pr.headSha)}
+                </code>
+              ),
+            })}
           </span>
           <Button size="sm" variant="secondary" onClick={load} disabled={busy}>
-            {busy ? "Reading…" : "Read them again"}
+            {busy ? tr("Reading…") : tr("Read them again")}
           </Button>
         </p>
       )}
@@ -155,13 +164,19 @@ export function FilesChanged({
           role="status"
           className="rounded-xl bg-ring/8 px-4 py-2.5 text-[13px] shadow-(--shadow-border)"
         >
-          New commits arrived while you were reading. This now shows{" "}
-          <code className="font-mono text-xs">{shortSha(shown)}</code>.
+          {rich(
+            "New commits arrived while you were reading. This now shows {commit}.",
+            {
+              commit: (
+                <code className="font-mono text-xs">{shortSha(shown)}</code>
+              ),
+            },
+          )}
         </p>
       )}
       {files && (
         <nav
-          aria-label="Changed files"
+          aria-label={tr("Changed files")}
           className="rounded-xl bg-card shadow-(--shadow-border)"
         >
           <p className="flex h-10 items-center gap-2 px-3.5 text-[13px] font-semibold">
@@ -169,7 +184,10 @@ export function FilesChanged({
               aria-hidden
               className="size-4 shrink-0 text-muted-foreground"
             />
-            {plural(files.length, "file")}
+            {tr(
+              { one: "{count} file", other: "{count} files" },
+              { count: files.length },
+            )}
             <Counts additions={added} deletions={removed} />
           </p>
           {files.length > 1 && (
@@ -221,8 +239,10 @@ export function FilesChanged({
                   {!f.patch ? (
                     <p className="border-t px-3 py-2 text-xs text-muted-foreground">
                       {f.truncated
-                        ? "Too large to show here. Open it on the code host."
-                        : "No text to compare."}
+                        ? tr(
+                            "Too large to show here. Open it on the code host.",
+                          )
+                        : tr("No text to compare.")}
                     </p>
                   ) : sendBack ? (
                     <ReviewPatch
@@ -232,7 +252,10 @@ export function FilesChanged({
                       sendBack={sendBack}
                     />
                   ) : (
-                    <PatchView patch={f.patch} label={`Diff of ${f.path}`} />
+                    <PatchView
+                      patch={f.patch}
+                      label={tr("Diff of {path}", { path: f.path })}
+                    />
                   )}
                 </CollapsiblePanel>
               </Collapsible>
@@ -300,7 +323,7 @@ export function SendBackBar({
   const ready = Boolean(note.trim()) || comments.length > 0;
   return (
     <form
-      aria-label="Send back"
+      aria-label={tr("Send back")}
       data-send-back
       className="sticky bottom-0 z-30 border-t bg-background px-4 py-3 sm:px-6"
       onSubmit={(event) => {
@@ -311,7 +334,7 @@ export function SendBackBar({
       <div className="mx-auto max-w-6xl">
         <div className="flex items-end gap-2 rounded-2xl border border-input bg-card p-1.5 pl-3 shadow-xs transition-shadow focus-within:border-primary/60 focus-within:ring-3 focus-within:ring-primary/10">
           <label htmlFor={id} className="sr-only">
-            What should change?
+            {tr("What should change?")}
           </label>
           <Textarea
             ref={field}
@@ -323,8 +346,8 @@ export function SendBackBar({
             onValueChange={setNote}
             placeholder={
               comments.length
-                ? "Anything else? (optional)"
-                : `What should ${agentName} change?`
+                ? tr("Anything else? (optional)")
+                : tr("What should {agent} change?", { agent: agentName })
             }
             className="max-h-40 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[13px] leading-5 outline-none touch:text-base"
             onKeyDown={(event) => {
@@ -336,10 +359,16 @@ export function SendBackBar({
           />
           <Button type="submit" disabled={!ready || pending}>
             {pending
-              ? "Sending…"
+              ? tr("Sending…")
               : comments.length
-                ? `Send back ${plural(comments.length, "comment")}`
-                : "Send back"}
+                ? tr(
+                    {
+                      one: "Send back {count} comment",
+                      other: "Send back {count} comments",
+                    },
+                    { count: comments.length },
+                  )
+                : tr("Send back")}
           </Button>
         </div>
         {error && (

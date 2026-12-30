@@ -27,7 +27,6 @@ import { BreakdownProposal } from "@lictory/platform/components/review/breakdown
 import {
   BranchChip,
   NextStep,
-  plural,
 } from "@lictory/platform/components/review/flow-ui";
 import { SpecDiff } from "@lictory/platform/components/review/spec-diff";
 import {
@@ -42,6 +41,8 @@ import {
   useBranchData,
   type Branch,
 } from "@lictory/platform/components/review/branch/shared";
+import { tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // ─── Send for review (a pull request): a compare view, not an inline form ──
 export function CreatePR({
@@ -106,18 +107,18 @@ export function CreatePR({
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 id="open-pr-heading" className="text-lg font-semibold">
-            Send for review
+            {tr("Send for review")}
           </h2>
         </div>
         <Button variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-[13px]">
         <GitMerge className="size-4 text-muted-foreground" />
-        <span className="text-muted-foreground">Apply to</span>
+        <span className="text-muted-foreground">{tr("Apply to")}</span>
         <DropdownSelect
-          aria-label="Apply to"
+          aria-label={tr("Apply to")}
           className="w-48"
           value={target}
           onValueChange={(value) => setTarget(value)}
@@ -131,72 +132,84 @@ export function CreatePR({
             ))}
         </DropdownSelect>
         <ArrowLeft className="size-3.5 text-muted-foreground" />
-        <span className="text-muted-foreground">from</span>
+        <span className="text-muted-foreground">
+          {trc("preposition", "from")}
+        </span>
         <BranchChip name={source.name} />
         <span className="ml-auto text-xs">
           {noChanges ? (
-            <span className="text-muted-foreground">Nothing to compare</span>
+            <span className="text-muted-foreground">
+              {tr("Nothing to compare")}
+            </span>
           ) : preview?.conflicted ? (
             <span className="text-warning">
-              Conflicts with newer text — resolve them after sending
+              {tr("Conflicts with newer text — resolve them after sending")}
             </span>
           ) : (
-            <span className="text-success">Applies cleanly</span>
+            <span className="text-success">{tr("Applies cleanly")}</span>
           )}
         </span>
       </div>
       {noChanges ? (
         <NextStep
-          title={`${source.name} has no changes compared to ${lineName(targetBranch)}.`}
+          title={tr("{source} has no changes compared to {target}.", {
+            source: source.name,
+            target: lineName(targetBranch),
+          })}
         >
-          Save a version of this change, or choose a different target.
+          {tr("Save a version of this change, or choose a different target.")}
         </NextStep>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
           <div className="space-y-3">
             <ErrorMessage message={error} />
             <label className="block space-y-1 text-xs font-medium">
-              Title
+              {tr("Title")}
               <Input
-                aria-label="Review title"
+                aria-label={tr("Review title")}
                 className={`${field} h-9 text-sm`}
                 value={title}
                 onValueChange={(value) => setTitle(value)}
-                placeholder="What does this change do?"
+                placeholder={tr("What does this change do?")}
                 maxLength={120}
                 autoFocus
               />
             </label>
             <label className="block space-y-1 text-xs font-medium">
-              Description{" "}
-              <span className="font-normal text-muted-foreground">
-                (required)
-              </span>
+              {rich("Description <span>(required)</span>", {
+                span: (text) => (
+                  <span className="font-normal text-muted-foreground">
+                    {text}
+                  </span>
+                ),
+              })}
               <Textarea
-                aria-label="Review description"
+                aria-label={tr("Review description")}
                 required
                 className={`${field} py-2`}
                 rows={5}
                 value={description}
                 onValueChange={(value) => setDescription(value)}
                 maxLength={10000}
-                placeholder="Why is this change needed? What should reviewers focus on?"
+                placeholder={tr(
+                  "Why is this change needed? What should reviewers focus on?",
+                )}
               />
             </label>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <p className="mr-auto text-xs text-muted-foreground">
-                Drafts can&apos;t be approved until marked ready.
+                {tr("Drafts can't be approved until marked ready.")}
               </p>
               <Button
                 variant="secondary"
                 disabled={disabled}
                 onClick={() => submit(true)}
               >
-                Save as draft
+                {tr("Save as draft")}
               </Button>
               <Button disabled={disabled} onClick={() => submit(false)}>
                 <GitPullRequestCreate className="size-3.5" />
-                Send for review
+                {tr("Send for review")}
               </Button>
             </div>
             {preview && theirs && (
@@ -206,19 +219,22 @@ export function CreatePR({
                     aria-hidden
                     className="size-3.5 text-muted-foreground transition-transform group-data-open/preview:rotate-90"
                   />
-                  Preview the change
+                  {tr("Preview the change")}
                 </CollapsibleTrigger>
                 <CollapsiblePanel className="space-y-2 border-t p-3">
                   {preview.title !== theirs.title && (
                     <p className="text-sm">
-                      Title: {theirs.title} → {preview.title}
+                      {tr("Title: {before} → {after}", {
+                        before: theirs.title,
+                        after: preview.title,
+                      })}
                     </p>
                   )}
                   <SpecDiff
                     before={theirs.content}
                     after={preview.content}
                     beforeLabel={lineLabel(targetBranch)}
-                    afterLabel="This change"
+                    afterLabel={tr("This change")}
                   />
                   <BreakdownProposal
                     includeApplied
@@ -233,7 +249,13 @@ export function CreatePR({
           </div>
           <aside className="space-y-2">
             <SectionLabel>
-              {plural(included.length, "version")} included
+              {tr(
+                {
+                  one: "{count} version included",
+                  other: "{count} versions included",
+                },
+                { count: included.length },
+              )}
             </SectionLabel>
             <CommitHistory commits={included} memberName={memberName} />
           </aside>

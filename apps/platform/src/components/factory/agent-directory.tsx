@@ -27,6 +27,8 @@ import {
   SettingsSubheading,
 } from "@lictory/platform/components/workspace/settings-section";
 import { Button } from "@lictory/ui/button";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Agents beside people (docs/internals/agents-at-work.md#role-and-home):
 // the organization's, a project's and a team's people pages list the
@@ -47,20 +49,20 @@ export function AgentStateChip({ agent }: { agent: AgentEntity }) {
   if (agent.archivedAt)
     return (
       <StatusChip tone="neutral" icon={<Archive />}>
-        Archived
+        {tr("Archived")}
       </StatusChip>
     );
   if (!current)
     return (
       <StatusChip tone="neutral" icon={<Moon />}>
-        Idle
+        {tr("Idle")}
       </StatusChip>
     );
   if (current.status === "running" || current.status === "assigned") {
     const key = itemKey(current.workItemId);
     return (
       <StatusChip tone="info" icon={<StatusDot pulse />}>
-        {key ? `Working on ${key}` : "Working"}
+        {key ? tr("Working on {key}", { key }) : tr("Working")}
       </StatusChip>
     );
   }
@@ -85,7 +87,7 @@ export function HomedAgents({ projectId }: { projectId: string }) {
   if (!agents.length) return null;
   return (
     <>
-      <SettingsSubheading>Agents</SettingsSubheading>
+      <SettingsSubheading>{tr("Agents")}</SettingsSubheading>
       <AgentDirectory agents={agents} />
     </>
   );
@@ -145,7 +147,11 @@ export function AgentDirectory({
                     </span>
                   ))}
                 <span className="inline-flex items-center gap-1">
-                  via <Actor userId={agent.ownerId} size={16} label="first" />
+                  {rich("via {person}", {
+                    person: (
+                      <Actor userId={agent.ownerId} size={16} label="first" />
+                    ),
+                  })}
                 </span>
               </div>
             </div>
@@ -167,7 +173,7 @@ export function OrganizationAgents() {
     <SettingsSection
       id="agents"
       icon={<Bot />}
-      title="Agents"
+      title={tr("Agents")}
       action={
         <Button
           size="sm"
@@ -177,18 +183,16 @@ export function OrganizationAgents() {
           }
         >
           <Plus className="size-3.5" aria-hidden />
-          New agent
+          {tr("New agent")}
         </Button>
       }
     >
-      <SettingsList isEmpty={!active.length} empty="No agents yet.">
+      <SettingsList isEmpty={!active.length} empty={tr("No agents yet.")}>
         <AgentDirectory agents={active} show="home" />
       </SettingsList>
     </SettingsSection>
   );
 }
-
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
 
 // A team's people, on the team's page: its members and the agents at home
 // in it, as one pile that opens the list with what each agent is doing.
@@ -204,8 +208,18 @@ export function TeamPeople({
   const agents = useHomedAgents(projectId, teamId);
   if (!members.length && !agents.length) return null;
   const label = [
-    members.length ? count(members.length, "member") : null,
-    agents.length ? count(agents.length, "agent") : null,
+    members.length
+      ? tr(
+          { one: "{count} member", other: "{count} members" },
+          { count: members.length },
+        )
+      : null,
+    agents.length
+      ? tr(
+          { one: "{count} agent", other: "{count} agents" },
+          { count: agents.length },
+        )
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -216,7 +230,7 @@ export function TeamPeople({
         <button
           {...props}
           type="button"
-          aria-label={`People: ${label}`}
+          aria-label={tr("People: {label}", { label })}
           className="inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
           <Facepile
@@ -233,7 +247,7 @@ export function TeamPeople({
     >
       <div className="max-h-96 overflow-y-auto py-1">
         {members.length > 0 && (
-          <ul aria-label="Members" className="py-1">
+          <ul aria-label={tr("Members")} className="py-1">
             {members.map((m) => (
               <li
                 key={m.id}
@@ -247,7 +261,7 @@ export function TeamPeople({
         {agents.length > 0 && (
           <div className="border-t border-border pt-1 first:border-t-0">
             <p className="px-3 pt-1.5 text-xs font-medium text-muted-foreground">
-              Agents
+              {tr("Agents")}
             </p>
             <AgentDirectory agents={agents} compact />
           </div>

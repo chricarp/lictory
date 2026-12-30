@@ -2,14 +2,17 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
 import { Link } from "@lictory/platform/lib/navigation";
 import { useState, type PointerEvent } from "react";
-import type {
-  InsightCard,
-  Insights,
-  Segment,
-  Tone,
-} from "@lictory/core/intelligence/insights";
 import { cn } from "@lictory/core/lib/utils";
 import { useLookup } from "@lictory/platform/components/intelligence/chat/use-lookup";
+import { tr, trServer } from "@lictory/core/i18n/text";
+import {
+  headlineText,
+  insightLabel,
+  type InsightCard,
+  type Insights,
+  type Segment,
+  type Tone,
+} from "@lictory/core/intelligence/insights";
 
 // Insight cards: figures the workspace computed (getInsights), paged one card
 // at a time so a report never takes over the conversation. Adapted from
@@ -56,12 +59,12 @@ export function InsightCards({ reports }: { reports: Insights[] }) {
     .join(" · ");
   return (
     <section
-      aria-label="Insights"
+      aria-label={tr("Insights")}
       className="activity-enter max-w-xl overflow-hidden rounded-xl bg-card shadow-[0_0_0_1px_var(--border),0_8px_24px_-16px_oklch(0_0_0/0.2)]"
     >
       <header className="flex items-center gap-2 px-3.5 pt-3">
         <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden />
-        <span className="text-[12px] font-medium">Insights</span>
+        <span className="text-[12px] font-medium">{tr("Insights")}</span>
         <span className="rounded-full bg-foreground/8 px-1.5 text-[11px] text-muted-foreground tabular-nums">
           {pages.length}
         </span>
@@ -73,7 +76,7 @@ export function InsightCards({ reports }: { reports: Insights[] }) {
         {pages.length > 1 && (
           <span className="ml-auto flex items-center gap-0.5">
             <PageButton
-              label="Previous insight"
+              label={tr("Previous insight")}
               disabled={page === 0}
               onClick={() => go(page - 1)}
             >
@@ -83,7 +86,7 @@ export function InsightCards({ reports }: { reports: Insights[] }) {
               {page + 1} / {pages.length}
             </span>
             <PageButton
-              label="Next insight"
+              label={tr("Next insight")}
               disabled={page === pages.length - 1}
               onClick={() => go(page + 1)}
             >
@@ -96,7 +99,7 @@ export function InsightCards({ reports }: { reports: Insights[] }) {
         key={report.headline}
         className="activity-enter px-3.5 pt-1.5 text-[13px] leading-5"
       >
-        {report.headline}
+        {headlineText(report.headline)}
       </p>
       <div className="relative overflow-hidden px-3.5 pt-3 pb-3.5">
         <AnimatePresence mode="popLayout" initial={false} custom={direction}>
@@ -162,11 +165,11 @@ function Card({ card }: { card: InsightCard }) {
     <div className="rounded-lg bg-muted/40 p-3 shadow-[inset_0_0_0_1px_var(--border)]">
       <div className="mb-2 flex items-baseline justify-between gap-3">
         <h3 className="text-[12px] font-medium text-muted-foreground">
-          {card.title}
+          {trServer(card.title)}
         </h3>
         {card.kind !== "distribution" && (
           <span className="truncate text-[11px] text-muted-foreground/80">
-            {card.caption}
+            {trServer(card.caption)}
           </span>
         )}
       </div>
@@ -201,7 +204,7 @@ function StackedBar({
         .map((s) => (
           <span
             key={s.key}
-            title={`${s.label}: ${s.value}`}
+            title={`${insightLabel(s.label)}: ${s.value}`}
             className={cn("h-full rounded-full", fill[s.tone])}
             style={{ width: `${(s.value / Math.max(total, 1)) * 100}%` }}
           />
@@ -222,9 +225,11 @@ function Distribution({
         <span className="text-[22px] leading-none font-semibold tracking-tight tabular-nums">
           {card.value}
         </span>
-        <span className="text-[13px] font-medium">{card.unit}</span>
+        <span className="text-[13px] font-medium">
+          {insightLabel(card.unit)}
+        </span>
         <span className="text-[12px] text-muted-foreground">
-          {card.caption}
+          {trServer(card.caption)}
         </span>
       </p>
       {total > 0 ? (
@@ -239,7 +244,7 @@ function Distribution({
               className={cn("size-2 shrink-0 rounded-full", fill[s.tone])}
             />
             <dt className="min-w-0 truncate text-muted-foreground">
-              {s.label}
+              {insightLabel(s.label)}
             </dt>
             <dd className="ml-auto tabular-nums">
               {s.value}
@@ -253,6 +258,17 @@ function Distribution({
     </div>
   );
 }
+
+// "3 items · 5 pts"
+const noteText = (note: string) =>
+  note
+    .split(" · ")
+    .map((part) =>
+      part.endsWith(" pts")
+        ? tr("{points} pts", { points: part.slice(0, -" pts".length) })
+        : trServer(part),
+    )
+    .join(" · ");
 
 function Breakdown({
   card,
@@ -270,7 +286,7 @@ function Breakdown({
           {card.legend.map((l) => (
             <span key={l.key} className="flex items-center gap-1">
               <span className={cn("size-2 rounded-full", fill[l.tone])} />
-              {l.label}
+              {insightLabel(l.label)}
             </span>
           ))}
         </div>
@@ -283,7 +299,9 @@ function Breakdown({
               key={row.id}
               className="grid grid-cols-[7rem_1fr_auto] items-center gap-2.5 text-[12px]"
             >
-              <span className="truncate">{row.label}</span>
+              <span className="truncate">
+                {row.id === "none" ? trServer(row.label) : row.label}
+              </span>
               <span className="block">
                 <span
                   className="block min-w-1 transition-[width] duration-500 ease-out"
@@ -293,7 +311,7 @@ function Breakdown({
                 </span>
               </span>
               <span className="text-right text-[11px] text-muted-foreground tabular-nums">
-                {row.note}
+                {row.note && noteText(row.note)}
               </span>
             </li>
           );
@@ -333,7 +351,9 @@ function Trend({ card }: { card: Extract<InsightCard, { kind: "trend" }> }) {
         {card.series.map((s) => (
           <span key={s.key} className="flex items-center gap-1.5">
             <span className={cn("size-2 rounded-full", fill[s.tone])} />
-            <span className="text-muted-foreground">{s.label}</span>
+            <span className="text-muted-foreground">
+              {insightLabel(s.label)}
+            </span>
             <span className="font-medium tabular-nums">
               {s.values[at] ?? 0}
             </span>
@@ -354,8 +374,11 @@ function Trend({ card }: { card: Extract<InsightCard, { kind: "trend" }> }) {
           preserveAspectRatio="none"
           className="h-28 w-full overflow-visible"
           role="img"
-          aria-label={`${card.title}: ${card.series
-            .map((s) => `${s.label} ${s.values.at(-1) ?? 0} ${card.unit}`)
+          aria-label={`${trServer(card.title)}: ${card.series
+            .map(
+              (s) =>
+                `${insightLabel(s.label)} ${s.values.at(-1) ?? 0} ${insightLabel(card.unit)}`,
+            )
             .join(", ")}`}
         >
           <line
@@ -427,7 +450,7 @@ function Trend({ card }: { card: Extract<InsightCard, { kind: "trend" }> }) {
       </div>
       <div className="mt-1 flex justify-between text-[10.5px] text-muted-foreground/80 tabular-nums">
         <span>{card.labels[0]}</span>
-        <span>{card.unit}</span>
+        <span>{insightLabel(card.unit)}</span>
         <span>{card.labels.at(-1)}</span>
       </div>
     </div>
@@ -454,7 +477,7 @@ function Attention({
             </span>
             <span className="min-w-0 flex-1 truncate">{item.title}</span>
             <span className={cn("shrink-0 text-[11px]", ink[item.tone])}>
-              {item.reason}
+              {trServer(item.reason)}
             </span>
           </>
         );
@@ -473,7 +496,7 @@ function Attention({
       })}
       {card.more > 0 && (
         <li className="px-1 pt-1 text-[11px] text-muted-foreground">
-          and {card.more} more
+          {tr("and {count} more", { count: card.more })}
         </li>
       )}
     </ul>

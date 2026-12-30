@@ -8,6 +8,7 @@ import {
 import { cn } from "@lictory/core/lib/utils";
 import { approvalsCount, reviewState } from "@lictory/core/lib/work-items";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // Compact review + readiness signal for rows. Icons are enough at a glance;
 // the title attribute explains them.
@@ -49,12 +50,21 @@ export function ReviewSignal({
             !compact &&
               "rounded-full bg-destructive/8 py-0.5 pr-2 pl-1.5 font-medium",
           )}
-          title={`${item.blockingThreads} blocking discussion${item.blockingThreads > 1 ? "s" : ""}`}
+          title={tr(
+            {
+              one: "{count} blocking discussion",
+              other: "{count} blocking discussions",
+            },
+            { count: item.blockingThreads },
+          )}
         >
           <CircleAlert className="size-3.5" />
           {compact
             ? item.blockingThreads
-            : `${item.blockingThreads} blocker${item.blockingThreads > 1 ? "s" : ""}`}
+            : tr(
+                { one: "{count} blocker", other: "{count} blockers" },
+                { count: item.blockingThreads },
+              )}
         </span>
       )}
       {item.openThreads > item.blockingThreads && !(compact && blocked) && (
@@ -64,7 +74,13 @@ export function ReviewSignal({
             // Below xl a blocked row keeps the blocker and approvals.
             !compact && blocked && "@max-[65rem]/frame:hidden",
           )}
-          title={`${item.openThreads} open discussion${item.openThreads > 1 ? "s" : ""}`}
+          title={tr(
+            {
+              one: "{count} open discussion",
+              other: "{count} open discussions",
+            },
+            { count: item.openThreads },
+          )}
         >
           <MessageSquare className="size-3.5" />
           {item.openThreads}
@@ -79,10 +95,13 @@ export function ReviewSignal({
           )}
           title={
             state === "approved"
-              ? "All reviews approved the current revision"
+              ? tr("All reviews approved the current revision")
               : state === "changes_requested"
-                ? "Changes requested"
-                : `${approved} of ${total} reviews approved`
+                ? tr("Changes requested")
+                : tr("{approved} of {total} reviews approved", {
+                    approved,
+                    total,
+                  })
           }
         >
           {state === "approved" ? (
@@ -95,7 +114,7 @@ export function ReviewSignal({
           {approved}/{total}
           {!compact && state !== "approved" && (
             <span className="ml-0.5 hidden @min-[65rem]/frame:inline">
-              approved
+              {tr("approved")}
             </span>
           )}
         </span>
@@ -121,7 +140,10 @@ export function ReadinessBar({
         "inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums",
         className,
       )}
-      title={`${item.readinessPassed} of ${item.readinessTotal} readiness checks pass`}
+      title={tr("{passed} of {total} readiness checks pass", {
+        passed: item.readinessPassed,
+        total: item.readinessTotal,
+      })}
     >
       <span aria-hidden className="flex w-8 gap-px">
         {Array.from({ length: item.readinessTotal }, (_, index) => (
@@ -141,7 +163,9 @@ export function ReadinessBar({
       </span>
       {item.readinessPassed}/{item.readinessTotal}
       {labelled && (
-        <span className="-ml-1 hidden @min-[65rem]/frame:inline">checks</span>
+        <span className="-ml-1 hidden @min-[65rem]/frame:inline">
+          {tr("checks")}
+        </span>
       )}
     </span>
   );

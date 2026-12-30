@@ -10,6 +10,7 @@ import {
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Field } from "@lictory/platform/components/spaces/dialog";
 import { spaceIcons } from "@lictory/platform/components/spaces/space-meta";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // Form fields shared by space creation and space settings.
 
@@ -89,7 +90,9 @@ export function HomeFields({
       onValueChange={(next) => onChange(decode(next))}
     >
       <DropdownSelectOption value="organization">
-        {organization.name} (organization)
+        {tr("{organization} (organization)", {
+          organization: organization.name,
+        })}
       </DropdownSelectOption>
       {options.flatMap((project) => [
         <DropdownSelectOption key={project.id} value={`project:${project.id}`}>
@@ -100,7 +103,10 @@ export function HomeFields({
             key={team.id}
             value={`team:${project.id}:${team.id}`}
           >
-            {`${team.name} team · ${project.name}`}
+            {tr("{team} team · {project}", {
+              team: team.name,
+              project: project.name,
+            })}
           </DropdownSelectOption>
         )),
       ])}
@@ -111,7 +117,7 @@ export function HomeFields({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
         <span className="flex items-center gap-2">
           <label htmlFor={id} className="text-xs font-medium">
-            Location
+            {tr("Location")}
           </label>
           {status}
         </span>
@@ -119,7 +125,7 @@ export function HomeFields({
       </div>
     );
   return (
-    <Field label="Location" htmlFor={id}>
+    <Field label={tr("Location")} htmlFor={id}>
       {select}
     </Field>
   );
@@ -132,7 +138,7 @@ export function IconField({
   value,
   onChange,
   disabled,
-  legend = "Icon",
+  legend = tr("Icon"),
 }: {
   value: string | null;
   onChange: (icon: string | null) => void;
@@ -141,7 +147,7 @@ export function IconField({
 }) {
   const legendId = useId();
   const choices: { value: string | null; label: string }[] = [
-    { value: null, label: "None" },
+    { value: null, label: trc("feminine", "None") },
     ...spaceIcons.map((icon) => ({ value: icon, label: icon })),
   ];
   return (
@@ -197,8 +203,10 @@ export function IconPicker({
         <button
           {...props}
           type="button"
-          aria-label={value ? `Icon: ${value}` : "Icon: none"}
-          title="Choose an icon"
+          aria-label={
+            value ? tr("Icon: {icon}", { icon: value }) : tr("Icon: none")
+          }
+          title={tr("Choose an icon")}
           className={cn(
             "grid size-10 shrink-0 place-items-center rounded-xl border border-foreground/15 bg-card text-xl shadow-xs focus-ring transition-[background-color,scale] duration-150 ease-out outline-none hover:bg-muted enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60",
             className,
@@ -238,11 +246,11 @@ function IconPickerBody({
       onKeyDown={() => (pointer.current = false)}
     >
       <h2 id={labelId} className="sr-only">
-        Choose an icon
+        {tr("Choose an icon")}
       </h2>
       <IconField
         value={value}
-        legend="Space icon"
+        legend={tr("Space icon")}
         onChange={(icon) => {
           onChange(icon);
           if (pointer.current) onPicked();

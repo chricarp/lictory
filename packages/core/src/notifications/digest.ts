@@ -13,6 +13,8 @@
 //   per failure. A finished session stays its own row.
 // Pure, so the browser groups what it loaded and tests can pin the rule.
 
+import { listText, tr } from "@lictory/core/i18n/text";
+
 // Conversation activity that is digested per conversation.
 const conversationKinds = new Set([
   "direct_message",
@@ -99,32 +101,75 @@ export function messageCount<N extends Groupable>(row: FeedRow<N>) {
 
 // "Ada Lovelace", "Ada Lovelace and Ben Ortiz", "Ada Lovelace, Ben Ortiz
 // and 2 others", most recent first.
-function people(names: string[]) {
-  if (names.length <= 2) return names.join(" and ");
-  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} other${names.length > 3 ? "s" : ""}`;
-}
+const people = (names: string[]) =>
+  listText([
+    ...names.slice(0, 2),
+    ...(names.length > 2
+      ? [
+          tr(
+            { one: "{count} other", other: "{count} others" },
+            { count: names.length - 2 },
+          ),
+        ]
+      : []),
+  ]);
 
 // The headline of a digest: who wrote how many messages where, or which
 // agent failed how many sessions. Single notifications keep their own
 // sentence (describeNotification).
 export function describeDigest<N extends Groupable>(
   row: FeedRow<N>,
-  formerMember = "Former member",
+  formerMember = tr("Former member"),
 ): string {
-  if (row.group === "agent_failures") {
-    const agent = str(row.latest.detail.agentName) ?? "An agent";
-    return `${agent} failed ${row.items.length} sessions`;
-  }
-  const names = [...new Set(row.items.map((n) => n.actorName ?? formerMember))];
-  const total = messageCount(row);
+  if (row.group === "agent_failures")
+    return tr(
+      {
+        one: "{agent} failed {count} sessions",
+        other: "{agent} failed {count} sessions",
+      },
+      {
+        agent: str(row.latest.detail.agentName) ?? tr("An agent"),
+        count: row.items.length,
+      },
+    );
+  const from = people([
+    ...new Set(row.items.map((n) => n.actorName ?? formerMember)),
+  ]);
+  const count = messageCount(row);
   const d = row.latest.detail;
-  const name = str(d.channelName);
-  const direct = d.channelKind === "direct" || !name;
+  const channel = d.channelKind === "direct" ? null : str(d.channelName);
   if (row.group === "thread")
-    return `${total} ${total > 1 ? "replies" : "reply"} to a thread ${direct ? "in a direct message" : `in #${name}`} from ${people(names)}`;
-  const count = `${total} message${total > 1 ? "s" : ""}`;
-  if (direct) return `${people(names)} · ${count}`;
-  return `#${name} · ${count} from ${people(names)}`;
+    return channel
+      ? tr(
+          {
+            one: "{count} reply to a thread in #{channel} from {people}",
+            other: "{count} replies to a thread in #{channel} from {people}",
+          },
+          { count, channel, people: from },
+        )
+      : tr(
+          {
+            one: "{count} reply to a thread in a direct message from {people}",
+            other:
+              "{count} replies to a thread in a direct message from {people}",
+          },
+          { count, people: from },
+        );
+  if (channel)
+    return tr(
+      {
+        one: "#{channel} · {count} message from {people}",
+        other: "#{channel} · {count} messages from {people}",
+      },
+      { channel, count, people: from },
+    );
+  return tr(
+    {
+      one: "{people} · {count} message",
+      other: "{people} · {count} messages",
+    },
+    { people: from, count },
+  );
 }
 
 export const unreadIn = <N extends Groupable>(row: FeedRow<N>) =>

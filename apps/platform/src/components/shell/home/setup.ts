@@ -1,6 +1,7 @@
 import type { OrganizationParts } from "@lictory/core/contracts/parts";
 import { paths } from "@lictory/core/lib/paths";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
+import { tr } from "@lictory/core/i18n/text";
 
 // The first run, derived from data: each step is done when the organization
 // has what it sets up, so the checklist needs no state of its own, never
@@ -65,78 +66,78 @@ export function setupSteps(
   // own runner for hosted agents is no machine.
   const machine: SetupStep = {
     id: "machine",
-    title: "Connect a machine",
-    detail: "A computer or server where agents work",
+    title: tr("Connect a machine"),
+    detail: tr("A computer or server where agents work"),
     done: facts.runners.some(
       (r) => !r.hosted && !r.revokedAt && r.lastSeenAt !== null,
     ),
-    action: { label: "Connect", href: factoryPaths.addMachine(org) },
+    action: { label: tr("Connect"), href: factoryPaths.addMachine(org) },
   };
   const code: SetupStep = {
     id: "code",
-    title: "Connect a repository",
-    detail: "Agents open pull requests there",
+    title: tr("Connect a repository"),
+    detail: tr("Agents open pull requests there"),
     done: codeHost && facts.repositories > 0,
     admin: true,
     action: {
-      label: codeHost ? "Choose" : "Connect",
+      label: codeHost ? tr("Choose") : tr("Connect"),
       href: paths.settings(org, "code"),
     },
   };
   const model: SetupStep = {
     id: "model",
-    title: "Connect a model",
+    title: tr("Connect a model"),
     detail: isAdmin
-      ? "Use a provider key or a coding plan"
-      : "Connect your own or ask an administrator to share one",
+      ? tr("Use a provider key or a coding plan")
+      : tr("Connect your own or ask an administrator to share one"),
     done: facts.modelConnected,
-    action: { label: "Connect", href: paths.settings(org, "models") },
+    action: { label: tr("Connect"), href: paths.settings(org, "models") },
   };
   const hasAgent = facts.agents.some(
     (a) => !a.archivedAt && a.kind === "runner",
   );
   const task: SetupStep = {
     id: "task",
-    title: "Start the first task",
+    title: tr("Start the first task"),
     done: facts.taskStarted,
     detail:
       !isAdmin && !code.done
-        ? "Once an administrator has connected a repository"
+        ? tr("Once an administrator has connected a repository")
         : hasAgent
-          ? "Describe the change you want"
-          : "Add an agent to make the change",
+          ? tr("Describe the change you want")
+          : tr("Add an agent to make the change"),
     ...(code.done &&
       machine.done &&
       model.done && {
         action: hasAgent
-          ? { label: "New task", opens: "task" }
+          ? { label: tr("New task"), opens: "task" }
           : {
-              label: "Add an agent",
+              label: tr("Add an agent"),
               href: factoryPaths.newAgent(org) + "&role=developer&firstTask=1",
             },
       }),
   };
   const proposal: SetupStep = {
     id: "proposal",
-    title: "Write a first proposal",
+    title: tr("Write a first proposal"),
     done: facts.workItems > 0,
     // Projects are an administrator's to create.
     admin: !facts.project,
     ...(facts.project && {
-      action: { label: "New proposal", opens: "proposal" },
+      action: { label: tr("New proposal"), opens: "proposal" },
     }),
   };
   const team: SetupStep = {
     id: "team",
-    title: "Invite your team",
+    title: tr("Invite your team"),
     // Inviting is the step; joining is the invitee's.
     done: facts.members > 1 || facts.invited > 0,
     ...(facts.members === 1 &&
       facts.invited > 0 && {
-        note: `${facts.invited} invited, not joined yet`,
+        note: tr("{count} invited, not joined yet", { count: facts.invited }),
       }),
     admin: true,
-    action: { label: "Invite", href: paths.settings(org, "members") },
+    action: { label: tr("Invite"), href: paths.settings(org, "members") },
   };
   const before: SetupStep[] = [
     ...(factory ? [code, model, machine, task] : []),
@@ -147,22 +148,22 @@ export function setupSteps(
     (!factory || (code.done && machine.done && model.done && hasAgent));
   const proposals = facts.project
     ? {
-        label: "Open proposals",
+        label: tr("Open proposals"),
         href: paths.proposals(org, facts.project.key),
       }
     : undefined;
   const value: SetupStep = !factory
     ? {
         id: "value",
-        title: "Get a proposal reviewed",
-        detail: "Ask for a review on its page",
+        title: tr("Get a proposal reviewed"),
+        detail: tr("Ask for a review on its page"),
         done: facts.reviewed > 0,
         ...(prepared && { action: proposals }),
       }
     : {
         id: "value",
-        title: "Have an agent build an approved specification",
-        detail: "You approve its change",
+        title: tr("Have an agent build an approved specification"),
+        detail: tr("You approve its change"),
         done: facts.built > 0,
         ...(prepared && { action: proposals }),
       };

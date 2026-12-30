@@ -8,6 +8,7 @@ import {
   type Database,
   type Tx,
 } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Slack content and AI providers (docs/internals/channels.md#ai). Messages
 // written in Slack reach Lictory Intelligence (Litto's channel reads, and
@@ -38,7 +39,9 @@ export async function setSlackIntelligenceReads(
     if (!isAdmin(membership))
       throw new DomainError(
         "forbidden",
-        "An organization administrator decides whether Lictory Intelligence reads Slack messages.",
+        tr(
+          "An organization administrator decides whether Lictory Intelligence reads Slack messages.",
+        ),
       );
     const updated = await tx
       .update(s.slackInstallation)
@@ -48,7 +51,7 @@ export async function setSlackIntelligenceReads(
     if (!updated.length)
       throw new DomainError(
         "conflict",
-        "Connect Slack first.",
+        tr("Connect Slack first."),
         undefined,
         "invalid_state",
       );

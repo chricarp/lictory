@@ -4,9 +4,12 @@ import * as s from "@lictory/core/db/schema";
 import { membersOnlyProjectsOfIds } from "@lictory/core/domain/named-ids";
 import { projectReadable } from "@lictory/core/domain/project-access";
 import type { Database } from "@lictory/core/domain/service";
-import type {
-  ChatContext,
-  ChatMessage,
+import { sourceText } from "@lictory/core/i18n/text";
+import {
+  withheldAnswer,
+  withheldPage,
+  type ChatContext,
+  type ChatMessage,
 } from "@lictory/core/intelligence/chat/shared";
 import { withoutProviderMetadata } from "@lictory/core/intelligence/chat/replay";
 
@@ -27,13 +30,13 @@ const WITHHELD = {
     answer:
       "[An earlier answer drawn from something the person cannot read now; withheld. Do not repeat anything from it.]",
   },
-  person: { answer: "This answer drew on something you can't read anymore." },
+  person: { answer: sourceText(withheldAnswer) },
 } as const;
 // What stands for the place a question was asked from. The same for one that
 // never existed: the address is the client's claim, and answering it apart
 // would confirm it.
 const elsewhere: ChatContext = {
-  page: { label: "A page you can't read anymore", path: "/" },
+  page: { label: sourceText(withheldPage), path: "/" },
   project: null,
   item: null,
   selection: null,

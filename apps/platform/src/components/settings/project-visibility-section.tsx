@@ -16,6 +16,7 @@ import {
   SectionError,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export function ProjectVisibilitySection({
   project,
@@ -42,7 +43,7 @@ export function ProjectVisibilitySection({
     <SettingsSection
       id="visibility"
       icon={<Eye />}
-      title="Who can see this project"
+      title={tr("Who can see this project")}
     >
       <SettingsBody className="space-y-3">
         <VisibilityChoice
@@ -53,23 +54,21 @@ export function ProjectVisibilitySection({
         {next && (
           <div
             role="group"
-            aria-label="Confirm the change"
+            aria-label={tr("Confirm the change")}
             className="flex flex-wrap items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5 text-[13px]"
           >
             <p className="min-w-0 flex-1 basis-60 text-muted-foreground">
-              {next === "organization" ? (
-                <>
-                  Everyone in {organization.name} will see this project and
-                  everything in it, past work included.
-                </>
-              ) : (
-                <>
-                  For everyone else the project will no longer exist,
-                  organization administrators included. What was already said in
-                  other channels stays there.
-                  {joins && " You join it as an administrator."}
-                </>
-              )}
+              {next === "organization"
+                ? tr(
+                    "Everyone in {organization} will see this project and everything in it, past work included.",
+                    { organization: organization.name },
+                  )
+                : tr(
+                    "For everyone else the project will no longer exist, organization administrators included. What was already said in other channels stays there.",
+                  )}
+              {next === "members" &&
+                joins &&
+                ` ${tr("You join it as an administrator.")}`}
             </p>
             <div className="flex gap-1.5">
               <Button
@@ -77,12 +76,12 @@ export function ProjectVisibilitySection({
                 variant="ghost"
                 onClick={() => setChosen(undefined)}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button size="sm" onClick={() => void apply(next)}>
                 {next === "organization"
-                  ? "Open to everyone"
-                  : "Limit to members"}
+                  ? tr("Open to everyone")
+                  : tr("Limit to members")}
               </Button>
             </div>
           </div>

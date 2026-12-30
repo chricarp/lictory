@@ -97,6 +97,9 @@ never deleted or rewritten.
 - A new main revision of any of those items marks the review **stale**. A stale
   review stays readable but cannot open corrective pull requests.
 
+Reviews are written in the language of the specification they read; quotes,
+keys and section names stay as they are.
+
 The score is deterministic: 100 minus a fixed weight per finding (blocker 25,
 major 10, minor 3, note 0), bounded to 0..100. The model never chooses the
 number.
@@ -166,6 +169,12 @@ may still finish. Deleting a conversation removes its runs and prevents their
 workers from writing more progress. Historical transcripts remain readable;
 legacy questions acquire a durable run when answered, and earlier turns ending
 on a user message expose an interrupted state with Retry.
+
+Litto answers in the language of the person's latest message. When that is
+unclear (only a key or a link), it uses their account's language
+(`user.locale`), which every model step reads anew and names in the
+instructions; an account that never chose one is named as unknown. What Litto
+writes into work or pages keeps the language of the document it belongs to.
 
 ## The Litto dock
 
@@ -267,6 +276,9 @@ drafts become proposals, and they are created with the ordinary
   knowledge, quoted source excerpts with their labels and the inferences under
   their own heading. It never fabricates sections a readiness policy
   checks, such as acceptance criteria.
+- **In the sources' language.** Drafts are written in the language of the
+  material, whatever language the person reads Lictory in. The headings the
+  server adds to a description are English.
 - **Checked first.** The person must be able to edit specifications in the
   project, and the instance must have a usable model. Both are checked before
   any document is converted or anything is sent.

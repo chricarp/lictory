@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // A project's Definition of Ready: for each work item type with a
 // specification, the checks that must pass before an item is ready. It is
@@ -46,18 +47,27 @@ const checkId = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^[A-Za-z0-9_-]+$/, "Check ids use letters, digits, - and _.");
+  .regex(/^[A-Za-z0-9_-]+$/, {
+    error: () => tr("Check ids use letters, digits, - and _."),
+  });
 export const readinessCheckDefinitionSchema = z.discriminatedUnion("kind", [
   z.object({ id: checkId, kind: z.enum(builtInKinds) }),
   z.object({
     id: checkId,
     kind: z.literal("section"),
-    heading: z.string().trim().min(1, "Name every required section.").max(120),
+    heading: z
+      .string()
+      .trim()
+      .min(1, { error: () => tr("Name every required section.") })
+      .max(120),
   }),
   z.object({
     id: checkId,
     kind: z.literal("discipline_approval"),
-    disciplineIds: z.array(id).min(1, "Choose who must approve.").max(20),
+    disciplineIds: z
+      .array(id)
+      .min(1, { error: () => tr("Choose who must approve.") })
+      .max(20),
   }),
   // An automated check, never an approval: Lictory Intelligence reviewed the
   // current revision and found nothing at or above `severity` about the item.
@@ -70,7 +80,11 @@ export const readinessCheckDefinitionSchema = z.discriminatedUnion("kind", [
   z.object({
     id: checkId,
     kind: z.literal("manual"),
-    label: z.string().trim().min(1, "Name every sign-off.").max(120),
+    label: z
+      .string()
+      .trim()
+      .min(1, { error: () => tr("Name every sign-off.") })
+      .max(120),
     description: z.string().trim().max(500).nullable(),
     // Who may sign off; empty means any member holding a discipline.
     disciplineIds: z.array(id).max(20),
@@ -82,26 +96,31 @@ export type ReadinessCheckDefinition = z.infer<
 
 export const readinessChecksSchema = z
   .array(readinessCheckDefinitionSchema)
-  .min(1, "Keep at least one check for every type.")
-  .max(30, "A type can require at most 30 checks.")
+  .min(1, { error: () => tr("Keep at least one check for every type.") })
+  .max(30, { error: () => tr("A type can require at most 30 checks.") })
   .superRefine((checks, ctx) => {
     const ids = new Set<string>();
     const kinds = new Set<string>();
     let intelligence = 0;
     for (const check of checks) {
       if (ids.has(check.id))
-        ctx.addIssue({ code: "custom", message: "Check ids must be unique." });
+        ctx.addIssue({
+          code: "custom",
+          message: tr("Check ids must be unique."),
+        });
       ids.add(check.id);
       if (check.kind === "intelligence_review" && ++intelligence === 2)
         ctx.addIssue({
           code: "custom",
-          message: "A type can require the Lictory Intelligence check once.",
+          message: tr(
+            "A type can require the Lictory Intelligence check once.",
+          ),
         });
       if (isBuiltInKind(check.kind)) {
         if (kinds.has(check.kind))
           ctx.addIssue({
             code: "custom",
-            message: "Each built-in check can only be required once.",
+            message: tr("Each built-in check can only be required once."),
           });
         kinds.add(check.kind);
       }
@@ -114,14 +133,17 @@ export const readinessChecksSchema = z
     )
       ctx.addIssue({
         code: "custom",
-        message:
+        message: tr(
           "The Lictory Intelligence check needs a person’s decision beside it: also require approvals or a sign-off.",
+        ),
       });
   });
 // Checks per work item type id. A type without an entry uses the defaults.
 export const readinessRulesSchema = z
   .record(id, readinessChecksSchema)
-  .refine((rules) => Object.keys(rules).length <= 20, "Too many types.");
+  .refine((rules) => Object.keys(rules).length <= 20, {
+    error: () => tr("Too many types."),
+  });
 export type ReadinessRules = Record<string, ReadinessCheckDefinition[]>;
 
 // What every type requires until a project's administrators change it.
@@ -141,13 +163,13 @@ export function checksFor(rules: ReadinessRules, typeId: string) {
 // checks look at, so how each one works needs no further explanation.
 export const readinessGroups: {
   id: string;
-  title: string;
+  title: Message;
   kinds: ReadinessCheckKind[];
 }[] = [
-  { id: "written", title: "Written", kinds: ["specification", "section"] },
+  { id: "written", title: msg("Written"), kinds: ["specification", "section"] },
   {
     id: "reviewed",
-    title: "Reviewed",
+    title: msg("Reviewed"),
     kinds: [
       "reviews_requested",
       "reviews_approved",
@@ -157,25 +179,27 @@ export const readinessGroups: {
   },
   {
     id: "intelligence",
-    title: "Checked by Lictory Intelligence",
+    title: msg("Checked by Lictory Intelligence"),
     kinds: ["intelligence_review"],
   },
-  { id: "confirmed", title: "Confirmed by people", kinds: ["manual"] },
-  { id: "decomposed", title: "Decomposed", kinds: ["children_ready"] },
+  { id: "confirmed", title: msg("Confirmed by people"), kinds: ["manual"] },
+  { id: "decomposed", title: msg("Decomposed"), kinds: ["children_ready"] },
 ];
 
-const builtInLabels: Record<BuiltInReadinessKind, string> = {
-  specification: "The specification is not empty",
-  no_blocking_threads: "No blocking discussion is open",
-  reviews_requested: "At least one required review is requested",
-  reviews_approved: "Every required review approved the current revision",
-  children_ready: "Every child specification is ready",
+const builtInLabels: Record<BuiltInReadinessKind, Message> = {
+  specification: msg("The specification is not empty"),
+  no_blocking_threads: msg("No blocking discussion is open"),
+  reviews_requested: msg("At least one required review is requested"),
+  reviews_approved: msg("Every required review approved the current revision"),
+  children_ready: msg("Every child specification is ready"),
 };
 
-const joinNames = (names: string[]) =>
-  names.length <= 1
-    ? (names[0] ?? "")
-    : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+// Two names or more read as "{names} and {last}", so the sentence around them
+// is one message in every language.
+const nameList = (names: string[]) => ({
+  names: names.slice(0, -1).join(", "),
+  last: names.at(-1) ?? "",
+});
 
 // Labels are derived from what a check verifies, so a name can never claim
 // something the check does not do. Only sign-offs are named by people.
@@ -185,17 +209,28 @@ export function checkLabel(
 ) {
   switch (check.kind) {
     case "section":
-      return `It has a non-empty “${check.heading}” section`;
+      return tr("It has a non-empty “{heading}” section", {
+        heading: check.heading,
+      });
     case "discipline_approval":
-      return `${joinNames(check.disciplineIds.map(disciplineName))} approved the current revision`;
+      return check.disciplineIds.length > 1
+        ? tr(
+            "{names} and {last} approved the current revision",
+            nameList(check.disciplineIds.map(disciplineName)),
+          )
+        : tr("{name} approved the current revision", {
+            name: check.disciplineIds.map(disciplineName).join(""),
+          });
     case "intelligence_review":
       return check.severity === "major"
-        ? "Lictory Intelligence found no blocker or major finding in the current revision"
-        : "Lictory Intelligence found no blocker in the current revision";
+        ? tr(
+            "Lictory Intelligence found no blocker or major finding in the current revision",
+          )
+        : tr("Lictory Intelligence found no blocker in the current revision");
     case "manual":
       return check.label;
     default:
-      return builtInLabels[check.kind];
+      return tr(builtInLabels[check.kind]);
   }
 }
 
@@ -318,8 +353,9 @@ export function sectionHeadings(content: string) {
   return headings;
 }
 
+// Whether anything is written outside comments.
 function hasText(markdown: string) {
-  return /\S/.test(markdown.replace(/<!--[\s\S]*?-->/g, ""));
+  return markdown.split(/<!--[\s\S]*?-->/).some((part) => /\S/.test(part));
 }
 
 export type ReadinessSignOff = {
@@ -387,19 +423,17 @@ export type EvaluatedCheck = {
   };
 };
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
-
 // Readiness is evidence. Each check explains itself so the UI never has to
 // reduce readiness to a percentage without a reason. The result is JSON-stable
-// (no undefined keys) so bootstrap and delta projections compare equal.
+// (no undefined keys) so bootstrap and delta projections compare equal. Its
+// sentences are stored in English and translated where they are shown.
 export function evaluateReadiness(
   definitions: ReadinessCheckDefinition[],
   evidence: ReadinessEvidence,
 ): EvaluatedCheck[] {
   const checks: EvaluatedCheck[] = [];
   const name = (d: string) =>
-    evidence.disciplineNames.get(d) ?? "A former discipline";
+    evidence.disciplineNames.get(d) ?? tr("A former discipline");
   const add = (
     definition: ReadinessCheckDefinition,
     passed: boolean,
@@ -423,21 +457,25 @@ export function evaluateReadiness(
         add(
           definition,
           evidence.content.trim().length > 0,
-          "The description is empty.",
+          tr("The description is empty."),
         );
         break;
       case "no_blocking_threads":
         add(
           definition,
           evidence.blockingThreads === 0,
-          `${plural(evidence.blockingThreads, "blocking discussion")} open.`,
+          evidence.blockingThreads === 1
+            ? tr("1 blocking discussion open.")
+            : tr("{count} blocking discussions open.", {
+                count: evidence.blockingThreads,
+              }),
         );
         break;
       case "reviews_requested":
         add(
           definition,
           evidence.requiredResponsibilities.length > 0,
-          "Request at least one required review.",
+          tr("Request at least one required review."),
         );
         break;
       case "reviews_approved":
@@ -446,8 +484,11 @@ export function evaluateReadiness(
           evidence.requiredResponsibilities.length > 0 &&
             evidence.missingResponsibilities.length === 0,
           evidence.requiredResponsibilities.length === 0
-            ? "No required review exists yet."
-            : `Waiting on ${evidence.missingResponsibilities.join(", ")} for revision ${revision}.`,
+            ? tr("No required review exists yet.")
+            : tr("Waiting on {names} for revision {revision}.", {
+                names: evidence.missingResponsibilities.join(", "),
+                revision,
+              }),
         );
         break;
       case "children_ready":
@@ -456,7 +497,16 @@ export function evaluateReadiness(
         add(
           definition,
           evidence.childSpecificationsNotReady === 0,
-          `${evidence.childSpecificationsNotReady} of ${plural(evidence.childSpecifications, "child specification")} ${evidence.childSpecificationsNotReady === 1 ? "is" : "are"} not ready.`,
+          evidence.childSpecifications === 1
+            ? tr("1 of 1 child specification is not ready.")
+            : evidence.childSpecificationsNotReady === 1
+              ? tr("1 of {total} child specifications is not ready.", {
+                  total: evidence.childSpecifications,
+                })
+              : tr("{count} of {total} child specifications are not ready.", {
+                  count: evidence.childSpecificationsNotReady,
+                  total: evidence.childSpecifications,
+                }),
         );
         break;
       case "section": {
@@ -465,8 +515,10 @@ export function evaluateReadiness(
           definition,
           section !== undefined && hasText(section),
           section === undefined
-            ? `Add a “${definition.heading}” section.`
-            : `The “${definition.heading}” section is empty.`,
+            ? tr("Add a “{heading}” section.", { heading: definition.heading })
+            : tr("The “{heading}” section is empty.", {
+                heading: definition.heading,
+              }),
         );
         break;
       }
@@ -477,7 +529,15 @@ export function evaluateReadiness(
         add(
           definition,
           waiting.length === 0,
-          `Waiting on ${joinNames(waiting)} to approve revision ${revision}.`,
+          waiting.length > 1
+            ? tr(
+                "Waiting on {names} and {last} to approve revision {revision}.",
+                { ...nameList(waiting), revision },
+              )
+            : tr("Waiting on {name} to approve revision {revision}.", {
+                name: waiting.join(""),
+                revision,
+              }),
         );
         break;
       }
@@ -496,22 +556,40 @@ export function evaluateReadiness(
         const override = evidence.signOffs.get(definition.id);
         const current =
           override?.revisionId === evidence.revisionId ? override : undefined;
-        const what =
+        const found =
           definition.severity === "major"
-            ? plural(
-                findings,
-                "blocker or major finding",
-                "blocker or major findings",
-              )
-            : plural(findings, "blocker");
+            ? findings === 1
+              ? tr(
+                  "Lictory Intelligence found 1 blocker or major finding in revision {revision}. Address it and review again, or override this check.",
+                  { revision },
+                )
+              : tr(
+                  "Lictory Intelligence found {count} blocker or major findings in revision {revision}. Address them and review again, or override this check.",
+                  { count: findings, revision },
+                )
+            : findings === 1
+              ? tr(
+                  "Lictory Intelligence found 1 blocker in revision {revision}. Address it and review again, or override this check.",
+                  { revision },
+                )
+              : tr(
+                  "Lictory Intelligence found {count} blockers in revision {revision}. Address them and review again, or override this check.",
+                  { count: findings, revision },
+                );
         add(
           definition,
           clean || Boolean(current),
           !run
-            ? `Ask Lictory Intelligence to review revision ${revision}, or override this check.`
+            ? tr(
+                "Ask Lictory Intelligence to review revision {revision}, or override this check.",
+                { revision },
+              )
             : !reviewedCurrent
-              ? `Lictory Intelligence reviewed an earlier revision. Ask it to review revision ${revision}, or override this check.`
-              : `Lictory Intelligence found ${what} in revision ${revision}. Address ${findings === 1 ? "it" : "them"} and review again, or override this check.`,
+              ? tr(
+                  "Lictory Intelligence reviewed an earlier revision. Ask it to review revision {revision}, or override this check.",
+                  { revision },
+                )
+              : found,
           {
             // Overrides are recorded like sign-offs: a person, a revision.
             signOff: {
@@ -540,8 +618,11 @@ export function evaluateReadiness(
           definition,
           Boolean(current),
           signOff
-            ? `Signed off on revision ${signOff.revisionNumber}. Sign off again for revision ${revision}.`
-            : (definition.description ?? "Waiting for a sign-off."),
+            ? tr(
+                "Signed off on revision {signedOff}. Sign off again for revision {revision}.",
+                { signedOff: signOff.revisionNumber, revision },
+              )
+            : (definition.description ?? tr("Waiting for a sign-off.")),
           {
             signOff: {
               disciplineIds: definition.disciplineIds,

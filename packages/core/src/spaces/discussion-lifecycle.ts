@@ -6,6 +6,7 @@
 // counts so people are told before they confirm. Pure: the merge command,
 // the projections and the repair of older data share it.
 
+import { tr } from "@lictory/core/i18n/text";
 export type LineThread = {
   id: string;
   status: "open" | "resolved";
@@ -84,21 +85,47 @@ export function discussionCounts(
 
 export const discussionTotal = (c: DiscussionCounts) => c.open + c.resolved;
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
+function openPart(count: number, blocking: number) {
+  if (!blocking)
+    return tr({ one: "{count} open", other: "{count} open" }, { count });
+  if (blocking === count)
+    return count === 1
+      ? tr("{count} open, blocking", { count })
+      : tr("{count} open, all blocking", { count });
+  return blocking === 1
+    ? tr("{count} open, 1 of them blocking", { count })
+    : tr("{count} open, {blocking} of them blocking", { count, blocking });
+}
+function resolvedPart(count: number, blocking: number) {
+  if (!blocking)
+    return tr(
+      { one: "{count} resolved", other: "{count} resolved" },
+      { count },
+    );
+  if (blocking === count)
+    return count === 1
+      ? tr("{count} resolved, blocking", { count })
+      : tr("{count} resolved, all blocking", { count });
+  return blocking === 1
+    ? tr("{count} resolved, 1 of them blocking", { count })
+    : tr("{count} resolved, {blocking} of them blocking", { count, blocking });
+}
 
-// "3 discussions (2 open, 1 of them blocking; 1 resolved)": the English
-// summary shown before a branch is deleted or a pull request merged.
+// "3 discussions (2 open, 1 of them blocking; 1 resolved)": the summary shown before a branch is deleted or a pull request merged.
 export function describeDiscussions(c: DiscussionCounts) {
   const total = discussionTotal(c);
-  if (!total) return "no discussions";
-  const part = (n: number, state: string, blocking: number) =>
-    n
-      ? `${n} ${state}${blocking ? `, ${blocking === n ? (n === 1 ? "blocking" : "all blocking") : `${blocking} of them blocking`}` : ""}`
-      : null;
-  const parts = [
-    part(c.open, "open", c.openBlocking),
-    part(c.resolved, "resolved", c.resolvedBlocking),
-  ].filter(Boolean);
-  return `${plural(total, "discussion", "discussions")} (${parts.join("; ")})`;
+  if (!total) return tr("no discussions");
+  const details = [
+    c.open ? openPart(c.open, c.openBlocking) : null,
+    c.resolved ? resolvedPart(c.resolved, c.resolvedBlocking) : null,
+  ]
+    .filter(Boolean)
+    .join("; ");
+  return tr(
+    {
+      one: "{count} discussion ({details})",
+      other: "{count} discussions ({details})",
+    },
+    { count: total, details },
+  );
 }

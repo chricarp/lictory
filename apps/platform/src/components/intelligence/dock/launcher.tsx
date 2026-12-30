@@ -8,6 +8,7 @@ import {
   useDock,
   useDockState,
 } from "@lictory/platform/components/intelligence/dock/store";
+import { tr } from "@lictory/core/i18n/text";
 
 const noSubscribe = () => () => undefined;
 const isMac = () =>
@@ -80,10 +81,16 @@ export function LittoLauncher({
       ? review.completed.findings.length
       : 0;
   const label = open
-    ? "Close Litto assistant"
+    ? tr("Close Litto assistant")
     : concerns
-      ? `Ask Litto, the assistant. ${concerns} AI ${concerns === 1 ? "concern" : "concerns"} on this item`
-      : "Ask Litto, the assistant";
+      ? tr(
+          {
+            one: "Ask Litto, the assistant. {count} AI concern on this item",
+            other: "Ask Litto, the assistant. {count} AI concerns on this item",
+          },
+          { count: concerns },
+        )
+      : tr("Ask Litto, the assistant");
   return (
     <Toggle
       pressed={open}
@@ -94,7 +101,9 @@ export function LittoLauncher({
       // The pill's visible words are its name (WCAG 2.5.3); the pressed
       // state says it is open. The icon alone needs a label.
       aria-label={compact ? label : undefined}
-      title={`${open ? "Close" : "Open"} Litto  ${shortcut}`}
+      title={tr(open ? "Close Litto  {shortcut}" : "Open Litto  {shortcut}", {
+        shortcut,
+      })}
       data-litto-launcher
       className={cn(
         pill,
@@ -109,7 +118,7 @@ export function LittoLauncher({
         mood={reviewing ? "working" : undefined}
         className="size-4 shrink-0 text-foreground group-data-pressed/launcher:text-primary-foreground"
       />
-      <span className={cn(compact && "sr-only")}>Ask Litto</span>
+      <span className={cn(compact && "sr-only")}>{tr("Ask Litto")}</span>
       <kbd
         aria-hidden
         className={cn(
@@ -152,23 +161,26 @@ export function LittoConcerns({ className }: { className?: string }) {
     return (
       <button type="button" onClick={show} className={base} aria-live="polite">
         <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
-        <span>Assessing…</span>
+        <span>{tr("Assessing…")}</span>
       </button>
     );
   const findings = completed!.findings;
   const stale = !!completed!.staleAt;
   const blockers = findings.filter((f) => f.severity === "blocker").length;
   const label = findings.length
-    ? `${findings.length} AI ${findings.length === 1 ? "concern" : "concerns"}`
-    : "No AI concerns";
+    ? tr(
+        { one: "{count} AI concern", other: "{count} AI concerns" },
+        { count: findings.length },
+      )
+    : tr("No AI concerns");
   return (
     <button
       type="button"
       onClick={show}
       title={
         stale
-          ? "Assessed an earlier revision"
-          : "Proposed by Litto. People decide."
+          ? tr("Assessed an earlier revision")
+          : tr("Proposed by Litto. People decide.")
       }
       className={base}
     >
@@ -187,7 +199,7 @@ export function LittoConcerns({ className }: { className?: string }) {
       />
       <span>
         {label}
-        {stale && " · earlier revision"}
+        {stale && ` · ${tr("earlier revision")}`}
       </span>
     </button>
   );

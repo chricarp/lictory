@@ -16,6 +16,7 @@ import {
   ConnectionUnavailable,
   useConnectionBlocked,
 } from "@lictory/platform/components/workspace/connection-notice";
+import { tr } from "@lictory/core/i18n/text";
 
 // Shown only to someone without an organization: its own chunk (it animates
 // with motion), so the layout every signed-in page loads stays without it.
@@ -90,7 +91,7 @@ export function AppIndex() {
     );
   return (
     <>
-      <PageTitle title="Welcome to Lictory" />
+      <PageTitle title={tr("Welcome to Lictory")} />
       <Suspense fallback={<DocumentSkeleton headerBar />}>
         <OnboardingEntry
           userId={user.id}

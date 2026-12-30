@@ -16,9 +16,10 @@ import {
 } from "@lictory/ui/dropdown-select";
 import { Input } from "@lictory/ui/input";
 import { LoadingState } from "@lictory/ui/spinner";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function message(e: unknown) {
-  return e instanceof Error ? e.message : "The request failed. Try again.";
+  return errorText(e, tr("The request failed. Try again."));
 }
 
 // Private settings are fetched on demand. A late answer must never be shown
@@ -63,7 +64,7 @@ export function useSettingsQuery<T>(
 
 export function QueryState({
   query,
-  label = "Loading settings",
+  label,
 }: {
   query: { error?: string; reload: () => void };
   label?: string;
@@ -72,11 +73,11 @@ export function QueryState({
     <div className="flex items-center gap-3">
       <InlineError>{query.error}</InlineError>
       <Button variant="secondary" size="sm" onClick={query.reload}>
-        Try again
+        {tr("Try again")}
       </Button>
     </div>
   ) : (
-    <LoadingState label={label} />
+    <LoadingState label={label ?? tr("Loading settings")} />
   );
 }
 
@@ -209,14 +210,14 @@ export function SettingsDialog({
             variant="ghost"
             onClick={onClose}
           >
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             type="submit"
             variant={danger ? "danger" : "primary"}
             disabled={disabled || pending}
           >
-            {pending ? "Working…" : action}
+            {pending ? tr("Working…") : action}
           </Button>
         </>
       }

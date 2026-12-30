@@ -38,6 +38,8 @@ import {
   choiceCardClass,
 } from "@lictory/platform/components/spaces/dialog";
 import type { DraftAnchor } from "@lictory/platform/components/spaces/work/draft-insert";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Work from committed page text (a selection or a task): a person writes a
 // work item, or asks Litto to draft proposals from the text and picks which
@@ -143,19 +145,26 @@ export function CreateFromPageDialog({
     (t) => t.hasSpecification && t.level === typeLevels.story,
   );
 
-  const versionLabel = commit.version ? ` (version ${commit.version})` : "";
-  const sourceLink = formatReference(
-    { kind: "page", id: page.id, commitId: commit.id },
-    `${commit.title}${versionLabel}`,
-  );
+  const pageVersion = commit.version
+    ? tr("{page} (version {version})", {
+        page: commit.title,
+        version: commit.version,
+      })
+    : commit.title;
+  // Part of the item's description, in the language of the person who
+  // writes it.
+  const sourceLine = tr("Source: {page}", {
+    page: formatReference(
+      { kind: "page", id: page.id, commitId: commit.id },
+      pageVersion,
+    ),
+  });
   const quoted = request.quote
     .split("\n")
     .map((l) => `> ${l}`)
     .join("\n");
   const [title, setTitle] = useState(request.title);
-  const [description, setDescription] = useState(
-    `${quoted}\n\nSource: ${sourceLink}`,
-  );
+  const [description, setDescription] = useState(`${quoted}\n\n${sourceLine}`);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
   const [created, setCreated] = useState<CreatedItem[] | null>(null);
@@ -228,9 +237,7 @@ export function CreateFromPageDialog({
       });
       setCreated([item]);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The work item was not created.",
-      );
+      setError(errorText(e, tr("The work item was not created.")));
     } finally {
       setPending(false);
     }
@@ -247,15 +254,23 @@ export function CreateFromPageDialog({
         organizationId: organization.id,
         projectId,
         sources: [
-          { label: `${commit.title}${versionLabel}`, text: request.quote },
+          {
+            // Read by the model, not by a person.
+            label: `${commit.title}${commit.version ? ` (version ${commit.version})` : ""}`,
+            text: request.quote,
+          },
         ],
       });
       setDrafted(result);
     } catch (e) {
       setError(
         e instanceof Error
-          ? `${e.message} You can write the work item yourself instead.`
-          : "Litto could not draft proposals right now. You can write the work item yourself instead.",
+          ? tr("{message} You can write the work item yourself instead.", {
+              message: trServer(e.message),
+            })
+          : tr(
+              "Litto could not draft proposals right now. You can write the work item yourself instead.",
+            ),
       );
     } finally {
       setPending(false);
@@ -275,13 +290,13 @@ export function CreateFromPageDialog({
           await createOne(`draft:${projectId}:${index}`, {
             typeId: proposalType.id,
             title: d.title,
-            description: `${d.description.trim()}\n\nSource: ${sourceLink}`,
+            description: `${d.description.trim()}\n\n${sourceLine}`,
           }),
         );
       } catch (e) {
         failed.push({
           index,
-          reason: `“${d.title}”: ${e instanceof Error ? e.message : "not created"}`,
+          reason: `“${d.title}”: ${errorText(e, tr("not created"))}`,
         });
       }
     }
@@ -290,9 +305,15 @@ export function CreateFromPageDialog({
     // Partial success is kept: what was created stays created, and creating
     // again retries only what failed (with the same mutation ids).
     setChosen(new Set(failed.map((f) => f.index)));
+    const reasons = failed.map((f) => f.reason).join("; ");
     setError(
       failed.length
-        ? `${made.length ? `${made.length} created. ` : ""}Not created: ${failed.map((f) => f.reason).join("; ")}. Create again to retry.`
+        ? made.length
+          ? tr(
+              "{count} created. Not created: {reasons}. Create again to retry.",
+              { count: made.length, reasons },
+            )
+          : tr("Not created: {reasons}. Create again to retry.", { reasons })
         : undefined,
     );
   };
@@ -318,15 +339,17 @@ export function CreateFromPageDialog({
       <Dialog
         title={
           resolved.length === 1
-            ? `${resolved[0]!.known ? resolved[0]!.key : "Work item"} created`
-            : `${resolved.length} work items created`
+            ? resolved[0]!.known
+              ? tr("{item} created", { item: resolved[0]!.key })
+              : tr("Work item created")
+            : tr("{count} work items created", { count: resolved.length })
         }
         onClose={onClose}
         width="max-w-md"
         footer={
           <>
             <Button variant="ghost" onClick={onClose}>
-              Done
+              {tr("Done")}
             </Button>
             {canInsert && (
               <Button
@@ -338,7 +361,7 @@ export function CreateFromPageDialog({
                   )
                 }
               >
-                Add to the page
+                {tr("Add to the page")}
               </Button>
             )}
           </>
@@ -376,8 +399,10 @@ export function CreateFromPageDialog({
     (isMembersOnly(directory, space.projectId) &&
       projectId !== space.projectId);
   const readers = isMembersOnly(directory, projectId)
-    ? "its members"
-    : `everyone in ${organization.name}`;
+    ? tr("its members")
+    : tr("everyone in {organization}", {
+        organization: organization.name,
+      });
   const disclosure = (
     <p
       className={cn(
@@ -397,16 +422,38 @@ export function CreateFromPageDialog({
       )}
       <span>
         {restricted
-          ? `${space.name} is restricted, but the quoted text is copied into ${project?.key ?? "the project"}, where ${readers} can read it.`
-          : `The quoted text is copied into ${project?.key ?? "the project"}, where ${readers} can read it.`}
+          ? project
+            ? tr(
+                "{space} is restricted, but the quoted text is copied into {project}, where {readers} can read it.",
+                { space: space.name, project: project.key, readers },
+              )
+            : tr(
+                "{space} is restricted, but the quoted text is copied into the project, where {readers} can read it.",
+                { space: space.name, readers },
+              )
+          : project
+            ? tr(
+                "The quoted text is copied into {project}, where {readers} can read it.",
+                { project: project.key, readers },
+              )
+            : tr(
+                "The quoted text is copied into the project, where {readers} can read it.",
+                { readers },
+              )}
+        {drafting && " "}
         {drafting &&
-          " Drafting sends it to your organization’s AI provider; it is not stored."}
+          tr(
+            "Drafting sends it to your organization’s AI provider; it is not stored.",
+          )}
       </span>
     </p>
   );
 
+  const sourcePage = (
+    <span className="font-medium text-foreground">{pageVersion}</span>
+  );
   const projectField = (
-    <Field label="Project">
+    <Field label={tr("Project")}>
       <Select
         value={projectId}
         onValueChange={(value) => {
@@ -416,8 +463,8 @@ export function CreateFromPageDialog({
           setChosen(new Set());
         }}
       >
-        <SelectTrigger aria-label="Project" className="w-full">
-          <SelectValue placeholder="Choose a project" />
+        <SelectTrigger aria-label={tr("Project")} className="w-full">
+          <SelectValue placeholder={tr("Choose a project")} />
         </SelectTrigger>
         <SelectContent>
           {projectsHere.map((p) => (
@@ -432,15 +479,14 @@ export function CreateFromPageDialog({
 
   return (
     <Dialog
-      title={drafting ? "Draft proposals with Litto" : "Create work item"}
+      title={
+        drafting ? tr("Draft proposals with Litto") : tr("Create work item")
+      }
       description={
         <>
-          From {request.origin === "task" ? "a task in" : "text in"}{" "}
-          <span className="font-medium text-foreground">
-            {commit.title}
-            {versionLabel}
-          </span>
-          .
+          {request.origin === "task"
+            ? rich("From a task in {page}.", { page: sourcePage })
+            : rich("From text in {page}.", { page: sourcePage })}
         </>
       }
       onClose={onClose}
@@ -451,7 +497,7 @@ export function CreateFromPageDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           {drafting ? (
             drafted ? (
@@ -461,27 +507,33 @@ export function CreateFromPageDialog({
                   disabled={pending}
                   onClick={() => void draft()}
                 >
-                  Draft again
+                  {tr("Draft again")}
                 </Button>
                 <Button
                   type="submit"
                   disabled={pending || !chosen.size || !proposalType}
                 >
                   {pending
-                    ? "Creating…"
+                    ? tr("Creating…")
                     : chosen.size
-                      ? `Create ${chosen.size === 1 ? "1 proposal" : `${chosen.size} proposals`}`
-                      : "Choose drafts to create"}
+                      ? tr(
+                          {
+                            one: "Create {count} proposal",
+                            other: "Create {count} proposals",
+                          },
+                          { count: chosen.size },
+                        )
+                      : tr("Choose drafts to create")}
                 </Button>
               </>
             ) : (
               <Button type="submit" disabled={pending || !projectId}>
-                {pending ? "Drafting…" : "Draft proposals"}
+                {pending ? tr("Drafting…") : tr("Draft proposals")}
               </Button>
             )
           ) : (
             <Button type="submit" disabled={pending || !type || !title.trim()}>
-              {pending ? "Creating…" : "Create work item"}
+              {pending ? tr("Creating…") : tr("Create work item")}
             </Button>
           )}
         </>
@@ -489,12 +541,12 @@ export function CreateFromPageDialog({
     >
       <div className="space-y-4">
         <SegmentedChoice
-          label="How"
+          label={tr("How")}
           name="create-from-page-mode"
           value={mode}
           options={[
-            { value: "write", label: "Write it" },
-            { value: "draft", label: "Draft with Litto" },
+            { value: "write", label: tr("Write it") },
+            { value: "draft", label: tr("Draft with Litto") },
           ]}
           onChange={(value) => {
             setMode(value);
@@ -519,8 +571,12 @@ export function CreateFromPageDialog({
         {!projectsHere.length ? (
           <p className="text-[13px] text-muted-foreground">
             {drafting
-              ? "Your disciplines cannot create proposals in any project. Ask a project administrator."
-              : "Your disciplines cannot create work items in any project. Ask a project administrator."}
+              ? tr(
+                  "Your disciplines cannot create proposals in any project. Ask a project administrator.",
+                )
+              : tr(
+                  "Your disciplines cannot create work items in any project. Ask a project administrator.",
+                )}
           </p>
         ) : drafting ? (
           <>
@@ -531,17 +587,28 @@ export function CreateFromPageDialog({
                 aria-describedby={`${titleId}-drafts`}
               >
                 <legend className="text-xs font-medium">
-                  Choose the proposals to create
+                  {tr("Choose the proposals to create")}
                 </legend>
                 <p
                   id={`${titleId}-drafts`}
                   className="text-xs text-muted-foreground"
                 >
-                  Created as draft proposals in {project?.name}.
+                  {tr("Created as draft proposals in {project}.", {
+                    project: project?.name ?? "",
+                  })}
+                  {drafted.filtered.drafts > 0 && " "}
                   {drafted.filtered.drafts > 0 &&
-                    ` ${drafted.filtered.drafts} draft${drafted.filtered.drafts === 1 ? " was" : "s were"} left out because ${drafted.filtered.drafts === 1 ? "it" : "they"} cited nothing from the text.`}
+                    tr(
+                      {
+                        one: "{count} draft was left out because it cited nothing from the text.",
+                        other:
+                          "{count} drafts were left out because they cited nothing from the text.",
+                      },
+                      { count: drafted.filtered.drafts },
+                    )}
+                  {drafted.truncated && " "}
                   {drafted.truncated &&
-                    " The text was too long; only its beginning was read."}
+                    tr("The text was too long; only its beginning was read.")}
                 </p>
                 {drafted.drafts.length ? (
                   drafted.drafts.map((d, index) => (
@@ -568,9 +635,17 @@ export function CreateFromPageDialog({
                           <span className="mt-0.5 block text-xs text-muted-foreground">
                             {[
                               d.openQuestions.length &&
-                                `${d.openQuestions.length} open question${d.openQuestions.length === 1 ? "" : "s"}`,
+                                tr(
+                                  {
+                                    one: "{count} open question",
+                                    other: "{count} open questions",
+                                  },
+                                  { count: d.openQuestions.length },
+                                ),
                               d.inferences.length &&
-                                `${d.inferences.length} inferred, not stated`,
+                                tr("{count} inferred, not stated", {
+                                  count: d.inferences.length,
+                                }),
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -581,7 +656,7 @@ export function CreateFromPageDialog({
                   ))
                 ) : (
                   <p className="text-[13px] text-muted-foreground">
-                    Litto found nothing to propose in this text.
+                    {tr("Litto found nothing to propose in this text.")}
                   </p>
                 )}
               </fieldset>
@@ -591,10 +666,10 @@ export function CreateFromPageDialog({
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               {projectField}
-              <Field label="Type">
+              <Field label={tr("Type")}>
                 <Select value={type?.id ?? ""} onValueChange={setTypeId}>
-                  <SelectTrigger aria-label="Type" className="w-full">
-                    <SelectValue placeholder="Choose a type" />
+                  <SelectTrigger aria-label={tr("Type")} className="w-full">
+                    <SelectValue placeholder={tr("Choose a type")} />
                   </SelectTrigger>
                   <SelectContent>
                     {types.map((t) => (
@@ -609,7 +684,7 @@ export function CreateFromPageDialog({
                 </Select>
               </Field>
             </div>
-            <Field label="Title" htmlFor={titleId}>
+            <Field label={tr("Title")} htmlFor={titleId}>
               <Input
                 id={titleId}
                 data-autofocus
@@ -620,11 +695,11 @@ export function CreateFromPageDialog({
               />
             </Field>
             <div className="space-y-1.5">
-              <p className="text-xs font-medium">Description</p>
+              <p className="text-xs font-medium">{tr("Description")}</p>
               <MarkdownEditor
                 value={description}
                 onValueChange={setDescription}
-                aria-label="Description"
+                aria-label={tr("Description")}
                 compact
                 minHeight="5rem"
                 maxHeight="15rem"
@@ -633,8 +708,8 @@ export function CreateFromPageDialog({
             {type && (
               <p className="text-xs text-muted-foreground">
                 {type.hasSpecification
-                  ? "Starts as a draft proposal."
-                  : "Goes straight to delivery."}
+                  ? tr("Starts as a draft proposal.")
+                  : tr("Goes straight to delivery.")}
               </p>
             )}
           </>

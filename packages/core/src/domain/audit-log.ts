@@ -1,4 +1,3 @@
-import { partIds, partNames } from "@lictory/core/contracts/parts";
 import { sql, type SQL } from "drizzle-orm";
 import {
   auditActions,
@@ -18,6 +17,7 @@ import { assertOrganizationAccess } from "@lictory/core/domain/organization-acce
 import { DomainError } from "@lictory/core/domain/errors";
 import { csvLine } from "@lictory/core/lib/csv";
 import type { Database } from "@lictory/core/domain/service";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Reading the organization audit log. Every source is filtered by the
 // organization inside its own query branch (never after fetching), ordered
@@ -63,7 +63,7 @@ function decodeCursor(raw: string): Cursor {
   }
   throw new DomainError(
     "validation",
-    "This page of the audit log is no longer valid. Reload it.",
+    tr("This page of the audit log is no longer valid. Reload it."),
   );
 }
 
@@ -242,9 +242,9 @@ async function auditLogPage(
   const limit = Math.min(Math.max(options.limit ?? 50, 1), MAX_AUDIT_PAGE);
   for (const value of [options.from, options.to])
     if (value && !day.test(value))
-      throw new DomainError("validation", "Dates must be YYYY-MM-DD.");
+      throw new DomainError("validation", tr("Dates must be YYYY-MM-DD."));
   if (options.category && !auditCategories.includes(options.category))
-    throw new DomainError("validation", "Unknown audit category.");
+    throw new DomainError("validation", tr("Unknown audit category."));
   const cursor = options.cursor ? decodeCursor(options.cursor) : null;
   const category = options.category ?? null;
   const branches: SQL[] = [];
@@ -373,14 +373,9 @@ const roleName = (role: unknown) =>
     ? "admin"
     : "member";
 
-const quotedName = (value: string | null | undefined) =>
-  value ? `“${value}”` : "a connector";
-
-const quoted = (value: string | null | undefined) =>
-  value ? `“${value}”` : "an access token";
-
 // "updateProject" → "Updated project": the log says what happened, in the
-// past tense like every other entry ("Added an agent event webhook").
+// past tense like every other entry ("Added an agent event webhook"). For a
+// command without words of its own below; it has no translation.
 function humanize(command: string) {
   const [verb = "", ...rest] = command
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -401,8 +396,57 @@ function pastTense(verb: string) {
   return `${verb}ed`;
 }
 
-// Configuration commands in words, for the ones people look for most in the
-// log; everything else keeps the command's name, with its project.
+// Configuration commands in words: of a project, and of the organization.
+const projectChanges: Record<string, (project: string) => string> = {
+  updateProject: (project) => tr("Updated project in {project}", { project }),
+  archiveProject: (project) => tr("Archived project in {project}", { project }),
+  publishReadinessChecks: (project) =>
+    tr("Published readiness checks in {project}", { project }),
+  createDiscipline: (project) =>
+    tr("Created discipline in {project}", { project }),
+  updateDiscipline: (project) =>
+    tr("Updated discipline in {project}", { project }),
+  createTeam: (project) => tr("Created team in {project}", { project }),
+  updateTeam: (project) => tr("Updated team in {project}", { project }),
+  setTeamMembership: (project) =>
+    tr("Set team membership in {project}", { project }),
+  setProjectType: (project) => tr("Set project type in {project}", { project }),
+  createStatus: (project) => tr("Created status in {project}", { project }),
+  updateStatus: (project) => tr("Updated status in {project}", { project }),
+  archiveStatus: (project) => tr("Archived status in {project}", { project }),
+  createLabel: (project) => tr("Created label in {project}", { project }),
+  updateLabel: (project) => tr("Updated label in {project}", { project }),
+  createMilestone: (project) =>
+    tr("Created milestone in {project}", { project }),
+  updateMilestone: (project) =>
+    tr("Updated milestone in {project}", { project }),
+  createSpace: (project) => tr("Created space in {project}", { project }),
+  setAutonomyPolicy: (project) =>
+    tr("Set autonomy policy in {project}", { project }),
+  setDefinitionOfDone: (project) =>
+    tr("Set definition of done in {project}", { project }),
+  setDefaultCodeRepository: (project) =>
+    tr("Set default code repository in {project}", { project }),
+};
+const organizationChanges: Record<string, Message> = {
+  updateProject: msg("Updated project"),
+  createSpace: msg("Created space"),
+  updateSpace: msg("Updated space"),
+  archiveSpace: msg("Archived space"),
+  createType: msg("Created type"),
+  updateType: msg("Updated type"),
+  connectCodeHost: msg("Connected code host"),
+  rotateCodeHostWebhookSecret: msg("Rotated code host webhook secret"),
+  disconnectCodeHost: msg("Disconnected code host"),
+  linkCodeRepository: msg("Linked code repository"),
+  unlinkCodeRepository: msg("Unlinked code repository"),
+  setDefaultCodeRepository: msg("Set default code repository"),
+  setSlackIntelligenceReads: msg("Set slack intelligence reads"),
+  setAgentEventPolicy: msg("Set agent event policy"),
+};
+
+// The commands people look for most in the log name who and what they
+// changed; everything else says the command, with its project.
 function describeConfiguration(
   action: string,
   detail: Record<string, unknown>,
@@ -410,176 +454,296 @@ function describeConfiguration(
 ) {
   const command = (detail.command ?? {}) as Record<string, unknown>;
   const person = names.user ?? "someone";
-  const project = names.project;
+  const { project, discipline, space } = names;
   switch (action) {
     case "setDisciplineMember":
-      if (names.discipline && project)
+      if (discipline && project)
         return command.member === true
-          ? `Added ${person} to ${names.discipline} in ${project}`
-          : `Removed ${person} from ${names.discipline} in ${project}`;
+          ? tr("Added {person} to {discipline} in {project}", {
+              person,
+              discipline,
+              project,
+            })
+          : tr("Removed {person} from {discipline} in {project}", {
+              person,
+              discipline,
+              project,
+            });
       break;
     case "setProjectMember":
       if (project)
         return command.role === null
-          ? `Removed ${person} from ${project}`
-          : `Set ${person}'s role in ${project} to ${command.role === "admin" ? "admin" : "member"}`;
+          ? tr("Removed {person} from {project}", { person, project })
+          : command.role === "admin"
+            ? tr("Set {person}'s role in {project} to admin", {
+                person,
+                project,
+              })
+            : tr("Set {person}'s role in {project} to member", {
+                person,
+                project,
+              });
       break;
     case "setProjectVisibility":
       if (project)
         return command.visibility === "members"
-          ? `Made ${project} visible to its members only`
-          : `Made ${project} visible to everyone in the organization`;
+          ? tr("Made {project} visible to its members only", { project })
+          : tr("Made {project} visible to everyone in the organization", {
+              project,
+            });
       break;
     case "setTerminalAccess":
       if (project)
         return command.allowed === true
-          ? `Gave ${person} terminal access in ${project}`
-          : `Took ${person}'s terminal access in ${project} away`;
+          ? tr("Gave {person} terminal access in {project}", {
+              person,
+              project,
+            })
+          : tr("Took {person}'s terminal access in {project} away", {
+              person,
+              project,
+            });
       break;
-    case "setSpaceGrant": {
-      const space = names.space ?? "a space";
-      const level = typeof command.level === "string" ? command.level : null;
-      if (level === null) return `Removed ${person}'s access to ${space}`;
-      return detail.selfGrant === true
-        ? `Granted themselves ${level} access to ${space}`
-        : `Gave ${person} ${level} access to ${space}`;
-    }
+    case "setSpaceGrant":
+      if (space) {
+        const self = detail.selfGrant === true;
+        switch (command.level) {
+          case "view":
+            return self
+              ? tr("Granted themselves view access to {space}", { space })
+              : tr("Gave {person} view access to {space}", { person, space });
+          case "comment":
+            return self
+              ? tr("Granted themselves comment access to {space}", { space })
+              : tr("Gave {person} comment access to {space}", {
+                  person,
+                  space,
+                });
+          case "edit":
+            return self
+              ? tr("Granted themselves edit access to {space}", { space })
+              : tr("Gave {person} edit access to {space}", { person, space });
+          default:
+            return tr("Removed {person}'s access to {space}", {
+              person,
+              space,
+            });
+        }
+      }
+      break;
     case "setViewShared":
     case "renameView":
     case "deleteView": {
-      const before = (detail.previous ?? {}) as Record<string, unknown>;
-      const view =
-        typeof before.name === "string" ? `view “${before.name}”` : "a view";
-      const where = project ?? "a project";
-      if (action === "renameView")
-        return typeof command.name === "string"
-          ? `Renamed shared ${view} to “${command.name}” in ${where}`
-          : `Renamed shared ${view} in ${where}`;
-      if (action === "deleteView") return `Deleted shared ${view} in ${where}`;
+      const { name: view } = (detail.previous ?? {}) as Record<string, unknown>;
+      if (typeof view !== "string" || !project) break;
+      if (action === "renameView") {
+        if (typeof command.name !== "string") break;
+        return tr("Renamed shared view “{view}” to “{name}” in {project}", {
+          view,
+          name: command.name,
+          project,
+        });
+      }
+      if (action === "deleteView")
+        return tr("Deleted shared view “{view}” in {project}", {
+          view,
+          project,
+        });
       return command.shared === true
-        ? `Shared ${view} with ${where}`
-        : `Stopped sharing ${view} in ${where}`;
+        ? tr("Shared view “{view}” with {project}", { view, project })
+        : tr("Stopped sharing view “{view}” in {project}", { view, project });
     }
     case "setSpaceAccessMode":
-      return command.accessMode === "restricted"
-        ? `Restricted ${names.space ?? "a space"} to named people`
-        : `Opened ${names.space ?? "a space"} to its home's members`;
+      if (space)
+        return command.accessMode === "restricted"
+          ? tr("Restricted {space} to named people", { space })
+          : tr("Opened {space} to its home's members", { space });
+      break;
   }
-  return project ? `${humanize(action)} in ${project}` : humanize(action);
+  if (project)
+    return (
+      projectChanges[action]?.(project) ?? `${humanize(action)} in ${project}`
+    );
+  const change = organizationChanges[action];
+  return change ? tr(change) : humanize(action);
 }
 
+// What happened, with its facts; an event recorded without one of them is
+// described by its action alone.
 function describeEvent(row: Row, detail: Record<string, unknown>) {
-  const target = row.target_label ?? "someone";
+  const name = row.target_label;
+  const target = name ?? "someone";
   switch (row.action) {
     case "project.administrators_replaced":
-      return `Made the organization's owners administrators of ${target}: its last administrator left`;
-    case "member.role_changed":
-      return `Changed ${target}'s application role from ${roleName(detail.from)} to ${roleName(detail.to)}`;
+      return tr(
+        "Made the organization's owners administrators of {name}: its last administrator left",
+        { name: target },
+      );
+    case "member.role_changed": {
+      const from = roleName(detail.from);
+      return roleName(detail.to) === "admin"
+        ? from === "admin"
+          ? tr("Changed {name}'s application role from admin to admin", {
+              name: target,
+            })
+          : tr("Changed {name}'s application role from member to admin", {
+              name: target,
+            })
+        : from === "admin"
+          ? tr("Changed {name}'s application role from admin to member", {
+              name: target,
+            })
+          : tr("Changed {name}'s application role from member to member", {
+              name: target,
+            });
+    }
     case "member.added":
-      return `Added ${target} as ${roleName(detail.role)}`;
+      return roleName(detail.role) === "admin"
+        ? tr("Added {name} as admin", { name: target })
+        : tr("Added {name} as member", { name: target });
     case "member.joined":
-      return `Joined as ${roleName(detail.role)}`;
+      return roleName(detail.role) === "admin"
+        ? tr("Joined as admin")
+        : tr("Joined as member");
     case "member.removed":
-      return `Removed ${target} from the organization`;
+      return tr("Removed {name} from the organization", { name: target });
     case "member.account_deleted":
-      return "Deleted their account, leaving the organization";
+      return tr("Deleted their account, leaving the organization");
     case "organization.deletion_scheduled":
-      return typeof detail.deleteAfter === "string"
-        ? `Scheduled the organization's deletion for ${detail.deleteAfter.slice(0, 10)}`
-        : auditActions["organization.deletion_scheduled"].label;
+      if (typeof detail.deleteAfter === "string")
+        return tr("Scheduled the organization's deletion for {date}", {
+          date: detail.deleteAfter.slice(0, 10),
+        });
+      break;
     case "invitation.created":
-      return `Invited ${target}`;
+      return tr("Invited {name} to the organization", { name: target });
     case "invitation.cancelled":
-      return `Withdrew the invitation for ${target}`;
-    case "access_token.created":
-      return `Created ${detail.access === "write" ? "write" : "read"} access token ${quoted(row.target_label)}${
+      return tr("Withdrew the invitation for {name}", { name: target });
+    case "access_token.created": {
+      if (!name) break;
+      const date =
         typeof detail.expiresAt === "string"
-          ? `, expiring ${detail.expiresAt.slice(0, 10)}`
-          : ", without expiry"
-      }`;
+          ? detail.expiresAt.slice(0, 10)
+          : null;
+      return detail.access === "write"
+        ? date
+          ? tr("Created write access token “{name}”, expiring {date}", {
+              name,
+              date,
+            })
+          : tr("Created write access token “{name}”, without expiry", { name })
+        : date
+          ? tr("Created read access token “{name}”, expiring {date}", {
+              name,
+              date,
+            })
+          : tr("Created read access token “{name}”, without expiry", { name });
+    }
     case "autopilot.merged":
-      return `Autopilot merged ${row.target_label ?? "a pull request"}${
-        typeof detail.headSha === "string"
-          ? ` at ${detail.headSha.slice(0, 7)}`
-          : ""
-      }${typeof detail.workItem === "string" ? ` for ${detail.workItem}` : ""} under the autonomy policy${
+      if (
+        name &&
+        typeof detail.headSha === "string" &&
+        typeof detail.workItem === "string" &&
         typeof detail.policyVersion === "number"
-          ? ` (version ${detail.policyVersion})`
-          : ""
-      } this person set`;
+      )
+        return tr(
+          "Autopilot merged {name} at {commit} for {item} under the autonomy policy (version {version}) this person set",
+          {
+            name,
+            commit: detail.headSha.slice(0, 7),
+            item: detail.workItem,
+            version: detail.policyVersion,
+          },
+        );
+      break;
     case "code.merged_without_checks":
-      return `Merged ${row.target_label ?? "a pull request"}${
-        typeof detail.headSha === "string"
-          ? ` at ${detail.headSha.slice(0, 7)}`
-          : ""
-      } without checks: the code host reported none`;
+      if (name && typeof detail.headSha === "string")
+        return tr(
+          "Merged {name} at {commit} without checks: the code host reported none",
+          { name, commit: detail.headSha.slice(0, 7) },
+        );
+      break;
     case "done_check.overridden":
     case "done_check.override_withdrawn": {
-      const check =
-        typeof detail.label === "string" ? `“${detail.label}”` : "a check";
-      const item = row.target_label ?? "an item";
-      const revision =
-        typeof detail.revision === "number"
-          ? ` (revision ${detail.revision})`
-          : "";
-      return row.action === "done_check.overridden"
-        ? `Passed ${check} by hand on ${item}${revision}${
-            typeof detail.reason === "string" && detail.reason
-              ? `: “${detail.reason}”`
-              : ""
-          }`
-        : `Withdrew the override of ${check} on ${item}${revision}`;
+      const { label: check, revision, reason } = detail;
+      if (!name || typeof check !== "string" || typeof revision !== "number")
+        break;
+      const facts = { check, item: name, revision };
+      if (row.action === "done_check.override_withdrawn")
+        return tr(
+          "Withdrew the override of “{check}” on {item} (revision {revision})",
+          facts,
+        );
+      return typeof reason === "string" && reason
+        ? tr(
+            "Passed “{check}” by hand on {item} (revision {revision}): “{reason}”",
+            { ...facts, reason },
+          )
+        : tr("Passed “{check}” by hand on {item} (revision {revision})", facts);
     }
     case "connector.created":
-      return `Connected ${quotedName(row.target_label)}${
-        typeof detail.host === "string" ? ` at ${detail.host}` : ""
-      }`;
+      if (name && typeof detail.host === "string")
+        return tr("Connected “{name}” at {host}", { name, host: detail.host });
+      break;
     case "connector.removed":
-      return `Removed the connector ${quotedName(row.target_label)}`;
-    case "connector.tool_changed":
-      return `${
-        detail.enabled === true
-          ? "Enabled"
-          : detail.enabled === false
-            ? "Disabled"
-            : detail.asksFirst === true
-              ? "Made ask first"
-              : "Stopped asking first for"
-      } ${typeof detail.tool === "string" ? `“${detail.tool}”` : "a tool"} of ${quotedName(row.target_label)}`;
-    case "agent.connectors_changed": {
-      const added = Array.isArray(detail.added) ? detail.added.length : 0;
-      const removed = Array.isArray(detail.removed) ? detail.removed.length : 0;
-      return `Changed ${target}'s connectors (${added} given, ${removed} taken away)`;
+      if (name) return tr("Removed the connector “{name}”", { name });
+      break;
+    case "connector.tool_changed": {
+      const { tool } = detail;
+      if (!name || typeof tool !== "string") break;
+      if (detail.enabled === true)
+        return tr("Enabled “{tool}” of “{name}”", { tool, name });
+      if (detail.enabled === false)
+        return tr("Disabled “{tool}” of “{name}”", { tool, name });
+      return detail.asksFirst === true
+        ? tr("Made ask first “{tool}” of “{name}”", { tool, name })
+        : tr("Stopped asking first for “{tool}” of “{name}”", { tool, name });
     }
+    case "agent.connectors_changed":
+      return tr(
+        "Changed {name}'s connectors ({added} given, {removed} taken away)",
+        {
+          name: target,
+          added: Array.isArray(detail.added) ? detail.added.length : 0,
+          removed: Array.isArray(detail.removed) ? detail.removed.length : 0,
+        },
+      );
     case "access_token.revoked":
-      return `Revoked access token ${quoted(row.target_label)}`;
-    case "organization.parts_changed": {
-      const on = partIds.filter((part) => detail[part] === true);
-      return on.length
-        ? `Set the organization to use ${on.map((p) => partNames[p]).join(" and ")}`
-        : auditActions["organization.parts_changed"].label;
-    }
+      if (name) return tr("Revoked access token “{name}”", { name });
+      break;
+    case "organization.parts_changed":
+      if (detail.work === true)
+        return detail.factory === true
+          ? tr("Set the organization to use Work & Spaces and Factory")
+          : tr("Set the organization to use Work & Spaces");
+      if (detail.factory === true)
+        return tr("Set the organization to use Factory");
+      break;
     case "two_factor.requirement_changed":
       return detail.requireTwoFactor === true
-        ? "Required two-factor authentication for members"
-        : "Stopped requiring two-factor authentication for members";
+        ? tr("Required two-factor authentication for members")
+        : tr("Stopped requiring two-factor authentication for members");
     case "two_factor.member_reset":
-      return `Reset ${target}'s two-factor authentication`;
+      return tr("Reset {name}'s two-factor authentication", { name: target });
     case "organization.updated": {
-      const changed = [
-        typeof detail.name === "string" && `name to “${detail.name}”`,
-        typeof detail.slug === "string" && `handle to “${detail.slug}”`,
-      ].filter(Boolean);
-      return changed.length
-        ? `Changed the organization's ${changed.join(" and ")}`
-        : auditActions["organization.updated"].label;
+      const { name: renamed, slug: handle } = detail;
+      if (typeof renamed === "string")
+        return typeof handle === "string"
+          ? tr(
+              "Changed the organization's name to “{name}” and handle to “{handle}”",
+              { name: renamed, handle },
+            )
+          : tr("Changed the organization's name to “{name}”", {
+              name: renamed,
+            });
+      if (typeof handle === "string")
+        return tr("Changed the organization's handle to “{handle}”", {
+          handle,
+        });
     }
-    default:
-      return (
-        auditActions[row.action as keyof typeof auditActions]?.label ??
-        row.action
-      );
   }
+  const known = auditActions[row.action as keyof typeof auditActions];
+  return known ? tr(known.label) : row.action;
 }
 
 function toEntry(row: Row): AuditEntry {
@@ -599,42 +763,58 @@ function toEntry(row: Row): AuditEntry {
       ...base,
       category: "configuration",
       action: row.action,
-      label: "Changed configuration",
+      label: tr("Changed configuration"),
       summary: describeConfiguration(row.action, recorded, names ?? {}),
       detail: recorded,
     };
   }
   if (row.source === "connector") {
-    const connector =
-      typeof detail.connector === "string" ? detail.connector : "a connector";
+    const { connector, outcome } = detail;
+    const values = {
+      agent: row.target_label ?? tr("An agent"),
+      tool: row.action,
+      connector: typeof connector === "string" ? connector : tr("a connector"),
+    };
     return {
       ...base,
       category: "agent",
       action: row.action,
-      label: "Connector call",
-      summary: `${row.target_label ?? "An agent"} called ${row.action} on ${connector}${
-        typeof detail.outcome === "string" && detail.outcome !== "ok"
-          ? ` (${detail.outcome})`
-          : ""
-      }`,
+      label: tr("Connector call"),
+      summary:
+        typeof outcome === "string" && outcome !== "ok"
+          ? tr("{agent} called {tool} on {connector} ({outcome})", {
+              ...values,
+              outcome,
+            })
+          : tr("{agent} called {tool} on {connector}", values),
       detail,
     };
   }
   if (row.source === "agent") {
-    const agent =
-      detail.surface === "mcp"
-        ? `MCP agent${row.target_label ? ` “${row.target_label}”` : ""}`
-        : "Litto";
+    const name = detail.surface === "mcp" ? row.target_label : null;
+    const call = { tool: row.action, name: name ?? "" };
+    const refused = {
+      ...call,
+      outcome: typeof detail.outcome === "string" ? detail.outcome : "ok",
+    };
+    const summary =
+      refused.outcome === "ok"
+        ? name
+          ? tr("MCP agent “{name}” called {tool}", call)
+          : detail.surface === "mcp"
+            ? tr("MCP agent called {tool}", call)
+            : tr("Litto called {tool}", call)
+        : name
+          ? tr("MCP agent “{name}” called {tool} (refused: {outcome})", refused)
+          : detail.surface === "mcp"
+            ? tr("MCP agent called {tool} (refused: {outcome})", refused)
+            : tr("Litto called {tool} (refused: {outcome})", refused);
     return {
       ...base,
       category: "agent",
       action: row.action,
-      label: "Agent call",
-      summary: `${agent} called ${row.action}${
-        typeof detail.outcome === "string" && detail.outcome !== "ok"
-          ? ` (refused: ${detail.outcome})`
-          : ""
-      }`,
+      label: tr("Agent call"),
+      summary,
       detail,
     };
   }
@@ -643,7 +823,7 @@ function toEntry(row: Row): AuditEntry {
     ...base,
     category: meta?.category ?? "organization",
     action: row.action,
-    label: meta?.label ?? row.action,
+    label: meta ? tr(meta.label) : row.action,
     summary: describeEvent(row, detail),
     detail,
   };

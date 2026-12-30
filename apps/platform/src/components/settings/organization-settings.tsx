@@ -28,6 +28,7 @@ import {
   sectionInUse,
   type OrganizationSettingsSectionId,
 } from "@lictory/platform/components/settings/organization-sections";
+import { tr } from "@lictory/core/i18n/text";
 
 const sections = organizationSettingsSections;
 type Section = OrganizationSettingsSectionId;
@@ -46,18 +47,26 @@ export function OrganizationSettingsLayout({
     .filter((section) => sectionInUse(section, organization.parts))
     .map(({ id, label, group }) => ({
       id,
-      label,
-      group,
+      label: tr(label),
+      group: tr(group),
       href: paths.settings(organization.slug, id),
     }));
   return (
     <SettingsLayout
-      title="Organization settings"
+      title={tr("Organization settings")}
       subtitle={
         <>
-          {organization.name} · {directory.members.length}{" "}
-          {directory.members.length === 1 ? "member" : "members"}
-          {!isAdmin && " · administrators manage shared settings"}
+          {tr(
+            {
+              one: "{organization} · {count} member",
+              other: "{organization} · {count} members",
+            },
+            {
+              organization: organization.name,
+              count: directory.members.length,
+            },
+          )}
+          {!isAdmin && " · " + tr("administrators manage shared settings")}
         </>
       }
       nav={nav}
@@ -108,7 +117,7 @@ function Integrations() {
       <SlackConnection />
       {!isAdmin && (
         <ReadOnlyNotice>
-          Only administrators can change integrations.
+          {tr("Only administrators can change integrations.")}
         </ReadOnlyNotice>
       )}
     </>

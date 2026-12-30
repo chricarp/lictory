@@ -22,7 +22,7 @@ import {
   type Project,
 } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
-import { Picker, Popover, type PickerOption } from "@lictory/ui/popover";
+import { Picker, Popover } from "@lictory/ui/popover";
 import {
   useCanWrite,
   useWorkspace,
@@ -35,12 +35,7 @@ import {
   noIterationLabel,
   shortRange,
 } from "@lictory/platform/components/items/delivery-properties";
-
-const unassignedOption: PickerOption<string> = {
-  value: "none",
-  label: "Unassigned",
-  icon: <UserRound className="size-3.5" aria-hidden />,
-};
+import { tr } from "@lictory/core/i18n/text";
 
 function sharedValue<T>(
   items: readonly WorkItem[],
@@ -125,12 +120,12 @@ export function BulkActionBar({
   return (
     <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 flex justify-center">
       <section
-        aria-label="Bulk actions"
+        aria-label={tr("Bulk actions")}
         data-bulk-action-bar
         className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1 rounded-lg border bg-card/95 px-2 py-1.5 shadow-(--shadow-panel) backdrop-blur"
       >
         <span className="px-1.5 text-xs font-medium tabular-nums">
-          {items.length} selected
+          {tr("{count} selected", { count: items.length })}
         </span>
         <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
         {activeItems.length > 0 && (
@@ -155,12 +150,12 @@ export function BulkActionBar({
                   ) : (
                     <CircleDot className="size-3.5" aria-hidden />
                   )}
-                  Status
+                  {tr("Status")}
                 </Button>
               )}
             >
               <Picker
-                title="Change status"
+                title={tr("Change status")}
                 options={statuses.map((status) => ({
                   value: status.id,
                   label: status.name,
@@ -170,14 +165,17 @@ export function BulkActionBar({
                       color={status.color}
                     />
                   ),
-                  hint: categoryMeta[status.category].label,
+                  hint: tr(categoryMeta[status.category].label),
                 }))}
                 value={sharedStatusId}
                 onSelect={(statusId) => {
                   const status = delivery.statuses.get(statusId);
                   onRun(
                     activeItems,
-                    { type: "status", label: status?.name ?? "status" },
+                    {
+                      type: "status",
+                      label: status?.name ?? tr("Unknown status"),
+                    },
                     (item) => ({
                       type: "updateWorkItem",
                       workItemId: item.id,
@@ -200,22 +198,25 @@ export function BulkActionBar({
                   focusableWhenDisabled
                 >
                   <PriorityIcon priority={sharedPriority ?? "none"} />
-                  Priority
+                  {tr("Priority")}
                 </Button>
               )}
             >
               <Picker<WorkItemPriority>
-                title="Set priority"
+                title={tr("Set priority")}
                 options={priorityOrder.map((priority) => ({
                   value: priority,
-                  label: priorityMeta[priority].label,
+                  label: tr(priorityMeta[priority].label),
                   icon: <PriorityIcon priority={priority} />,
                 }))}
                 value={sharedPriority}
                 onSelect={(priority) => {
                   onRun(
                     activeItems,
-                    { type: "priority", label: priorityMeta[priority].label },
+                    {
+                      type: "priority",
+                      label: tr(priorityMeta[priority].label),
+                    },
                     (item) => ({
                       type: "updateWorkItem",
                       workItemId: item.id,
@@ -238,14 +239,18 @@ export function BulkActionBar({
                   focusableWhenDisabled
                 >
                   <UserRound className="size-3.5" aria-hidden />
-                  Assignee
+                  {tr("Assignee")}
                 </Button>
               )}
             >
               <PeoplePicker
-                title="Assign to"
+                title={tr("Assign to")}
                 value={sharedAssignee}
-                none={unassignedOption}
+                none={{
+                  value: "none",
+                  label: tr("Unassigned"),
+                  icon: <UserRound className="size-3.5" aria-hidden />,
+                }}
                 onSelect={(value) => {
                   const assigneeId = value === "none" ? null : value;
                   onRun(
@@ -287,14 +292,14 @@ export function BulkActionBar({
                     {
                       value: "none",
                       label: noIteration,
-                      hint: "In the backlog",
+                      hint: tr("In the backlog"),
                     },
                     ...iterations.map((iteration) => ({
                       value: iteration.id,
                       label: iterationLabel(iteration, project.iterationMode),
                       hint:
                         iteration.state === "active"
-                          ? "Active"
+                          ? tr("Active")
                           : shortRange(iteration),
                     })),
                   ]}
@@ -311,7 +316,7 @@ export function BulkActionBar({
                         label: iteration
                           ? iterationLabel(iteration, project.iterationMode)
                           : null,
-                        noun: iterationTitle.toLowerCase(),
+                        mode: project.iterationMode,
                       },
                       (item) => ({
                         type: "updateWorkItem",
@@ -340,7 +345,7 @@ export function BulkActionBar({
             }}
           >
             <Archive className="size-3.5" aria-hidden />
-            Archive
+            {tr("Archive")}
           </Button>
         )}
         {archivedItems.length > 0 && (
@@ -358,15 +363,15 @@ export function BulkActionBar({
             }}
           >
             <ArchiveRestore className="size-3.5" aria-hidden />
-            Restore
+            {tr("Restore")}
           </Button>
         )}
         <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Clear selection"
-          title="Clear selection (Esc)"
+          aria-label={tr("Clear selection")}
+          title={tr("Clear selection (Esc)")}
           disabled={busy}
           focusableWhenDisabled
           onClick={onClear}

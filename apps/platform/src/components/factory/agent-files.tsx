@@ -10,6 +10,7 @@ import {
   MOST_MESSAGE_FILES,
 } from "@lictory/machine-protocol/files";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { errorText, intlLocale, tr, trServer } from "@lictory/core/i18n/text";
 
 // Files a person gives an agent with their words. Each is uploaded when it
 // is attached and kept with the draft, so an unfinished message still has
@@ -86,11 +87,15 @@ async function upload(organizationId: string, file: File) {
     name?: string;
     error?: string | { message?: string };
   } | null;
-  if (!response.ok || !body?.id)
+  if (!response.ok || !body?.id) {
+    const refusal =
+      typeof body?.error === "string" ? body.error : body?.error?.message;
     throw new Error(
-      (typeof body?.error === "string" ? body.error : body?.error?.message) ??
-        `${file.name} could not be uploaded. Try again.`,
+      refusal
+        ? trServer(refusal)
+        : tr("{file} could not be uploaded. Try again.", { file: file.name }),
     );
+  }
   return { id: body.id, name: body.name ?? file.name };
 }
 
@@ -114,13 +119,20 @@ export function useAgentFiles(draftKey: string, earlier?: readonly SentFile[]) {
       for (const file of chosen) {
         const refusal =
           file.size > MAX_FILE
-            ? `${file.name} is too large. Files can be up to ${MAX_FILE / MB} MB each.`
+            ? tr("{file} is too large. Files can be up to {size} MB each.", {
+                file: file.name,
+                size: MAX_FILE / MB,
+              })
             : !file.size
-              ? `${file.name} is empty.`
+              ? tr("{file} is empty.", { file: file.name })
               : length >= MOST_MESSAGE_FILES
-                ? `Send up to ${MOST_MESSAGE_FILES} files at once.`
+                ? tr("Send up to {limit} files at once.", {
+                    limit: MOST_MESSAGE_FILES,
+                  })
                 : size + file.size > MAX_START_FILES
-                  ? `Send up to ${MAX_START_FILES / MB} MB at once.`
+                  ? tr("Send up to {size} MB at once.", {
+                      size: MAX_START_FILES / MB,
+                    })
                   : undefined;
         if (refusal) {
           setProblem(refusal);
@@ -153,7 +165,14 @@ export function useAgentFiles(draftKey: string, earlier?: readonly SentFile[]) {
             change(draftKey, (now) =>
               now.map((f) => (f.key === key ? { ...f, failed: true } : f)),
             );
-            setProblem((error as Error).message);
+            setProblem(
+              errorText(
+                error,
+                tr("{file} could not be uploaded. Try again.", {
+                  file: file.name,
+                }),
+              ),
+            );
           },
         );
       }
@@ -177,7 +196,9 @@ export function useAgentFiles(draftKey: string, earlier?: readonly SentFile[]) {
       }),
     )
       .then(add, () =>
-        setProblem("The earlier files are gone. Attach them again if needed."),
+        setProblem(
+          tr("The earlier files are gone. Attach them again if needed."),
+        ),
       )
       .finally(() => setCopying(false));
   }, [again, draftKey, add]);
@@ -211,7 +232,10 @@ const discard = (organizationId: string, fileId: string) =>
 const sizeOf = (bytes: number) =>
   bytes < MB
     ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / MB).toFixed(1)} MB`;
+    : `${(bytes / MB).toLocaleString(intlLocale(), {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      })} MB`;
 
 export function DraftFiles({
   files: { files, remove },
@@ -223,7 +247,7 @@ export function DraftFiles({
   if (!files.length) return null;
   return (
     <ul
-      aria-label="Files to send"
+      aria-label={tr("Files to send")}
       className="flex flex-wrap items-start gap-1.5 px-3 pt-1 pb-1"
     >
       {files.map((file) => (
@@ -264,13 +288,13 @@ export function DraftFiles({
               {file.id
                 ? sizeOf(file.size)
                 : file.failed
-                  ? "Not uploaded"
-                  : "Uploading…"}
+                  ? tr("Not uploaded")
+                  : tr("Uploading…")}
             </span>
           </span>
           <button
             type="button"
-            aria-label={`Remove ${file.name}`}
+            aria-label={tr("Remove {file}", { file: file.name })}
             disabled={disabled}
             onClick={() => remove(file)}
             className="grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground focus-ring outline-none hover:bg-card hover:text-foreground"
@@ -288,7 +312,10 @@ export function DraftFiles({
 export function SentFiles({ files }: { files: readonly SentFile[] }) {
   if (!files.length) return null;
   return (
-    <ul aria-label="Files sent along" className="mt-2 flex flex-wrap gap-1.5">
+    <ul
+      aria-label={tr("Files sent along")}
+      className="mt-2 flex flex-wrap gap-1.5"
+    >
       {files.map((file) => {
         const href = filePath(file.jobId, encodeURIComponent(file.id));
         return (

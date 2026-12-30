@@ -29,6 +29,7 @@ import {
   useFactory,
   useSession,
 } from "@lictory/platform/components/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // The page of a session: a piece of work has one page, so a session that
 // works on an item opens that item's Activity. Only one that works on
@@ -38,7 +39,7 @@ export function SessionView() {
   const { organization, items, projects, view } = useWorkspace();
   const { session, complete } = useSession(sessionId);
   const back = {
-    label: "Back to agent activity",
+    label: tr("Back to agent activity"),
     href: factoryPaths.sessions(organization.slug),
   };
   const item = items.find((i) => i.id === session?.workItemId);
@@ -59,12 +60,12 @@ export function SessionView() {
     return <SessionPage session={session} back={back} />;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <PageHeader title="Session" back={back} />
+      <PageHeader title={tr("Session")} back={back} />
       {complete && !session ? (
         <MissingState
           illustration="search"
           headingLevel={2}
-          title="This session does not exist"
+          title={tr("This session does not exist")}
           action={
             <Button variant="secondary" render={<Link href={back.href} />}>
               {back.label}
@@ -72,7 +73,7 @@ export function SessionView() {
           }
         />
       ) : (
-        <LoadingState label="Loading the session" />
+        <LoadingState label={tr("Loading the session")} />
       )}
     </div>
   );
@@ -117,7 +118,7 @@ function SessionPage({
                 className="max-md:hidden"
                 onClick={() => void interrupt()}
               >
-                <Hand className="size-3.5" aria-hidden /> Interrupt
+                <Hand className="size-3.5" aria-hidden /> {tr("Interrupt")}
               </Button>
             )}
             {cancel && (
@@ -127,7 +128,10 @@ function SessionPage({
                 onClick={() => setCanceling(true)}
               >
                 <CircleStop className="size-3.5" aria-hidden />{" "}
-                {session.agentCount > 1 ? "Stop all" : "Stop"}
+                {tr(
+                  { one: "Stop", other: "Stop all" },
+                  { count: session.agentCount },
+                )}
               </Button>
             )}
             {(interrupt ?? cancel) && (
@@ -137,7 +141,7 @@ function SessionPage({
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label="Session actions"
+                      aria-label={tr("Session actions")}
                       className="size-8 md:hidden"
                     />
                   }
@@ -148,13 +152,16 @@ function SessionPage({
                   {interrupt && (
                     <MenuItem onSelect={() => void interrupt()}>
                       <Hand className="size-3.5 text-muted-foreground" />{" "}
-                      Interrupt
+                      {tr("Interrupt")}
                     </MenuItem>
                   )}
                   {cancel && (
                     <MenuItem onSelect={() => setCanceling(true)}>
                       <CircleStop className="size-3.5 text-muted-foreground" />{" "}
-                      {session.agentCount > 1 ? "Stop all" : "Stop"}
+                      {tr(
+                        { one: "Stop", other: "Stop all" },
+                        { count: session.agentCount },
+                      )}
                     </MenuItem>
                   )}
                 </MenuContent>
@@ -168,7 +175,7 @@ function SessionPage({
                 onClick={() => void retry()}
               >
                 <RotateCcw className="size-3.5" aria-hidden />{" "}
-                <span className="max-sm:sr-only">Retry</span>
+                <span className="max-sm:sr-only">{tr("Retry")}</span>
               </Button>
             )}
           </>

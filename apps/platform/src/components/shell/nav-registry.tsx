@@ -1,3 +1,4 @@
+import type { Message } from "@lictory/core/i18n/text";
 import type { ComponentType, ReactNode } from "react";
 import type { Part } from "@lictory/core/contracts/parts";
 import { homeSection } from "@lictory/platform/components/shell/sections/home";
@@ -54,7 +55,7 @@ export type NavSectionProps = {
 export type NavSection = {
   id: string;
   // The module's name, as in "Go to Channels" in the command palette.
-  label: string;
+  label: Message;
   icon: ComponentType<{ className?: string }>;
   // Shown only where the organization uses this part of Lictory. Its hooks
   // still run everywhere, so the list stays static.
@@ -105,7 +106,7 @@ export type PaletteProvider = {
   // Offered only where the organization uses this part of Lictory.
   part?: Part;
   // The group heading the entries appear under.
-  group: string;
+  group: Message;
   // Called while the palette is open, with the trimmed query ("" before
   // typing). Return candidates; the palette matches them against the query
   // by label and keywords, ranks them and shows at most a few. With an empty

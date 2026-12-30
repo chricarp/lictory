@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { format, resolveConfig } from "prettier";
 import ts from "typescript";
 
+import { sourceText } from "@lictory/core/i18n/text";
 import { navSections } from "@lictory/platform/components/shell/nav-registry";
 
 const output = "docs/internals/feature-map.md";
@@ -314,7 +315,7 @@ export function featureMap(): Feature[] {
         seeds.set(file, new Set([...(seeds.get(file) ?? []), ...names]));
     return {
       id: section.id,
-      label: section.label,
+      label: sourceText(section.label),
       route: href,
       servedBy: route,
       routes: suffix

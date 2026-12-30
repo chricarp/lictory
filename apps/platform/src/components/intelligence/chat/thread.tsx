@@ -31,6 +31,7 @@ import {
   type MessageHandlers,
 } from "@lictory/platform/components/intelligence/chat/message";
 import { answerMood } from "@lictory/platform/components/intelligence/chat/mood";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // One live conversation as the page and the dock both show it. Messages and
 // run status come from the saved snapshot the client polls while subscribed.
@@ -145,9 +146,9 @@ export function Transcript({
   const announcement = error
     ? ""
     : pendingQuestion && !busy
-      ? "Litto is waiting for your response."
+      ? tr("Litto is waiting for your response.")
       : busy
-        ? "Litto is working."
+        ? tr("Litto is working.")
         : messages.at(-1)?.role === "assistant"
           ? finished(messages.at(-1)!)
           : "";
@@ -207,7 +208,7 @@ export function Transcript({
                   <AlertTriangle className="size-4" />
                 </ItemMedia>
                 <ItemContent>
-                  <ItemTitle>Litto stopped before finishing</ItemTitle>
+                  <ItemTitle>{tr("Litto stopped before finishing")}</ItemTitle>
                   <ItemDescription className="text-foreground/80">
                     {readableError(error)}
                   </ItemDescription>
@@ -222,7 +223,8 @@ export function Transcript({
                         void regenerate();
                       }}
                     >
-                      <RotateCcw className="size-3.5" aria-hidden /> Retry
+                      <RotateCcw className="size-3.5" aria-hidden />{" "}
+                      {tr("Retry")}
                     </Button>
                   </ItemActions>
                 )}
@@ -247,8 +249,14 @@ function finished(message: Thread["messages"][number]) {
           (part.output as { ok?: unknown } | undefined)?.ok === false)),
   ).length;
   return failed
-    ? `Litto finished; ${failed} ${failed === 1 ? "step" : "steps"} did not complete.`
-    : "Litto finished.";
+    ? tr(
+        {
+          one: "Litto finished; {count} step did not complete.",
+          other: "Litto finished; {count} steps did not complete.",
+        },
+        { count: failed },
+      )
+    : tr("Litto finished.");
 }
 
 // A response that fails surfaces as the conversation's error (with Retry);
@@ -264,9 +272,11 @@ function readableError(error: Error) {
     const parsed = JSON.parse(error.message) as {
       error?: { message?: string };
     };
-    if (parsed.error?.message) return parsed.error.message;
+    if (parsed.error?.message) return trServer(parsed.error.message);
   } catch {
     // Not JSON: already a message.
   }
-  return error.message || "The assistant stopped unexpectedly. Try again.";
+  return error.message
+    ? error.message
+    : tr("The assistant stopped unexpectedly. Try again.");
 }

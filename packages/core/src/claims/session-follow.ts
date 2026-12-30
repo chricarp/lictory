@@ -24,6 +24,7 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { signalWork } from "@lictory/core/jobs/signal";
+import { tr } from "@lictory/core/i18n/text";
 
 // A claim follows the agent session working under it
 // (docs/internals/claims.md#claims-follow-their-session): while the runner
@@ -228,6 +229,19 @@ export type SessionEnd = {
   overran?: boolean;
 };
 
+const continuedNote = (status: SessionEnd["status"]) =>
+  status === "completed"
+    ? tr(
+        "A session continuing this work completed; the claim holds the item until its Definition of Done passes.",
+      )
+    : status === "failed"
+      ? tr(
+          "A session continuing this work was failed; the claim holds the item until its Definition of Done passes.",
+        )
+      : tr(
+          "A session continuing this work was canceled; the claim holds the item until its Definition of Done passes.",
+        );
+
 /**
  * The session a claim works under ended. Failed or canceled: the claim is
  * released and the item returns to where it was (a dispatcher claim backs
@@ -278,7 +292,7 @@ export async function followSessionEnd(
           outcome: await holdForDelivery(
             tx,
             claim,
-            `A session continuing this work ${end.status === "completed" ? "completed" : `was ${end.status}`}; the claim holds the item until its Definition of Done passes.`,
+            continuedNote(end.status),
             now,
           ),
         });
@@ -288,7 +302,14 @@ export async function followSessionEnd(
           outcome: await holdForDelivery(
             tx,
             claim,
-            `The session completed; the claim holds the item until its Definition of Done passes${end.detail ? `: ${end.detail.slice(0, 300)}` : "."}`,
+            end.detail
+              ? tr(
+                  "The session completed; the claim holds the item until its Definition of Done passes: {detail}",
+                  { detail: end.detail.slice(0, 300) },
+                )
+              : tr(
+                  "The session completed; the claim holds the item until its Definition of Done passes.",
+                ),
             now,
           ),
         });
@@ -379,8 +400,15 @@ async function releaseForSession(
       claim.organizationId,
       claim.workItemId,
       end.status === "failed"
-        ? `${claim.agentName}'s session failed${note ? `: ${note}` : "."}`
-        : `${claim.agentName}'s session was canceled. Retry to dispatch it again.`,
+        ? note
+          ? tr("{agent}'s session failed: {note}", {
+              agent: claim.agentName,
+              note,
+            })
+          : tr("{agent}'s session failed.", { agent: claim.agentName })
+        : tr("{agent}'s session was canceled. Retry to dispatch it again.", {
+            agent: claim.agentName,
+          }),
       now,
       end.overran
         ? { hold: true, notify: true }

@@ -4,6 +4,8 @@ import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import * as s from "@lictory/core/db/schema";
 import type { EmailBrand } from "@lictory/core/emails/components/auth-email-layout";
 import { emailBrand } from "@lictory/core/branding/server";
+import { loadMessages } from "@lictory/core/i18n/messages";
+import { inLocale, isLocale, tr } from "@lictory/core/i18n/text";
 import { sendEmail, type OutgoingEmail } from "@lictory/core/lib/mailer";
 import type { Database } from "@lictory/core/domain/service";
 import {
@@ -98,6 +100,7 @@ export async function dispatchNotificationEmails(
         notification: s.notification,
         email: s.user.email,
         emailVerified: s.user.emailVerified,
+        locale: s.user.locale,
         orgId: s.organization.id,
         orgName: s.organization.name,
         orgSlug: s.organization.slug,
@@ -126,7 +129,9 @@ export async function dispatchNotificationEmails(
         status: "skipped",
         lastError: n
           ? null
-          : "Recipient is no longer a member or can no longer read what it is about.",
+          : tr(
+              "Recipient is no longer a member or can no longer read what it is about.",
+            ),
       });
       outcome.skipped++;
       continue;
@@ -140,7 +145,6 @@ export async function dispatchNotificationEmails(
         )[0]?.name
       : null;
     const view = { kind: n.notification.kind, detail: n.notification.detail };
-    const { headline, body } = describeNotification(view, actor ?? "Lictory");
     const title =
       typeof view.detail.title === "string" ? view.detail.title : null;
     const actionUrl = `${baseUrl}${notificationHref(n.orgSlug, {
@@ -151,32 +155,40 @@ export async function dispatchNotificationEmails(
     try {
       const brand = await brandOf(n.orgId, n.orgName);
       // React and the templates load with the first email, not at boot.
-      const [{ createElement }, { NotificationEmail }] = await Promise.all([
-        import("react"),
+      const [messages, { NotificationEmail }] = await Promise.all([
+        loadMessages(isLocale(n.locale) ? n.locale : "en"),
         import("@lictory/core/emails/notification-email"),
       ]);
       await send({
         to: n.email,
-        subject: title ? `${headline}: ${title}` : headline,
-        text: [
-          headline,
-          title,
-          body,
-          "",
-          `Open: ${actionUrl}`,
-          "",
-          `Notification settings: ${preferencesUrl}`,
-        ]
-          .filter((l) => l !== null)
-          .join("\n"),
-        react: createElement(NotificationEmail, {
-          organizationName: n.orgName,
-          headline,
-          body,
-          title,
-          actionUrl,
-          preferencesUrl,
-          brand,
+        ...inLocale(messages, () => {
+          const { headline, body } = describeNotification(
+            view,
+            actor ?? "Lictory",
+          );
+          return {
+            subject: title ? `${headline}: ${title}` : headline,
+            text: [
+              headline,
+              title,
+              body,
+              "",
+              `${tr("Open")}: ${actionUrl}`,
+              "",
+              `${tr("Notification settings")}: ${preferencesUrl}`,
+            ]
+              .filter((l) => l !== null)
+              .join("\n"),
+            react: NotificationEmail({
+              organizationName: n.orgName,
+              headline,
+              body,
+              title,
+              actionUrl,
+              preferencesUrl,
+              brand,
+            }),
+          };
         }),
         idempotencyKey: `lictory-notification-${row.notificationId}`,
       });

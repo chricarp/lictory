@@ -6,6 +6,7 @@ import { signalFactory } from "@lictory/core/factory/signals";
 import type { Wait } from "@lictory/machine-protocol/causes";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
 import type { SignInReport } from "@lictory/machine-protocol/sign-ins";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where plans are signed in. A login is made by the vendor's own program on
 // a machine and stays there. Lictory keeps what the machine says came of it.
@@ -56,18 +57,24 @@ export async function takeSignIn(
   if (!row || row.leaving)
     return wait(
       "sign_in",
-      `Nobody is signed in to ${connection.name} on this machine.`,
+      tr("Nobody is signed in to {connection} on this machine.", {
+        connection: connection.name,
+      }),
     );
   if (row.state === "checking")
     return wait(
       "sign_in",
       row.problem ??
-        `The machine is checking the sign-in to ${connection.name}.`,
+        tr("The machine is checking the sign-in to {connection}.", {
+          connection: connection.name,
+        }),
     );
   if (row.state === "ended" || (row.until && row.until <= new Date()))
     return wait(
       "sign_in",
-      `The sign-in to ${connection.name} ended. Sign in again.`,
+      tr("The sign-in to {connection} ended. Sign in again.", {
+        connection: connection.name,
+      }),
     );
   const [busy] = await tx
     .select({ id: s.sessionAttempt.id })
@@ -85,7 +92,10 @@ export async function takeSignIn(
   if (busy)
     return wait(
       "slot",
-      `Another session uses ${connection.name} on this machine. A plan does one at a time.`,
+      tr(
+        "Another session uses {connection} on this machine. A plan does one at a time.",
+        { connection: connection.name },
+      ),
     );
   await tx
     .update(s.sessionAttempt)

@@ -30,30 +30,41 @@ import {
   type SidebarActivity,
 } from "@lictory/platform/components/intelligence/chat/chat-instance";
 import { useChats } from "@lictory/platform/components/intelligence/chat/provider";
+import { errorText, msg, tr, trc, type Message } from "@lictory/core/i18n/text";
 
 const DAY = 86_400_000;
 
-function groupOf(chat: ChatSummary, now: number) {
-  if (chat.pinned) return "Pinned";
-  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
-  const at = new Date(chat.updatedAt).getTime();
-  if (at >= startOfToday) return "Today";
-  if (at >= startOfToday - DAY) return "Yesterday";
-  if (at >= startOfToday - 7 * DAY) return "Previous 7 days";
-  if (at >= startOfToday - 30 * DAY) return "Previous 30 days";
-  return "Older";
-}
-const order = [
-  "Pinned",
-  "Today",
-  "Yesterday",
-  "Previous 7 days",
-  "Previous 30 days",
-  "Older",
+const groupLabel = {
+  pinned: msg("Pinned", "conversations"),
+  today: msg("Today"),
+  yesterday: msg("Yesterday"),
+  week: msg("Previous 7 days"),
+  month: msg("Previous 30 days"),
+  older: msg("Older", "conversations"),
+};
+type Group = keyof typeof groupLabel;
+const order: Group[] = [
+  "pinned",
+  "today",
+  "yesterday",
+  "week",
+  "month",
+  "older",
 ];
 
+function groupOf(chat: ChatSummary, now: number): Group {
+  if (chat.pinned) return "pinned";
+  const startOfToday = new Date(now).setHours(0, 0, 0, 0);
+  const at = new Date(chat.updatedAt).getTime();
+  if (at >= startOfToday) return "today";
+  if (at >= startOfToday - DAY) return "yesterday";
+  if (at >= startOfToday - 7 * DAY) return "week";
+  if (at >= startOfToday - 30 * DAY) return "month";
+  return "older";
+}
+
 export function chatLabel(chat: Pick<ChatSummary, "title" | "preview">) {
-  return chat.title ?? chat.preview ?? "New conversation";
+  return chat.title ?? chat.preview ?? tr("New conversation");
 }
 
 // Conversation history: pinned first, then by recency, with search, inline
@@ -69,7 +80,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
           `${c.title ?? ""} ${c.preview ?? ""}`.toLowerCase().includes(q),
         )
       : chats;
-    const map = new Map<string, ChatSummary[]>();
+    const map = new Map<Group, ChatSummary[]>();
     for (const chat of visible) {
       const g = groupOf(chat, now);
       map.set(g, [...(map.get(g) ?? []), chat]);
@@ -82,15 +93,17 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-1 px-3 pt-3 pb-2">
-        <h2 className="flex-1 text-[13px] font-semibold">Conversations</h2>
+        <h2 className="flex-1 text-[13px] font-semibold">
+          {tr("Conversations")}
+        </h2>
         <button
           type="button"
           onClick={() => {
             newChat();
             onNavigate?.();
           }}
-          aria-label="New conversation"
-          title="New conversation"
+          aria-label={tr("New conversation")}
+          title={tr("New conversation")}
           className="grid size-7 place-items-center rounded-md text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground"
         >
           <SquarePen className="size-4" aria-hidden />
@@ -102,14 +115,14 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
           <Input
             value={query}
             onValueChange={setQuery}
-            placeholder="Search conversations"
-            aria-label="Search conversations"
+            placeholder={tr("Search conversations")}
+            aria-label={tr("Search conversations")}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground touch:text-base"
           />
           {query && (
             <button
               type="button"
-              aria-label="Clear search"
+              aria-label={tr("Clear search")}
               onClick={() => setQuery("")}
               className="text-muted-foreground hover:text-foreground"
             >
@@ -119,7 +132,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
         </label>
       </div>
       <nav
-        aria-label="Conversations"
+        aria-label={tr("Conversations")}
         className="min-h-0 flex-1 [scrollbar-width:thin] overflow-y-auto px-2 pb-3"
       >
         {!loaded && <ListSkeleton />}
@@ -129,18 +142,20 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
         {loaded && !chats.length && !listError && (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center text-xs text-muted-foreground">
             <MessageSquare className="size-5 opacity-60" aria-hidden />
-            No conversations
+            {tr("No conversations")}
           </div>
         )}
         {loaded && chats.length > 0 && !groups.length && (
           <p className="px-2 py-6 text-center text-xs text-muted-foreground">
-            No conversation matches “{query}”.
+            {tr("No conversation matches “{query}”.", { query })}
           </p>
         )}
         {groups.map((group) => (
           <section key={group.name} className="mt-2 first:mt-0">
             <h3 className="px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">
-              {group.name}
+              {group.name === "pinned" || group.name === "older"
+                ? trc("conversations", groupLabel[group.name])
+                : tr(groupLabel[group.name])}
             </h3>
             <ul className="space-y-px">
               <AnimatePresence initial={false}>
@@ -194,7 +209,7 @@ function ChatRow({
   const renaming = useRef(false);
   const label = chatLabel(chat);
   const fail = (error: unknown) =>
-    toast(error instanceof Error ? error.message : "That did not work.");
+    toast(errorText(error, tr("That did not work.")));
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -231,7 +246,7 @@ function ChatRow({
             onKeyDown={(e) => {
               if (e.key === "Escape") setEditing(false);
             }}
-            aria-label="Conversation title"
+            aria-label={tr("Conversation title")}
             className="h-7 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring/40 touch:text-base"
           />
         </form>
@@ -291,7 +306,7 @@ function ChatRow({
             }}
           >
             <MenuTrigger
-              aria-label={`Actions for ${label}`}
+              aria-label={tr("Actions for {label}", { label })}
               // Touch has no hover: the actions stay visible there.
               className="grid size-6 place-items-center rounded text-muted-foreground opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 data-open:opacity-100 touch:size-10 touch:opacity-100"
             >
@@ -304,7 +319,7 @@ function ChatRow({
                 }}
               >
                 <PenLine className="size-3.5" />
-                Rename
+                {tr("Rename")}
               </MenuItem>
               <MenuItem
                 onSelect={() => {
@@ -316,7 +331,7 @@ function ChatRow({
                 ) : (
                   <Pin className="size-3.5" />
                 )}
-                {chat.pinned ? "Unpin" : "Pin"}
+                {chat.pinned ? tr("Unpin") : tr("Pin")}
               </MenuItem>
               <MenuSeparator className="mx-0" />
               <MenuItem
@@ -328,7 +343,7 @@ function ChatRow({
                 }}
               >
                 <Trash2 className="size-3.5" />
-                {confirming ? "Click again to delete" : "Delete"}
+                {confirming ? tr("Click again to delete") : tr("Delete")}
               </MenuItem>
             </MenuContent>
           </Menu>
@@ -357,13 +372,13 @@ function RowActivity({
   ) : null;
 }
 
-const activityLabel: Record<SidebarActivity, string> = {
-  working: "Working",
-  waiting: "Waiting for your input",
-  failed: "Stopped with an error",
-  completed: "Completed",
-  canceled: "Canceled",
-  unread: "Unread response",
+const activityLabel: Record<SidebarActivity, Message> = {
+  working: msg("Working"),
+  waiting: msg("Waiting for your input"),
+  failed: msg("Stopped with an error"),
+  completed: msg("Completed"),
+  canceled: msg("Canceled"),
+  unread: msg("Unread response"),
 };
 
 // Sits where the row's actions appear, and gives way to them on hover.
@@ -373,7 +388,7 @@ function ActivityIndicator({ activity }: { activity: SidebarActivity }) {
       role="status"
       className="pointer-events-none absolute inset-y-0 right-1 grid w-6 place-items-center transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 group-has-[[data-slot=menu-trigger][data-open]]:opacity-0 touch:right-11 touch:opacity-100"
     >
-      <span className="sr-only">{activityLabel[activity]}</span>
+      <span className="sr-only">{tr(activityLabel[activity])}</span>
       {activity === "working" ? (
         <span
           aria-hidden

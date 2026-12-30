@@ -9,6 +9,7 @@ import {
   useBranchData,
   type BranchScreen,
 } from "@lictory/platform/components/review/branch/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export { ConflictResolver } from "@lictory/platform/components/review/branch/conflicts";
 export {
@@ -50,7 +51,9 @@ export function BranchWorkspace({
       <div className="flex min-w-0 items-center gap-1.5 border-b pb-3 text-[13px]">
         <Button variant="ghost" size="sm" className="shrink-0" onClick={onMain}>
           <ArrowLeft className="size-3.5" />
-          Revision {data.item.revisionNumber}
+          {tr("Revision {revisionNumber}", {
+            revisionNumber: data.item.revisionNumber,
+          })}
         </Button>
         <ChevronRight
           aria-hidden
@@ -59,7 +62,7 @@ export function BranchWorkspace({
         {/* Inside the item's page, whose header holds the page's own
             breadcrumb: this one is named for what it walks. */}
         <nav
-          aria-label="Specification changes"
+          aria-label={tr("Specification changes")}
           className="flex min-w-0 items-center gap-1.5"
         >
           <Button
@@ -72,7 +75,7 @@ export function BranchWorkspace({
             )}
             onClick={() => onNavigate({ kind: "branches" })}
           >
-            Proposed changes
+            {tr("Proposed changes")}
           </Button>
           {current && (
             <>

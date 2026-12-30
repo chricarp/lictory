@@ -52,6 +52,7 @@ import {
   ItemPeek,
   useItemPeek,
 } from "@lictory/platform/components/delivery/item-peek";
+import { tr } from "@lictory/core/i18n/text";
 
 // A team's own backlog: the work it has taken on but not yet planned into an
 // iteration, ranked by the team, plus
@@ -67,7 +68,7 @@ export function TeamBacklog() {
       <MissingState
         illustration="search"
         icon={ListTodo}
-        title="This team was not found"
+        title={tr("This team was not found")}
         action={
           <Button
             variant="secondary"
@@ -81,7 +82,7 @@ export function TeamBacklog() {
               />
             }
           >
-            See the project&apos;s teams
+            {tr("See the project's teams")}
           </Button>
         }
       />
@@ -185,8 +186,10 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
             {...props}
             variant="ghost"
             size="sm"
-            aria-label={`Plan ${identifier(project, item.number)}`}
-            title="Plan into a sprint"
+            aria-label={tr("Plan {key}", {
+              key: identifier(project, item.number),
+            })}
+            title={tr("Plan into a sprint")}
           >
             <CalendarClock className="size-3.5" />
           </Button>
@@ -194,12 +197,12 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
       >
         {(close) => (
           <Picker
-            title="Plan into"
+            title={tr("Plan into")}
             hideSearch
             options={iterations.map((it) => ({
               value: it.id,
               label: iterationLabel(it, project?.iterationMode),
-              hint: it.state === "active" ? "Active" : shortRange(it),
+              hint: it.state === "active" ? tr("Active") : shortRange(it),
             }))}
             onSelect={(iterationId) => {
               update(item, { iterationId });
@@ -244,18 +247,18 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Board"
+              aria-label={tr("Board")}
               render={<Link href={paths.board(org, project.key, team.id)} />}
             >
               <KanbanSquare className="size-3.5" />
-              <span className="max-sm:hidden">Board</span>
+              <span className="max-sm:hidden">{tr("Board")}</span>
             </Button>
             {canManage(project.id) && (
               <Button
                 variant="ghost"
                 size="sm"
-                aria-label="Team settings"
-                title="Team settings"
+                aria-label={tr("Team settings")}
+                title={tr("Team settings")}
                 render={
                   <Link
                     href={paths.projectSettings(org, project.key, "teams")}
@@ -268,7 +271,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
             {canCreate && (
               <Button
                 size="sm"
-                aria-label="New item"
+                aria-label={tr("New item")}
                 onClick={() =>
                   openCreate({
                     projectId: project.id,
@@ -278,7 +281,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 }
               >
                 <Plus className="size-3.5" />
-                <span className="max-sm:hidden">New item</span>
+                <span className="max-sm:hidden">{tr("New item")}</span>
               </Button>
             )}
           </>
@@ -287,11 +290,11 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl space-y-4 px-6 py-6 max-sm:px-3">
           {view.status === "hydrating" && open.length === 0 ? (
-            <LoadingState label="Opening team backlog" />
+            <LoadingState label={tr("Opening team backlog")} />
           ) : (
             <>
               <section
-                aria-label="Team backlog"
+                aria-label={tr("Team backlog")}
                 className={cn(
                   "rounded-xl bg-card shadow-(--shadow-border)",
                   over !== undefined && "ring-1 ring-primary/40",
@@ -322,15 +325,19 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
               >
                 <div className="flex flex-wrap items-center gap-2 px-4 py-3">
                   <ListTodo className="size-3.5 text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">Backlog</h2>
+                  <h2 className="text-sm font-semibold">{tr("Backlog")}</h2>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {backlog.length} {backlog.length === 1 ? "item" : "items"}
-                    {showPoints && ` · ${points(backlog)} pts`}
+                    {tr(
+                      { one: "{count} item", other: "{count} items" },
+                      { count: backlog.length },
+                    )}
+                    {showPoints &&
+                      ` · ${tr("{points} pts", { points: points(backlog) })}`}
                   </span>
                 </div>
                 {backlog.length === 0 ? (
                   <p className="border-t px-4 py-4 text-[13px] text-muted-foreground">
-                    Nothing waiting
+                    {tr("Nothing waiting")}
                   </p>
                 ) : (
                   <ul className="border-t">
@@ -361,7 +368,9 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                                   label={identifier(project, item.number)}
                                   index={index}
                                   count={backlog.length}
-                                  where={`${team.name} backlog`}
+                                  where={tr("{team} backlog", {
+                                    team: team.name,
+                                  })}
                                   onRank={(to) => {
                                     const neighbours = rankNeighbours(
                                       backlog.map((r) => r.id),
@@ -381,8 +390,13 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  aria-label={`Release ${identifier(project, item.number)} to the project`}
-                                  title="Release to the project (no team)"
+                                  aria-label={tr(
+                                    "Release {key} to the project",
+                                    {
+                                      key: identifier(project, item.number),
+                                    },
+                                  )}
+                                  title={tr("Release to the project (no team)")}
                                   onClick={() => update(item, { teamId: null })}
                                 >
                                   <Undo2 className="size-3.5" />
@@ -404,12 +418,12 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 <section className="rounded-xl bg-card shadow-(--shadow-border)">
                   <div className="flex items-center gap-2 px-4 py-3">
                     <CalendarClock className="size-3.5 text-muted-foreground" />
-                    <h2 className="text-sm font-semibold">Planned</h2>
+                    <h2 className="text-sm font-semibold">{tr("Planned")}</h2>
                     <Link
                       href={paths.backlog(org, project.key, team.id)}
                       className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
                     >
-                      Plan sprints
+                      {tr("Plan sprints")}
                     </Link>
                   </div>
                   <ul className="border-t">
@@ -427,15 +441,19 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                               aria-hidden
                               className="size-1.5 rounded-full bg-success"
                             />
-                            Active
+                            {tr("Active")}
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground">
                           {shortRange(iteration)}
                         </span>
                         <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                          {rows.length} {rows.length === 1 ? "item" : "items"}
-                          {showPoints && ` · ${points(rows)} pts`}
+                          {tr(
+                            { one: "{count} item", other: "{count} items" },
+                            { count: rows.length },
+                          )}
+                          {showPoints &&
+                            ` · ${tr("{points} pts", { points: points(rows) })}`}
                         </span>
                       </li>
                     ))}
@@ -444,19 +462,22 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
               )}
 
               <section
-                aria-label="Unassigned project work"
+                aria-label={tr("Unassigned project work")}
                 className="rounded-xl bg-card shadow-(--shadow-border)"
               >
                 <div className="flex flex-wrap items-center gap-2 px-4 py-3">
                   <Inbox className="size-3.5 text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">No team yet</h2>
+                  <h2 className="text-sm font-semibold">{tr("No team yet")}</h2>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {intake.length} {intake.length === 1 ? "item" : "items"}
+                    {tr(
+                      { one: "{count} item", other: "{count} items" },
+                      { count: intake.length },
+                    )}
                   </span>
                 </div>
                 {intake.length === 0 ? (
                   <p className="border-t px-4 py-4 text-[13px] text-muted-foreground">
-                    Every open item has a team
+                    {tr("Every open item has a team")}
                   </p>
                 ) : (
                   <ul className="border-t">
@@ -481,13 +502,18 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                aria-label={`Take ${identifier(project, item.number)} into ${team.name}`}
+                                aria-label={tr("Take {key} into {team}", {
+                                  key: identifier(project, item.number),
+                                  team: team.name,
+                                })}
                                 onClick={() =>
                                   update(item, { teamId: team.id })
                                 }
                               >
                                 <ArrowDownToLine className="size-3.5" />
-                                <span className="hidden sm:inline">Take</span>
+                                <span className="hidden sm:inline">
+                                  {tr("Take")}
+                                </span>
                               </Button>
                             ) : undefined
                           }
@@ -499,14 +525,18 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
               </section>
               {!canTriage && (
                 <p className="text-xs text-muted-foreground">
-                  Ranking, taking and planning need a discipline that can change
-                  properties.
+                  {tr(
+                    "Ranking, taking and planning need a discipline that can change properties.",
+                  )}
                 </p>
               )}
             </>
           )}
           {!open.length && view.status !== "hydrating" && (
-            <EmptyState illustration="planning" title="No open work yet" />
+            <EmptyState
+              illustration="planning"
+              title={tr("No open work yet")}
+            />
           )}
         </div>
       </div>

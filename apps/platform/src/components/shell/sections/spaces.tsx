@@ -14,6 +14,7 @@ import {
   useNavActive,
 } from "@lictory/platform/components/shell/sidebar-parts";
 import type { NavSection } from "@lictory/platform/components/shell/nav-registry";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // Lictory Spaces, listed in one place: every space overview, then the
 // spaces of the project in context, the organization's spaces and those of
@@ -29,15 +30,18 @@ function SpacesSection() {
   return (
     <SidebarGroup
       id="spaces"
-      label="Spaces"
+      label={tr("Spaces")}
       actions={
-        <SidebarAction label="New space" onClick={() => openCreateSpace()}>
+        <SidebarAction
+          label={tr("New space")}
+          onClick={() => openCreateSpace()}
+        >
           <Plus aria-hidden />
         </SidebarAction>
       }
     >
       <SidebarLink href={all} active={active(all, true)} icon={<Library />}>
-        All spaces
+        {tr("All spaces")}
       </SidebarLink>
       {spaces.map((space) => {
         const href = paths.space(org, space.slug);
@@ -58,7 +62,7 @@ function SpacesSection() {
 
 export const spacesSection: NavSection = {
   id: "spaces",
-  label: "Spaces",
+  label: msg("Spaces"),
   icon: Library,
   href: paths.spaces,
   part: "work",

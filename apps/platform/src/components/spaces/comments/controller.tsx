@@ -46,6 +46,7 @@ import {
   SelectionWorkAction,
   useSelectionWorkAvailable,
 } from "@lictory/platform/components/spaces/work/selection-actions";
+import { tr } from "@lictory/core/i18n/text";
 
 // The secondary actions of the selection toolbar.
 const toolbarAction =
@@ -356,8 +357,8 @@ export function PageComments({
       );
       if (!anchor) {
         toast({
-          title: "Select text to comment on",
-          description: "Paragraphs, headings, list items or table cells.",
+          title: tr("Select text to comment on"),
+          description: tr("Paragraphs, headings, list items or table cells."),
           duration: 5000,
         });
         return;
@@ -517,8 +518,8 @@ export function PageComments({
       otherLines={otherLines}
       hint={
         branched
-          ? `No open discussions on ${lineName}.`
-          : "No open discussions."
+          ? tr("No open discussions on {branch}.", { branch: lineName })
+          : tr("No open discussions.")
       }
     />
   );
@@ -535,7 +536,7 @@ export function PageComments({
           <div
             ref={barRef}
             role="group"
-            aria-label="Selected text"
+            aria-label={tr("Selected text")}
             style={{
               top: selection.top,
               left: selection.left,
@@ -550,7 +551,8 @@ export function PageComments({
                 onClick={() => startComment(selection)}
                 className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
               >
-                <MessageSquarePlus className="size-3.5" aria-hidden /> Comment
+                <MessageSquarePlus className="size-3.5" aria-hidden />{" "}
+                {tr("Comment")}
               </button>
             )}
             <SelectionWorkAction
@@ -564,7 +566,10 @@ export function PageComments({
         )}
       {wide && slot && open && createPortal(panel, slot)}
       {!wide && open && (
-        <DiscussionSheet label="Comments" onClose={() => onOpenChange(false)}>
+        <DiscussionSheet
+          label={tr("Comments")}
+          onClose={() => onOpenChange(false)}
+        >
           {panel}
         </DiscussionSheet>
       )}

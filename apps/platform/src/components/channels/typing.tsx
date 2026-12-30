@@ -6,6 +6,7 @@ import {
   subscribeTyping,
   typingIn,
 } from "@lictory/platform/data/signals";
+import { tr } from "@lictory/core/i18n/text";
 
 // Typing indicators through the workspace's event stream (never stored):
 // the composer says "typing" at most every few seconds while someone writes;
@@ -43,10 +44,13 @@ export function TypingIndicator({ channelId }: { channelId: string }) {
     names.length === 0
       ? ""
       : names.length === 1
-        ? `${names[0]} is typing…`
+        ? tr("{name} is typing…", { name: names[0]! })
         : names.length === 2
-          ? `${names[0]} and ${names[1]} are typing…`
-          : "Several people are typing…";
+          ? tr("{name} and {other} are typing…", {
+              name: names[0]!,
+              other: names[1]!,
+            })
+          : tr("Several people are typing…");
   // Not announced: the message itself is, when it arrives (see the
   // workspace's announcer); typing would only interrupt.
   return (

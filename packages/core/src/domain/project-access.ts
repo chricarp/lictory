@@ -10,6 +10,7 @@ import {
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Who reads a project (docs/internals/project-access.md). A project open to
 // the organization is read by its members; a members-only one by the people
@@ -326,7 +327,7 @@ export async function requireReadableProject(
   userId: string,
   organizationId: string,
   projectId: string,
-  message = "This project is unavailable.",
+  message = tr("This project is unavailable."),
 ) {
   if (!(await canReadProjectNow(db, userId, organizationId, projectId)))
     throw new DomainError("not_found", message);

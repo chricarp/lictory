@@ -9,6 +9,8 @@
 // This module knows states, not people: who may take a step stays with the
 // capability checks of the command that performs it.
 
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
+
 type Step<S extends string> = {
   // What the step does, as the start of a sentence: "Merge", "Mark ready".
   does: string;
@@ -23,7 +25,7 @@ type Step<S extends string> = {
   // ask for it, so it is never offered.
   automatic?: true;
   // The refusal from a state outside `from`, in the words the person reads.
-  refused: string | ((state: S) => string);
+  refused: Message | ((state: S) => string);
 };
 
 export type StateMachine<S extends string, A extends string> = {
@@ -83,7 +85,7 @@ export function stateMachine<S extends string, A extends string>(definition: {
       const { idempotent, refused } = steps[step];
       if (allows(state, step)) return undefined;
       if (idempotent && targets(step).includes(state)) return undefined;
-      return typeof refused === "string" ? refused : refused(state);
+      return typeof refused === "function" ? refused(state) : tr(refused);
     },
     available: (state) =>
       (Object.keys(steps) as A[]).filter(
@@ -140,43 +142,43 @@ export const specificationPullRequest = stateMachine({
       from: ["open"],
       to: "draft",
       idempotent: true,
-      refused: "An applied change cannot become a draft review.",
+      refused: msg("An applied change cannot become a draft review."),
     },
     markReady: {
       does: "Mark ready for review",
       from: ["draft"],
       to: "open",
       idempotent: true,
-      refused: "An applied change cannot be marked ready for review.",
+      refused: msg("An applied change cannot be marked ready for review."),
     },
     requestReview: {
       does: "Request a review",
       from: ["draft", "open"],
-      refused: "This change is already applied.",
+      refused: msg("This change is already applied."),
     },
     requestAction: {
       does: "Ask Lictory Intelligence for a review",
       from: ["draft", "open"],
-      refused: "This change is not open for review.",
+      refused: msg("This change is not open for review."),
     },
     discuss: {
       does: "Start a discussion",
       from: ["draft", "open"],
-      refused: "This review is unavailable for discussion.",
+      refused: msg("This review is unavailable for discussion."),
     },
     review: {
       does: "Approve, request changes or revoke a decision",
       from: ["open"],
       refused: (state) =>
         state === "draft"
-          ? "This review is a draft. Mark it ready for review first."
-          : "This change is already applied.",
+          ? tr("This review is a draft. Mark it ready for review first.")
+          : tr("This change is already applied."),
     },
     merge: {
       does: "Merge",
       from: ["open"],
       to: "merged",
-      refused: "Only a change open for review can be applied.",
+      refused: msg("Only a change open for review can be applied."),
     },
     close: {
       does: "Close",
@@ -184,8 +186,8 @@ export const specificationPullRequest = stateMachine({
       to: "closed",
       refused: (state) =>
         state === "merged"
-          ? "This review is applied, so it stays on the item."
-          : "This proposed change or its review is unavailable.",
+          ? tr("This review is applied, so it stays on the item.")
+          : tr("This proposed change or its review is unavailable."),
     },
   },
 });
@@ -206,47 +208,53 @@ export const suggestion = stateMachine({
       from: ["open", "closed"],
       to: "draft",
       idempotent: true,
-      refused: "A merged suggestion cannot change state.",
+      refused: msg("A merged suggestion cannot change state."),
     },
     openForReview: {
       does: "Open for review",
       from: ["draft", "closed"],
       to: "open",
       idempotent: true,
-      refused: "A merged suggestion cannot change state.",
+      refused: msg("A merged suggestion cannot change state."),
     },
     close: {
       does: "Close",
       from: ["draft", "open"],
       to: "closed",
       idempotent: true,
-      refused: "A merged suggestion cannot change state.",
+      refused: msg("A merged suggestion cannot change state."),
     },
     update: {
       does: "Change the proposed text, title or rationale",
       from: ["draft", "open"],
-      refused: (state) => `This suggestion was ${state}; open a new one.`,
+      refused: (state) =>
+        state === "merged"
+          ? tr("This suggestion was merged; open a new one.")
+          : tr("This suggestion was closed; open a new one."),
     },
     setReviewer: {
       does: "Assign or unassign a reviewer",
       from: ["draft", "open"],
-      refused: (state) => `This suggestion was ${state}.`,
+      refused: (state) =>
+        state === "merged"
+          ? tr("This suggestion was merged.")
+          : tr("This suggestion was closed."),
     },
     discuss: {
       does: "Start a discussion",
       from: ["draft", "open"],
-      refused: "This suggestion is no longer open for discussion.",
+      refused: msg("This suggestion is no longer open for discussion."),
     },
     review: {
       does: "Approve, request changes or revoke a decision",
       from: ["open"],
-      refused: "This suggestion is not open for review.",
+      refused: msg("This suggestion is not open for review."),
     },
     merge: {
       does: "Merge",
       from: ["open"],
       to: "merged",
-      refused: "Only an open suggestion can be merged.",
+      refused: msg("Only an open suggestion can be merged."),
     },
   },
 });
@@ -267,25 +275,25 @@ export const review = stateMachine({
       does: "Approve",
       from: ["requested", "in_progress", "changes_requested", "completed"],
       to: "completed",
-      refused: "This review was cancelled.",
+      refused: msg("This review was cancelled."),
     },
     requestChanges: {
       does: "Request changes",
       from: ["requested", "in_progress", "changes_requested", "completed"],
       to: "changes_requested",
-      refused: "This review was cancelled.",
+      refused: msg("This review was cancelled."),
     },
     revoke: {
       does: "Revoke a decision",
       from: ["requested", "in_progress", "changes_requested", "completed"],
       to: "requested",
-      refused: "This review was cancelled.",
+      refused: msg("This review was cancelled."),
     },
     cancel: {
       does: "Cancel",
       from: ["requested", "in_progress", "changes_requested", "completed"],
       to: "cancelled",
-      refused: "This review is not active.",
+      refused: msg("This review is not active."),
     },
   },
 });
@@ -312,29 +320,30 @@ export const refinement = stateMachine({
       does: "Move between draft, refinement and in review",
       from: chosenRefinementStates,
       to: chosenRefinementStates,
-      refused:
+      refused: msg(
         "This item passes its readiness checks, so it stays ready. Change the specification or the checks first.",
+      ),
     },
     reviewRequested: {
       does: "Enter review when the first review is requested",
       from: ["draft", "refinement"],
       to: "in_review",
       automatic: true,
-      refused: "Requesting a review does not change this state.",
+      refused: msg("Requesting a review does not change this state."),
     },
     becomeReady: {
       does: "Become ready when every readiness check passes",
       from: chosenRefinementStates,
       to: "ready",
       automatic: true,
-      refused: "This item is already ready.",
+      refused: msg("This item is already ready."),
     },
     loseReadiness: {
       does: "Return to review when a readiness check stops passing",
       from: ["ready"],
       to: "in_review",
       automatic: true,
-      refused: "This item is not ready.",
+      refused: msg("This item is not ready."),
     },
   },
 });
@@ -354,19 +363,21 @@ export const iteration = stateMachine({
     plan: {
       does: "Plan work into it",
       from: ["planned", "active"],
-      refused: "That sprint is completed. Choose an active or planned one.",
+      refused: msg(
+        "That sprint is completed. Choose an active or planned one.",
+      ),
     },
     start: {
       does: "Start",
       from: ["planned"],
       to: "active",
-      refused: "Only a planned sprint can be started.",
+      refused: msg("Only a planned sprint can be started."),
     },
     complete: {
       does: "Complete",
       from: ["active"],
       to: "completed",
-      refused: "Only the active sprint can be completed.",
+      refused: msg("Only the active sprint can be completed."),
     },
   },
 });
@@ -393,21 +404,29 @@ export const claim = stateMachine({
       from: ["starting"],
       to: "active",
       automatic: true,
-      refused: "This claim is not waiting for its session to start.",
+      refused: msg("This claim is not waiting for its session to start."),
     },
     renew: {
       does: "Renew the lease",
       from: ["starting", "active", "waiting"],
       refused: (state) =>
-        `This claim is ${state}. Claim the item again if it is still claimable.`,
+        state === "completed"
+          ? tr(
+              "This claim is completed. Claim the item again if it is still claimable.",
+            )
+          : tr(
+              "This claim is released. Claim the item again if it is still claimable.",
+            ),
     },
     report: {
       does: "Report progress",
       from: ["active", "waiting"],
       refused: (state) =>
         state === "starting"
-          ? "This claim's session has not started yet."
-          : `This claim is ${state}; report progress on a live claim.`,
+          ? tr("This claim's session has not started yet.")
+          : state === "completed"
+            ? tr("This claim is completed; report progress on a live claim.")
+            : tr("This claim is released; report progress on a live claim."),
     },
     ask: {
       does: "Ask people a question",
@@ -415,35 +434,43 @@ export const claim = stateMachine({
       to: "waiting",
       refused: (state) =>
         state === "starting"
-          ? "This claim's session has not started yet."
-          : `This claim is ${state}; only a live claim can ask.`,
+          ? tr("This claim's session has not started yet.")
+          : state === "completed"
+            ? tr("This claim is completed; only a live claim can ask.")
+            : tr("This claim is released; only a live claim can ask."),
     },
     resume: {
       does: "Resume when every question is resolved",
       from: ["waiting"],
       to: "active",
       automatic: true,
-      refused: "This claim is not waiting on a question.",
+      refused: msg("This claim is not waiting on a question."),
     },
     release: {
       does: "Release",
       from: ["starting", "active", "waiting"],
       to: "released",
-      refused: (state) => `This claim is already ${state}.`,
+      refused: (state) =>
+        state === "completed"
+          ? tr("This claim is already completed.")
+          : tr("This claim is already released."),
     },
     expire: {
       does: "Expire when its lease runs out",
       from: ["starting", "active"],
       to: "released",
       automatic: true,
-      refused: "A waiting or ended claim does not expire.",
+      refused: msg("A waiting or ended claim does not expire."),
     },
     complete: {
       does: "Complete when the item passes its Definition of Done",
       from: ["starting", "active", "waiting"],
       to: "completed",
       automatic: true,
-      refused: (state) => `This claim is already ${state}.`,
+      refused: (state) =>
+        state === "completed"
+          ? tr("This claim is already completed.")
+          : tr("This claim is already released."),
     },
   },
 });
@@ -467,40 +494,40 @@ export const pagePullRequest = stateMachine({
       from: ["open"],
       to: "draft",
       idempotent: true,
-      refused: "This pull request is merged.",
+      refused: msg("This pull request is merged."),
     },
     markReady: {
       does: "Mark ready for review",
       from: ["draft"],
       to: "open",
       idempotent: true,
-      refused: "This pull request is merged.",
+      refused: msg("This pull request is merged."),
     },
     edit: {
       does: "Change the title or description",
       from: ["draft", "open"],
-      refused: "This pull request is merged.",
+      refused: msg("This pull request is merged."),
     },
     requestReview: {
       does: "Request or withdraw a review request",
       from: ["draft", "open"],
-      refused: "This pull request is merged.",
+      refused: msg("This pull request is merged."),
     },
     discuss: {
       does: "Start a discussion",
       from: ["draft", "open"],
       refused: (state) =>
         state === "merged"
-          ? "This pull request is merged. Comment on the page instead."
-          : "This pull request is unavailable on this page.",
+          ? tr("This pull request is merged. Comment on the page instead.")
+          : tr("This pull request is unavailable on this page."),
     },
     review: {
       does: "Approve, request changes or revoke a decision",
       from: ["open"],
       refused: (state) =>
         state === "draft"
-          ? "This pull request is a draft. Mark it ready for review first."
-          : "This pull request is merged.",
+          ? tr("This pull request is a draft. Mark it ready for review first.")
+          : tr("This pull request is merged."),
     },
     merge: {
       does: "Merge",
@@ -508,14 +535,14 @@ export const pagePullRequest = stateMachine({
       to: "merged",
       refused: (state) =>
         state === "draft"
-          ? "This pull request is a draft. Mark it ready for review first."
-          : "This pull request is already merged.",
+          ? tr("This pull request is a draft. Mark it ready for review first.")
+          : tr("This pull request is already merged."),
     },
     close: {
       does: "Close",
       from: ["draft", "open"],
       to: "closed",
-      refused: "A merged pull request is history and cannot be deleted.",
+      refused: msg("A merged pull request is history and cannot be deleted."),
     },
   },
 });
@@ -545,7 +572,7 @@ export const agentSession = stateMachine({
       from: ["queued"],
       to: "assigned",
       automatic: true,
-      refused: "This session is not waiting for a machine.",
+      refused: msg("This session is not waiting for a machine."),
     },
     start: {
       does: "Start working",
@@ -553,7 +580,7 @@ export const agentSession = stateMachine({
       to: "running",
       idempotent: true,
       automatic: true,
-      refused: "This session is not assigned to a machine.",
+      refused: msg("This session is not assigned to a machine."),
     },
     wait: {
       does: "Wait for a person's decision or next message",
@@ -561,7 +588,7 @@ export const agentSession = stateMachine({
       to: "waiting",
       idempotent: true,
       automatic: true,
-      refused: "Only a running session can wait on a person.",
+      refused: msg("Only a running session can wait on a person."),
     },
     resume: {
       does: "Work again once the person answered",
@@ -569,21 +596,21 @@ export const agentSession = stateMachine({
       to: "running",
       idempotent: true,
       automatic: true,
-      refused: "This session is not waiting.",
+      refused: msg("This session is not waiting."),
     },
     finish: {
       does: "Report its result",
       from: ["assigned", "running", "waiting"],
       to: ["completed", "failed"],
       automatic: true,
-      refused: "This session is no longer active.",
+      refused: msg("This session is no longer active."),
     },
     requeue: {
       does: "Return to the queue when its machine is lost",
       from: ["assigned", "running", "waiting"],
       to: ["queued", "failed"],
       automatic: true,
-      refused: "This session is not held by a machine.",
+      refused: msg("This session is not held by a machine."),
     },
     // Only for a machine that came back with the work nobody took over.
     readopt: {
@@ -591,27 +618,29 @@ export const agentSession = stateMachine({
       from: ["queued", "waiting"],
       to: ["assigned", "running", "waiting"],
       automatic: true,
-      refused: "Another machine has this session, or it is over.",
+      refused: msg("Another machine has this session, or it is over."),
     },
     overrun: {
       does: "Fail after working longer than its agent allows",
       from: ["assigned", "running"],
       to: "failed",
       automatic: true,
-      refused: "Only a working session can run over its limit.",
+      refused: msg("Only a working session can run over its limit."),
     },
     sendMessage: {
       does: "Send a message to the agent",
       from: ["queued", "assigned", "running", "waiting"],
       refused: (state) =>
         state === "completed"
-          ? "This session is completed. Continue it in a new session."
-          : `This session is ${state}. Retry it or start a new session.`,
+          ? tr("This session is completed. Continue it in a new session.")
+          : state === "failed"
+            ? tr("This session is failed. Retry it or start a new session.")
+            : tr("This session is canceled. Retry it or start a new session."),
     },
     interruptMember: {
       does: "Stop one active thread in a live session",
       from: ["running", "waiting"],
-      refused: "Only a live session has an agent to stop.",
+      refused: msg("Only a live session has an agent to stop."),
     },
     interrupt: {
       does: "Stop the agent's current turn; it waits for the next message",
@@ -619,23 +648,40 @@ export const agentSession = stateMachine({
       from: ["running"],
       refused: (state) =>
         state === "queued" || state === "assigned"
-          ? "The agent has not started yet. Cancel the session instead."
+          ? tr("The agent has not started yet. Cancel the session instead.")
           : state === "waiting"
-            ? "The agent is not working: it already waits on a person's answer or next message. Reply, answer its request, or cancel the session."
-            : `This session is ${state}.`,
+            ? tr(
+                "The agent is not working: it already waits on a person's answer or next message. Reply, answer its request, or cancel the session.",
+              )
+            : state === "completed"
+              ? tr("This session is completed.")
+              : state === "failed"
+                ? tr("This session is failed.")
+                : tr("This session is canceled."),
     },
     answerApproval: {
       does: "Approve or deny what the agent asked for",
       from: ["queued", "running", "waiting"],
       refused: (state) =>
-        `This session is ${state}; nothing is waiting for an answer.`,
+        state === "assigned"
+          ? tr("This session is assigned; nothing is waiting for an answer.")
+          : state === "completed"
+            ? tr("This session is completed; nothing is waiting for an answer.")
+            : state === "failed"
+              ? tr("This session is failed; nothing is waiting for an answer.")
+              : tr(
+                  "This session is canceled; nothing is waiting for an answer.",
+                ),
     },
     cancel: {
       does: "Cancel",
       from: ["queued", "assigned", "running", "waiting"],
       to: "canceled",
       idempotent: true,
-      refused: (state) => `This session is already ${state}.`,
+      refused: (state) =>
+        state === "completed"
+          ? tr("This session is already completed.")
+          : tr("This session is already failed."),
     },
     retry: {
       does: "Retry from the task, with the messages sent before",
@@ -643,15 +689,18 @@ export const agentSession = stateMachine({
       to: "queued",
       refused: (state) =>
         state === "completed"
-          ? "A completed session is history. Continue it in a new session instead."
-          : "Only a failed or canceled session can be retried.",
+          ? tr(
+              "A completed session is history. Continue it in a new session instead.",
+            )
+          : tr("Only a failed or canceled session can be retried."),
     },
     publish: {
       does: "Publish the saved work again",
       from: ["completed"],
       to: "queued",
-      refused:
+      refused: msg(
         "Only work that is done and that the code host does not have can be published again. Retry a session that failed.",
+      ),
     },
     // The parent stays as it is: a new session, on its branch, carries on.
     continue: {
@@ -659,8 +708,10 @@ export const agentSession = stateMachine({
       from: ["completed"],
       refused: (state) =>
         state === "failed" || state === "canceled"
-          ? "Only a completed session can be continued. Retry this one."
-          : "Only a completed session can be continued. Message it while it is active.",
+          ? tr("Only a completed session can be continued. Retry this one.")
+          : tr(
+              "Only a completed session can be continued. Message it while it is active.",
+            ),
     },
   },
 });
@@ -680,21 +731,23 @@ export const machine = stateMachine({
       from: ["active"],
       to: "draining",
       idempotent: true,
-      refused: "This machine is out of service. Put it back in service first.",
+      refused: msg(
+        "This machine is out of service. Put it back in service first.",
+      ),
     },
     resume: {
       does: "Put back in service",
       from: ["draining", "quarantined"],
       to: "active",
       idempotent: true,
-      refused: "This machine is in service.",
+      refused: msg("This machine is in service."),
     },
     quarantine: {
       does: "Take out of service at once",
       from: ["active", "draining"],
       to: "quarantined",
       idempotent: true,
-      refused: "This machine is out of service.",
+      refused: msg("This machine is out of service."),
     },
   },
 });
@@ -717,21 +770,28 @@ export const agentApproval = stateMachine({
       does: "Approve, deny or answer in words",
       from: ["pending"],
       to: ["approved", "denied", "answered"],
-      refused: (state) => `This request was already ${state}.`,
+      refused: (state) =>
+        state === "approved"
+          ? tr("This request was already approved.")
+          : state === "denied"
+            ? tr("This request was already denied.")
+            : state === "answered"
+              ? tr("This request was already answered.")
+              : tr("This request was already expired."),
     },
     expire: {
       does: "Expire when its session ends or the machine closes the request",
       from: ["pending"],
       to: "expired",
       automatic: true,
-      refused: "This request was already answered.",
+      refused: msg("This request was already answered."),
     },
     reopen: {
       does: "Ask again when the answer did not reach the agent",
       from: ["approved", "denied", "answered"],
       to: "pending",
       automatic: true,
-      refused: "Nobody answered this request.",
+      refused: msg("Nobody answered this request."),
     },
   },
 });
@@ -756,38 +816,37 @@ export const agentEventSubscription = stateMachine({
       from: ["active", "suspended"],
       to: "paused",
       idempotent: true,
-      refused: (state) => `This subscription is ${state}.`,
+      refused: msg("This subscription is expired."),
     },
     resume: {
       does: "Resume delivery",
       from: ["paused", "suspended"],
       to: "active",
       idempotent: true,
-      refused: (state) =>
-        state === "expired"
-          ? "This subscription expired; its agent subscribes again to recreate it."
-          : `This subscription is ${state}.`,
+      refused: msg(
+        "This subscription expired; its agent subscribes again to recreate it.",
+      ),
     },
     suspend: {
       does: "Stop after repeated delivery failures",
       from: ["active"],
       to: "suspended",
       automatic: true,
-      refused: "Only an active subscription is suspended.",
+      refused: msg("Only an active subscription is suspended."),
     },
     expire: {
       does: "Expire when its lease passed",
       from: ["active", "paused", "suspended"],
       to: "expired",
       automatic: true,
-      refused: "This subscription already expired.",
+      refused: msg("This subscription already expired."),
     },
     renew: {
       does: "Renew from its MCP client",
       from: ["active", "paused", "suspended", "expired"],
       to: ["active", "paused"],
       automatic: true,
-      refused: "This subscription cannot be renewed.",
+      refused: msg("This subscription cannot be renewed."),
     },
   },
 });
@@ -810,31 +869,31 @@ export const responsibility = stateMachine({
       from: ["active"],
       to: "paused",
       idempotent: true,
-      refused: "Restore this responsibility before pausing it.",
+      refused: msg("Restore this responsibility before pausing it."),
     },
     resume: {
       does: "Resume",
       from: ["paused"],
       to: "active",
       idempotent: true,
-      refused: "Restore this responsibility before resuming it.",
+      refused: msg("Restore this responsibility before resuming it."),
     },
     edit: {
       does: "Change what it does or when",
       from: ["active", "paused"],
-      refused: "Restore this responsibility before changing it.",
+      refused: msg("Restore this responsibility before changing it."),
     },
     run: {
       does: "Run it now",
       from: ["active", "paused"],
-      refused: "Restore this responsibility before running it.",
+      refused: msg("Restore this responsibility before running it."),
     },
     archive: {
       does: "Remove",
       from: ["active", "paused"],
       to: "archived",
       idempotent: true,
-      refused: "This responsibility is already removed.",
+      refused: msg("This responsibility is already removed."),
     },
     // A restored responsibility comes back paused: its owner resumes it
     // when it should run again.
@@ -843,7 +902,7 @@ export const responsibility = stateMachine({
       from: ["archived"],
       to: "paused",
       idempotent: true,
-      refused: "This responsibility was not removed.",
+      refused: msg("This responsibility was not removed."),
     },
   },
 });
@@ -889,41 +948,57 @@ export const codePullRequest = stateMachine({
       idempotent: true,
       refused: (state) =>
         state === "closed"
-          ? "This pull request is closed. Reopen it on the code host or from Lictory before merging."
-          : "This pull request is already merged.",
+          ? tr(
+              "This pull request is closed. Reopen it on the code host or from Lictory before merging.",
+            )
+          : tr("This pull request is already merged."),
     },
     close: {
       does: "Close",
       from: ["open"],
       to: "closed",
       idempotent: true,
-      refused:
+      refused: msg(
         "This pull request is merged; a merged pull request cannot be closed.",
+      ),
     },
     reopen: {
       does: "Reopen",
       from: ["closed"],
       to: "open",
       idempotent: true,
-      refused:
+      refused: msg(
         "This pull request is merged; a merged pull request cannot be reopened.",
+      ),
     },
     comment: {
       does: "Comment on",
       from: ["open", "closed", "merged"],
-      refused: "This pull request cannot take comments.",
+      refused: msg("This pull request cannot take comments."),
     },
     requestReview: {
       does: "Request a review of",
       from: ["open"],
       refused: (state) =>
-        `This pull request is ${state}; reviews can only be requested on an open pull request.`,
+        state === "merged"
+          ? tr(
+              "This pull request is merged; reviews can only be requested on an open pull request.",
+            )
+          : tr(
+              "This pull request is closed; reviews can only be requested on an open pull request.",
+            ),
     },
     review: {
       does: "Review",
       from: ["open"],
       refused: (state) =>
-        `This pull request is ${state}; only an open pull request can be reviewed.`,
+        state === "merged"
+          ? tr(
+              "This pull request is merged; only an open pull request can be reviewed.",
+            )
+          : tr(
+              "This pull request is closed; only an open pull request can be reviewed.",
+            ),
     },
   },
 });
@@ -947,14 +1022,14 @@ export const codeWrite = stateMachine({
       from: ["queued"],
       to: "sending",
       automatic: true,
-      refused: "Only a queued write is sent.",
+      refused: msg("Only a queued write is sent."),
     },
     settle: {
       does: "Record the answer of",
       from: ["sending"],
       to: ["succeeded", "failed", "queued"],
       automatic: true,
-      refused: "Only a write being sent is settled.",
+      refused: msg("Only a write being sent is settled."),
     },
     retry: {
       does: "Retry",
@@ -962,10 +1037,10 @@ export const codeWrite = stateMachine({
       to: "queued",
       refused: (state) =>
         state === "succeeded"
-          ? "This write already succeeded."
+          ? tr("This write already succeeded.")
           : state === "canceled"
-            ? "This write was canceled. Ask for the change again instead."
-            : "This write is still waiting to be sent.",
+            ? tr("This write was canceled. Ask for the change again instead.")
+            : tr("This write is still waiting to be sent."),
     },
     cancel: {
       does: "Cancel",
@@ -974,8 +1049,8 @@ export const codeWrite = stateMachine({
       idempotent: true,
       refused: (state) =>
         state === "sending"
-          ? "This write is being sent right now. Wait for its result."
-          : "This write already succeeded.",
+          ? tr("This write is being sent right now. Wait for its result.")
+          : tr("This write already succeeded."),
     },
   },
 });

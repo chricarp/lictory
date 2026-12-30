@@ -1,5 +1,6 @@
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { categoryOf, type Delivery } from "@lictory/core/lib/work-items";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 export type LifecycleStage =
   | "proposal"
@@ -13,48 +14,50 @@ export type LifecycleStage =
 
 export const lifecycleStages: {
   id: LifecycleStage;
-  label: string;
-  description: string;
+  label: Message;
+  description: Message;
 }[] = [
   {
     id: "proposal",
-    label: "Draft",
-    description: "Rough intent, waiting to be refined.",
+    label: msg("Draft"),
+    description: msg("Rough intent, waiting to be refined."),
   },
   {
     id: "refinement",
-    label: "In refinement",
-    description: "Clarify behavior and prepare the work.",
+    label: msg("In refinement"),
+    description: msg("Clarify behavior and prepare the work."),
   },
   {
     id: "review",
-    label: "In review",
-    description: "Review the current revision and resolve concerns.",
+    label: msg("In review"),
+    description: msg("Review the current revision and resolve concerns."),
   },
   {
     id: "ready",
-    label: "Ready",
-    description: "The checks pass; not yet accepted for delivery.",
+    label: msg("Ready"),
+    description: msg("The checks pass; not yet accepted for delivery."),
   },
   {
     id: "committed",
-    label: "Accepted for delivery",
-    description: "The team accepted an agreed revision for delivery.",
+    label: msg("Accepted for delivery"),
+    description: msg("The team accepted an agreed revision for delivery."),
   },
   {
     id: "underway",
-    label: "Underway",
-    description: "Delivery has started; proposed changes remain reviewable.",
+    label: msg("Underway"),
+    description: msg(
+      "Delivery has started; proposed changes remain reviewable.",
+    ),
   },
   {
     id: "completed",
-    label: "Completed",
-    description: "Delivery is done. The agreement and history remain.",
+    label: msg("Completed"),
+    description: msg("Delivery is done. The agreement and history remain."),
   },
   {
     id: "canceled",
-    label: "Canceled",
-    description: "Work the team chose not to deliver.",
+    label: msg("Canceled"),
+    description: msg("Work the team chose not to deliver."),
   },
 ];
 
@@ -137,18 +140,38 @@ export function nextRefinementAction(
   >,
 ) {
   if (item.blockingThreads)
-    return `Resolve ${item.blockingThreads} blocking discussion${item.blockingThreads === 1 ? "" : "s"}.`;
+    return tr(
+      {
+        one: "Resolve {count} blocking discussion.",
+        other: "Resolve {count} blocking discussions.",
+      },
+      { count: item.blockingThreads },
+    );
   const changes = item.reviews.filter((r) => r.status === "changes_requested");
   if (changes.length)
-    return `Address changes requested by ${changes.map((r) => r.responsibility).join(", ")}.`;
+    return tr("Address changes requested by {disciplines}.", {
+      disciplines: changes.map((r) => r.responsibility).join(", "),
+    });
   const pending = item.reviews.filter(
     (r) => r.required && !r.approved && r.status !== "cancelled",
   );
   if (pending.length)
-    return `Waiting on ${pending.map((r) => r.responsibility).join(", ")} to approve this revision.`;
+    return tr("Waiting on {disciplines} to approve this revision.", {
+      disciplines: pending.map((r) => r.responsibility).join(", "),
+    });
   if (item.refinementState === "ready")
-    return "Accept this revision for delivery when the team is ready to build it.";
+    return tr(
+      "Accept this revision for delivery when the team is ready to build it.",
+    );
   if (!item.reviews.some((r) => r.required && r.status !== "cancelled"))
-    return "Clarify the expected behavior, then request the required reviews.";
-  return `${item.readinessTotal - item.readinessPassed} readiness check${item.readinessTotal - item.readinessPassed === 1 ? "" : "s"} still need evidence.`;
+    return tr(
+      "Clarify the expected behavior, then request the required reviews.",
+    );
+  return tr(
+    {
+      one: "{count} readiness check still need evidence.",
+      other: "{count} readiness checks still need evidence.",
+    },
+    { count: item.readinessTotal - item.readinessPassed },
+  );
 }

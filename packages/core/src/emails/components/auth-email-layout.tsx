@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { activeLocale, tr } from "@lictory/core/i18n/text";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import {
   Body,
@@ -47,18 +48,20 @@ export const defaultEmailLinkColor = "#171717";
 export const emailLinkColor = (brand?: EmailBrand) =>
   brand?.tone?.color ?? defaultEmailLinkColor;
 
-export function AuthEmailLayout({
+// Templates are plain functions called where the reader's language is active
+// (`inLocale`), not components: React Email renders later, in none.
+export function authEmailLayout({
   preview,
   heading,
   actionLabel,
   actionUrl,
   children,
-  footerText = "If you did not request this, ignore this email.",
+  footerText = tr("If you did not request this, ignore this email."),
   brand,
 }: AuthEmailLayoutProps) {
   const linkColor = emailLinkColor(brand);
   return (
-    <Html lang="en" dir="ltr">
+    <Html lang={activeLocale()} dir="ltr">
       <Head />
       <Preview>{preview}</Preview>
       <Body style={body}>
@@ -121,7 +124,7 @@ export function AuthEmailLayout({
           </Section>
 
           <Text style={fallbackText}>
-            Or paste this link into your browser:
+            {tr("Or paste this link into your browser:")}
           </Text>
           <Link href={actionUrl} style={{ ...fallbackLink, color: linkColor }}>
             {actionUrl}

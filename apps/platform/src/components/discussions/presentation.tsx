@@ -10,6 +10,7 @@ import { popupContainer } from "@lictory/ui/popup";
 import { cn } from "@lictory/core/lib/utils";
 import { scrimClass } from "@lictory/ui/dialog";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // Presentation shared by the discussions beside pages and beside
 // specifications: the quoted passage, the sheet that holds the panel on
@@ -23,7 +24,7 @@ export function QuoteBlock({
   muted,
   blocking,
   onClick,
-  title = "Show in the page",
+  title = tr("Show in the page"),
 }: {
   quote: string;
   muted?: boolean;
@@ -72,12 +73,15 @@ export function DiscussionCounts({
   const marker = (
     <>
       <span aria-hidden className="size-1.5 rounded-full bg-destructive/80" />
-      {blocking} blocking
+      {tr(
+        { one: "{count} blocking", other: "{count} blocking" },
+        { count: blocking },
+      )}
     </>
   );
   return (
     <span className="flex min-w-0 shrink-0 items-center text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-      {open} open
+      {tr({ one: "{count} open", other: "{count} open" }, { count: open })}
       {blocking ? (
         <>
           <span className="sr-only">, </span>
@@ -85,7 +89,7 @@ export function DiscussionCounts({
             <button
               type="button"
               onClick={onBlocking}
-              title="Go to the next blocking discussion"
+              title={tr("Go to the next blocking discussion")}
               className="ml-1 inline-flex h-6 items-center gap-1 rounded-full px-1.5 font-medium text-foreground focus-ring outline-none hover:bg-destructive/8 touch:h-11"
             >
               {marker}

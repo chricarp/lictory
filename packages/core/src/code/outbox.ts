@@ -32,6 +32,7 @@ import {
   codeSessionHooks,
   type SessionPullRequestEvent,
 } from "@lictory/core/code/hooks";
+import { tr } from "@lictory/core/i18n/text";
 
 // The outbox: writes to code hosts queued by commands in their domain
 // transaction (`code_write`) and sent here, outside any transaction.
@@ -175,7 +176,9 @@ export function createCodeOutbox(
           null,
           new CodeHostError(
             "validation",
-            "The code host connection was removed. Reconnect it and ask again.",
+            tr(
+              "The code host connection was removed. Reconnect it and ask again.",
+            ),
           ),
         );
       const { provider, connection } = connections.open(context.connection);
@@ -216,7 +219,9 @@ export function createCodeOutbox(
       if (!info)
         throw new CodeHostError(
           "not_found",
-          `Pull request #${number} no longer exists on the host.`,
+          tr("Pull request #{number} no longer exists on the host.", {
+            number,
+          }),
         );
       return withChecks(provider, connection, ref, info);
     };
@@ -229,7 +234,9 @@ export function createCodeOutbox(
         if (!sha)
           throw new CodeHostError(
             "not_found",
-            `The branch ${from} to start from does not exist on the host.`,
+            tr("The branch {from} to start from does not exist on the host.", {
+              from,
+            }),
           );
         const branch = await provider.createBranch(
           connection,
@@ -393,7 +400,9 @@ export function createCodeOutbox(
         const hostError = error instanceof CodeHostError ? error : null;
         const message =
           hostError?.message ??
-          "The code host could not be reached. Lictory tries again shortly.";
+          tr(
+            "The code host could not be reached. Lictory tries again shortly.",
+          );
         const retryable = !hostError || hostError.retryable;
         if (retryable && write.attempts < MAX_ATTEMPTS) {
           const delay =

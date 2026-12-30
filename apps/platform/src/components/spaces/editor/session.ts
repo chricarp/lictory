@@ -15,6 +15,7 @@ import {
   storedSequenceOf,
 } from "@lictory/core/spaces/collaboration-protocol";
 import { ownClock } from "@lictory/platform/components/spaces/editor/recovery";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // One live draft connection: a fresh Y.Doc bound to the collaboration
 // service through a socket shared by every draft the tab has open. The
@@ -188,7 +189,7 @@ export class DraftSession {
               return {
                 clientId: s.clientId,
                 userId: u.userId,
-                name: typeof u.name === "string" ? u.name : "Someone",
+                name: typeof u.name === "string" ? u.name : tr("Someone"),
                 color: typeof u.color === "string" ? u.color : "#6b6e76",
               };
             }),
@@ -238,7 +239,10 @@ export class DraftSession {
         this.snapshot.everSynced;
       const refusal = () =>
         new Error(
-          `Your latest edits were not saved: ${this.snapshot.refused} Reopen the editor and try again.`,
+          tr(
+            "Your latest edits were not saved: {refused} Reopen the editor and try again.",
+            { refused: trServer(this.snapshot.refused ?? "") },
+          ),
         );
       if (this.snapshot.refused) return reject(refusal());
       if (done()) return resolve();
@@ -246,7 +250,9 @@ export class DraftSession {
         unsubscribe();
         reject(
           new Error(
-            "Your latest edits are not saved yet. Check your connection and try again.",
+            tr(
+              "Your latest edits are not saved yet. Check your connection and try again.",
+            ),
           ),
         );
       }, timeoutMs);
@@ -271,7 +277,9 @@ export class DraftSession {
         if (known === null)
           reject(
             new Error(
-              "The collaboration service did not confirm what is saved. Try again in a moment.",
+              tr(
+                "The collaboration service did not confirm what is saved. Try again in a moment.",
+              ),
             ),
           );
         else resolve(known);
@@ -373,21 +381,26 @@ export function saveStateOf(s: Omit<SessionSnapshot, "save">): SaveState {
   if (s.closed)
     return {
       kind: "closed",
-      label: (s.specification ? SPECIFICATION_CLOSE_REASONS : CLOSE_REASONS)[
-        s.closed
-      ],
+      label: trServer(
+        (s.specification ? SPECIFICATION_CLOSE_REASONS : CLOSE_REASONS)[
+          s.closed
+        ],
+      ),
     };
-  if (s.refused) return { kind: "failed", label: "Save failed" };
+  if (s.refused) return { kind: "failed", label: tr("Save failed") };
   if (!s.everSynced)
     return s.unavailable
-      ? { kind: "unavailable", label: "Live editing unavailable" }
+      ? { kind: "unavailable", label: tr("Live editing unavailable") }
       : !s.online
-        ? { kind: "offline", label: "Offline" }
-        : { kind: "connecting", label: "Connecting…" };
+        ? { kind: "offline", label: tr("Offline") }
+        : { kind: "connecting", label: tr("Connecting…") };
   if (!s.online || s.status !== WebSocketStatus.Connected)
-    return { kind: "offline", label: "Offline — changes kept on this device" };
-  if (s.unsynced) return { kind: "saving", label: "Saving…" };
-  return { kind: "saved", label: "Saved" };
+    return {
+      kind: "offline",
+      label: tr("Offline — changes kept on this device"),
+    };
+  if (s.unsynced) return { kind: "saving", label: tr("Saving…") };
+  return { kind: "saved", label: tr("Saved") };
 }
 
 // What the editor shows can trail the truth above, so that fast saves stay
@@ -457,8 +470,6 @@ export type ShownSaveState = {
   wakeAt: number | null;
 };
 
-const saving = { kind: "saving", label: "Saving…" } as const;
-
 export function shownSaveState(
   s: SessionSnapshot,
   now: number,
@@ -472,7 +483,7 @@ export function shownSaveState(
   }
   if (state.kind === "saved" && settling && now < since + SETTLE_SAVE_MS)
     return {
-      state: saving,
+      state: { kind: "saving", label: tr("Saving…") },
       slow: false,
       announcement: "",
       wakeAt: since + SETTLE_SAVE_MS,
@@ -485,9 +496,12 @@ export function shownSaveState(
       state.kind === "offline"
         ? state.label
         : state.kind === "failed"
-          ? `Save failed. ${s.refused} Your unsaved text is kept in this tab; reopen the editor to keep working.`
+          ? tr(
+              "Save failed. {refused} Your unsaved text is kept in this tab; reopen the editor to keep working.",
+              { refused: trServer(s.refused ?? "") },
+            )
           : state.kind === "saved" && troubled
-            ? "Connection restored. All edits are saved."
+            ? tr("Connection restored. All edits are saved.")
             : "",
     wakeAt: null,
   };

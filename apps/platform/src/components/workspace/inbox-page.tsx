@@ -15,6 +15,7 @@ import {
   AttentionList,
   useWaitingOnYou,
 } from "@lictory/platform/components/workspace/inbox";
+import { tr } from "@lictory/core/i18n/text";
 
 // The Inbox page, apart from the queue it shows: Home and the sidebar read the
 // queue on every page, the notification feed only here.
@@ -61,10 +62,10 @@ export function Inbox() {
         : "updates";
   const unread = useUnreadNotifications(organization.id)[organization.id] ?? 0;
   const tabs: { value: InboxView; label: string; count: number }[] = [
-    { value: "waiting", label: "Waiting on you", count: waiting.length },
-    { value: "updates", label: "Updates", count: unread },
+    { value: "waiting", label: tr("Waiting on you"), count: waiting.length },
+    { value: "updates", label: tr("Updates"), count: unread },
   ];
-  const tabBar = <PageTabs label="Inbox view" tabs={tabs} />;
+  const tabBar = <PageTabs label={tr("Inbox view")} tabs={tabs} />;
   return (
     <Tabs
       value={view}
@@ -75,7 +76,7 @@ export function Inbox() {
       className="flex h-full flex-col"
     >
       <PageHeader
-        title="Inbox"
+        title={tr("Inbox")}
         icon={<InboxIcon />}
         tabs={phone ? undefined : tabBar}
         actions={
@@ -87,7 +88,7 @@ export function Inbox() {
               className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground max-sm:hidden"
             >
               <Settings2 className="size-3.5" aria-hidden />
-              Notification settings
+              {tr("Notification settings")}
             </Link>
           </>
         }

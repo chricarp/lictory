@@ -19,6 +19,7 @@ import {
 } from "@lictory/platform/components/spaces/work/work-row";
 import { blockRequests } from "@lictory/platform/components/spaces/blocks/insert-store";
 import { blockAnchor } from "@lictory/platform/components/spaces/blocks/anchor";
+import { tr } from "@lictory/core/i18n/text";
 
 // A work list in a page: a read-only, live list of the items its stored
 // query names (an epic's children, an iteration, a label, or the work the
@@ -78,7 +79,7 @@ export function useWorkList(attrs: WorkListAttrs, editor: Editor) {
           (f): f is WorkFact =>
             !!f && (!attrs.projectId || f.item.projectId === attrs.projectId),
         );
-      label = workListLabels.referenced;
+      label = tr(workListLabels.referenced);
     } else {
       const inProject = facts.all.filter(
         (i) => i.projectId === attrs.projectId,
@@ -94,17 +95,21 @@ export function useWorkList(attrs: WorkListAttrs, editor: Editor) {
         .map(facts.fact);
       if (attrs.filter === "epic-children") {
         const epic = attrs.filterId ? facts.get(attrs.filterId) : undefined;
-        label = epic ? `Children of ${epic.key}` : workListLabels[attrs.filter];
+        label = epic
+          ? tr("Children of {key}", { key: epic.key })
+          : tr(workListLabels[attrs.filter]);
       } else if (attrs.filter === "iteration") {
         const iteration = attrs.filterId
           ? delivery.iterations.get(attrs.filterId)
           : undefined;
         label = iteration
           ? `${project ? `${project.key} ` : ""}${iterationLabel(iteration, project?.iterationMode)}`
-          : workListLabels.iteration;
+          : tr(workListLabels.iteration);
       } else {
         const found = labels.find((l) => l.id === attrs.filterId);
-        label = found ? `Label: ${found.name}` : workListLabels.label;
+        label = found
+          ? tr("Label: {name}", { name: found.name })
+          : tr(workListLabels.label);
       }
     }
     // `scope` says what the list holds when a title of its own does not.
@@ -155,15 +160,17 @@ export function WorkListView({ node, editor, getPos }: ReactNodeViewProps) {
           <span className="work-list-meta">
             {scope && <span className="work-list-scope">{scope} · </span>}
             <span data-testid="work-list-count">
-              {total === 0 ? "No items" : `${done} of ${total} done`}
+              {total === 0
+                ? tr("No items")
+                : tr("{done} of {total} done", { done, total })}
             </span>
           </span>
           {editable && (
             <button
               type="button"
               className="work-list-edit"
-              aria-label={`Change ${label}`}
-              title="Change what this list shows"
+              aria-label={tr("Change {label}", { label })}
+              title={tr("Change what this list shows")}
               onClick={() => {
                 const pos = typeof getPos === "function" ? getPos() : null;
                 if (typeof pos !== "number") return;
@@ -192,8 +199,8 @@ export function WorkListView({ node, editor, getPos }: ReactNodeViewProps) {
         ) : (
           <p className="work-list-empty">
             {attrs.filter === "referenced"
-              ? "No work items mentioned"
-              : "No matching work items"}
+              ? tr("No work items mentioned")
+              : tr("No matching work items")}
           </p>
         )}
         <MoreRows
@@ -205,7 +212,7 @@ export function WorkListView({ node, editor, getPos }: ReactNodeViewProps) {
         />
         <p className="work-list-note">
           <RefreshCw className="size-3 shrink-0" aria-hidden />
-          Live from Lictory Work
+          {tr("Live from Lictory Work")}
         </p>
       </section>
     </NodeViewWrapper>

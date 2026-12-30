@@ -12,6 +12,7 @@ import {
   type IntelligenceContextUse,
 } from "@lictory/core/intelligence/shared";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // Where a citation points: the settings page that manages its scope.
 function useContextHref() {
@@ -20,6 +21,14 @@ function useContextHref() {
     `${paths.settings(organization.slug)}?context=${encodeURIComponent(use.entryId)}#intelligence-context`;
 }
 
+const versionTitle = (use: IntelligenceContextUse) => {
+  const { version } = use;
+  if (use.scope === "organization")
+    return tr("Organization context · version {version}", { version });
+  if (use.scope === "team")
+    return tr("Team context · version {version}", { version });
+  return tr("Project context · version {version}", { version });
+};
 const label = (use: IntelligenceContextUse) =>
   use.scope === "organization" ? use.title : `${use.scopeName} › ${use.title}`;
 
@@ -35,13 +44,13 @@ export function ContextCitations({
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
       <BookOpen aria-hidden className="size-3.5 shrink-0" />
-      <span>Based on</span>
+      <span>{tr("Based on")}</span>
       {context.map((c, i) => (
         <span key={c.entryId}>
           <Link
             href={href(c)}
             className="font-medium text-foreground/80 hover:underline"
-            title={`${scopeLabel[c.scope]} context · version ${c.version}`}
+            title={versionTitle(c)}
           >
             {label(c)}
           </Link>
@@ -52,29 +61,39 @@ export function ContextCitations({
   );
 }
 
+function openTitle({ title, version, published }: PageEvidence) {
+  if (version !== null)
+    return tr("Open version {version} of {title}", { version, title });
+  if (published === false)
+    return tr("Open an earlier version of {title}", { title });
+  return published
+    ? tr("Open published version of {title}", { title })
+    : undefined;
+}
+
 // Pages of Lictory Spaces the assistant read or found, each at the exact
 // version it used: the link opens that version (`?commit=`), so people
 // check the answer against what was actually read, not today's page.
 export function PageCitations({ pages }: { pages: readonly PageEvidence[] }) {
   if (!pages.length) return null;
   return (
-    <ul aria-label="Pages used" className="-mx-1 grid">
+    <ul aria-label={tr("Pages used")} className="-mx-1 grid">
       {pages.map((p) => {
         const version =
           p.version !== null
-            ? `version ${p.version}`
+            ? tr("version {version}", { version: p.version })
             : p.published === false
-              ? "an earlier version"
+              ? tr("an earlier version")
               : p.published
-                ? "published version"
+                ? tr("published version")
                 : null;
         const detail = [
           p.space,
           version,
           p.publishing === "reviewed"
-            ? "reviewed"
+            ? trc("feminine", "reviewed")
             : p.publishing === "direct"
-              ? "published directly"
+              ? tr("published directly")
               : null,
         ]
           .filter(Boolean)
@@ -98,7 +117,7 @@ export function PageCitations({ pages }: { pages: readonly PageEvidence[] }) {
             {p.href ? (
               <Link
                 href={p.href}
-                title={version ? `Open ${version} of ${p.title}` : undefined}
+                title={openTitle(p)}
                 className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 hover:bg-muted/60"
               >
                 {content}
@@ -123,22 +142,27 @@ export function GroundedIn({ context }: { context: IntelligenceContextUse[] }) {
     <Collapsible className="rounded-md border bg-muted/20 px-3 py-2 text-[13px]">
       <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-normal text-muted-foreground select-none">
         <BookOpen aria-hidden className="size-3.5" />
-        Grounded in {context.length} Lictory Intelligence Context{" "}
-        {context.length === 1 ? "entry" : "entries"}
+        {tr(
+          {
+            one: "Grounded in {count} Lictory Intelligence Context entry",
+            other: "Grounded in {count} Lictory Intelligence Context entries",
+          },
+          { count: context.length },
+        )}
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <ul className="mt-2 space-y-1">
           {context.map((c) => (
             <li key={c.entryId} className="flex items-baseline gap-2">
-              <span className="w-20 shrink-0 text-xs text-muted-foreground">
-                {scopeLabel[c.scope]}
+              <span className="min-w-20 shrink-0 text-xs text-muted-foreground">
+                {tr(scopeLabel[c.scope])}
               </span>
               <Link href={href(c)} className="min-w-0 truncate hover:underline">
                 {label(c)}
               </Link>
               <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
                 v{c.version}
-                {c.truncated && " · partly included"}
+                {c.truncated && ` · ${tr("partly included")}`}
               </span>
             </li>
           ))}

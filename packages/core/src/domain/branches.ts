@@ -34,6 +34,7 @@ import {
   type NewChild,
   type ProposedChild,
 } from "@lictory/core/contracts/decomposition";
+import { tr } from "@lictory/core/i18n/text";
 
 export const branchCommands = new Set([
   "createBranch",
@@ -60,7 +61,7 @@ const available = <T>(value: T | undefined): T => {
   if (!value)
     throw new DomainError(
       "not_found",
-      "This proposed change or its review is unavailable.",
+      tr("This proposed change or its review is unavailable."),
     );
   return value;
 };
@@ -261,17 +262,17 @@ export async function applyBranchCommand(
   const collaborator = (b: typeof main) =>
     b.authorId === userId || b.collaboratorIds.includes(userId);
   const editBranch = (b: typeof main) => {
-    require(b.name !==
-      "main", "Propose a change and send it for review to change the specification.");
-    require(collaborator(
-      b,
-    ), "Only invited collaborators can edit this proposed change.");
+    require(b.name !== "main", tr(
+      "Propose a change and send it for review to change the specification.",
+    ));
+    require(collaborator(b), tr(
+      "Only invited collaborators can edit this proposed change.",
+    ));
   };
   const managePR = (p: (typeof prs)[number]) =>
-    require(p.authorId === userId ||
-      collaborator(
-        branch(p.sourceId),
-      ), "Only the author or a collaborator on the change can manage this review.");
+    require(p.authorId === userId || collaborator(branch(p.sourceId)), tr(
+      "Only the author or a collaborator on the change can manage this review.",
+    ));
   const heads = (
     p: (typeof prs)[number],
     sourceHeadId: string,
@@ -282,7 +283,9 @@ export async function applyBranchCommand(
     if (source.headId !== sourceHeadId || target.headId !== targetHeadId)
       throw new DomainError(
         "conflict",
-        "The change or the specification changed. Inspect the updated result before continuing.",
+        tr(
+          "The change or the specification changed. Inspect the updated result before continuing.",
+        ),
       );
     return { source, target };
   };
@@ -291,7 +294,9 @@ export async function applyBranchCommand(
     if (!base)
       throw new DomainError(
         "conflict",
-        "These lines have more than one or no common version. Resolve the conflicts explicitly.",
+        tr(
+          "These lines have more than one or no common version. Resolve the conflicts explicitly.",
+        ),
       );
     return mergeSnapshot(base, commit(source.headId), commit(target.headId));
   };
@@ -358,7 +363,9 @@ export async function applyBranchCommand(
         if (!sameProposedChildren([accepted], [entry]))
           throw new DomainError(
             "conflict",
-            "An accepted child cannot be rewritten through a breakdown proposal. Propose changes on that child instead.",
+            tr(
+              "An accepted child cannot be rewritten through a breakdown proposal. Propose changes on that child instead.",
+            ),
           );
         continue;
       }
@@ -366,7 +373,7 @@ export async function applyBranchCommand(
         if (changed.has(entry.workItemId))
           throw new DomainError(
             "validation",
-            "Propose one pending change per existing child.",
+            tr("Propose one pending change per existing child."),
           );
         changed.add(entry.workItemId);
         continue;
@@ -398,7 +405,10 @@ export async function applyBranchCommand(
       )
         throw new DomainError(
           "validation",
-          `“${child.title}” needs an enabled child type below the parent in this project's hierarchy.`,
+          tr(
+            "“{child}” needs an enabled child type below the parent in this project's hierarchy.",
+            { child: child.title },
+          ),
         );
       const [existing] = await tx
         .select({ id: s.workItem.id })
@@ -407,7 +417,9 @@ export async function applyBranchCommand(
       if (existing || child.workItemId === workItemId)
         throw new DomainError(
           "conflict",
-          "A proposed child identifier is already in use. Use a new identifier.",
+          tr(
+            "A proposed child identifier is already in use. Use a new identifier.",
+          ),
         );
     }
   };
@@ -417,7 +429,7 @@ export async function applyBranchCommand(
         c.name.toLowerCase() === "main" ||
         branches.some((b) => b.name === c.name)
       )
-        throw new DomainError("validation", "That name is already in use.");
+        throw new DomainError("validation", tr("That name is already in use."));
       const from = c.fromBranchId ? branch(c.fromBranchId) : main;
       await tx.insert(s.specificationBranch).values({
         id: c.branchId,
@@ -433,14 +445,15 @@ export async function applyBranchCommand(
     }
     case "setBranchCollaborator": {
       const b = branch(c.branchId);
-      require(b.name !== "main" &&
-        b.authorId ===
-          userId, "Only the author of the change can invite or remove collaborators.");
-      require(roster.members.some(
-        (m) => m.id === c.userId,
-      ), "The collaborator is outside this organization.");
-      require(c.userId !== b.authorId ||
-        c.assigned, "The author of the change cannot be removed.");
+      require(b.name !== "main" && b.authorId === userId, tr(
+        "Only the author of the change can invite or remove collaborators.",
+      ));
+      require(roster.members.some((m) => m.id === c.userId), tr(
+        "The collaborator is outside this organization.",
+      ));
+      require(c.userId !== b.authorId || c.assigned, tr(
+        "The author of the change cannot be removed.",
+      ));
       const ids = new Set(b.collaboratorIds);
       if (c.assigned) ids.add(c.userId);
       else ids.delete(c.userId);
@@ -466,24 +479,30 @@ export async function applyBranchCommand(
       )
         throw new DomainError(
           "conflict",
-          "Your starting version is not in this change's history.",
+          tr("Your starting version is not in this change's history."),
         );
       if (c.expectedHeadId && c.expectedHeadId !== b.headId)
         throw new DomainError(
           "conflict",
-          "The change was saved again meanwhile. Resolve against its latest version.",
+          tr(
+            "The change was saved again meanwhile. Resolve against its latest version.",
+          ),
         );
       const proposedChildren = c.proposedChildren ?? base.proposedChildren;
       const result = mergeSnapshot(base, { ...c, proposedChildren }, head);
       if (result.decompositionConflict && !c.proposedChildren)
         throw new DomainError(
           "conflict",
-          "The proposed breakdown changed. Choose the proposed items again.",
+          tr(
+            "The proposed breakdown changed. Choose the proposed items again.",
+          ),
         );
       if (result.conflicted && !c.expectedHeadId)
         throw new DomainError(
           "conflict",
-          "Your edits overlap another saved version. Resolve the conflicts before saving.",
+          tr(
+            "Your edits overlap another saved version. Resolve the conflicts before saving.",
+          ),
         );
       // Resolving against the current head keeps its merged breakdown unless
       // the author chose the children explicitly.
@@ -534,7 +553,9 @@ export async function applyBranchCommand(
         )
           throw new DomainError(
             "conflict",
-            "The proposed breakdown changed while you edited it. Choose the items again.",
+            tr(
+              "The proposed breakdown changed while you edited it. Choose the items again.",
+            ),
           );
         proposedChildren = c.proposedChildren;
       }
@@ -551,7 +572,7 @@ export async function applyBranchCommand(
       if (unchanged && c.expectedSequence === sealing!.committedSequence)
         throw new DomainError(
           "validation",
-          "Nothing to save: the draft equals the latest version.",
+          tr("Nothing to save: the draft equals the latest version."),
         );
       const commitId = unchanged
         ? null
@@ -576,12 +597,12 @@ export async function applyBranchCommand(
       if (b.id === target.id)
         throw new DomainError(
           "validation",
-          "Choose another line to bring text in from.",
+          tr("Choose another line to bring text in from."),
         );
       if (b.headId !== c.sourceHeadId || target.headId !== c.targetHeadId)
         throw new DomainError(
           "conflict",
-          "The text changed again. Refresh the conflict resolution.",
+          tr("The text changed again. Refresh the conflict resolution."),
         );
       const base = mergeBase(commits, b.headId, target.headId);
       const result = base
@@ -593,7 +614,7 @@ export async function applyBranchCommand(
       )
         throw new DomainError(
           "conflict",
-          "Resolve the overlapping changes before updating.",
+          tr("Resolve the overlapping changes before updating."),
         );
       const snapshot = {
         title: c.title ?? result!.title,
@@ -603,7 +624,9 @@ export async function applyBranchCommand(
       if (result?.decompositionConflict && c.proposedChildren === undefined)
         throw new DomainError(
           "conflict",
-          "Both sides propose different breakdowns. Choose the complete breakdown explicitly before updating.",
+          tr(
+            "Both sides propose different breakdowns. Choose the complete breakdown explicitly before updating.",
+          ),
         );
       const head = commit(b.headId);
       await validateBreakdown(snapshot.proposedChildren, head.proposedChildren);
@@ -627,9 +650,10 @@ export async function applyBranchCommand(
     }
     case "deleteBranch": {
       const b = branch(c.branchId);
-      require(b.name !== "main", "Main cannot be deleted.");
-      require(b.authorId === userId ||
-        capabilities.editSpecifications, "Only the author or a specification editor can delete this proposed change.");
+      require(b.name !== "main", tr("Main cannot be deleted."));
+      require(b.authorId === userId || capabilities.editSpecifications, tr(
+        "Only the author or a specification editor can delete this proposed change.",
+      ));
       if (
         prs.some(
           (p) =>
@@ -639,7 +663,7 @@ export async function applyBranchCommand(
       )
         throw new DomainError(
           "conflict",
-          "Apply or delete the open reviews of this change first.",
+          tr("Apply or delete the open reviews of this change first."),
         );
       await tx
         .update(s.specificationBranch)
@@ -655,12 +679,12 @@ export async function applyBranchCommand(
       if (source.id === target.id)
         throw new DomainError(
           "validation",
-          "A review must apply the change somewhere else.",
+          tr("A review must apply the change somewhere else."),
         );
       if (source.headId === target.headId)
         throw new DomainError(
           "validation",
-          "Save a version before sending the change for review.",
+          tr("Save a version before sending the change for review."),
         );
       if (
         prs.some(
@@ -670,7 +694,10 @@ export async function applyBranchCommand(
             pullRequestIsActive(p),
         )
       )
-        throw new DomainError("conflict", "This change is already in review.");
+        throw new DomainError(
+          "conflict",
+          tr("This change is already in review."),
+        );
       await tx.insert(s.specificationPullRequest).values({
         id: c.pullRequestId,
         organizationId,
@@ -758,8 +785,9 @@ export async function applyBranchCommand(
     }
     case "deletePullRequest": {
       const p = pr(c.pullRequestId);
-      require(p.authorId === userId ||
-        capabilities.editSpecifications, "Only the author or a specification editor can withdraw this review.");
+      require(p.authorId === userId || capabilities.editSpecifications, tr(
+        "Only the author or a specification editor can withdraw this review.",
+      ));
       // An applied review is the record of who agreed to which result.
       requireStep(specificationPullRequest, p.status, "close");
       const deletedAt = new Date();
@@ -789,7 +817,9 @@ export async function applyBranchCommand(
     case "requestPullRequestReview": {
       const p = pr(c.pullRequestId);
       managePR(p);
-      require(capabilities.requestReviews, "Your disciplines in this project cannot request reviews.");
+      require(capabilities.requestReviews, tr(
+        "Your disciplines in this project cannot request reviews.",
+      ));
       requireStep(
         specificationPullRequest,
         p.status,
@@ -802,10 +832,9 @@ export async function applyBranchCommand(
             r.id === c.disciplineId && !r.archivedAt && r.capabilities.review,
         ),
       );
-      require(!c.userId ||
-        role.userIds.includes(
-          c.userId,
-        ), "Choose a reviewer from this discipline.");
+      require(!c.userId || role.userIds.includes(c.userId), tr(
+        "Choose a reviewer from this discipline.",
+      ));
       const existing = (
         await tx
           .select()
@@ -820,7 +849,7 @@ export async function applyBranchCommand(
       if (existing)
         throw new DomainError(
           "validation",
-          "This responsibility is already requested.",
+          tr("This responsibility is already requested."),
         );
       await tx.insert(s.pullRequestReview).values({
         organizationId,
@@ -863,9 +892,9 @@ export async function applyBranchCommand(
           role.capabilities.review,
       );
       require(role?.userIds.includes(userId) &&
-        (!r.userId ||
-          r.userId ===
-            userId), "Only an assigned reviewer can decide this review.");
+        (!r.userId || r.userId === userId), tr(
+        "Only an assigned reviewer can decide this review.",
+      ));
       require(c.decision !== "approve" ||
         soleMember ||
         !commits.some(
@@ -875,12 +904,12 @@ export async function applyBranchCommand(
               mergeBase(commits, source.headId, target.headId)?.id &&
             reachable(commits, source.headId, commit.id) &&
             !reachable(commits, target.headId, commit.id),
-        ), "Contributors cannot approve their own changes.");
+        ), tr("Contributors cannot approve their own changes."));
       const result = merge(source, target);
       if (result.conflicted)
         throw new DomainError(
           "conflict",
-          "Resolve the conflicts before reviewing the result.",
+          tr("Resolve the conflicts before reviewing the result."),
         );
       // Append a durable decision event to activity before changing the projection.
       await tx
@@ -913,14 +942,14 @@ export async function applyBranchCommand(
       const { source, target } = heads(p, c.sourceHeadId, c.targetHeadId);
       require(target.name === "main"
         ? capabilities.editSpecifications
-        : collaborator(
-            target,
-          ), "Your disciplines in this project cannot apply changes here.");
+        : collaborator(target), tr(
+        "Your disciplines in this project cannot apply changes here.",
+      ));
       const result = merge(source, target);
       if (result.conflicted)
         throw new DomainError(
           "conflict",
-          "Resolve the conflicts on the change first.",
+          tr("Resolve the conflicts on the change first."),
         );
       if (
         result.title === commit(target.headId).title &&
@@ -932,7 +961,7 @@ export async function applyBranchCommand(
       )
         throw new DomainError(
           "validation",
-          "The change has nothing left to apply.",
+          tr("The change has nothing left to apply."),
         );
       const hash = resultHash(result),
         reviews = await tx
@@ -971,7 +1000,7 @@ export async function applyBranchCommand(
       )
         throw new DomainError(
           "conflict",
-          "Every required discipline must approve the current result.",
+          tr("Every required discipline must approve the current result."),
         );
       const blocking = await tx
         .select()
@@ -987,7 +1016,9 @@ export async function applyBranchCommand(
       if (blocking.length)
         throw new DomainError(
           "conflict",
-          "Resolve the blocking discussions of this review before applying it.",
+          tr(
+            "Resolve the blocking discussions of this review before applying it.",
+          ),
         );
       const actionProblem = await ctx.actionCheck?.(p.id, source.headId);
       if (actionProblem) throw new DomainError("conflict", actionProblem);
@@ -1004,7 +1035,9 @@ export async function applyBranchCommand(
         )
           throw new DomainError(
             "conflict",
-            "This breakdown would remove accepted work from its history. Update the source branch from main and keep the accepted children.",
+            tr(
+              "This breakdown would remove accepted work from its history. Update the source branch from main and keep the accepted children.",
+            ),
           );
         await validateBreakdown(result.proposedChildren);
         const revisionId = await ctx.revision(
@@ -1140,7 +1173,9 @@ export async function applyBranchCommand(
       break;
     }
     case "revertSpecification": {
-      require(capabilities.editSpecifications, "Your disciplines in this project cannot restore specification revisions.");
+      require(capabilities.editSpecifications, tr(
+        "Your disciplines in this project cannot restore specification revisions.",
+      ));
       const [item] = await tx
         .select({ mainProtected: s.workItem.mainProtected })
         .from(s.workItem)
@@ -1153,7 +1188,9 @@ export async function applyBranchCommand(
       if (item?.mainProtected)
         throw new DomainError(
           "conflict",
-          "This specification is ready. Use a branch and pull request to change main.",
+          tr(
+            "This specification is ready. Use a branch and pull request to change main.",
+          ),
         );
       const r = available(
         (

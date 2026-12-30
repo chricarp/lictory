@@ -58,6 +58,7 @@ import {
   PageMoreMenu,
   PageStatement,
 } from "@lictory/platform/components/spaces/page-header";
+import { tr } from "@lictory/core/i18n/text";
 
 // The reader, the live editor and the discussions load on demand: the space
 // home and the tree never pay for them.
@@ -159,7 +160,7 @@ export function PageView() {
         className="hidden @min-[80rem]/frame:block"
       />
       <aside
-        aria-label={`${space.name} pages`}
+        aria-label={tr("{space} pages", { space: space.name })}
         className={cn(
           "hidden w-60 shrink-0 flex-col border-r",
           treeShown && "@min-[56rem]/frame:flex",
@@ -192,7 +193,7 @@ export function PageView() {
       <div
         ref={setCommentsSlot}
         role={column ? "complementary" : undefined}
-        aria-label={column ? "Page comments" : undefined}
+        aria-label={column ? tr("Page comments") : undefined}
         className={cn(
           "hidden min-h-0 shrink-0 flex-col overflow-y-auto overscroll-contain @min-[48rem]/frame:flex",
           column ? "w-80 border-l px-4 pb-6" : "w-0",
@@ -221,8 +222,8 @@ function SpacePaneHeader({ onHide }: { onHide?: () => void }) {
         <Button
           variant="ghost"
           size="icon"
-          aria-label="Hide pages"
-          title="Hide pages"
+          aria-label={tr("Hide pages")}
+          title={tr("Hide pages")}
           className="text-muted-foreground"
           onClick={onHide}
         >
@@ -233,8 +234,8 @@ function SpacePaneHeader({ onHide }: { onHide?: () => void }) {
         <Button
           variant="ghost"
           size="icon"
-          aria-label="New page"
-          title="New page"
+          aria-label={tr("New page")}
+          title={tr("New page")}
           onClick={() => createPage(null)}
         >
           <Plus className="size-4" aria-hidden />
@@ -331,12 +332,12 @@ function PageArticle({
   return (
     <>
       <PageHeader
-        title={title || "Untitled"}
+        title={title || tr("Untitled")}
         breadcrumbs={[
-          { label: "Spaces", href: paths.spaces(org) },
+          { label: tr("Spaces"), href: paths.spaces(org) },
           { label: space.name, href: paths.space(org, space.slug) },
           ...ancestors.map((a) => ({
-            label: a.title || "Untitled",
+            label: a.title || tr("Untitled"),
             href: paths.spacePage(org, space.slug, a.id),
           })),
         ]}
@@ -346,8 +347,8 @@ function PageArticle({
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Show pages"
-                title="Show pages"
+                aria-label={tr("Show pages")}
+                title={tr("Show pages")}
                 className="text-muted-foreground"
                 onClick={treeToggle.toggle}
               >
@@ -397,11 +398,13 @@ function PageArticle({
                 aria-hidden
               />
               <p className="min-w-0 flex-1 basis-56">
-                <span className="font-medium">This page is archived.</span>{" "}
+                <span className="font-medium">
+                  {tr("This page is archived.")}
+                </span>{" "}
                 <span className="text-muted-foreground">
                   {parentArchived
-                    ? "Restore the page above it to bring it back."
-                    : "Hidden from the space."}
+                    ? tr("Restore the page above it to bring it back.")
+                    : tr("Hidden from the space.")}
                 </span>
               </p>
               {canEdit && !parentArchived && (
@@ -410,7 +413,8 @@ function PageArticle({
                   variant="secondary"
                   onClick={() => restorePage(page)}
                 >
-                  <ArchiveRestore className="size-3.5" aria-hidden /> Restore
+                  <ArchiveRestore className="size-3.5" aria-hidden />{" "}
+                  {tr("Restore")}
                 </Button>
               )}
             </div>
@@ -477,7 +481,7 @@ export function PageDocument({
       <div
         role="status"
         aria-busy="true"
-        aria-label="Loading page"
+        aria-label={tr("Loading page")}
         className="space-y-3"
       >
         <Bone className="h-4 w-11/12" />
@@ -485,12 +489,14 @@ export function PageDocument({
         <Bone className="h-4 w-8/12" />
       </div>
     ) : (
-      <p className="text-sm text-muted-foreground">Content not available.</p>
+      <p className="text-sm text-muted-foreground">
+        {tr("Content not available.")}
+      </p>
     );
   if (!commit.markdown.trim())
     return (
       <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-        Nothing published yet.
+        {tr("Nothing published yet.")}
       </p>
     );
   return <Markdown source={commit.markdown} />;
@@ -503,13 +509,13 @@ function PageNotFound() {
     <MissingState
       illustration="search"
       icon={FileQuestion}
-      title="This page was not found"
+      title={tr("This page was not found")}
       action={
         <Button
           variant="secondary"
           render={<Link href={paths.space(organization.slug, space.slug)} />}
         >
-          Back to {space.name}
+          {tr("Back to {space}", { space: space.name })}
         </Button>
       }
     />

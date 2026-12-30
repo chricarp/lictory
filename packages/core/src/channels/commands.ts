@@ -24,6 +24,7 @@ import {
   participantKey,
 } from "@lictory/core/channels/shared";
 import { appendSystemMessage } from "@lictory/core/channels/writer";
+import { tr } from "@lictory/core/i18n/text";
 
 // Channel structure and membership (docs/internals/channels.md#commands).
 // Ordinary commands: `applyMutation` has taken the organization lock
@@ -65,7 +66,7 @@ export async function applyChannelCommand(
       if (!access.member)
         throw new DomainError(
           "conflict",
-          "Join the channel to choose its notifications.",
+          tr("Join the channel to choose its notifications."),
         );
       await tx
         .update(s.channelMember)
@@ -88,17 +89,22 @@ function requireManage(access: ChannelAccess) {
   if (access.channel.kind === "direct")
     throw new DomainError(
       "validation",
-      "Direct conversations have fixed members and cannot be changed.",
+      tr("Direct conversations have fixed members and cannot be changed."),
     );
   if (!access.canManage)
-    throw new DomainError("forbidden", `Join ${label(access)} to change it.`);
+    throw new DomainError(
+      "forbidden",
+      tr("Join {channel} to change it.", { channel: label(access) }),
+    );
 }
 
 function requireActive(access: ChannelAccess) {
   if (access.channel.archivedAt)
     throw new DomainError(
       "conflict",
-      `${label(access)} is archived. Restore it first.`,
+      tr("{channel} is archived. Restore it first.", {
+        channel: label(access),
+      }),
       undefined,
       "invalid_state",
     );
@@ -127,10 +133,13 @@ async function requireNameFree(
     throw new DomainError(
       "conflict",
       !taken.readable
-        ? `The name #${name} can't be used. Choose another name.`
+        ? tr("The name #{name} can't be used. Choose another name.", { name })
         : taken.archivedAt
-          ? `An archived channel is named #${name}. Restore it or choose another name.`
-          : `A channel named #${name} already exists.`,
+          ? tr(
+              "An archived channel is named #{name}. Restore it or choose another name.",
+              { name },
+            )
+          : tr("A channel named #{name} already exists.", { name }),
     );
 }
 
@@ -152,7 +161,7 @@ async function requireHome(
       ),
     );
   if (!project)
-    throw new DomainError("not_found", "This project is unavailable.");
+    throw new DomainError("not_found", tr("This project is unavailable."));
   if (home.teamId) {
     const [team] = await tx
       .select({ id: s.team.id })
@@ -165,7 +174,8 @@ async function requireHome(
           isNull(s.team.archivedAt),
         ),
       );
-    if (!team) throw new DomainError("not_found", "This team is unavailable.");
+    if (!team)
+      throw new DomainError("not_found", tr("This team is unavailable."));
   }
   return { projectId: home.projectId, teamId: home.teamId ?? null };
 }
@@ -186,8 +196,8 @@ async function requireMembers(
     throw new DomainError(
       "validation",
       projectId
-        ? "Only people who can see this channel's project can join it."
-        : "Only members of this organization can join its channels.",
+        ? tr("Only people who can see this channel's project can join it.")
+        : tr("Only members of this organization can join its channels."),
     );
   return unique;
 }
@@ -207,7 +217,10 @@ async function requireAgents(
     audience,
   );
   if (agents.length !== unique.length)
-    throw new DomainError("validation", "One of these agents is unavailable.");
+    throw new DomainError(
+      "validation",
+      tr("One of these agents is unavailable."),
+    );
   return agents;
 }
 
@@ -309,7 +322,10 @@ async function openDirectConversation(
   if (userIds.length - 1 + agents.length > DIRECT_MEMBERS_MAX)
     throw new DomainError(
       "validation",
-      `A direct conversation has at most ${DIRECT_MEMBERS_MAX + 1} members. Create a private channel for more people.`,
+      tr(
+        "A direct conversation has at most {limit} members. Create a private channel for more people.",
+        { limit: DIRECT_MEMBERS_MAX + 1 },
+      ),
     );
   const key = directKey([
     ...userIds.map((id) => participantKey("user", id)),
@@ -354,11 +370,15 @@ async function updateChannel(
   if (c.name !== undefined && c.name !== access.channel.name) {
     await requireNameFree(tx, ctx, c.name, c.channelId);
     set.name = c.name;
-    notes.push(`renamed the channel to #${c.name}`);
+    notes.push(tr("renamed the channel to #{name}", { name: c.name }));
   }
   if (c.topic !== undefined && c.topic !== access.channel.topic) {
     set.topic = c.topic;
-    notes.push(c.topic ? `set the topic: ${c.topic}` : "cleared the topic");
+    notes.push(
+      c.topic
+        ? tr("set the topic: {topic}", { topic: c.topic })
+        : tr("cleared the topic"),
+    );
   }
   if (c.home !== undefined) {
     const home = await requireHome(tx, ctx, c.home);
@@ -373,7 +393,9 @@ async function updateChannel(
       )
         throw new DomainError(
           "conflict",
-          "This channel belongs to a members-only project and stays there. Create another channel instead.",
+          tr(
+            "This channel belongs to a members-only project and stays there. Create another channel instead.",
+          ),
         );
       Object.assign(set, home);
     }
@@ -411,7 +433,7 @@ async function setArchived(
     channelId: c.channelId,
     actorId: ctx.userId,
     kind: "system",
-    body: c.archived ? "archived the channel" : "restored the channel",
+    body: c.archived ? tr("archived the channel") : tr("restored the channel"),
   });
   if (c.archived)
     await tx
@@ -451,7 +473,7 @@ async function leave(tx: Tx, ctx: Context, channelId: string) {
   if (access.channel.kind === "direct")
     throw new DomainError(
       "validation",
-      "Direct conversations cannot be left. Mute it instead.",
+      tr("Direct conversations cannot be left. Mute it instead."),
     );
   if (!access.member) return undefined;
   if (access.channel.kind === "private") await requireNotLast(tx, access);
@@ -483,7 +505,10 @@ async function requireNotLast(tx: Tx, access: ChannelAccess) {
   if ((row?.count ?? 0) <= 1)
     throw new DomainError(
       "conflict",
-      `You are the last person in ${label(access)}. Archive it instead, or add someone first.`,
+      tr(
+        "You are the last person in {channel}. Archive it instead, or add someone first.",
+        { channel: label(access) },
+      ),
     );
 }
 
@@ -559,7 +584,7 @@ async function removeMember(
   if (!c.userId === !c.agentId)
     throw new DomainError(
       "validation",
-      "Name one person (`userId`) or one agent (`agentId`).",
+      tr("Name one person (`userId`) or one agent (`agentId`)."),
     );
   if (c.userId === ctx.userId) return leave(tx, ctx, c.channelId);
   const access = await accessOf(tx, ctx, c.channelId);

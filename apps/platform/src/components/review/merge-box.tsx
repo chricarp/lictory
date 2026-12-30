@@ -5,6 +5,7 @@ import {
   CheckIcon,
   type CheckState,
 } from "@lictory/platform/components/review/flow-ui";
+import { tr } from "@lictory/core/i18n/text";
 
 // Whether a pull request can merge, and the merge itself, the same for code
 // and specification pull requests: a heading that says ready, waiting (only
@@ -29,8 +30,6 @@ export type MergeRequirement = {
 
 const unmet = (r: MergeRequirement) =>
   r.state === "failure" || r.state === "pending" || r.state === "running";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function MergeBox({
   verb = "merge",
@@ -90,20 +89,20 @@ export function MergeBox({
   const words =
     verb === "apply"
       ? {
-          blocked: "Applying is blocked",
-          waiting: "Waiting to apply",
-          ready: "Ready to apply",
+          blocked: tr("Applying is blocked"),
+          waiting: tr("Waiting to apply"),
+          ready: tr("Ready to apply"),
         }
       : verb === "create"
         ? {
-            blocked: "Creating the items is blocked",
-            waiting: "Waiting to create the items",
-            ready: "Ready to create the items",
+            blocked: tr("Creating the items is blocked"),
+            waiting: tr("Waiting to create the items"),
+            ready: tr("Ready to create the items"),
           }
         : {
-            blocked: "Merging is blocked",
-            waiting: "Waiting to merge",
-            ready: "Ready to merge",
+            blocked: tr("Merging is blocked"),
+            waiting: tr("Waiting to merge"),
+            ready: tr("Ready to merge"),
           };
   return (
     <section
@@ -151,19 +150,33 @@ export function MergeBox({
           </Heading>
           <p className="text-xs text-muted-foreground">
             {waiting
-              ? `${plural(missing, "requirement")} pending`
+              ? tr(
+                  {
+                    one: "{count} requirement pending",
+                    other: "{count} requirements pending",
+                  },
+                  { count: missing },
+                )
               : isBlocked
                 ? missing > 0
-                  ? `${plural(missing, "requirement")} not met`
-                  : "Not every requirement is met"
-                : (readySummary ?? "Every requirement is met")}
+                  ? tr(
+                      {
+                        one: "{count} requirement not met",
+                        other: "{count} requirements not met",
+                      },
+                      { count: missing },
+                    )
+                  : tr("Not every requirement is met")
+                : (readySummary ?? tr("Every requirement is met"))}
           </p>
         </div>
       </div>
       {before && <div className="border-b px-4 py-2.5">{before}</div>}
       {requirements.length > 0 && (
         <ul
-          aria-label={verb === "merge" ? "Merge requirements" : "Requirements"}
+          aria-label={
+            verb === "merge" ? tr("Merge requirements") : tr("Requirements")
+          }
           className="divide-y divide-border/70"
         >
           {requirements.map((r) => (
@@ -209,7 +222,7 @@ export function MergeBox({
 // A merged pull request: what happened to the change.
 export function MergedNotice({
   children,
-  label = "Merged",
+  label = tr("Merged"),
 }: {
   children: ReactNode;
   label?: string;

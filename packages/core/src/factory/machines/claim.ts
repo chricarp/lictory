@@ -102,6 +102,7 @@ import {
   SESSION_TRAILER,
   type Assignment,
 } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // Which session a machine takes next, and everything it needs for it.
 
@@ -596,7 +597,9 @@ function requireScope(
   if (projectId && projectIds && !projectIds.includes(projectId))
     throw new Waits(
       setup(
-        "This agent can no longer work in this project. Ask its owner to change its scope.",
+        tr(
+          "This agent can no longer work in this project. Ask its owner to change its scope.",
+        ),
       ),
     );
 }
@@ -614,7 +617,9 @@ async function placeOf(
   if (!url || !session.branch)
     throw new Waits(
       setup(
-        "This session has no repository, and machines work in one. Link a repository to its project.",
+        tr(
+          "This session has no repository, and machines work in one. Link a repository to its project.",
+        ),
       ),
     );
   const known = await knownSessionRepository(tx, session);
@@ -641,7 +646,10 @@ async function surroundings(
   if (given.allowedHosts && by.report.isolation !== "container")
     throw new Waits(
       setup(
-        `This project limits which hosts its sessions reach, and ${by.name} runs them without a container, so it cannot hold them to it. Use a machine with containers.`,
+        tr(
+          "This project limits which hosts its sessions reach, and {machine} runs them without a container, so it cannot hold them to it. Use a machine with containers.",
+          { machine: by.name },
+        ),
       ),
     );
   return given;
@@ -784,12 +792,14 @@ async function assign(
   );
   if (maxSeconds === null)
     throw new OutOfTime(
-      "The working time limit leaves less than five minutes for this turn.",
+      tr("The working time limit leaves less than five minutes for this turn."),
     );
   if (maxSeconds < 1)
     throw new Waits(
       setup(
-        "Waiting for another task to release enough working time for a five-minute turn.",
+        tr(
+          "Waiting for another task to release enough working time for a five-minute turn.",
+        ),
       ),
     );
   const deadline = new Date(Date.now() + maxSeconds * 1000);
@@ -860,8 +870,13 @@ async function assign(
         phase: "assigned",
         status: "assigned",
         message: publishOnly
-          ? `${by.name} publishes the saved work.`
-          : `${by.name} took the session${generation > 1 ? ` (attempt ${generation})` : ""}.`,
+          ? tr("{name} publishes the saved work.", { name: by.name })
+          : generation > 1
+            ? tr("{name} took the session (attempt {attempt}).", {
+                name: by.name,
+                attempt: generation,
+              })
+            : tr("{name} took the session.", { name: by.name }),
         runnerId: by.id,
         runnerName: by.name,
         attempt: generation,

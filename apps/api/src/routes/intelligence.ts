@@ -22,6 +22,7 @@ import {
   transcribeSegment,
 } from "@lictory/core/intelligence/voice/transcription";
 import { limit, MB, noStore } from "@lictory/api/middleware";
+import { tr } from "@lictory/core/i18n/text";
 
 const turn = z
   .object({
@@ -81,7 +82,7 @@ const patch = z
   .strict();
 
 const notFound = () =>
-  new CapabilityError("validation", "This conversation no longer exists.", {
+  new CapabilityError("validation", tr("This conversation no longer exists."), {
     status: 404,
   });
 
@@ -94,7 +95,9 @@ function segmentBudget(userId: string) {
   if (recent.length >= 240)
     throw new CapabilityError(
       "unavailable",
-      "Dictation is paused for a few minutes: too many clips in a short time.",
+      tr(
+        "Dictation is paused for a few minutes: too many clips in a short time.",
+      ),
       { retryable: true },
     );
   recent.push(now);
@@ -218,7 +221,7 @@ export function intelligenceRoutes() {
   // provider and dropped; nothing is stored or logged.
   app.post(
     "/api/intelligence/transcription/segment",
-    limit(MAX_SEGMENT_BYTES + 64 * 1024, "A dictated clip is too long."),
+    limit(MAX_SEGMENT_BYTES + 64 * 1024, tr("A dictated clip is too long.")),
     async (c) => {
       try {
         const { owner } = await chatOwner(

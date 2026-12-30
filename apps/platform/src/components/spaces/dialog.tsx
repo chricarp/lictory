@@ -6,6 +6,7 @@ import {
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 export { Dialog } from "@lictory/ui/dialog";
 
@@ -28,7 +29,10 @@ export function Field({
       <label htmlFor={htmlFor} className="block text-xs font-medium">
         {label}
         {optional && (
-          <span className="font-normal text-muted-foreground"> (optional)</span>
+          <span className="font-normal text-muted-foreground">
+            {" "}
+            {tr("(optional)")}
+          </span>
         )}
       </label>
       {children}

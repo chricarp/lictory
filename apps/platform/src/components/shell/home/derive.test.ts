@@ -237,12 +237,12 @@ void test("waiting on you is one queue: agents' questions first, each thing once
   const rows = waitingOnYou({
     items: [
       {
-        reason: "Changes requested",
+        reason: "changes_requested",
         weight: 1,
         item: { id: "i1", updatedAt: "2026-11-05" },
       },
       {
-        reason: "Review requested",
+        reason: "review_requested",
         weight: 0,
         item: { id: "i2", updatedAt: "2026-11-01" },
       },
@@ -282,9 +282,9 @@ void test("waiting on you is one queue: agents' questions first, each thing once
       "agent:a1",
       "agent:session:s2",
       "page:p2",
-      "item:i2:Review requested",
+      "item:i2:review_requested",
       "agent:failed:s3",
-      "item:i1:Changes requested",
+      "item:i1:changes_requested",
       "page:p1",
     ],
   );
@@ -305,17 +305,17 @@ void test("rows Home does not show are named by kind, so its count reconciles", 
   const rows = waitingOnYou({
     items: [
       {
-        reason: "Blocked",
+        reason: "blocked",
         weight: 2,
         item: { id: "i1", updatedAt: "2026-11-05" },
       },
       {
-        reason: "Blocked",
+        reason: "blocked",
         weight: 2,
         item: { id: "i2", updatedAt: "2026-11-04" },
       },
       {
-        reason: "Review requested",
+        reason: "review_requested",
         weight: 0,
         item: { id: "i3", updatedAt: "2026-11-01" },
       },
@@ -492,7 +492,7 @@ void test("code pull requests join waiting on you under Reviews and Your work", 
   const rows = waitingOnYou({
     items: [
       {
-        reason: "Review requested",
+        reason: "review_requested",
         weight: 0,
         item: { id: "i1", updatedAt: "2026-11-03" },
       },
@@ -517,7 +517,7 @@ void test("code pull requests join waiting on you under Reviews and Your work", 
   });
   assert.deepEqual(
     rows.map((r) => r.key),
-    ["pr:c2", "item:i1:Review requested", "pr:c1", "page:p1"],
+    ["pr:c2", "item:i1:review_requested", "pr:c1", "page:p1"],
   );
   assert.deepEqual(rows.map(waitingGroup), [
     "reviews",

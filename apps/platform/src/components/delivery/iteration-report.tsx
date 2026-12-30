@@ -22,6 +22,8 @@ import {
   burndownFrame,
   burndownUsesPoints,
 } from "@lictory/platform/lib/burndown";
+import { tr, intlLocale } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export function IterationReportPage() {
   const project = useProject();
@@ -44,7 +46,7 @@ export function IterationReportPage() {
       <MissingState
         illustration="planning"
         icon={BarChart3}
-        title="Report unavailable"
+        title={tr("Report unavailable")}
       >
         {error}
       </MissingState>
@@ -55,11 +57,11 @@ export function IterationReportPage() {
         title={
           iteration
             ? iterationLabel(iteration, project?.iterationMode)
-            : "Sprint"
+            : tr("Sprint")
         }
         icon={<BarChart3 />}
         back={{
-          label: `Back to the ${project.name} backlog`,
+          label: tr("Back to the {project} backlog", { project: project.name }),
           href: paths.backlog(organization.slug, project.key),
         }}
         meta={
@@ -76,10 +78,10 @@ export function IterationReportPage() {
                 }
               >
                 {iteration.state === "active"
-                  ? "Active"
+                  ? tr("Active")
                   : iteration.state === "completed"
-                    ? "Completed"
-                    : "Planned"}
+                    ? tr("Completed")
+                    : tr("Planned")}
               </StatusChip>
             </>
           ) : undefined
@@ -95,35 +97,45 @@ export function IterationReportPage() {
           )}
           {iteration?.goal && (
             <p className="text-[13px] text-muted-foreground">
-              Goal: {iteration.goal}
+              {tr("Goal: {goal}", { goal: iteration.goal })}
             </p>
           )}
           {iteration && (
             <IterationContext project={project} iteration={iteration} />
           )}
           {!report ? (
-            <LoadingState label="Loading report" />
+            <LoadingState label={tr("Loading report")} />
           ) : (
             <>
               <Totals report={report} usePoints={usePoints} />
               <section className="rounded-xl bg-card p-4 shadow-(--shadow-border)">
-                <h2 className="mb-3 text-sm font-semibold">Burndown</h2>
+                <h2 className="mb-3 text-sm font-semibold">{tr("Burndown")}</h2>
                 <Burndown
                   report={report}
                   usePoints={usePoints}
                   iteration={iteration}
                 />
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Remaining {usePoints ? "points" : "items"} per day.
-                  {report.totals.atStart.count === 0 &&
-                    " Nothing was committed at start: the ideal pace starts at the first work added."}
-                  {scaled && !usePoints && " Nothing is estimated yet."}
+                  {[
+                    usePoints
+                      ? tr("Remaining points per day.")
+                      : tr("Remaining items per day."),
+                    report.totals.atStart.count === 0 &&
+                      tr(
+                        "Nothing was committed at start: the ideal pace starts at the first work added.",
+                      ),
+                    scaled && !usePoints && tr("Nothing is estimated yet."),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
                 </p>
               </section>
               {iteration && <IterationItems iterationId={iteration.id} />}
               {report.velocity.length > 0 && scaled && (
                 <section className="rounded-xl bg-card p-4 shadow-(--shadow-border)">
-                  <h2 className="mb-3 text-sm font-semibold">Velocity</h2>
+                  <h2 className="mb-3 text-sm font-semibold">
+                    {tr("Velocity")}
+                  </h2>
                   <Velocity report={report} />
                 </section>
               )}
@@ -145,15 +157,15 @@ function Totals({
   const t = report.totals;
   const v = (x: { count: number; points: number }) =>
     usePoints
-      ? `${x.points} pts · ${x.count}`
-      : `${x.count} ${x.count === 1 ? "item" : "items"}`;
+      ? `${tr("{points} pts", { points: x.points })} · ${x.count}`
+      : tr({ one: "{count} item", other: "{count} items" }, { count: x.count });
   const cells = [
-    ["Committed at start", v(t.atStart)],
-    ["Completed", v(t.completed)],
-    ["Added after start", v(t.addedAfterStart)],
-    ["Removed after start", v(t.removedAfterStart)],
+    [tr("Committed at start"), v(t.atStart)],
+    [tr("Completed"), v(t.completed)],
+    [tr("Added after start"), v(t.addedAfterStart)],
+    [tr("Removed after start"), v(t.removedAfterStart)],
     ...(report.summary
-      ? [["Carried over", v(report.summary.carriedOver)] as const]
+      ? [[tr("Carried over"), v(report.summary.carriedOver)] as const]
       : []),
   ] as const;
   return (
@@ -204,7 +216,7 @@ function Burndown({
   if (series.length < 2)
     return (
       <p ref={frame} className="text-[13px] text-muted-foreground">
-        The chart appears once the sprint has started.
+        {tr("The chart appears once the sprint has started.")}
       </p>
     );
   const { start: t0, end: t1, max, ticks } = burndownFrame(series, iteration);
@@ -223,16 +235,26 @@ function Burndown({
   const start = series.find((p) => p.scope > 0) ?? series[0]!;
   // Iterations end at the start of `endsAt`; label the last working day.
   const lastDay = new Date(t1 - (iteration ? 86_400_000 : 0));
-  const unit = usePoints ? "points" : "items";
   const now = series.at(-1)!;
   return (
     <div ref={frame} className="space-y-2">
       {/* The numbers first: on a phone they say more than the plot. */}
       <p className="text-[13px]">
-        <span className="font-semibold tabular-nums">{now.remaining}</span>{" "}
-        <span className="text-muted-foreground">
-          of {now.scope} {unit} remaining
-        </span>
+        {rich(
+          usePoints
+            ? "<strong>{remaining}</strong> <span>of {scope} points remaining</span>"
+            : "<strong>{remaining}</strong> <span>of {scope} items remaining</span>",
+          {
+            remaining: now.remaining,
+            scope: now.scope,
+            strong: (text) => (
+              <span className="font-semibold tabular-nums">{text}</span>
+            ),
+            span: (text) => (
+              <span className="text-muted-foreground">{text}</span>
+            ),
+          },
+        )}
       </p>
       <ul
         aria-hidden
@@ -240,15 +262,15 @@ function Burndown({
       >
         <li className="flex items-center gap-1.5">
           <span className="h-0.5 w-4 rounded-full bg-primary" />
-          Remaining
+          {tr("Remaining")}
         </li>
         <li className="flex items-center gap-1.5">
           <span className="h-0.5 w-4 rounded-full bg-amber-500" />
-          Scope
+          {tr("Scope")}
         </li>
         <li className="flex items-center gap-1.5">
           <span className="w-4 border-t-[1.5px] border-dashed border-muted-foreground" />
-          Ideal pace
+          {tr("Ideal pace")}
         </li>
       </ul>
       <svg
@@ -256,7 +278,12 @@ function Burndown({
         width={W}
         height={H}
         role="img"
-        aria-label={`Burndown: ${now.remaining} of ${now.scope} ${unit} remaining`}
+        aria-label={tr(
+          usePoints
+            ? "Burndown: {remaining} of {scope} points remaining"
+            : "Burndown: {remaining} of {scope} items remaining",
+          { remaining: now.remaining, scope: now.scope },
+        )}
         className="block max-w-full"
       >
         {ticks.map((t) => (
@@ -308,7 +335,7 @@ function Burndown({
             textAnchor={i ? "end" : "start"}
             className="fill-muted-foreground text-[11px]"
           >
-            {at.toLocaleDateString(undefined, {
+            {at.toLocaleDateString(intlLocale(), {
               month: "short",
               day: "numeric",
               ...(iteration ? { timeZone: "UTC" } : {}),
@@ -336,12 +363,16 @@ function Velocity({ report }: { report: IterationReport }) {
             <span
               className="w-3 rounded-t bg-muted-foreground/25"
               style={{ height: `${(v.committed / max) * 100}%` }}
-              title={`Committed ${v.committed} pts`}
+              title={tr("Committed {points} pts", {
+                points: v.committed,
+              })}
             />
             <span
               className="w-3 rounded-t bg-primary"
               style={{ height: `${(v.completed / max) * 100}%` }}
-              title={`Completed ${v.completed} pts`}
+              title={tr("Completed {points} pts", {
+                points: v.completed,
+              })}
             />
           </div>
           <span className="truncate text-[11px] text-muted-foreground">
@@ -382,15 +413,18 @@ function IterationItems({ iterationId }: { iterationId: string }) {
         id="iteration-items"
         className="flex items-baseline gap-2 px-4 pt-4 pb-2 text-sm font-semibold"
       >
-        Items
+        {tr("Items")}
         <span className="text-xs font-normal text-muted-foreground tabular-nums">
-          {planned.length} {planned.length === 1 ? "item" : "items"}
-          {points > 0 && ` · ${points} pts`}
+          {tr(
+            { one: "{count} item", other: "{count} items" },
+            { count: planned.length },
+          )}
+          {points > 0 && ` · ${tr("{points} pts", { points })}`}
         </span>
       </h2>
       {planned.length === 0 ? (
         <p className="px-4 pb-4 text-[13px] text-muted-foreground">
-          Nothing planned
+          {tr("Nothing planned")}
         </p>
       ) : (
         <ul className="divide-y border-t">
@@ -422,7 +456,7 @@ function IterationItems({ iterationId }: { iterationId: string }) {
                   )}
                   {item.estimate != null && (
                     <span className="w-10 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
-                      {item.estimate} pts
+                      {tr("{points} pts", { points: item.estimate })}
                     </span>
                   )}
                 </Link>

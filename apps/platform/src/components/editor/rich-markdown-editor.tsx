@@ -49,6 +49,7 @@ import type {
   MarkdownEditorProps,
 } from "@lictory/platform/components/editor/markdown-editor";
 import "@lictory/platform/components/editor/document.css";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // The rich editor for Markdown documents (specifications, descriptions,
 // discussions, decisions): the page editor's schema, toolbar, pickers and
@@ -261,8 +262,8 @@ const RichMarkdownEditor = forwardRef<
   const placeholderText =
     placeholder ??
     (references
-      ? "Write, or type / for blocks, # for a work item, [[ for a page"
-      : "Write…");
+      ? tr("Write, or type / for blocks, # for a work item, [[ for a page")
+      : tr("Write…"));
   const latest = useRef({
     enterSubmits,
     onValueChange,
@@ -314,7 +315,7 @@ const RichMarkdownEditor = forwardRef<
     setUploadError("");
     void insertFiles(editor, files, context, at)
       .catch((e: unknown) =>
-        setUploadError(e instanceof Error ? e.message : "File upload failed."),
+        setUploadError(errorText(e, tr("File upload failed."))),
       )
       .finally(() => setUploading((n) => n - files.length));
     return true;
@@ -357,8 +358,8 @@ const RichMarkdownEditor = forwardRef<
         }),
         suggestionExtension("slashMenu", {
           char: "/",
-          title: "Insert",
-          empty: "No matching blocks",
+          title: tr("Insert"),
+          empty: tr("No matching blocks"),
           store: menus.slash,
           items: (query) =>
             slashItems(query, {
@@ -378,10 +379,10 @@ const RichMarkdownEditor = forwardRef<
           ? [
               suggestionExtension("workItemMenu", {
                 char: "#",
-                title: moreReferences ? "Add context" : "Work items",
+                title: moreReferences ? tr("Add context") : tr("Work items"),
                 empty: moreReferences
-                  ? "Nothing matches"
-                  : "No matching work items",
+                  ? tr("Nothing matches")
+                  : tr("No matching work items"),
                 store: menus.items,
                 items: (query) => {
                   const items = workItemItems(
@@ -391,7 +392,10 @@ const RichMarkdownEditor = forwardRef<
                   const more = latest.current.moreReferences?.(query);
                   return more
                     ? [
-                        ...items.map((i) => ({ ...i, group: "Work items" })),
+                        ...items.map((i) => ({
+                          ...i,
+                          group: tr("Work items"),
+                        })),
                         ...more,
                       ]
                     : items;
@@ -400,8 +404,8 @@ const RichMarkdownEditor = forwardRef<
               suggestionExtension("pageMenu", {
                 char: "[[",
                 allowSpaces: true,
-                title: "Pages",
-                empty: "No matching pages",
+                title: tr("Pages"),
+                empty: tr("No matching pages"),
                 store: menus.pages,
                 items: (query) =>
                   pageItems(
@@ -427,8 +431,8 @@ const RichMarkdownEditor = forwardRef<
           ? [
               suggestionExtension("mentionMenu", {
                 char: "@",
-                title: "Mention",
-                empty: "No one matches",
+                title: tr("Mention"),
+                empty: tr("No one matches"),
                 store: menus.people,
                 items: (query) =>
                   mentionItems(query, latest.current.mentions ?? []),
@@ -538,7 +542,9 @@ const RichMarkdownEditor = forwardRef<
       editor={editor}
       disabled={disabled}
       compact={compact}
-      label={`${aria["aria-label"] ?? "Text"} formatting`}
+      label={tr("{field} formatting", {
+        field: aria["aria-label"] ?? tr("Text"),
+      })}
       onFile={hasFiles ? pickFile : undefined}
       onDecision={
         references && resolver.organizationId
@@ -591,7 +597,9 @@ const RichMarkdownEditor = forwardRef<
               onEscape();
             }
           }}
-          aria-label={`${aria["aria-label"] ?? "Text"} (Markdown)`}
+          aria-label={tr("{field} (Markdown)", {
+            field: aria["aria-label"] ?? tr("Text"),
+          })}
           spellCheck
           disabled={disabled}
           style={{ minHeight, maxHeight }}
@@ -618,7 +626,8 @@ const RichMarkdownEditor = forwardRef<
           role="status"
           className="flex items-center gap-1.5 px-3 pb-2 text-xs text-muted-foreground"
         >
-          <Loader className="size-3.5 animate-spin" aria-hidden /> Uploading…
+          <Loader className="size-3.5 animate-spin" aria-hidden />{" "}
+          {tr("Uploading…")}
         </p>
       )}
       {compact && showToolbar && (

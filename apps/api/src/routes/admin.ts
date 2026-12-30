@@ -31,6 +31,7 @@ import {
   type InstanceActor,
 } from "@lictory/core/domain/instance-admin";
 import { noStore } from "@lictory/api/middleware";
+import { tr } from "@lictory/core/i18n/text";
 
 // The admin console's API: instance administration for signed-in instance
 // administrators only. Every handler authorizes against the verified session
@@ -62,7 +63,7 @@ const memberBody = z.object({ ...person, role: role.default("member") });
 async function personId(input: { userId?: string; email?: string }) {
   if (input.userId) return input.userId;
   if (input.email) return (await userByEmail(db, input.email)).id;
-  throw new InstanceAdminError("validation", "Choose a person by email.");
+  throw new InstanceAdminError("validation", tr("Choose a person by email."));
 }
 const flagBody = (key: string) => z.object({ [key]: z.boolean() });
 const passwordBody = z.object({ password: z.string().min(1).max(200) });
@@ -81,7 +82,7 @@ async function body<T>(c: Context, schema: z.ZodType<T>) {
   if (!parsed.success)
     throw new InstanceAdminError(
       "validation",
-      parsed.error.issues[0]?.message ?? "Check the form and try again.",
+      parsed.error.issues[0]?.message ?? tr("Check the form and try again."),
     );
   return parsed.data;
 }
@@ -110,13 +111,13 @@ async function limitedCheck<T>(run: () => Promise<T>) {
   if (aiCheck.running)
     throw new InstanceAdminError(
       "busy",
-      "A check of the AI provider is already running. Wait for its result.",
+      tr("A check of the AI provider is already running. Wait for its result."),
       409,
     );
   if (Date.now() - aiCheck.at < 10_000)
     throw new InstanceAdminError(
       "busy",
-      "The AI provider was just checked. Try again in a few seconds.",
+      tr("The AI provider was just checked. Try again in a few seconds."),
       409,
     );
   aiCheck = { running: true, at: Date.now() };

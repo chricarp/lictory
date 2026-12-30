@@ -25,6 +25,14 @@ import { useItem } from "@lictory/platform/components/items/item-context";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import { PullRequestsWaiting } from "@lictory/platform/components/review/pull-requests-waiting";
 import { SuggestionsWaiting } from "@lictory/platform/components/review/inline-suggestions";
+import {
+  errorText,
+  listText,
+  tr,
+  trc,
+  trServer,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The review asked of me on the current revision that I have not approved
 // yet (a review someone else already completed for my discipline is not
@@ -82,7 +90,7 @@ export function useMyReview() {
   // it: the card itself moves on to the item's next step.
   const decide = (decision: "approve" | "changes_requested") => {
     if (!review) return;
-    const number = current?.number;
+    const number = current?.number ?? "";
     mutateConfirmed({
       type: "decideReview",
       ...base,
@@ -92,15 +100,17 @@ export function useMyReview() {
       () =>
         toast(
           decision === "approve"
-            ? `You approved revision ${number} for ${review.responsibility}`
-            : `You requested changes to revision ${number} for ${review.responsibility}`,
+            ? tr("You approved revision {number} for {responsibility}", {
+                number,
+                responsibility: review.responsibility,
+              })
+            : tr(
+                "You requested changes to revision {number} for {responsibility}",
+                { number, responsibility: review.responsibility },
+              ),
         ),
       (e: unknown) =>
-        toast(
-          e instanceof Error
-            ? e.message
-            : "Your decision was not recorded. Try again.",
-        ),
+        toast(errorText(e, tr("Your decision was not recorded. Try again."))),
     );
   };
   return { review, staleRevision, decide };
@@ -159,7 +169,7 @@ export function ReviewPanel() {
       <PullRequestsWaiting />
       <SuggestionsWaiting />
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Review</SectionLabel>
+        <SectionLabel>{trc("noun", "Review")}</SectionLabel>
         {canRequestReviews && (
           <RequestReview
             trigger={(props) => (
@@ -168,9 +178,9 @@ export function ReviewPanel() {
                 variant="ghost"
                 size="sm"
                 className="-mr-2 ml-auto"
-                aria-label="Request review"
+                aria-label={tr("Request review")}
               >
-                <Plus className="size-3.5" /> Request
+                <Plus className="size-3.5" /> {trc("action", "Request")}
               </Button>
             )}
           />
@@ -178,10 +188,12 @@ export function ReviewPanel() {
       </div>
       {active.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
-          No review requested for revision {current?.number ?? ""}.
+          {tr("No review requested for revision {number}.", {
+            number: current?.number ?? "",
+          })}
         </p>
       ) : (
-        <ul aria-label="Requested reviews" className="space-y-2">
+        <ul aria-label={tr("Requested reviews")} className="space-y-2">
           {active.map((review) => {
             const granted = approvals.filter(
               (a) => a.reviewId === review.id && a.status === "granted",
@@ -210,18 +222,22 @@ export function ReviewPanel() {
                     <span className="grid size-4 place-items-center rounded-full border border-dashed border-muted-foreground/60" />
                   )}
                   <span className="font-medium">{review.responsibility}</span>
-                  {!review.required && <Badge>Optional</Badge>}
+                  {!review.required && (
+                    <Badge>{trc("feminine", "Optional")}</Badge>
+                  )}
                   <span className="ml-auto text-xs text-muted-foreground">
                     {review.status === "completed"
-                      ? "Approved"
+                      ? trc("feminine", "Approved")
                       : review.status === "changes_requested"
-                        ? "Changes requested"
-                        : "Requested"}
+                        ? tr("Changes requested")
+                        : tr("Requested")}
                   </span>
                   {canRequestReviews && review.status !== "completed" && (
                     <button
-                      aria-label={`Cancel ${review.responsibility} review`}
-                      title="Cancel this review request"
+                      aria-label={tr("Cancel {responsibility} review", {
+                        responsibility: review.responsibility,
+                      })}
+                      title={tr("Cancel this review request")}
                       className="text-muted-foreground hover:text-foreground"
                       onClick={() =>
                         void mutate({
@@ -258,8 +274,12 @@ export function ReviewPanel() {
                                 (d) =>
                                   d.id === a.disciplineId && !d.userIds.length,
                               )
-                            ? `Nobody is in ${disciplineName(a.disciplineId)} yet`
-                            : `Anyone in ${disciplineName(a.disciplineId)}`}
+                            ? tr("Nobody is in {discipline} yet", {
+                                discipline: disciplineName(a.disciplineId),
+                              })
+                            : tr("Anyone in {discipline}", {
+                                discipline: disciplineName(a.disciplineId),
+                              })}
                       </span>
                     ))}
                   {granted.map((a) => (
@@ -280,11 +300,16 @@ export function ReviewPanel() {
                     .map((a) => (
                       <span
                         key={a.id}
-                        title={a.endReason ?? undefined}
+                        title={a.endReason ? trServer(a.endReason) : undefined}
                         className="inline-flex items-center gap-1"
                       >
-                        {memberName(a.reviewerId)} approved revision{" "}
-                        {revisionNumber(a.revisionId)} · outdated
+                        {rich(
+                          "{name} approved revision {revision} · outdated",
+                          {
+                            name: memberName(a.reviewerId),
+                            revision: revisionNumber(a.revisionId),
+                          },
+                        )}
                       </span>
                     ))}
                 </div>
@@ -296,13 +321,15 @@ export function ReviewPanel() {
                         variant="ghost"
                         onClick={() => decide("revoke")}
                       >
-                        Revoke my approval
+                        {tr("Revoke my approval")}
                       </Button>
                     ) : (
                       <>
                         <Button size="sm" onClick={() => decide("approve")}>
-                          <Check className="size-3.5" /> Approve revision{" "}
-                          {current?.number}
+                          <Check className="size-3.5" />{" "}
+                          {rich("Approve revision {currentNumber}", {
+                            currentNumber: current?.number,
+                          })}
                         </Button>
                         {review.status !== "changes_requested" && (
                           <Button
@@ -310,7 +337,7 @@ export function ReviewPanel() {
                             variant="secondary"
                             onClick={() => decide("changes_requested")}
                           >
-                            Request changes
+                            {tr("Request changes")}
                           </Button>
                         )}
                       </>
@@ -326,7 +353,13 @@ export function ReviewPanel() {
         <Collapsible className="mt-2">
           <CollapsibleTrigger className="group/history inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
             <ChevronDown className="size-3 transition-transform group-data-open/history:rotate-180" />
-            {history.length} earlier approval{history.length > 1 ? "s" : ""}
+            {tr(
+              {
+                one: "{count} earlier approval",
+                other: "{count} earlier approvals",
+              },
+              { count: history.length },
+            )}
           </CollapsibleTrigger>
           <CollapsiblePanel
             render={<ul />}
@@ -338,20 +371,26 @@ export function ReviewPanel() {
             {history.map((a) => {
               const review = reviews.find((r) => r.id === a.reviewId);
               const outcome = isCarriedApproval(a.endReason)
-                ? "carried over"
+                ? tr("carried over")
                 : a.status === "stale"
-                  ? "outdated"
-                  : "revoked";
+                  ? tr("outdated")
+                  : tr("revoked");
               return (
                 <li
                   key={a.id}
-                  title={a.endReason ?? undefined}
+                  title={a.endReason ? trServer(a.endReason) : undefined}
                   className="flex min-w-0 flex-wrap items-baseline gap-x-1.5"
                 >
                   <span className="min-w-0">
-                    {review?.responsibility ?? "Review"} ·{" "}
-                    {memberName(a.reviewerId)} approved revision{" "}
-                    {revisionNumber(a.revisionId)}
+                    {rich(
+                      "{responsibility} · {name} approved revision {revision}",
+                      {
+                        responsibility:
+                          review?.responsibility ?? trc("noun", "Review"),
+                        name: memberName(a.reviewerId),
+                        revision: revisionNumber(a.revisionId),
+                      },
+                    )}
                   </span>
                   <span className="ml-auto shrink-0">{outcome}</span>
                 </li>
@@ -445,16 +484,30 @@ export function RequestReview({
       }
       close();
     } catch (err) {
-      const reason =
-        err instanceof Error ? err.message : "The server refused the request.";
+      const reason = errorText(err, tr("The server refused the request."));
       const failed = batch[requested.length]?.name;
       const skipped = batch.slice(requested.length + 1).map((r) => r.name);
       setError(
         [
-          requested.length && `Requested ${requested.join(" and ")}.`,
-          `${failed ?? "The request"} was not requested: ${reason}`,
+          requested.length &&
+            tr("Requested {disciplines}.", {
+              disciplines: listText(requested),
+            }),
+          failed
+            ? tr("{discipline} was not requested: {reason}", {
+                discipline: failed,
+                reason,
+              })
+            : tr("The request failed: {reason}", { reason }),
           skipped.length &&
-            `${skipped.join(" and ")} ${skipped.length > 1 ? "were" : "was"} not attempted; request again to continue.`,
+            tr(
+              {
+                one: "{disciplines} was not attempted; request again to continue.",
+                other:
+                  "{disciplines} were not attempted; request again to continue.",
+              },
+              { disciplines: listText(skipped), count: skipped.length },
+            ),
         ]
           .filter(Boolean)
           .join(" "),
@@ -463,10 +516,9 @@ export function RequestReview({
       setRequestingAll(undefined);
     }
   };
-  const listNames = (names: string[]) =>
-    names.length > 1
-      ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
-      : "";
+  const anyone = role
+    ? tr("Anyone in {discipline}", { discipline: role.name })
+    : tr("Anyone in the discipline");
   return (
     <Popover width={320} align={align} trigger={trigger}>
       {(close) => (
@@ -474,7 +526,7 @@ export function RequestReview({
           className="space-y-3 p-3 text-[13px]"
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!role) return setError("Choose a reviewing discipline.");
+            if (!role) return setError(tr("Choose a reviewing discipline."));
             try {
               await mutate({
                 type: "requestReview",
@@ -486,16 +538,14 @@ export function RequestReview({
               });
               close();
             } catch (err) {
-              setError(
-                err instanceof Error
-                  ? err.message
-                  : "Could not request review.",
-              );
+              setError(errorText(err, tr("Could not request review.")));
             }
           }}
         >
           <p className="font-medium">
-            Request review of revision {current?.number}
+            {rich("Request review of revision {number}", {
+              number: current?.number,
+            })}
           </p>
           {(Boolean(requestingAll) || missing.length > 1) && (
             <div className="space-y-1.5 border-b pb-3">
@@ -507,24 +557,29 @@ export function RequestReview({
                 onClick={() => void requestAll(close)}
               >
                 {requestingAll
-                  ? `Requesting ${listNames(requestingAll)} reviews…`
-                  : `Request ${listNames(missing.map((r) => r.name))} reviews`}
+                  ? tr("Requesting {disciplines} reviews…", {
+                      disciplines: listText(requestingAll),
+                    })
+                  : tr("Request {disciplines} reviews", {
+                      disciplines: listText(missing.map((r) => r.name)),
+                    })}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Required, from anyone in each discipline.
+                {tr("Required, from anyone in each discipline.")}
               </p>
             </div>
           )}
           {reviewerRoles.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              No discipline can be asked to review yet. A project administrator
-              can enable “Can be asked to review” in project settings.
+              {tr(
+                "No discipline can be asked to review yet. A project administrator can enable “Can be asked to review” in project settings.",
+              )}
             </p>
           ) : (
             <>
               <div>
                 <span className="text-xs text-muted-foreground">
-                  Discipline
+                  {tr("Discipline")}
                 </span>
                 <Popover
                   width="trigger"
@@ -533,10 +588,10 @@ export function RequestReview({
                       {...props}
                       type="button"
                       className="mt-1 flex h-8 w-full items-center justify-between rounded-md border bg-card px-2 text-left text-sm hover:bg-muted"
-                      aria-label="Reviewing discipline"
+                      aria-label={tr("Reviewing discipline")}
                     >
                       <span className={cn(!role && "text-muted-foreground")}>
-                        {role?.name ?? "Choose a discipline…"}
+                        {role?.name ?? tr("Choose a discipline…")}
                       </span>
                       <ChevronDown className="size-3.5 text-muted-foreground" />
                     </button>
@@ -544,12 +599,15 @@ export function RequestReview({
                 >
                   {(closeRole) => (
                     <Picker
-                      title="Reviewing discipline"
+                      title={tr("Reviewing discipline")}
                       hideSearch={reviewerRoles.length < 8}
                       options={reviewerRoles.map((r) => ({
                         value: r.id,
                         label: r.name,
-                        hint: `${r.userIds.length} ${r.userIds.length === 1 ? "person" : "people"}`,
+                        hint: tr(
+                          { one: "{count} person", other: "{count} people" },
+                          { count: r.userIds.length },
+                        ),
                       }))}
                       value={roleId}
                       onSelect={(id) => {
@@ -562,13 +620,17 @@ export function RequestReview({
                 </Popover>
                 {role && used.has(role.name) && !asked && (
                   <span className="mt-1 block text-xs text-muted-foreground">
-                    A {role.name} review already exists on this revision; this
-                    adds a reviewer.
+                    {tr(
+                      "A {role} review already exists on this revision; this adds a reviewer.",
+                      { role: role.name },
+                    )}
                   </span>
                 )}
               </div>
               <div>
-                <span className="text-xs text-muted-foreground">Reviewer</span>
+                <span className="text-xs text-muted-foreground">
+                  {tr("Reviewer")}
+                </span>
                 <Popover
                   width="trigger"
                   trigger={(props) => (
@@ -576,13 +638,13 @@ export function RequestReview({
                       {...props}
                       type="button"
                       className="mt-1 flex h-8 w-full items-center justify-between rounded-md border bg-card px-2 text-left text-sm hover:bg-muted"
-                      aria-label="Reviewer"
+                      aria-label={tr("Reviewer")}
                     >
                       <span>
                         {reviewer === "any"
-                          ? `Anyone in ${role?.name ?? "the discipline"}`
+                          ? anyone
                           : reviewer === userId
-                            ? `${memberName(reviewer)} (me)`
+                            ? tr("{name} (me)", { name: memberName(reviewer) })
                             : memberName(reviewer)}
                       </span>
                       <ChevronDown className="size-3.5 text-muted-foreground" />
@@ -591,19 +653,28 @@ export function RequestReview({
                 >
                   {(closeReviewer) => (
                     <Picker
-                      title="Reviewer"
+                      title={tr("Reviewer")}
                       hideSearch={people.length < 8}
                       options={[
                         {
                           value: "any",
-                          label: `Anyone in ${role?.name ?? "the discipline"}`,
+                          label: anyone,
                           hint: people.length
-                            ? `${people.length} ${people.length === 1 ? "person" : "people"}`
-                            : "No members yet",
+                            ? tr(
+                                {
+                                  one: "{count} person",
+                                  other: "{count} people",
+                                },
+                                { count: people.length },
+                              )
+                            : tr("No members yet"),
                         },
                         ...people.map((m) => ({
                           value: m.id,
-                          label: m.id === userId ? `${m.name} (me)` : m.name,
+                          label:
+                            m.id === userId
+                              ? tr("{name} (me)", { name: m.name })
+                              : m.name,
                           hint: m.email,
                           keywords: m.email,
                           icon: (
@@ -627,15 +698,22 @@ export function RequestReview({
                 </Popover>
                 {role && !role.userIds.length && (
                   <span className="mt-1 block text-xs text-warning">
-                    Nobody is in {role.name} yet, so nobody can approve. Add
-                    people in the project settings.
+                    {tr(
+                      "Nobody is in {role} yet, so nobody can approve. Add people in the project settings.",
+                      { role: role.name },
+                    )}
                   </span>
                 )}
                 {role && asked && (
                   <span className="mt-1 block text-xs text-warning">
                     {reviewer === "any"
-                      ? `Anyone in ${role.name} is already asked to review this revision. Name a member to add a reviewer.`
-                      : `${memberName(reviewer)} is already asked to review this revision.`}
+                      ? tr(
+                          "Anyone in {role} is already asked to review this revision. Name a member to add a reviewer.",
+                          { role: role.name },
+                        )
+                      : tr("{name} is already asked to review this revision.", {
+                          name: memberName(reviewer),
+                        })}
                   </span>
                 )}
               </div>
@@ -646,7 +724,7 @@ export function RequestReview({
               checked={required}
               onCheckedChange={(checked) => setRequired(checked === true)}
             />
-            Required for readiness
+            {tr("Required for readiness")}
           </label>
           {error && (
             <p role="alert" className="text-xs text-destructive">
@@ -655,14 +733,14 @@ export function RequestReview({
           )}
           <div className="flex justify-end gap-1">
             <Button type="button" size="sm" variant="ghost" onClick={close}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               type="submit"
               size="sm"
               disabled={!role || asked || Boolean(requestingAll)}
             >
-              Request review
+              {tr("Request review")}
             </Button>
           </div>
         </form>

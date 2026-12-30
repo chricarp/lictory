@@ -6,6 +6,8 @@
 // Adding a provider: an entry here, its SDK adapter in ai/provider.ts, and a
 // contract test against a fake of its protocol (ai/provider.test.ts).
 
+import { msg, type Message } from "@lictory/core/i18n/text";
+
 /** A setting of a provider, as the console form and the environment name it. */
 export type AiField =
   | "apiKey"
@@ -40,7 +42,8 @@ export type TextAdapter =
   | "openai-compatible";
 
 export type TextProvider = {
-  label: string;
+  /** A brand as it is, or a description to translate: `tr(label)` shows both. */
+  label: string | Message;
   hosting: AiHosting;
   adapter: TextAdapter;
   /** Who is paid and holds the content; transcription reuses a key per vendor. */
@@ -53,7 +56,7 @@ export type TextProvider = {
   defaultModel?: string;
   /** Suggestions for the model field; any id the endpoint serves works. */
   models: readonly string[];
-  modelHint: string;
+  modelHint: Message;
   /**
    * How reviews, intake and titles get schema-conforming JSON: the
    * provider's own structured output, JSON mode with the schema in the
@@ -65,7 +68,7 @@ export type TextProvider = {
   /** Where the operator gets a key. */
   keysUrl?: string;
   /** One sentence for the form, shown under the provider. */
-  note?: string;
+  note?: Message;
 };
 
 export type TranscriptionMode =
@@ -87,7 +90,8 @@ export type TranscriptionAdapter =
   | "openai-compatible";
 
 export type TranscriptionProvider = {
-  label: string;
+  /** A brand as it is, or a description to translate: `tr(label)` shows both. */
+  label: string | Message;
   hosting: AiHosting;
   adapter: TranscriptionAdapter;
   vendor: string;
@@ -97,9 +101,9 @@ export type TranscriptionProvider = {
   httpsOnly?: boolean;
   defaultModel?: string;
   models: readonly string[];
-  modelHint: string;
+  modelHint: Message;
   keysUrl?: string;
-  note?: string;
+  note?: Message;
 };
 
 const SAME_MACHINE = "host.docker.internal";
@@ -115,7 +119,7 @@ export const textProviders = {
     defaultBaseUrl: "https://api.openai.com/v1",
     defaultModel: "gpt-6-luna",
     models: ["gpt-6-luna"],
-    modelHint: "A model id from your OpenAI project.",
+    modelHint: msg("A model id from your OpenAI project."),
     structuredOutput: "native",
     noStorageRequest: true,
     keysUrl: "https://platform.openai.com/api-keys",
@@ -129,12 +133,15 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required", baseUrl: "optional" },
     defaultBaseUrl: "https://api.anthropic.com/v1",
     models: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
-    modelHint:
+    modelHint: msg(
       "A Claude model id. For Claude in Azure AI Foundry, the deployment name.",
+    ),
     structuredOutput: "native",
     noStorageRequest: false,
     keysUrl: "https://console.anthropic.com/settings/keys",
-    note: "For Claude in Azure AI Foundry, set the base URL to https://<resource>.services.ai.azure.com/anthropic/v1 and use the Foundry key.",
+    note: msg(
+      "For Claude in Azure AI Foundry, set the base URL to https://<resource>.services.ai.azure.com/anthropic/v1 and use the Foundry key.",
+    ),
   },
   google: {
     label: "Google Gemini",
@@ -145,7 +152,7 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required", baseUrl: "optional" },
     defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
     models: ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3-pro-preview"],
-    modelHint: "A Gemini model id from Google AI Studio.",
+    modelHint: msg("A Gemini model id from Google AI Studio."),
     structuredOutput: "native",
     noStorageRequest: false,
     keysUrl: "https://aistudio.google.com/apikey",
@@ -163,10 +170,12 @@ export const textProviders = {
       apiKey: "optional",
     },
     models: ["gemini-3.8-flash", "gemini-3.5-flash", "gemini-3-pro-preview"],
-    modelHint: "A Gemini model id available in your project and location.",
+    modelHint: msg("A Gemini model id available in your project and location."),
     structuredOutput: "native",
     noStorageRequest: false,
-    note: "Authenticate with a service account key (paste its JSON as the key), an express-mode API key, or the server's own Google Cloud identity (leave the key empty). Project and location are required unless you use an API key.",
+    note: msg(
+      "Authenticate with a service account key (paste its JSON as the key), an express-mode API key, or the server's own Google Cloud identity (leave the key empty). Project and location are required unless you use an API key.",
+    ),
   },
   azure: {
     label: "Azure OpenAI",
@@ -184,10 +193,12 @@ export const textProviders = {
     },
     httpsOnly: true,
     models: [],
-    modelHint: "The name of your model deployment.",
+    modelHint: msg("The name of your model deployment."),
     structuredOutput: "native",
     noStorageRequest: true,
-    note: "Base URL: https://<resource>.openai.azure.com/openai/v1. Authenticate with a key, a Microsoft Entra service principal (tenant, client ID and secret), or the server's managed identity (leave them all empty). Also serves Foundry models your resource offers through the Responses API.",
+    note: msg(
+      "Base URL: https://<resource>.openai.azure.com/openai/v1. Authenticate with a key, a Microsoft Entra service principal (tenant, client ID and secret), or the server's managed identity (leave them all empty). Also serves Foundry models your resource offers through the Responses API.",
+    ),
   },
   bedrock: {
     label: "Amazon Bedrock",
@@ -203,11 +214,14 @@ export const textProviders = {
       secretAccessKey: "optional",
     },
     models: ["anthropic.claude-sonnet-5-5", "anthropic.claude-opus-5-5"],
-    modelHint:
+    modelHint: msg(
       "A model id or inference profile id enabled in your account and region.",
+    ),
     structuredOutput: "native",
     noStorageRequest: false,
-    note: "Authenticate with a Bedrock API key, an access key pair, or the server's own AWS identity (an instance or task role: leave both empty).",
+    note: msg(
+      "Authenticate with a Bedrock API key, an access key pair, or the server's own AWS identity (an instance or task role: leave both empty).",
+    ),
   },
   mistral: {
     label: "Mistral AI",
@@ -218,7 +232,7 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required", baseUrl: "optional" },
     defaultBaseUrl: "https://api.mistral.ai/v1",
     models: ["mistral-large-latest", "mistral-medium-latest"],
-    modelHint: "A Mistral model id.",
+    modelHint: msg("A Mistral model id."),
     structuredOutput: "native",
     noStorageRequest: false,
     keysUrl: "https://console.mistral.ai/api-keys",
@@ -232,7 +246,7 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required", baseUrl: "optional" },
     defaultBaseUrl: "https://api.x.ai/v1",
     models: ["grok-latest", "grok-4.7"],
-    modelHint: "A Grok model id.",
+    modelHint: msg("A Grok model id."),
     structuredOutput: "native",
     noStorageRequest: false,
     keysUrl: "https://console.x.ai",
@@ -246,7 +260,7 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required", baseUrl: "optional" },
     defaultBaseUrl: "https://api.groq.com/openai/v1",
     models: ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
-    modelHint: "A model id Groq serves (open-weight models).",
+    modelHint: msg("A model id Groq serves (open-weight models)."),
     structuredOutput: "native",
     noStorageRequest: false,
     keysUrl: "https://console.groq.com/keys",
@@ -260,7 +274,7 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required", baseUrl: "optional" },
     defaultBaseUrl: "https://api.deepseek.com/v1",
     models: ["deepseek-v4-flash", "deepseek-v4-pro"],
-    modelHint: "A DeepSeek model id.",
+    modelHint: msg("A DeepSeek model id."),
     // DeepSeek offers JSON mode, not JSON schemas.
     structuredOutput: "json-object",
     noStorageRequest: false,
@@ -275,11 +289,13 @@ export const textProviders = {
     fields: { apiKey: "required", model: "required" },
     defaultBaseUrl: "https://openrouter.ai/api/v1",
     models: ["anthropic/claude-sonnet-5-5", "openai/gpt-oss-120b"],
-    modelHint: "A model id as OpenRouter lists it (vendor/model).",
+    modelHint: msg("A model id as OpenRouter lists it (vendor/model)."),
     structuredOutput: "native",
     noStorageRequest: false,
     keysUrl: "https://openrouter.ai/keys",
-    note: "OpenRouter forwards each request to the model's provider; its routing settings decide which one.",
+    note: msg(
+      "OpenRouter forwards each request to the model's provider; its routing settings decide which one.",
+    ),
   },
   ollama: {
     label: "Ollama",
@@ -294,11 +310,14 @@ export const textProviders = {
     },
     defaultBaseUrl: `http://${SAME_MACHINE}:11434/v1`,
     models: ["qwen3:32b", "gpt-oss:20b", "llama3.3:70b"],
-    modelHint:
+    modelHint: msg(
       "A model you pulled (ollama list). It must support tools for Litto.",
+    ),
     structuredOutput: "configurable",
     noStorageRequest: false,
-    note: "Run Ollama with OLLAMA_HOST=0.0.0.0:11434, a larger OLLAMA_CONTEXT_LENGTH (32768 or more) and OLLAMA_NO_CLOUD=1.",
+    note: msg(
+      "Run Ollama with OLLAMA_HOST=0.0.0.0:11434, a larger OLLAMA_CONTEXT_LENGTH (32768 or more) and OLLAMA_NO_CLOUD=1.",
+    ),
   },
   vllm: {
     label: "vLLM",
@@ -314,10 +333,12 @@ export const textProviders = {
     },
     defaultBaseUrl: `http://${SAME_MACHINE}:8000/v1`,
     models: [],
-    modelHint: "The model vLLM serves (vllm serve <model>).",
+    modelHint: msg("The model vLLM serves (vllm serve <model>)."),
     structuredOutput: "configurable",
     noStorageRequest: false,
-    note: "Start vLLM with --enable-auto-tool-choice and the --tool-call-parser for your model so Litto can call tools.",
+    note: msg(
+      "Start vLLM with --enable-auto-tool-choice and the --tool-call-parser for your model so Litto can call tools.",
+    ),
   },
   lmstudio: {
     label: "LM Studio",
@@ -332,10 +353,14 @@ export const textProviders = {
     },
     defaultBaseUrl: `http://${SAME_MACHINE}:1234/v1`,
     models: [],
-    modelHint: "The model identifier LM Studio shows for the loaded model.",
+    modelHint: msg(
+      "The model identifier LM Studio shows for the loaded model.",
+    ),
     structuredOutput: "configurable",
     noStorageRequest: false,
-    note: "Turn on “Serve on local network” in LM Studio's server settings.",
+    note: msg(
+      "Turn on “Serve on local network” in LM Studio's server settings.",
+    ),
   },
   llamacpp: {
     label: "llama.cpp server",
@@ -351,13 +376,15 @@ export const textProviders = {
     },
     defaultBaseUrl: `http://${SAME_MACHINE}:8080/v1`,
     models: [],
-    modelHint: "Any name; llama-server serves the model it loaded.",
+    modelHint: msg("Any name; llama-server serves the model it loaded."),
     structuredOutput: "configurable",
     noStorageRequest: false,
-    note: "Start llama-server with --jinja (tool calls) and --host 0.0.0.0.",
+    note: msg(
+      "Start llama-server with --jinja (tool calls) and --host 0.0.0.0.",
+    ),
   },
   "openai-compatible": {
-    label: "Other OpenAI-compatible endpoint",
+    label: msg("Other OpenAI-compatible endpoint"),
     hosting: "self-hosted",
     adapter: "openai-compatible",
     vendor: "self-hosted",
@@ -369,10 +396,12 @@ export const textProviders = {
       structuredOutput: "optional",
     },
     models: [],
-    modelHint: "The model id the endpoint serves.",
+    modelHint: msg("The model id the endpoint serves."),
     structuredOutput: "configurable",
     noStorageRequest: false,
-    note: "LocalAI, SGLang, TGI, LiteLLM and other gateways with /v1/chat/completions.",
+    note: msg(
+      "LocalAI, SGLang, TGI, LiteLLM and other gateways with /v1/chat/completions.",
+    ),
   },
 } as const satisfies Record<string, TextProvider>;
 
@@ -381,7 +410,7 @@ export const textProviderIds = Object.keys(textProviders) as TextProviderId[];
 
 export const transcriptionProviders = {
   "openai-realtime": {
-    label: "OpenAI Realtime (live)",
+    label: msg("OpenAI Realtime (live)"),
     hosting: "cloud",
     adapter: "openai-realtime",
     vendor: "openai",
@@ -390,9 +419,11 @@ export const transcriptionProviders = {
     defaultBaseUrl: "https://api.openai.com/v1",
     defaultModel: "gpt-live-transcribe",
     models: ["gpt-live-transcribe"],
-    modelHint: "A realtime transcription model.",
+    modelHint: msg("A realtime transcription model."),
     keysUrl: "https://platform.openai.com/api-keys",
-    note: "Words appear while people speak. Audio goes from the browser straight to OpenAI, never through this server.",
+    note: msg(
+      "Words appear while people speak. Audio goes from the browser straight to OpenAI, never through this server.",
+    ),
   },
   openai: {
     label: "OpenAI",
@@ -404,7 +435,7 @@ export const transcriptionProviders = {
     defaultBaseUrl: "https://api.openai.com/v1",
     defaultModel: "gpt-4o-mini-transcribe",
     models: ["gpt-4o-mini-transcribe", "gpt-4o-transcribe", "whisper-1"],
-    modelHint: "An OpenAI transcription model.",
+    modelHint: msg("An OpenAI transcription model."),
     keysUrl: "https://platform.openai.com/api-keys",
   },
   azure: {
@@ -423,9 +454,12 @@ export const transcriptionProviders = {
     },
     httpsOnly: true,
     models: [],
-    modelHint:
+    modelHint: msg(
       "The name of your transcription deployment (Whisper or gpt-4o-transcribe).",
-    note: "Authenticates like Azure OpenAI for text: a key, a Microsoft Entra service principal, or the server's managed identity.",
+    ),
+    note: msg(
+      "Authenticates like Azure OpenAI for text: a key, a Microsoft Entra service principal, or the server's managed identity.",
+    ),
   },
   vertex: {
     label: "Google Cloud Speech (Vertex AI)",
@@ -441,8 +475,10 @@ export const transcriptionProviders = {
     },
     defaultModel: "chirp_3",
     models: ["chirp_3", "chirp_2"],
-    modelHint: "A Speech-to-Text model.",
-    note: "Authenticate with a service account key (paste its JSON as the key) or the server's own Google Cloud identity, with project and location. Express-mode API keys do not work for speech.",
+    modelHint: msg("A Speech-to-Text model."),
+    note: msg(
+      "Authenticate with a service account key (paste its JSON as the key) or the server's own Google Cloud identity, with project and location. Express-mode API keys do not work for speech.",
+    ),
   },
   groq: {
     label: "Groq (Whisper)",
@@ -454,7 +490,7 @@ export const transcriptionProviders = {
     defaultBaseUrl: "https://api.groq.com/openai/v1",
     defaultModel: "whisper-large-v3-turbo",
     models: ["whisper-large-v3-turbo", "whisper-large-v3"],
-    modelHint: "A Whisper model Groq serves.",
+    modelHint: msg("A Whisper model Groq serves."),
     keysUrl: "https://console.groq.com/keys",
   },
   deepgram: {
@@ -466,7 +502,7 @@ export const transcriptionProviders = {
     fields: { apiKey: "required", model: "optional" },
     defaultModel: "nova-3",
     models: ["nova-3", "nova-3-general"],
-    modelHint: "A Deepgram model.",
+    modelHint: msg("A Deepgram model."),
     keysUrl: "https://console.deepgram.com",
   },
   elevenlabs: {
@@ -478,7 +514,7 @@ export const transcriptionProviders = {
     fields: { apiKey: "required", model: "optional" },
     defaultModel: "scribe_v2",
     models: ["scribe_v2", "scribe_v1"],
-    modelHint: "A Scribe model.",
+    modelHint: msg("A Scribe model."),
     keysUrl: "https://elevenlabs.io/app/settings/api-keys",
   },
   assemblyai: {
@@ -490,7 +526,7 @@ export const transcriptionProviders = {
     fields: { apiKey: "required", model: "optional" },
     defaultModel: "universal-2",
     models: ["universal-2", "universal-3-pro"],
-    modelHint: "An AssemblyAI speech model.",
+    modelHint: msg("An AssemblyAI speech model."),
     keysUrl: "https://www.assemblyai.com/app/api-keys",
   },
   mistral: {
@@ -503,7 +539,7 @@ export const transcriptionProviders = {
     defaultBaseUrl: "https://api.mistral.ai/v1",
     defaultModel: "voxtral-mini-latest",
     models: ["voxtral-mini-latest"],
-    modelHint: "A Voxtral model.",
+    modelHint: msg("A Voxtral model."),
     keysUrl: "https://console.mistral.ai/api-keys",
   },
   speaches: {
@@ -518,8 +554,8 @@ export const transcriptionProviders = {
       "Systran/faster-whisper-large-v3",
       "Systran/faster-distil-whisper-large-v3",
     ],
-    modelHint: "A Whisper model the server has downloaded.",
-    note: "Open-weight Whisper models on your own hardware.",
+    modelHint: msg("A Whisper model the server has downloaded."),
+    note: msg("Open-weight Whisper models on your own hardware."),
   },
   "whisper-cpp": {
     label: "whisper.cpp server",
@@ -531,19 +567,21 @@ export const transcriptionProviders = {
     defaultBaseUrl: `http://${SAME_MACHINE}:8080/v1`,
     defaultModel: "whisper-1",
     models: ["whisper-1"],
-    modelHint: "Ignored by whisper.cpp; it uses the model it loaded.",
-    note: "Start whisper-server with --host 0.0.0.0 --inference-path /v1/audio/transcriptions.",
+    modelHint: msg("Ignored by whisper.cpp; it uses the model it loaded."),
+    note: msg(
+      "Start whisper-server with --host 0.0.0.0 --inference-path /v1/audio/transcriptions.",
+    ),
   },
   "openai-compatible": {
-    label: "Other OpenAI-compatible endpoint",
+    label: msg("Other OpenAI-compatible endpoint"),
     hosting: "self-hosted",
     adapter: "openai-compatible",
     vendor: "self-hosted",
     mode: "segments",
     fields: { baseUrl: "required", model: "required", apiKey: "optional" },
     models: [],
-    modelHint: "The model id the endpoint serves.",
-    note: "vLLM, LocalAI and other servers with /v1/audio/transcriptions.",
+    modelHint: msg("The model id the endpoint serves."),
+    note: msg("vLLM, LocalAI and other servers with /v1/audio/transcriptions."),
   },
 } as const satisfies Record<string, TranscriptionProvider>;
 
@@ -564,19 +602,19 @@ export const aiProviderLabels = Object.fromEntries(
 ) as Record<TextProviderId, string>;
 
 /** Field labels for the console and for messages about console settings. */
-export const aiFieldLabels: Record<AiField, string> = {
-  apiKey: "API key",
-  baseUrl: "Base URL",
-  model: "Model",
-  region: "Region",
-  project: "Project",
-  location: "Location",
-  accessKeyId: "Access key ID",
-  secretAccessKey: "Secret access key",
-  tenantId: "Tenant ID",
-  clientId: "Client ID",
-  clientSecret: "Client secret",
-  structuredOutput: "Structured output",
+export const aiFieldLabels: Record<AiField, Message> = {
+  apiKey: msg("API key"),
+  baseUrl: msg("Base URL"),
+  model: msg("Model"),
+  region: msg("Region"),
+  project: msg("Project"),
+  location: msg("Location"),
+  accessKeyId: msg("Access key ID"),
+  secretAccessKey: msg("Secret access key"),
+  tenantId: msg("Tenant ID"),
+  clientId: msg("Client ID"),
+  clientSecret: msg("Client secret"),
+  structuredOutput: msg("Structured output"),
 };
 
 /** Fields whose values are secrets: write-only in the console. */

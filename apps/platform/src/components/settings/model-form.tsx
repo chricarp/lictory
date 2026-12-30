@@ -17,6 +17,8 @@ import { Button } from "@lictory/ui/button";
 import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Choice, Field, SettingsDialog } from "./factory-fields";
+import { protocolText } from "./protocol-text";
+import { tr } from "@lictory/core/i18n/text";
 
 const providers = modelProviders
   .filter((p) => p !== "tool-token" && p !== "plan")
@@ -122,8 +124,10 @@ export function ModelForm({
   }
   return (
     <SettingsDialog
-      title={connection ? "Edit connection" : "Connect a model"}
-      action={connection ? "Save changes" : plan ? "Add plan" : "Connect"}
+      title={connection ? tr("Edit connection") : tr("Connect a model")}
+      action={
+        connection ? tr("Save changes") : plan ? tr("Add plan") : tr("Connect")
+      }
       onClose={onClose}
       save={save}
     >
@@ -131,7 +135,7 @@ export function ModelForm({
         <>
           {factory && (
             <Segmented
-              aria-label="Connect with"
+              aria-label={tr("Connect with")}
               value={plan ? "plan" : "key"}
               onValueChange={(v) =>
                 changeProvider(
@@ -143,45 +147,51 @@ export function ModelForm({
                 )
               }
             >
-              <SegmentedItem value="key">Provider key</SegmentedItem>
-              <SegmentedItem value="plan">Coding plan</SegmentedItem>
+              <SegmentedItem value="key">{tr("Provider key")}</SegmentedItem>
+              <SegmentedItem value="plan">{tr("Coding plan")}</SegmentedItem>
             </Segmented>
           )}
           {plan ? (
             <Choice
-              label="Plan"
+              label={tr("Plan")}
               value={codingTool}
               onChange={setTool}
-              options={plans}
+              options={plans.map((p) => ({
+                ...p,
+                label: protocolText(p.label),
+              }))}
             />
           ) : (
             <Choice
-              label="Provider"
+              label={tr("Provider")}
               value={provider}
               onChange={changeProvider}
-              options={providers}
+              options={providers.map((p) => ({
+                ...p,
+                label: protocolText(p.label),
+              }))}
             />
           )}
         </>
       )}
       {!plan && (!facts.baseUrl || connection?.settings?.baseUrl) && (
         <Field
-          label="Server address"
+          label={tr("Server address")}
           type="url"
           required={!facts.baseUrl}
           maxLength={500}
           placeholder={facts.baseUrlHint ?? "https://models.example.com/v1"}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          hint="Use the address for the API, including its path."
+          hint={tr("Use the address for the API, including its path.")}
         />
       )}
       {!plan && (
         <Field
           label={
             connection?.settings?.hasKey
-              ? "Replace key (optional)"
-              : facts.secretHint
+              ? tr("Replace key (optional)")
+              : protocolText(facts.secretHint)
           }
           type="password"
           autoComplete="new-password"
@@ -193,13 +203,17 @@ export function ModelForm({
           onChange={(e) => setKey(e.target.value)}
           hint={
             connection?.settings?.hasKey
-              ? "Leave blank to keep the key. A new address needs the key again."
-              : "The key stays private. A check asks for one word, which the provider may bill."
+              ? tr(
+                  "Leave blank to keep the key. A new address needs the key again.",
+                )
+              : tr(
+                  "The key stays private. A check asks for one word, which the provider may bill.",
+                )
           }
         />
       )}
       <Field
-        label="Connection name"
+        label={tr("Connection name")}
         required
         maxLength={80}
         value={name ?? defaultName}
@@ -210,13 +224,14 @@ export function ModelForm({
           <label className="flex items-center gap-2 font-medium">
             <Switch checked={enabled} onCheckedChange={setEnabled} />
             {factory
-              ? "Allow agents to use this connection"
-              : "Use this connection"}
+              ? tr("Allow agents to use this connection")
+              : tr("Use this connection")}
           </label>
           {!enabled && (
             <p className="text-xs text-warning">
-              Tasks using this connection wait until you turn it on again or
-              choose another.
+              {tr(
+                "Tasks using this connection wait until you turn it on again or choose another.",
+              )}
             </p>
           )}
         </div>
@@ -225,37 +240,41 @@ export function ModelForm({
         <div className="space-y-1.5">
           {canShare ? (
             <Choice
-              label="Who can use it"
+              label={tr("Who can use it")}
               value={personal ? "own" : "org"}
               onChange={(v) => setOwn(v === "own")}
               options={[
-                { value: "org", label: "Organization" },
-                { value: "own", label: "Only me" },
+                { value: "org", label: tr("Organization") },
+                { value: "own", label: tr("Only me") },
               ]}
             />
           ) : (
-            <p className="font-medium">Personal connection</p>
+            <p className="font-medium">{tr("Personal connection")}</p>
           )}
           {personal && (
             <p className="text-xs text-muted-foreground">
-              Only you can start and guide tasks that use it.
+              {tr("Only you can start and guide tasks that use it.")}
             </p>
           )}
         </div>
       )}
       {plan ? (
         <p className="text-muted-foreground">
-          Sign in on each machine that runs {codingTools[codingTool].label}. The
-          login stays on that machine. Only one task can use it there at a time.
+          {tr(
+            "Sign in on each machine that runs {label}. The login stays on that machine. Only one task can use it there at a time.",
+            { label: codingTools[codingTool].label },
+          )}
         </p>
       ) : (
         <details className="group">
           <summary className="cursor-pointer rounded-sm font-medium focus-ring outline-none">
-            Models and prices {models.length > 0 && "(" + models.length + ")"}
+            {tr("Models and prices")}{" "}
+            {models.length > 0 && "(" + models.length + ")"}
           </summary>
           <p className="my-2 text-xs text-muted-foreground">
-            Leave the list empty to use the provider’s models. The first is the
-            default. Prices are US dollars per million tokens.
+            {tr(
+              "Leave the list empty to use the provider’s models. The first is the default. Prices are US dollars per million tokens.",
+            )}
           </p>
           {models.map((m, i) => {
             function patch(change: Partial<typeof m>) {
@@ -272,14 +291,14 @@ export function ModelForm({
                 <div className="flex items-end gap-2">
                   <div className="min-w-0 flex-1">
                     <Field
-                      label={"Model ID " + (i + 1)}
+                      label={tr("Model ID {number}", { number: i + 1 })}
                       required
                       maxLength={200}
                       value={m.id}
                       onChange={(e) =>
                         patch({ id: e.target.value, label: undefined })
                       }
-                      placeholder="e.g. team-coder"
+                      placeholder={tr("e.g. team-coder")}
                     />
                   </div>
                   <Button
@@ -292,7 +311,7 @@ export function ModelForm({
                       setModels(models.filter((row) => row !== m));
                     }}
                   >
-                    Remove
+                    {tr("Remove")}
                   </Button>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
@@ -301,10 +320,10 @@ export function ModelForm({
                       key={field}
                       label={
                         field === "input"
-                          ? "Input"
+                          ? tr("Input")
                           : field === "cached"
-                            ? "Cached"
-                            : "Output"
+                            ? tr("Cached")
+                            : tr("Output")
                       }
                       type="number"
                       step="0.000001"
@@ -332,7 +351,7 @@ export function ModelForm({
               setModels([...models, draft()]);
             }}
           >
-            Add model
+            {tr("Add model")}
           </Button>
         </details>
       )}

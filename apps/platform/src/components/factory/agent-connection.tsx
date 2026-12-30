@@ -18,6 +18,8 @@ import {
   WebhookForm,
   useEventSubscriptions,
 } from "@lictory/platform/components/app/event-webhooks";
+import { errorText, msg, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // An agent's page holds everything that connects it (docs/internals/
 // factory.md#agents): Connection, the MCP tokens an external client acts
@@ -37,11 +39,11 @@ export function hasHandedOverSecret(agentId: string) {
 }
 
 const expiries = [
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "365", label: "1 year" },
-  { value: "7", label: "7 days" },
-  { value: "never", label: "No expiry" },
+  { value: "30", label: msg("30 days") },
+  { value: "90", label: msg("90 days") },
+  { value: "365", label: msg("1 year") },
+  { value: "7", label: msg("7 days") },
+  { value: "never", label: msg("No expiry") },
 ];
 
 const date = formatDate;
@@ -80,7 +82,7 @@ function SetupSnippet() {
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
-          MCP URL
+          {tr("MCP URL")}
         </span>
         <code
           data-testid="agent-mcp-url"
@@ -92,19 +94,20 @@ function SetupSnippet() {
       <Segmented
         value={client}
         onValueChange={setClient}
-        aria-label="MCP client"
+        aria-label={tr("MCP client")}
       >
         <SegmentedItem value="claude">Claude Code</SegmentedItem>
         <SegmentedItem value="codex">Codex</SegmentedItem>
-        <SegmentedItem value="other">Other clients</SegmentedItem>
+        <SegmentedItem value="other">{tr("Other clients")}</SegmentedItem>
       </Segmented>
-      <CommandBlock label="Setup" copyLabel="Copy the setup">
+      <CommandBlock label={tr("Setup")} copyLabel={tr("Copy the setup")}>
         {text}
       </CommandBlock>
       {client !== "other" && (
         <p className="text-xs text-muted-foreground">
-          Set <code className="font-mono">LICTORY_TOKEN</code> to the token in
-          the client&apos;s environment.
+          {rich("Set {variable} to the token in the client's environment.", {
+            variable: <code className="font-mono">LICTORY_TOKEN</code>,
+          })}
         </p>
       )}
     </div>
@@ -142,7 +145,8 @@ export function AgentConnection({
         agentId: agent.id,
       }).then(
         (r) => setTokens(r.tokens),
-        (e: Error) => setError(e.message),
+        (e: Error) =>
+          setError(errorText(e, tr("The request failed. Try again."))),
       ),
     [organization.id, agent.id],
   );
@@ -163,7 +167,7 @@ export function AgentConnection({
       setCreating(false);
       await load();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The request failed. Try again.")));
     } finally {
       setPending(null);
     }
@@ -198,7 +202,7 @@ export function AgentConnection({
       }
       await revoke(token);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The request failed. Try again.")));
     } finally {
       setPending(null);
       await load();
@@ -217,7 +221,7 @@ export function AgentConnection({
   return (
     <div id="connection" className="scroll-mt-4">
       <Panel
-        title="Connection"
+        title={tr("Connection")}
         icon={<Plug />}
         // Panel reads a zero count as "no rows"; these always have a body.
         count={active.length || undefined}
@@ -233,7 +237,7 @@ export function AgentConnection({
                 setError(null);
               }}
             >
-              <Plus className="size-3.5" aria-hidden /> New token
+              <Plus className="size-3.5" aria-hidden /> {tr("New token")}
             </Button>
           )
         }
@@ -242,15 +246,17 @@ export function AgentConnection({
         {head && (
           <li className="space-y-3 px-3.5 py-3">
             {archived && (
-              <p className="text-[13px]">Archived: its tokens do not work.</p>
+              <p className="text-[13px]">
+                {tr("Archived: its tokens do not work.")}
+              </p>
             )}
             {secret && (
               <div className="space-y-2 rounded-lg bg-muted/50 p-3">
                 <p className="text-[13px] font-medium">
-                  Copy this token now. It will not be shown again.
+                  {tr("Copy this token now. It will not be shown again.")}
                 </p>
                 <CopyValue
-                  label="Token"
+                  label={tr("Token")}
                   value={secret}
                   testId="agent-token-secret"
                 />
@@ -262,12 +268,12 @@ export function AgentConnection({
                 <DropdownSelect
                   value={expiry}
                   onValueChange={setExpiry}
-                  aria-label="Expires after"
+                  aria-label={tr("Expires after")}
                   className="w-36"
                 >
                   {expiries.map((e) => (
                     <DropdownSelectOption key={e.value} value={e.value}>
-                      {e.label}
+                      {tr(e.label)}
                     </DropdownSelectOption>
                   ))}
                 </DropdownSelect>
@@ -277,20 +283,20 @@ export function AgentConnection({
                   onClick={() => void create()}
                 >
                   <KeyRound className="size-3.5" aria-hidden />
-                  {pending === "create" ? "Creating…" : "Create token"}
+                  {pending === "create" ? tr("Creating…") : tr("Create token")}
                 </Button>
                 <Button
                   size="sm"
                   variant="ghost"
                   onClick={() => setCreating(false)}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </Button>
               </div>
             )}
             {tokenLimit && !archived && (
               <p className="text-xs text-muted-foreground">
-                At most 10 active tokens. Revoke one to create another.
+                {tr("At most 10 active tokens. Revoke one to create another.")}
               </p>
             )}
             {error && (
@@ -302,7 +308,7 @@ export function AgentConnection({
         )}
         {tokens !== null && !active.length && !archived && (
           <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
-            No active token.
+            {tr("No active token.")}
           </li>
         )}
         {active.map((token) => {
@@ -316,13 +322,15 @@ export function AgentConnection({
               <span className="min-w-0 flex-1">
                 <code className="font-mono text-xs">{token.prefix}…</code>
                 <span className="block text-xs text-muted-foreground tabular-nums">
-                  Created {date(token.createdAt)}
-                  {token.lastUsedAt
-                    ? ` · last used ${date(token.lastUsedAt)}`
-                    : " · never used"}
-                  {token.expiresAt
-                    ? ` · expires ${date(token.expiresAt)}`
-                    : " · no expiry"}
+                  {[
+                    tr("Created {time}", { time: date(token.createdAt) }),
+                    token.lastUsedAt
+                      ? tr("last used {time}", { time: date(token.lastUsedAt) })
+                      : tr("never used"),
+                    token.expiresAt
+                      ? tr("expires {time}", { time: date(token.expiresAt) })
+                      : tr("no expiry"),
+                  ].join(" · ")}
                 </span>
               </span>
               <span className="flex gap-1">
@@ -331,20 +339,24 @@ export function AgentConnection({
                     size="sm"
                     variant="ghost"
                     disabled={busy || tokenLimit}
-                    aria-label={`Rotate token ${token.prefix}`}
+                    aria-label={tr("Rotate token {prefix}", {
+                      prefix: token.prefix,
+                    })}
                     onClick={() => void act(token, "rotate")}
                   >
-                    Rotate
+                    {tr("Rotate")}
                   </Button>
                 )}
                 <Button
                   size="sm"
                   variant="ghost"
                   disabled={busy}
-                  aria-label={`Revoke token ${token.prefix}`}
+                  aria-label={tr("Revoke token {prefix}", {
+                    prefix: token.prefix,
+                  })}
                   onClick={() => void act(token, "revoke")}
                 >
-                  Revoke
+                  {tr("Revoke")}
                 </Button>
               </span>
             </li>
@@ -372,7 +384,7 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
   return (
     <div id="wake-ups" className="scroll-mt-4">
       <Panel
-        title="Wake-ups"
+        title={tr("Wake-ups")}
         icon={<BellRing />}
         count={own && own.length > 0 ? own.length : undefined}
         actions={
@@ -386,7 +398,7 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
                 setError(null);
               }}
             >
-              <Plus className="size-3.5" aria-hidden /> New webhook
+              <Plus className="size-3.5" aria-hidden /> {tr("New webhook")}
             </Button>
           )
         }
@@ -397,7 +409,7 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
             {creating && (
               <WebhookForm
                 agentOrganization={organization}
-                placeholder={`${agent.name}'s routine`}
+                placeholder={tr("{agent}'s routine", { agent: agent.name })}
                 pending={pending === "create"}
                 onSubmit={async (input) => {
                   const added = await create({
@@ -421,7 +433,7 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
         )}
         {own !== null && !own.length && (
           <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
-            Nothing wakes {agent.name} yet.
+            {tr("Nothing wakes {agent} yet.", { agent: agent.name })}
           </li>
         )}
         {own?.map((subscription) => (

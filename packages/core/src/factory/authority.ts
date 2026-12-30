@@ -1,4 +1,5 @@
 import { DomainError } from "@lictory/core/domain/errors";
+import { tr } from "@lictory/core/i18n/text";
 
 // What a Factory agent may do (docs/internals/factory.md#authority).
 //
@@ -78,7 +79,10 @@ export function assertAgentProject(
   throw new DomainError(
     "forbidden",
     projectId
-      ? `${agent.name} is limited to other projects. Its owner can widen its scope in Agents.`
+      ? tr(
+          "{agent} is limited to other projects. Its owner can widen its scope in Agents.",
+          { agent: agent.name },
+        )
       : `${agent.name} is limited to some projects and cannot use organization-wide operations. Name a project or work item in its scope.`,
     undefined,
     "agent_scope",

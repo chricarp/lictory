@@ -59,6 +59,8 @@ import {
   startableAgents,
   wordsOf,
 } from "@lictory/platform/components/factory/start-session-defaults";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export { startableAgents };
 
@@ -89,8 +91,8 @@ export function StartSessionDialog(props: StartSession) {
   if (whole.data)
     return <StartSessionForm {...props} again={whole.data.session} />;
   return (
-    <Dialog title="Start agent" onClose={onClose}>
-      <QueryState query={whole} label="Loading the task" />
+    <Dialog title={tr("Start agent")} onClose={onClose}>
+      <QueryState query={whole} label={tr("Loading the task")} />
     </Dialog>
   );
 }
@@ -201,35 +203,35 @@ function StartSessionForm({
       onClose();
       router.push(factoryPaths.session(organization.slug, session.id));
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The request failed. Try again.")));
       setPending(false);
     }
   };
 
   return (
     <Dialog
-      title="Start agent"
+      title={tr("Start agent")}
       onClose={onClose}
       onSubmit={() => void submit()}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!canStart}>
-            {pending ? "Starting…" : "Start"}
+            {pending ? tr("Starting…") : tr("Start")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         {item && initialItem ? (
-          <ItemTask item={item} agentName={chosen?.name ?? "The agent"} />
+          <ItemTask item={item} agentName={chosen?.name ?? tr("The agent")} />
         ) : (
           <WorkItemPicker value={workItemId} onChange={setWorkItemId} />
         )}
         {item && !initialItem && (
-          <WorksFrom item={item} agentName={chosen?.name ?? "The agent"} />
+          <WorksFrom item={item} agentName={chosen?.name ?? tr("The agent")} />
         )}
         {startable.length ? (
           <Place projectId={item?.projectId}>
@@ -241,14 +243,14 @@ function StartSessionForm({
               onSubmit={() => void submit()}
               label={
                 item
-                  ? "Add anything the agent should know (optional)"
-                  : "What should it do?"
+                  ? tr("Add anything the agent should know (optional)")
+                  : tr("What should it do?")
               }
               describedBy={error || setup.problem ? ids.error : undefined}
               placeholder={
                 item
-                  ? "Add anything the agent should know (optional)"
-                  : "What should it do?"
+                  ? tr("Add anything the agent should know (optional)")
+                  : tr("What should it do?")
               }
               maxLength={MAX_PROMPT}
               autoFocus
@@ -256,7 +258,7 @@ function StartSessionForm({
               minHeight="6rem"
             >
               <Chip
-                label="Agent"
+                label={tr("Agent")}
                 value={effectiveAgentId}
                 onChange={setAgentId}
                 options={startable.map((a) => ({
@@ -285,7 +287,7 @@ function StartSessionForm({
           </Place>
         ) : (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed px-3 py-2 text-[13px] text-muted-foreground">
-            <span>No agent you can start.</span>
+            <span>{tr("No agent you can start.")}</span>
             <Button
               size="sm"
               variant="outline"
@@ -300,7 +302,7 @@ function StartSessionForm({
                 />
               }
             >
-              Add an agent
+              {tr("Add an agent")}
             </Button>
           </div>
         )}
@@ -313,7 +315,7 @@ function StartSessionForm({
                 htmlFor={ids.repository}
                 className="text-[13px] font-medium"
               >
-                Repository
+                {tr("Repository")}
               </label>
               {repositories.length ? (
                 <DropdownSelect
@@ -327,14 +329,18 @@ function StartSessionForm({
                     value={DEFAULT}
                     label={
                       choices.fallback
-                        ? `Project default (${choices.fallback.fullName})`
-                        : "None"
+                        ? tr("Project default ({repository})", {
+                            repository: choices.fallback.fullName,
+                          })
+                        : tr("None")
                     }
                   >
                     <span className="truncate">
                       {choices.fallback
-                        ? `Project default (${choices.fallback.fullName})`
-                        : "None"}
+                        ? tr("Project default ({repository})", {
+                            repository: choices.fallback.fullName,
+                          })
+                        : tr("None")}
                     </span>
                   </DropdownSelectOption>
                   {choices.repositories.map((r) => (
@@ -348,13 +354,18 @@ function StartSessionForm({
                       </span>
                       {r.visibility !== "public" && (
                         <span className="ml-auto pl-3 text-xs text-muted-foreground">
-                          {r.visibility === "private" ? "Private" : "Internal"}
+                          {r.visibility === "private"
+                            ? tr("Private")
+                            : tr("Internal")}
                         </span>
                       )}
                     </DropdownSelectOption>
                   ))}
-                  <DropdownSelectOption value={OTHER} label="Another address…">
-                    Another address…
+                  <DropdownSelectOption
+                    value={OTHER}
+                    label={tr("Another address…")}
+                  >
+                    {tr("Another address…")}
                   </DropdownSelectOption>
                 </DropdownSelect>
               ) : null}
@@ -366,11 +377,11 @@ function StartSessionForm({
                       : ids.repository
                   }
                   aria-label={
-                    repositories.length ? "Repository address" : undefined
+                    repositories.length ? tr("Repository address") : undefined
                   }
                   value={repositoryUrl}
                   onChange={(event) => setRepositoryUrl(event.target.value)}
-                  placeholder="e.g. https://github.com/acme/payments.git"
+                  placeholder={tr("e.g. https://github.com/acme/payments.git")}
                   autoComplete="off"
                   spellCheck={false}
                 />
@@ -384,20 +395,21 @@ function StartSessionForm({
                     aria-hidden
                     className="mt-px size-3.5 shrink-0"
                   />
-                  The machine needs a repository to start. Choose one or enter
-                  its address, or the session may stay in the queue.
+                  {tr(
+                    "The machine needs a repository to start. Choose one or enter its address, or the session may stay in the queue.",
+                  )}
                 </p>
               )}
             </div>
             <div className="min-w-0 space-y-1.5">
               <label htmlFor={ids.base} className="text-[13px] font-medium">
-                Base branch
+                {tr("Base branch")}
               </label>
               <Input
                 id={ids.base}
                 value={baseBranch}
                 onChange={(event) => setBaseBranch(event.target.value)}
-                placeholder="Default"
+                placeholder={tr("Default")}
                 autoComplete="off"
                 spellCheck={false}
               />
@@ -424,7 +436,7 @@ const MAX_RESULTS = 30;
 function ItemTask({ item, agentName }: { item: WorkItem; agentName: string }) {
   const key = useItemKey()(item.id);
   return (
-    <section aria-label="Task" className="space-y-2">
+    <section aria-label={tr("Task")} className="space-y-2">
       <p className="flex items-baseline gap-2 text-[14px] leading-6 font-medium">
         <span className="shrink-0 font-mono text-xs font-normal text-muted-foreground">
           {key}
@@ -447,14 +459,26 @@ function WorksFrom({ item, agentName }: { item: WorkItem; agentName: string }) {
   const project =
     projects.find((p) => p.id === item.projectId) ??
     directory.projects.find((p) => p.id === item.projectId);
-  const key = project ? `${project.key}-${item.number}` : "the item";
+  const key = project ? `${project.key}-${item.number}` : tr("the item");
   const state = organization.parts.work ? item.refinementState : null;
+  const revision = item.revisionNumber;
   const source =
     state === null
-      ? `${key} as written`
+      ? tr("{agent} works from {key} as written.", { agent: agentName, key })
       : state === "ready"
-        ? `the approved specification of ${key} (revision ${item.revisionNumber})`
-        : `revision ${item.revisionNumber} of ${key}, still ${refinementMeta[state].label.toLowerCase()}`;
+        ? tr(
+            "{agent} works from the approved specification of {key} (revision {revision}).",
+            { agent: agentName, key, revision },
+          )
+        : tr(
+            "{agent} works from revision {revision} of {key}, still {state}.",
+            {
+              agent: agentName,
+              revision,
+              key,
+              state: tr(refinementMeta[state].label).toLowerCase(),
+            },
+          );
   const own = claimabilityNotice(verdict);
   return (
     <div
@@ -466,9 +490,7 @@ function WorksFrom({ item, agentName }: { item: WorkItem; agentName: string }) {
           aria-hidden
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
-        <span>
-          {agentName} works from {source}.
-        </span>
+        <span>{source}</span>
       </p>
       {own && (
         <p className="flex items-start gap-2 text-muted-foreground">
@@ -514,8 +536,11 @@ function WorkItemPicker({
   return (
     <div className="space-y-1.5">
       <span id={labelId} className="text-[13px] font-medium">
-        Work item{" "}
-        <span className="font-normal text-muted-foreground">(optional)</span>
+        {rich("Work item <span>(optional)</span>", {
+          span: (text) => (
+            <span className="font-normal text-muted-foreground">{text}</span>
+          ),
+        })}
       </span>
       <Combobox<string>
         container={popupContainer()}
@@ -537,7 +562,7 @@ function WorkItemPicker({
         <div ref={setField}>
           <ComboboxInput
             aria-labelledby={labelId}
-            placeholder="Search by key or title…"
+            placeholder={tr("Search by key or title…")}
             autoComplete="off"
             spellCheck={false}
             className={inputClass}
@@ -565,7 +590,7 @@ function WorkItemPicker({
           className={cn(dropdownContentClass, "flex min-w-0 flex-col")}
         >
           <ComboboxEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
-            No work items match.
+            {tr("No work items match.")}
           </ComboboxEmpty>
           <ComboboxList className="max-h-64 min-h-0 flex-1 overflow-y-auto p-1 outline-none">
             {matches.map((item) => (

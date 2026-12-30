@@ -32,6 +32,7 @@ import {
   type FileContext,
 } from "@lictory/platform/components/items/file-upload";
 import type { MenuItem } from "@lictory/platform/components/editor/suggestions";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // The blocks of the editor schemas as commands, shared by the toolbar and
 // the "/" menu, and the inserts for references, mentions, images and files.
@@ -40,7 +41,7 @@ import type { MenuItem } from "@lictory/platform/components/editor/suggestions";
 
 type Block = {
   id: string;
-  label: string;
+  label: Message;
   hint?: string;
   icon: ReactNode;
   keywords: string;
@@ -48,19 +49,19 @@ type Block = {
 };
 
 const icon = "size-4";
-const headingIcons = [
-  Heading1,
-  Heading2,
-  Heading3,
-  Heading4,
-  Heading5,
-  Heading6,
+const headings = [
+  { Icon: Heading1, label: msg("Heading 1") },
+  { Icon: Heading2, label: msg("Heading 2") },
+  { Icon: Heading3, label: msg("Heading 3") },
+  { Icon: Heading4, label: msg("Heading 4") },
+  { Icon: Heading5, label: msg("Heading 5") },
+  { Icon: Heading6, label: msg("Heading 6") },
 ];
 function heading(level: 1 | 2 | 3 | 4 | 5 | 6): Block {
-  const Icon = headingIcons[level - 1]!;
+  const { Icon, label } = headings[level - 1]!;
   return {
     id: `heading${level}`,
-    label: `Heading ${level}`,
+    label,
     hint: "#".repeat(level),
     icon: <Icon className={icon} />,
     keywords: `heading title h${level}`,
@@ -73,7 +74,7 @@ export const smallHeadings: Block[] = ([4, 5, 6] as const).map(heading);
 export const blocks: Block[] = [
   {
     id: "paragraph",
-    label: "Text",
+    label: msg("Text"),
     icon: <Pilcrow className={icon} />,
     keywords: "text paragraph plain",
     apply: (e) => e.chain().focus().setParagraph().run(),
@@ -81,7 +82,7 @@ export const blocks: Block[] = [
   ...([1, 2, 3] as const).map((level) => heading(level)),
   {
     id: "bulletList",
-    label: "Bulleted list",
+    label: msg("Bulleted list"),
     hint: "-",
     icon: <List className={icon} />,
     keywords: "bullet list unordered",
@@ -89,7 +90,7 @@ export const blocks: Block[] = [
   },
   {
     id: "orderedList",
-    label: "Numbered list",
+    label: msg("Numbered list"),
     hint: "1.",
     icon: <ListOrdered className={icon} />,
     keywords: "numbered ordered list",
@@ -97,7 +98,7 @@ export const blocks: Block[] = [
   },
   {
     id: "taskList",
-    label: "Task list",
+    label: msg("Task list"),
     hint: "[ ]",
     icon: <ListChecks className={icon} />,
     keywords: "task todo checklist checkbox",
@@ -105,7 +106,7 @@ export const blocks: Block[] = [
   },
   {
     id: "blockquote",
-    label: "Quote",
+    label: msg("Quote"),
     hint: ">",
     icon: <Quote className={icon} />,
     keywords: "quote blockquote citation",
@@ -113,7 +114,7 @@ export const blocks: Block[] = [
   },
   {
     id: "codeBlock",
-    label: "Code block",
+    label: msg("Code block"),
     hint: "```",
     icon: <SquareCode className={icon} />,
     keywords: "code block snippet pre",
@@ -121,7 +122,7 @@ export const blocks: Block[] = [
   },
   {
     id: "table",
-    label: "Table",
+    label: msg("Table"),
     icon: <Table className={icon} />,
     keywords: "table grid columns rows",
     apply: (e) =>
@@ -133,7 +134,7 @@ export const blocks: Block[] = [
   },
   {
     id: "horizontalRule",
-    label: "Divider",
+    label: msg("Divider"),
     hint: "---",
     icon: <Minus className={icon} />,
     keywords: "divider rule separator line",
@@ -157,10 +158,10 @@ export function slashItems(
   },
 ): MenuItem[] {
   const items: MenuItem[] = blocks
-    .filter((b) => matches(query, b.label, b.keywords))
+    .filter((b) => matches(query, tr(b.label), b.keywords))
     .map((b) => ({
       id: b.id,
-      label: b.label,
+      label: tr(b.label),
       hint: b.hint,
       icon: b.icon,
       run: (editor, range) => {
@@ -189,7 +190,7 @@ export function slashItems(
   if (extras.image)
     action(
       "image",
-      "Image",
+      tr("Image"),
       "image picture photo upload",
       <ImagePlus className={icon} />,
       extras.image,
@@ -197,7 +198,7 @@ export function slashItems(
   if (extras.file)
     action(
       "file",
-      "File or image",
+      tr("File or image"),
       "file attachment upload image document",
       <Paperclip className={icon} />,
       extras.file,
@@ -221,14 +222,14 @@ export function slashItems(
   };
   trigger(
     "workItem",
-    "Work item",
+    tr("Work item"),
     "work item issue story task bug reference",
     "#",
     <Hash className={icon} />,
   );
   trigger(
     "pageLink",
-    "Link to page",
+    tr("Link to page"),
     "page link knowledge space reference",
     "[[",
     <FileText className={icon} />,
@@ -236,7 +237,7 @@ export function slashItems(
   if (extras.decision)
     action(
       "decision",
-      "Decision",
+      tr("Decision"),
       "decision agreed recorded conclusion reference",
       <Scale className={icon} />,
       extras.decision,
@@ -244,7 +245,7 @@ export function slashItems(
   if (extras.mention)
     trigger(
       "mention",
-      "Mention someone",
+      tr("Mention someone"),
       "mention person people member notify",
       "@",
       <span className="grid size-4 place-items-center font-mono text-[13px]">
@@ -369,7 +370,7 @@ export function pageItems(
       // Cite the version published now; the chip then says when a newer
       // one exists.
       alternate: {
-        label: "Pin this version",
+        label: tr("Pin this version"),
         run: (editor, range) =>
           insertPageLink(editor, range, {
             ...p,
@@ -421,7 +422,7 @@ export function mentionItems(
     hint: person.handle
       ? `@${person.handle}${person.role ? ` · ${person.role}` : ""}`
       : person.email,
-    group: person.kind === "agent" ? "Agents" : "People",
+    group: person.kind === "agent" ? tr("Agents") : tr("People"),
     icon:
       person.kind === "agent" ? (
         <AgentAvatar agent={person} size={20} />

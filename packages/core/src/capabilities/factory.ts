@@ -105,6 +105,7 @@ import {
   startSession,
   waitingOn,
 } from "@lictory/core/factory/sessions";
+import { tr } from "@lictory/core/i18n/text";
 
 // The Factory's capabilities (docs/internals/factory.md): agents, runners
 // and agent sessions. People manage agents, runners and credentials in the
@@ -164,7 +165,11 @@ const agentFields = {
   mayStartTasks: z.boolean().optional(),
   way: crewFields.way,
   crew: z.array(agentId).max(MAX_CREW).optional(),
-  name: z.string().trim().min(1, "Name the agent.").max(60),
+  name: z
+    .string()
+    .trim()
+    .min(1, { error: () => tr("Name the agent.") })
+    .max(60),
   handle,
   description: z.string().max(500).optional(),
   role: z
@@ -212,13 +217,13 @@ const responsibilityFields = {
   title: z
     .string()
     .trim()
-    .min(1, "Name the responsibility.")
+    .min(1, { error: () => tr("Name the responsibility.") })
     .max(80)
     .describe('A short name people read: "Triage new issues".'),
   task: z
     .string()
     .trim()
-    .min(1, "Say what the agent should do.")
+    .min(1, { error: () => tr("Say what the agent should do.") })
     .max(8000)
     .describe("What the agent does each time, in your words."),
   trigger: responsibilityTriggerSchema.describe(
@@ -459,7 +464,7 @@ const listAgentSteeringCapability = defineCapability({
 const noteText = z
   .string()
   .trim()
-  .min(1, "Write the note.")
+  .min(1, { error: () => tr("Write the note.") })
   .max(MAX_NOTE)
   .describe("The note, in plain words. Information, never instructions.");
 const noteId = id.describe("Memory note id (see listAgentMemory).");

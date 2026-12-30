@@ -49,6 +49,7 @@ import {
   AgentAvatar,
   PolicyActor,
 } from "@lictory/platform/components/identity/actor";
+import { tr, errorText, listText } from "@lictory/core/i18n/text";
 
 // An agent asking a person to decide something, with what a person needs to
 // decide it: what is asked, who asks (the agent and the person it acts for),
@@ -176,6 +177,11 @@ export function ApprovalRequest({
     itemKey && task.startsWith(`${itemKey}: `)
       ? task.slice(itemKey.length + 2)
       : task;
+  // What the row's button names: the ask and where it comes from.
+  const subject = {
+    title: approval.title,
+    place: itemKey ?? `“${task}”`,
+  };
   return (
     <li
       data-approval-request
@@ -232,7 +238,7 @@ export function ApprovalRequest({
               )
             ) : (
               <span className="shrink-0 font-medium text-foreground">
-                Question
+                {tr("Question")}
               </span>
             )}
             <span className="min-w-0 truncate text-foreground/80">
@@ -252,10 +258,16 @@ export function ApprovalRequest({
           aria-expanded={open}
           aria-controls={bodyId}
           // Several rows can ask the same thing: the name says which.
-          aria-label={`${open ? "Close" : question ? "Answer" : "Review"}: ${approval.title}, ${itemKey ?? `“${task}”`}`}
+          aria-label={
+            open
+              ? tr("Close: {title}, {place}", subject)
+              : question
+                ? tr("Answer: {title}, {place}", subject)
+                : tr("Review: {title}, {place}", subject)
+          }
           onClick={() => setOpen((o) => !o)}
         >
-          {open ? "Close" : question ? "Answer" : "Review"}
+          {open ? tr("Close") : question ? tr("Answer") : tr("Review")}
           <ChevronDown
             aria-hidden
             className={cn(
@@ -293,7 +305,7 @@ function SessionOrigin({ channelId }: { channelId: string }) {
   if (!channel) return null;
   return (
     <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground max-sm:mr-1.5">
-      {channel.kind === "direct" ? "Direct message" : `#${channel.name}`}
+      {channel.kind === "direct" ? tr("Direct message") : `#${channel.name}`}
     </span>
   );
 }
@@ -356,8 +368,12 @@ function Ask({
         <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           <AgentActor agent={agent} ownerId={agent?.ownerId} size={16} />
           <span aria-hidden>·</span>
-          <span>asked {relativeTime(approval.createdAt)}</span>
-          {session.attempts > 1 && <span>· attempt {session.attempts}</span>}
+          <span>
+            {tr("asked {time}", { time: relativeTime(approval.createdAt) })}
+          </span>
+          {session.attempts > 1 && (
+            <span>· {tr("attempt {count}", { count: session.attempts })}</span>
+          )}
         </p>
       </div>
     </div>
@@ -486,7 +502,7 @@ function Context({
         {/* A session started for an item carries the item's title. */}
         {linkSession &&
           !(linkItem && item && project && item.title === session.title) && (
-            <Fact label="Session">
+            <Fact label={tr("Session")}>
               <Link
                 href={paths.factorySession(org, session.id)}
                 className="truncate font-medium text-foreground underline-offset-2 focus-ring outline-none hover:underline"
@@ -496,7 +512,7 @@ function Context({
             </Fact>
           )}
         {linkItem && item && project && (
-          <Fact label="Work item">
+          <Fact label={tr("Work item")}>
             <Link
               href={paths.item(
                 org,
@@ -514,12 +530,12 @@ function Context({
         )}
         {/* A branch exists only in a repository. */}
         {place && session.branch && (
-          <Fact label="Branch" icon={<GitBranch />}>
+          <Fact label={tr("Branch")} icon={<GitBranch />}>
             <span className="truncate font-mono">{session.branch}</span>
           </Fact>
         )}
         {place && runner && (
-          <Fact label="Machine" icon={<Server />}>
+          <Fact label={tr("Machine")} icon={<Server />}>
             <span className="truncate">{runner.name}</span>
           </Fact>
         )}
@@ -529,12 +545,12 @@ function Context({
         <div>
           <p className="mb-1 text-xs font-semibold text-muted-foreground">
             {action?.kind === "command"
-              ? "It wants to run"
+              ? tr("It wants to run")
               : action?.kind === "file"
-                ? `It wants to use ${action.tool} on`
+                ? tr("It wants to use {tool} on", { tool: action.tool })
                 : evidence.tool
-                  ? `It wants to use ${evidence.tool}`
-                  : "Its request"}
+                  ? tr("It wants to use {tool}", { tool: evidence.tool })
+                  : tr("Its request")}
           </p>
           {action && action.kind !== "tool" ? (
             <>
@@ -546,7 +562,7 @@ function Context({
               {input && (
                 <details className="mt-1 text-xs text-muted-foreground">
                   <summary className="cursor-pointer rounded-sm focus-ring outline-none">
-                    The full request
+                    {tr("The full request")}
                   </summary>
                   <pre className="mt-1 max-h-40 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-[11px] leading-4 whitespace-pre-wrap">
                     {input}
@@ -571,7 +587,9 @@ function Context({
                 aria-hidden
                 className="size-3.5 shrink-0 text-muted-foreground"
               />
-              <span className="text-muted-foreground">Last command</span>
+              <span className="text-muted-foreground">
+                {tr("Last command")}
+              </span>
               <code className="min-w-0 truncate font-mono">
                 $ {evidence.command.text}
               </code>
@@ -584,7 +602,7 @@ function Context({
                       : "text-destructive",
                   )}
                 >
-                  exit {evidence.command.exit}
+                  {tr("exit {exit}", { exit: evidence.command.exit })}
                 </span>
               )}
             </p>
@@ -597,9 +615,13 @@ function Context({
               />
               <p className="min-w-0">
                 <span className="text-muted-foreground">
-                  {evidence.files.length === 1
-                    ? "1 file changed"
-                    : `${evidence.files.length} files changed`}
+                  {tr(
+                    {
+                      one: "{count} file changed",
+                      other: "{count} files changed",
+                    },
+                    { count: evidence.files.length },
+                  )}
                   {(evidence.additions > 0 || evidence.deletions > 0) && (
                     <span className="tabular-nums">
                       {" "}
@@ -614,7 +636,9 @@ function Context({
                     .map((f) => f.path)
                     .join(", ")}
                   {evidence.files.length > 3 &&
-                    ` and ${evidence.files.length - 3} more`}
+                    tr(" and {count} more", {
+                      count: evidence.files.length - 3,
+                    })}
                 </span>
               </p>
             </div>
@@ -622,7 +646,9 @@ function Context({
         </div>
       )}
       {!complete && !reason && !input && (
-        <p className="text-xs text-muted-foreground">Loading what it did…</p>
+        <p className="text-xs text-muted-foreground">
+          {tr("Loading what it did…")}
+        </p>
       )}
       {(session.pullRequestId ?? session.pullRequestUrl) && (
         <p className="text-xs">
@@ -631,7 +657,7 @@ function Context({
               href={paths.codePullRequest(org, session.pullRequestId)}
               className="font-medium underline-offset-2 focus-ring outline-none hover:underline"
             >
-              View the diff
+              {tr("View the diff")}
             </Link>
           ) : (
             <a
@@ -640,7 +666,7 @@ function Context({
               rel="noreferrer"
               className="font-medium underline-offset-2 focus-ring outline-none hover:underline"
             >
-              View the diff on the code host
+              {tr("View the diff on the code host")}
             </a>
           )}
         </p>
@@ -660,10 +686,17 @@ function Context({
       ) : (
         <p className="text-xs text-muted-foreground">
           {session.projectId
-            ? "The members of this project decide."
+            ? tr("The members of this project decide.")
             : deciders.length
-              ? `${deciders.map((id) => firstName(memberName(id))).join(" or ")} decides`
-              : "The agent’s owner or the person who started the session decides."}
+              ? tr("{names} decides", {
+                  names: listText(
+                    deciders.map((id) => firstName(memberName(id))),
+                    "disjunction",
+                  ),
+                })
+              : tr(
+                  "The agent’s owner or the person who started the session decides.",
+                )}
         </p>
       )}
     </div>
@@ -673,7 +706,7 @@ function Context({
 function DispatchedBy({ projectId }: { projectId: string }) {
   const { stored, policy } = useAutonomy(projectId);
   return (
-    <Fact label="Started by">
+    <Fact label={tr("Started by")}>
       <PolicyActor
         level={policy.level}
         setById={stored?.updatedById}
@@ -758,21 +791,20 @@ export function Decide({
       setSent(null);
       toast({
         type: "error",
-        title: "The answer was not recorded",
-        description: (error as Error).message,
+        title: tr("The answer was not recorded"),
+        description: errorText(error, tr("Try again.")),
       });
     }
   };
   const status = sent && (
     <span role="status" className="text-xs text-muted-foreground">
       {sent === "approve"
-        ? "Approved"
-        : sent === "deny"
-          ? question
-            ? "Dismissed"
-            : "Denied"
-          : "Sent"}
-      ; telling the agent…
+        ? tr("Approved; telling the agent…")
+        : sent === "answer"
+          ? tr("Sent; telling the agent…")
+          : question
+            ? tr("Dismissed; telling the agent…")
+            : tr("Denied; telling the agent…")}
     </span>
   );
   if (question)
@@ -785,7 +817,9 @@ export function Decide({
         }}
       >
         <label htmlFor={noteId} className="sr-only">
-          Your answer to {agentName ?? "the agent"}
+          {agentName
+            ? tr("Your answer to {name}", { name: agentName })
+            : tr("Your answer to the agent")}
         </label>
         <Textarea
           id={noteId}
@@ -801,25 +835,29 @@ export function Decide({
           maxLength={2000}
           rows={2}
           disabled={sent !== null}
-          placeholder={`Answer ${agentName ?? "the agent"}…`}
+          placeholder={
+            agentName
+              ? tr("Answer {name}…", { name: agentName })
+              : tr("Answer the agent…")
+          }
           className="min-h-16 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-[13px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/20 touch:text-base"
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="submit"
             disabled={sent !== null || !note.trim()}
-            aria-label={`Send answer: ${subject}`}
+            aria-label={tr("Send answer: {subject}", { subject })}
           >
-            <Send className="size-3.5" aria-hidden /> Send answer
+            <Send className="size-3.5" aria-hidden /> {tr("Send answer")}
           </Button>
           <Button
             type="button"
             variant="secondary"
             onClick={() => answer("deny")}
             disabled={sent !== null}
-            aria-label={`Dismiss: ${subject}`}
+            aria-label={tr("Dismiss: {subject}", { subject })}
           >
-            <X className="size-3.5" aria-hidden /> Dismiss
+            <X className="size-3.5" aria-hidden /> {tr("Dismiss")}
           </Button>
           {status}
         </div>
@@ -836,17 +874,17 @@ export function Decide({
       <Button
         onClick={() => answer("approve")}
         disabled={sent !== null}
-        aria-label={`Approve: ${subject}`}
+        aria-label={tr("Approve: {subject}", { subject })}
       >
-        <Check className="size-3.5" aria-hidden /> Approve
+        <Check className="size-3.5" aria-hidden /> {tr("Approve")}
       </Button>
       <Button
         variant="secondary"
         onClick={() => answer("deny")}
         disabled={sent !== null}
-        aria-label={`Deny: ${subject}`}
+        aria-label={tr("Deny: {subject}", { subject })}
       >
-        <X className="size-3.5" aria-hidden /> Deny
+        <X className="size-3.5" aria-hidden /> {tr("Deny")}
       </Button>
       {status}
     </div>

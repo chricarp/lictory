@@ -246,10 +246,10 @@ export const browserOperations: readonly BrowserOperation[] = [
     routes: ["POST /api/appearance"],
   },
   {
-    name: "setKeyboardPreferences",
-    title: "Turn single-key shortcuts on or off",
+    name: "setPreferences",
+    title: "Change language, or turn single-key shortcuts on or off",
     reason: "browser",
-    where: "Account settings → Keyboard → Single-key shortcuts",
+    where: "Account settings → Preferences → Language and Keyboard",
     routes: ["POST /api/preferences"],
   },
   {

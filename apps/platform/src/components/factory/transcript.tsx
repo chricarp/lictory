@@ -3,6 +3,7 @@ import {
   splitFiles,
   type JobFile,
 } from "@lictory/machine-protocol/files";
+import { shownName } from "./crew";
 import { Handoff } from "./crew-rail";
 import { memo, useMemo, type ReactNode } from "react";
 import {
@@ -54,6 +55,15 @@ import {
   AgentAvatar,
   PersonAvatar,
 } from "@lictory/platform/components/identity/actor";
+import {
+  intlLocale,
+  msg,
+  tr,
+  trc,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // A session's event log rendered like a coding agent's transcript: people's
 // messages and the agent's answers in full, tool calls and commands folded
@@ -157,7 +167,7 @@ function Downloads({
 }) {
   if (!files?.length) return null;
   return (
-    <ul aria-label="Files from the agent" className="mt-2 space-y-1">
+    <ul aria-label={tr("Files from the agent")} className="mt-2 space-y-1">
       {files.map((file) => (
         <li key={file.id}>
           <a
@@ -172,6 +182,16 @@ function Downloads({
       ))}
     </ul>
   );
+}
+
+// "src/app.ts, line 12 before the change", as the agent was told it.
+function lineLabel(where: string) {
+  const [, path, line, before] =
+    /^(.*), line (\d+)( before the change)?$/s.exec(where) ?? [];
+  if (path === undefined || line === undefined) return where;
+  return before
+    ? tr("{path}, line {line} before the change", { path, line })
+    : tr("{path}, line {line}", { path, line });
 }
 
 // What a person told an agent: their words, the lines of a change they are
@@ -191,13 +211,13 @@ export function PersonWords({ text }: { text: string }) {
       )}
       {lines.length > 0 && (
         <ul
-          aria-label="The lines this is about"
+          aria-label={tr("The lines this is about")}
           className="mt-2 space-y-1.5 border-t pt-2 text-xs leading-5"
         >
           {lines.map(({ where, quote }, index) => (
             <li key={index}>
               <span className="block wrap-anywhere text-muted-foreground">
-                {where}
+                {lineLabel(where)}
               </span>
               {quote && (
                 <code className="block font-mono wrap-anywhere">{quote}</code>
@@ -266,6 +286,8 @@ export const TranscriptRow = memo(function TranscriptRow({
   const { event } = item;
   const data = event.data as Data;
   const author = member && member.kind !== "lead" ? member : agent;
+  const authorName =
+    member && member.kind !== "lead" ? shownName(member) : agent?.name;
   switch (event.type) {
     case "user_message": {
       const name = str(data.authorName) || memberName(str(data.authorId));
@@ -273,8 +295,9 @@ export const TranscriptRow = memo(function TranscriptRow({
         <div className="flex justify-end gap-2 py-1">
           <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2">
             <div className="mb-0.5 text-xs font-medium text-muted-foreground">
-              {name}
-              {str(data.viaAgent) && ` via ${str(data.viaAgent)}`}
+              {str(data.viaAgent)
+                ? tr("{name} via {agent}", { name, agent: str(data.viaAgent) })
+                : name}
             </div>
             <PersonWords text={str(data.text)} />
           </div>
@@ -291,7 +314,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       if (data.source === "item")
         return (
           <Line emphasis icon={<Play />}>
-            {str(data.summary)}
+            {trServer(str(data.summary))}
           </Line>
         );
       // What Lictory told the agent besides a person's words: its briefing
@@ -299,12 +322,14 @@ export const TranscriptRow = memo(function TranscriptRow({
       // the quoted conversation, or a policy's task. Lictory's text, never
       // shown as anyone's message.
       const summary =
-        str(data.summary) ||
+        trServer(str(data.summary)) ||
         (isBriefing(data.briefing) ? briefingLine(data.briefing) : "");
       return (
         <Fold
           icon={<Info />}
-          title={`What ${agent?.name ?? "the agent"} was told`}
+          title={tr("What {agent} was told", {
+            agent: agent?.name ?? tr("the agent"),
+          })}
           sans
           detail={
             summary ? (
@@ -339,7 +364,10 @@ export const TranscriptRow = memo(function TranscriptRow({
         <div className="flex gap-2 py-1">
           <span className="grid w-6 shrink-0 justify-items-center pt-0.5">
             {author ? (
-              <AgentAvatar agent={author} size={20} />
+              <AgentAvatar
+                agent={{ ...author, name: authorName ?? author.name }}
+                size={20}
+              />
             ) : (
               <Sparkles className="size-4 text-muted-foreground" aria-hidden />
             )}
@@ -351,7 +379,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       );
     case "reasoning":
       return (
-        <Fold icon={<Brain />} title="Thinking" sans>
+        <Fold icon={<Brain />} title={tr("Thinking")} sans>
           <p className="text-xs leading-5 whitespace-pre-wrap text-muted-foreground">
             {str(data.text)}
           </p>
@@ -379,11 +407,19 @@ export const TranscriptRow = memo(function TranscriptRow({
           }
         >
           <span className="text-foreground">
-            {author?.name ?? "The agent"}{" "}
-            {str(data.tool) ? "asked to approve" : "asked"}{" "}
-            <span className="font-medium">
-              {str(data.title).replace(`${author?.name} asks — `, "")}
-            </span>
+            {rich(
+              str(data.tool)
+                ? "{agent} asked to approve {title}"
+                : "{agent} asked {title}",
+              {
+                agent: authorName ?? tr("The agent"),
+                title: (
+                  <span className="font-medium">
+                    {str(data.title).replace(`${author?.name} asks — `, "")}
+                  </span>
+                ),
+              },
+            )}
           </span>
           {str(data.reason) && (
             <span className="block text-muted-foreground">
@@ -392,7 +428,7 @@ export const TranscriptRow = memo(function TranscriptRow({
           )}
           {pending && (
             <span className="block text-muted-foreground">
-              Waiting for an answer below.
+              {tr("Waiting for an answer below.")}
             </span>
           )}
         </Line>
@@ -413,24 +449,31 @@ export const TranscriptRow = memo(function TranscriptRow({
             )
           }
         >
-          <span className="font-medium text-foreground">
-            {str(data.byName)}
-          </span>{" "}
-          {data.decision === "approve"
-            ? "approved"
-            : data.decision === "answer"
-              ? "answered"
-              : data.question
-                ? "dismissed"
-                : "denied"}{" "}
-          “{str(data.title)}”{str(data.note) && `: ${str(data.note)}`}
+          {rich(
+            data.decision === "approve"
+              ? "{name} approved “{title}”"
+              : data.decision === "answer"
+                ? "{name} answered “{title}”"
+                : data.question
+                  ? "{name} dismissed “{title}”"
+                  : "{name} denied “{title}”",
+            {
+              name: (
+                <span className="font-medium text-foreground">
+                  {str(data.byName)}
+                </span>
+              ),
+              title: str(data.title),
+            },
+          )}
+          {str(data.note) && `: ${str(data.note)}`}
         </Line>
       );
     case "status": {
       if (data.phase === "tasks")
         return (
           <Line icon={<Play />}>
-            The wait ended. The lead can review the task results.
+            {tr("The wait ended. The lead can review the task results.")}
           </Line>
         );
       if (data.phase === "parked" && session.waitingForTasks) return null;
@@ -456,7 +499,7 @@ export const TranscriptRow = memo(function TranscriptRow({
             )
           }
         >
-          {str(data.message)}
+          {trServer(str(data.message))}
         </Line>
       );
     }
@@ -466,14 +509,17 @@ export const TranscriptRow = memo(function TranscriptRow({
           <span className="grid w-6 shrink-0 justify-items-center pt-0.5">
             <AlertTriangle className="size-3.5 text-destructive" aria-hidden />
           </span>
-          <p className="min-w-0 whitespace-pre-wrap">{str(data.message)}</p>
+          <p className="min-w-0 whitespace-pre-wrap">
+            {trServer(str(data.message))}
+          </p>
         </div>
       );
     case "summary":
       return (
         <div className="rounded-xl bg-card px-4 py-3 shadow-(--shadow-border)">
           <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <Sparkles className="size-3.5" aria-hidden /> Summary from the agent
+            <Sparkles className="size-3.5" aria-hidden />{" "}
+            {tr("Summary from the agent")}
           </div>
           <div className="text-[13px] leading-6">
             <Markdown source={str(data.text)} answer />
@@ -577,7 +623,7 @@ const Output = ({ text }: { text: string }) =>
       {text}
     </pre>
   ) : (
-    <p className="text-xs text-muted-foreground">No output.</p>
+    <p className="text-xs text-muted-foreground">{tr("No output.")}</p>
   );
 
 function ToolRow({
@@ -590,7 +636,7 @@ function ToolRow({
   const c = (call?.data ?? {}) as Data;
   const r = (result?.data ?? {}) as Data;
   const failed = r.isError === true;
-  const title = str(c.summary) || str(c.name) || "Tool result";
+  const title = str(c.summary) || str(c.name) || tr("Tool result");
   return (
     <Fold
       icon={<Wrench />}
@@ -598,9 +644,9 @@ function ToolRow({
       tone={failed ? "danger" : undefined}
       detail={
         !result ? (
-          <span className="shrink-0 text-xs">running…</span>
+          <span className="shrink-0 text-xs">{tr("running…")}</span>
         ) : failed ? (
-          <StatusChip tone="danger">Failed</StatusChip>
+          <StatusChip tone="danger">{tr("Failed")}</StatusChip>
         ) : null
       }
     >
@@ -624,8 +670,13 @@ function CommandRow({ data }: { data: Data }) {
       tone={exit !== null && exit !== 0 ? "danger" : undefined}
       detail={
         <span className="shrink-0 text-xs tabular-nums">
-          {exit === null ? "" : exit === 0 ? "exit 0" : `exit ${exit}`}
-          {duration !== null && ` · ${(duration / 1000).toFixed(1)} s`}
+          {exit === null ? "" : tr("exit {code}", { code: exit })}
+          {duration !== null &&
+            ` · ${(duration / 1000).toLocaleString(intlLocale(), {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+              useGrouping: false,
+            })} s`}
         </span>
       }
     >
@@ -640,6 +691,13 @@ const fileIcons = {
   delete: FileMinus,
   rename: FilePen,
 } as const;
+
+const fileKinds: Record<keyof typeof fileIcons, Message> = {
+  add: msg("add", "file change"),
+  modify: msg("modify", "file change"),
+  delete: msg("delete", "file change"),
+  rename: msg("rename", "file change"),
+};
 
 type FileChange = {
   path?: string;
@@ -659,7 +717,7 @@ function FileChanges({ data }: { data: Data }) {
   if (!changes.length) return null;
   return (
     <ul
-      aria-label="Files changed"
+      aria-label={tr("Files changed")}
       className="ml-8 overflow-hidden rounded-lg bg-card py-1 shadow-(--shadow-border)"
     >
       {changes.map((change, index) => {
@@ -669,11 +727,13 @@ function FileChanges({ data }: { data: Data }) {
             <FileLabel change={change} />
             {shown?.kind === "binary" && (
               <span className="shrink-0 text-muted-foreground">
-                Binary file
+                {tr("Binary file")}
               </span>
             )}
             {shown?.kind === "too large" && (
-              <span className="shrink-0 text-muted-foreground">Too large</span>
+              <span className="shrink-0 text-muted-foreground">
+                {tr("Too large")}
+              </span>
             )}
           </>
         );
@@ -691,7 +751,7 @@ function FileChanges({ data }: { data: Data }) {
                 <CollapsiblePanel>
                   <PatchView
                     patch={shown.hunks}
-                    label={`Diff of ${change.path}`}
+                    label={tr("Diff of {path}", { path: change.path ?? "" })}
                     className="max-h-96"
                   />
                 </CollapsiblePanel>
@@ -725,7 +785,9 @@ function FileLabel({ change }: { change: FileChange }) {
             "text-muted-foreground",
         )}
       />
-      <span className="sr-only">{change.kind}</span>
+      <span className="sr-only">
+        {change.kind && trc("file change", fileKinds[change.kind])}
+      </span>
       <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
         {change.path}
       </span>

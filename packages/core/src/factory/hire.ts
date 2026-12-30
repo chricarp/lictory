@@ -13,6 +13,7 @@ import {
 import { roleTemplate } from "@lictory/core/factory/roles";
 import type { SessionActor } from "@lictory/core/factory/sessions";
 import { factoryWrite } from "@lictory/core/factory/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // Hiring an agent (docs/internals/agents-at-work.md#roles-you-can-hire):
 // one person's act that creates the agent, its first steering version and
@@ -38,11 +39,14 @@ export async function hireAgent(
   const { roleTemplate: templateId, responsibilities = [], ...agent } = input;
   const template = templateId ? roleTemplate(templateId) : undefined;
   if (templateId && !template)
-    throw new DomainError("validation", "Unknown role.");
+    throw new DomainError("validation", tr("Unknown role."));
   if (responsibilities.length > MAX_HIRE_RESPONSIBILITIES)
     throw new DomainError(
       "validation",
-      `Add at most ${MAX_HIRE_RESPONSIBILITIES} responsibilities when hiring; add the rest on the agent's page.`,
+      tr(
+        "Add at most {limit} responsibilities when hiring; add the rest on the agent's page.",
+        { limit: MAX_HIRE_RESPONSIBILITIES },
+      ),
     );
   return factoryWrite(db, organizationId, async (tx) => {
     await authorize(tx, actor.userId, organizationId);

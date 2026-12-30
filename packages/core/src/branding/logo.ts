@@ -1,7 +1,8 @@
+import { tr } from "@lictory/core/i18n/text";
+
 // Organization branding images: an optional square logomark, an optional wide
 // logo and an optional browser icon. Only raster formats are accepted. SVG
 // can carry script, and these images are served from the application origin.
-
 export const logoKinds = ["mark", "full", "icon"] as const;
 export type LogoKind = (typeof logoKinds)[number];
 export const MAX_LOGO_SIZE = 512 * 1024;
@@ -29,18 +30,21 @@ export type LogoCheck =
 
 export function checkLogo(bytes: Uint8Array): LogoCheck {
   if (!bytes.length)
-    return { ok: false, error: "The image is empty.", status: 400 };
+    return { ok: false, error: tr("The image is empty."), status: 400 };
   if (bytes.length > MAX_LOGO_SIZE)
     return {
       ok: false,
-      error: `Logos can be at most ${MAX_LOGO_SIZE / 1024} KB. This image is ${Math.ceil(bytes.length / 1024)} KB.`,
+      error: tr("Logos can be at most {limit} KB. This image is {size} KB.", {
+        limit: MAX_LOGO_SIZE / 1024,
+        size: Math.ceil(bytes.length / 1024),
+      }),
       status: 413,
     };
   const mimeType = sniffLogo(bytes);
   if (!mimeType)
     return {
       ok: false,
-      error: "Upload a PNG, JPEG or WebP image.",
+      error: tr("Upload a PNG, JPEG or WebP image."),
       status: 415,
     };
   return { ok: true, mimeType };

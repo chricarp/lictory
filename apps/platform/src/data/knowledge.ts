@@ -4,6 +4,7 @@ import type {
   SpaceEntityOf,
 } from "@lictory/core/contracts/protocol";
 import type { Space, SpacePage } from "@lictory/platform/data/spaces";
+import { msg, type Message } from "@lictory/core/i18n/text";
 
 // Knowledge links (docs/internals/knowledge-links.md) as Work shows them.
 // Every row arrives only to readers of its page's space; these functions
@@ -32,10 +33,10 @@ export function readablePage(
   return { page, space };
 }
 
-export const purposeLabels: Record<PageAttachmentPurpose, string> = {
-  background: "Background",
-  design: "Design",
-  runbook: "Runbook",
+export const purposeLabels: Record<PageAttachmentPurpose, Message> = {
+  background: msg("Background"),
+  design: msg("Design"),
+  runbook: msg("Runbook"),
 };
 
 export type ItemKnowledgePage = Readable & {

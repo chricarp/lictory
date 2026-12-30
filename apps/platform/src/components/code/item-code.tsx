@@ -38,6 +38,7 @@ import {
   type PullRequestSnapshot,
 } from "@lictory/platform/components/code/announce";
 import { useAnnounce } from "@lictory/platform/components/shell/announcer";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // A work item's Code panel: its pull requests (with checks and review
 // state), branches, issues and commits, what Lictory is sending to the host
@@ -118,7 +119,7 @@ export function ItemCode({
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>
           <span id={`code-${item.id}`}>
-            {changes ? "Code" : "Branches and links"}
+            {changes ? tr("Code") : tr("Branches and links")}
           </span>
         </SectionLabel>
         {canChange && serving.length > 0 && (
@@ -126,7 +127,7 @@ export function ItemCode({
             size="sm"
             variant="ghost"
             className="-my-1 ml-auto"
-            aria-label="Link code to this item"
+            aria-label={tr("Link code to this item")}
             onClick={() => setLinking((v) => !v)}
           >
             <Link2 className="size-3.5" />
@@ -165,8 +166,11 @@ export function ItemCode({
       {links.length === 0 && pending.length === 0 && (
         <p className="text-[13px] leading-5 text-muted-foreground">
           {serving.length
-            ? `No code mentions ${key} yet.`
-            : `${project?.name ?? "This project"} has no repository. An administrator links one in Organization settings → Code hosts.`}
+            ? tr("No code mentions {key} yet.", { key })
+            : tr(
+                "{project} has no repository. An administrator links one in Organization settings → Code hosts.",
+                { project: project?.name ?? tr("This project") },
+              )}
         </p>
       )}
       {linking && repository && (
@@ -180,7 +184,7 @@ export function ItemCode({
         <Button
           size="sm"
           variant="secondary"
-          aria-label={`Copy branch name ${branchName}`}
+          aria-label={tr("Copy branch name {branch}", { branch: branchName })}
           onClick={async () => {
             await navigator.clipboard?.writeText(branchName);
             setCopied(true);
@@ -192,13 +196,13 @@ export function ItemCode({
           ) : (
             <Copy className="size-3.5" />
           )}
-          {copied ? "Copied" : "Copy branch name"}
+          {copied ? tr("Copied") : tr("Copy branch name")}
         </Button>
         {canChange && repository && (
           <>
             {serving.length > 1 && (
               <DropdownSelect
-                aria-label="Repository"
+                aria-label={tr("Repository")}
                 value={repository.id}
                 onValueChange={setRepositoryId}
                 size="sm"
@@ -221,7 +225,7 @@ export function ItemCode({
                 })
               }
             >
-              <GitBranch className="size-3.5" /> Create branch
+              <GitBranch className="size-3.5" /> {tr("Create branch")}
             </Button>
           </>
         )}
@@ -299,11 +303,13 @@ function LinkRow({
               )}
             </>
           )}
-          {s.target === "branch" && s.deleted && <Badge>Deleted</Badge>}
+          {s.target === "branch" && s.deleted && <Badge>{tr("Deleted")}</Badge>}
           {s.target === "issue" && s.state === "closed" && (
-            <Badge>Closed</Badge>
+            <Badge>{trc("issue", "Closed")}</Badge>
           )}
-          {link.source === "agent_session" && <Badge tone="info">Agent</Badge>}
+          {link.source === "agent_session" && (
+            <Badge tone="info">{tr("Agent")}</Badge>
+          )}
         </span>
         {s.target === "branch" &&
           !s.deleted &&
@@ -315,14 +321,14 @@ function LinkRow({
               className="mt-1 -ml-2"
               onClick={() => onOpenPullRequest(s.name)}
             >
-              <Plus className="size-3.5" /> Open pull request
+              <Plus className="size-3.5" /> {tr("Open pull request")}
             </Button>
           )}
       </span>
       {canChange && (
         <button
           type="button"
-          aria-label={`Unlink ${label}`}
+          aria-label={tr("Unlink {label}", { label })}
           onClick={onUnlink}
           className="rounded p-0.5 text-muted-foreground opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
         >
@@ -373,21 +379,27 @@ function LinkForm({
     >
       <div className="flex flex-wrap gap-1.5">
         <DropdownSelect
-          aria-label="What to link"
+          aria-label={tr("What to link")}
           value={target}
           onValueChange={(v) => setTarget(v as CodeLinkTarget)}
           size="sm"
         >
           <DropdownSelectOption value="pull_request">
-            Pull request
+            {tr("Pull request")}
           </DropdownSelectOption>
-          <DropdownSelectOption value="branch">Branch</DropdownSelectOption>
-          <DropdownSelectOption value="issue">Issue</DropdownSelectOption>
-          <DropdownSelectOption value="commit">Commit</DropdownSelectOption>
+          <DropdownSelectOption value="branch">
+            {tr("Branch")}
+          </DropdownSelectOption>
+          <DropdownSelectOption value="issue">
+            {tr("Issue")}
+          </DropdownSelectOption>
+          <DropdownSelectOption value="commit">
+            {tr("Commit")}
+          </DropdownSelectOption>
         </DropdownSelect>
         {repositories.length > 1 && (
           <DropdownSelect
-            aria-label="Repository"
+            aria-label={tr("Repository")}
             value={repositoryId}
             onValueChange={setRepositoryId}
             size="sm"
@@ -403,10 +415,10 @@ function LinkForm({
       <Input
         aria-label={
           target === "branch"
-            ? "Branch name"
+            ? tr("Branch name")
             : target === "commit"
-              ? "Commit SHA"
-              : "Number"
+              ? tr("Commit SHA")
+              : tr("Number")
         }
         value={ref}
         onChange={(e) => setRef(e.target.value)}
@@ -428,10 +440,10 @@ function LinkForm({
       <div className="flex gap-1.5">
         <Button size="sm" type="submit" disabled={busy}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}
-          Link
+          {trc("verb", "Link")}
         </Button>
         <Button size="sm" variant="ghost" type="button" onClick={onDone}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </form>
@@ -455,7 +467,10 @@ function useAnnounceItemCode(links: readonly CodeLinkEntity[], userId: string) {
       if (link.summary.target !== "pull_request") continue;
       const noun = changeNoun(link.provider);
       announce(
-        `${capitalize(noun)} #${link.summary.number} linked: ${link.summary.title}`,
+        tr("{pullRequest} linked: {title}", {
+          pullRequest: `${capitalize(noun)} #${link.summary.number}`,
+          title: link.summary.title,
+        }),
         { key: `code-link:${link.id}` },
       );
     }

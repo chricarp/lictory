@@ -1,10 +1,6 @@
 "use client";
 
-import {
-  useConsentManager,
-  useHeadlessConsentUI,
-  useTranslations,
-} from "@c15t/react/headless";
+import { useConsentManager, useHeadlessConsentUI } from "@c15t/react/headless";
 import { Button } from "@ui-sdk/react/button";
 import {
   Dialog,
@@ -30,6 +26,7 @@ import {
 } from "@lictory/core/lib/analytics/client";
 import { cn } from "@lictory/core/lib/utils";
 import { popupContainer } from "@lictory/ui/popup";
+import { tr, msg, type Message } from "@lictory/core/i18n/text";
 
 // Consent surfaces are built on c15t's headless hooks. They are ink with white
 // text in both themes, so they read the same over the website's white and
@@ -103,7 +100,6 @@ export function ConsentBanner({
   sites?: string;
 }) {
   const { banner, performBannerAction, openDialog } = useHeadlessConsentUI();
-  const t = useTranslations();
   const [pending, setPending] = useState(false);
   if (!banner.isVisible) return null;
 
@@ -118,7 +114,7 @@ export function ConsentBanner({
 
   return (
     <section
-      aria-label={t.cookieBanner.title}
+      aria-label={tr("We value your privacy")}
       className={cn(
         surface,
         "fixed right-3 bottom-3 left-3 z-[60] rounded-2xl p-4 sm:left-auto sm:w-[23.5rem]",
@@ -126,9 +122,11 @@ export function ConsentBanner({
     >
       <p className={cn("text-sm leading-normal", quiet)}>
         {browserAnalyticsSettings()?.consent === "cookieless"
-          ? "Visits are counted without cookies. Analytics cookies are optional."
-          : "Analytics cookies are optional."}
-        {sites && ` One choice for ${sites}.`}
+          ? tr(
+              "Visits are counted without cookies. Analytics cookies are optional.",
+            )
+          : tr("Analytics cookies are optional.")}
+        {sites && <> {tr("One choice for {sites}.", { sites })}</>}
         {privacyHref && (
           <>
             {" "}
@@ -139,33 +137,33 @@ export function ConsentBanner({
                 focus,
               )}
             >
-              Privacy Notice
+              {tr("Privacy Notice")}
             </a>
           </>
         )}
       </p>
-      <div className="mt-3 flex items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {/* Rejecting must be as easy and as visible as accepting. */}
         <ConsentButton
           className="flex-1 px-2"
           disabled={pending}
           onClick={() => act("reject")}
         >
-          {t.common.rejectAll}
+          {tr("Reject All")}
         </ConsentButton>
         <ConsentButton
           className="flex-1 px-2"
           disabled={pending}
           onClick={() => act("accept")}
         >
-          {t.common.acceptAll}
+          {tr("Accept All")}
         </ConsentButton>
         <ConsentButton
           className={cn(plainButton, "px-3")}
           disabled={pending}
           onClick={() => openDialog()}
         >
-          {t.common.customize}
+          {tr("Customize")}
         </ConsentButton>
       </div>
     </section>
@@ -177,7 +175,6 @@ export function ConsentDialog({ sites }: { sites?: string }) {
     useHeadlessConsentUI();
   const { getDisplayedConsents, selectedConsents, setSelectedConsent } =
     useConsentManager();
-  const t = useTranslations();
   const [pending, setPending] = useState(false);
 
   const run = async (operation: () => Promise<void>) => {
@@ -208,17 +205,23 @@ export function ConsentDialog({ sites }: { sites?: string }) {
         <header className="flex items-start gap-3 px-5 pt-5">
           <div className="min-w-0 flex-1">
             <DialogTitle className="m-0 text-lg font-semibold">
-              {t.consentManagerDialog.title}
+              {tr("Privacy Settings")}
             </DialogTitle>
             <DialogDescription
               className={cn("mx-0 mt-1 mb-0 text-sm leading-normal", quiet)}
             >
-              Choose which optional data Lictory may collect in this browser
-              {sites ? ` on ${sites}` : ""}. You can change this at any time.
+              {sites
+                ? tr(
+                    "Choose which optional data Lictory may collect in this browser on {sites}. You can change this at any time.",
+                    { sites },
+                  )
+                : tr(
+                    "Choose which optional data Lictory may collect in this browser. You can change this at any time.",
+                  )}
             </DialogDescription>
           </div>
           <DialogClose
-            aria-label={t.common.close}
+            aria-label={tr("Close")}
             className={cn(
               "-mt-1.5 -mr-2 grid size-9 shrink-0 place-items-center rounded-[10px] bg-transparent text-white transition-colors hover:bg-white/10",
               focus,
@@ -229,21 +232,24 @@ export function ConsentDialog({ sites }: { sites?: string }) {
         </header>
 
         <ul className="mt-3 flex-1 divide-y divide-white/10 overflow-y-auto px-5">
-          {getDisplayedConsents().map((consent) => (
-            <ConsentRow
-              key={consent.name}
-              title={t.consentTypes[consent.name]?.title ?? consent.name}
-              description={t.consentTypes[consent.name]?.description ?? ""}
-              checked={
-                consent.disabled
-                  ? true
-                  : Boolean(selectedConsents[consent.name])
-              }
-              disabled={(consent.disabled ?? false) || pending}
-              locked={consent.disabled}
-              onChange={(value) => setSelectedConsent(consent.name, value)}
-            />
-          ))}
+          {getDisplayedConsents().map((consent) => {
+            const kind = consentTypes[consent.name];
+            return (
+              <ConsentRow
+                key={consent.name}
+                title={kind ? tr(kind.title) : consent.name}
+                description={kind ? tr(kind.description) : ""}
+                checked={
+                  consent.disabled
+                    ? true
+                    : Boolean(selectedConsents[consent.name])
+                }
+                disabled={(consent.disabled ?? false) || pending}
+                locked={consent.disabled}
+                onChange={(value) => setSelectedConsent(consent.name, value)}
+              />
+            );
+          })}
         </ul>
 
         <footer className="flex flex-wrap items-center gap-2 p-4">
@@ -252,27 +258,45 @@ export function ConsentDialog({ sites }: { sites?: string }) {
             disabled={pending}
             onClick={() => run(() => performDialogAction("reject"))}
           >
-            {t.common.rejectAll}
+            {tr("Reject All")}
           </ConsentButton>
           <ConsentButton
             className="flex-1 px-3"
             disabled={pending}
             onClick={() => run(() => performDialogAction("accept"))}
           >
-            {t.common.acceptAll}
+            {tr("Accept All")}
           </ConsentButton>
           <ConsentButton
             className={cn(plainButton, "px-3")}
             disabled={pending}
             onClick={() => run(() => saveCustomPreferences())}
           >
-            {t.common.save}
+            {tr("Save Settings")}
           </ConsentButton>
         </footer>
       </DialogContent>
     </Dialog>
   );
 }
+
+// The categories `ConsentProvider` offers.
+const consentTypes: Partial<
+  Record<string, { title: Message; description: Message }>
+> = {
+  necessary: {
+    title: msg("Strictly Necessary"),
+    description: msg(
+      "These cookies are essential for the website to function properly and cannot be disabled.",
+    ),
+  },
+  measurement: {
+    title: msg("Analytics"),
+    description: msg(
+      "These cookies help us understand how visitors interact with the website and improve its performance.",
+    ),
+  },
+};
 
 function ConsentRow({
   title,
@@ -298,7 +322,7 @@ function ConsentRow({
           {title}
           {locked && (
             <span className={cn("ml-2 text-[13px] font-normal", quiet)}>
-              Always on
+              {tr("Always on")}
             </span>
           )}
         </p>

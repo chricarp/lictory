@@ -14,6 +14,7 @@ import {
   type ModelProvider,
   type ModelWire,
 } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 // Virtual connection: never copy an installation credential into a tenant.
 export const installationId = (organizationId: string) =>
@@ -74,7 +75,7 @@ export function installation(
   return {
     id: installationId(organizationId),
     organizationId,
-    name: "Installation model",
+    name: tr("Installation model"),
     ownerId: null,
     provider,
     wires,
@@ -86,7 +87,9 @@ export function installation(
     enabled: machines && wires.length > 0,
     problem:
       machines && !wires.length
-        ? "This provider needs credentials or a protocol that coding tools do not support."
+        ? tr(
+            "This provider needs credentials or a protocol that coding tools do not support.",
+          )
         : null,
     checkedAt: null,
     removedAt: null,
@@ -133,7 +136,9 @@ export async function requireWorkModel(
   if (!row)
     throw new DomainError(
       "unavailable",
-      "Work & Spaces needs a model. Ask an administrator to choose one in Organization settings → Models.",
+      tr(
+        "Work & Spaces needs a model. Ask an administrator to choose one in Organization settings → Models.",
+      ),
       undefined,
       AI_UNAVAILABLE,
     );

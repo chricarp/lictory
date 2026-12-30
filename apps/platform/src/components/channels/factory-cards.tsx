@@ -48,10 +48,9 @@ import {
 import { titledByItem } from "@lictory/platform/components/channels/data";
 import { useAnnounceSession } from "@lictory/platform/components/factory/announce";
 import { useCodePullRequest } from "@lictory/platform/components/code/store";
-import {
-  PullRequestIcon,
-  stateWords,
-} from "@lictory/platform/components/code/parts";
+import { PullRequestIcon } from "@lictory/platform/components/code/parts";
+import { listText, msg, tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // What the Factory writes into a channel thread
 // (docs/internals/factory.md#sessions-in-channels): a session's live card,
@@ -74,6 +73,13 @@ export function factoryCardOf(
     ? (payload as FactoryCardPayload)
     : undefined;
 }
+
+// A pull request's state after its number ("#7 merged").
+const pullRequestWords = {
+  open: msg("open", "pull request"),
+  merged: msg("merged", "pull request"),
+  closed: msg("closed", "pull request"),
+};
 
 const cardClass =
   "mt-1 max-w-2xl rounded-xl bg-card text-[13px] shadow-(--shadow-border) [--actor-ring:var(--card)]";
@@ -121,13 +127,11 @@ function SessionCard({
   const title = sessionTitle(session?.title ?? card.title);
   // Its requests and results are announced where the card is read.
   useAnnounceSession(session, card.agentName, title, error);
-  const decider =
-    (session?.requestedById ?? card.requestedById) === userId ||
-    card.ownerId === userId
-      ? "you"
-      : memberName(session?.requestedById ?? card.requestedById);
+  const requestedById = session?.requestedById ?? card.requestedById;
+  const mine = requestedById === userId || card.ownerId === userId;
+  const decider = memberName(requestedById);
   const state = sessionState(session ?? { status }, {
-    decider,
+    decider: mine ? trc("waiting on", "you") : decider,
     noRunner: session ? waitsForRunner(session, agent, runners) : false,
   });
   // The session's own projection knows its pull request first; the card's
@@ -154,7 +158,10 @@ function SessionCard({
     // An article, not a region: a channel holds many cards, and each is
     // named by its agent and task so a list of them tells them apart.
     <article
-      aria-label={`${card.agentName} session: ${title}`}
+      aria-label={tr("{agentName} session: {title}", {
+        agentName: card.agentName,
+        title,
+      })}
       data-session-card={card.sessionId}
       className={cardClass}
     >
@@ -176,13 +183,13 @@ function SessionCard({
         >
           {/* Labelled on phones too: a bare arrow is a hard target to
               find for the card's main way on. */}
-          <span>Open session</span>
+          <span>{tr("Open session")}</span>
           <ArrowUpRight className="size-3.5" aria-hidden />
         </Link>
         {detailed && session && (
           <SessionControls
             session={session}
-            steer={decider === "you"}
+            steer={mine}
             agentName={card.agentName}
           />
         )}
@@ -203,9 +210,14 @@ function SessionCard({
         !asks.length && (
           <p className="flex items-center gap-1.5 border-t px-3 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
             <Hand className="size-3.5 shrink-0" aria-hidden />
-            {decider === "you"
-              ? `${card.agentName} waits for your reply.`
-              : `${card.agentName} waits for ${firstName(decider)}’s reply.`}
+            {mine
+              ? tr("{agentName} waits for your reply.", {
+                  agentName: card.agentName,
+                })
+              : tr("{agentName} waits for {name}’s reply.", {
+                  agentName: card.agentName,
+                  name: firstName(decider),
+                })}
           </p>
         )}
       {status === "completed" && summary && (
@@ -215,7 +227,7 @@ function SessionCard({
       )}
       {status === "failed" && error && (
         <p className="line-clamp-3 border-t px-3 py-2 text-destructive">
-          {error}
+          {trServer(error)}
         </p>
       )}
       {session &&
@@ -258,16 +270,18 @@ function CardPullRequest({ id, path }: { id: string; path: string }) {
             />
           </span>
           <span>
-            <span className="sr-only">Pull request </span>#{pullRequest.number}
+            <span className="sr-only">{tr("Pull request")} </span>#
+            {pullRequest.number}
             <span className="font-normal text-muted-foreground">
               {" "}
-              {stateWords[pullRequest.state].toLowerCase()}
+              {trc("pull request", pullRequestWords[pullRequest.state])}
             </span>
           </span>
         </>
       ) : (
         <>
-          <GitPullRequest className="size-3.5" aria-hidden /> Pull request
+          <GitPullRequest className="size-3.5" aria-hidden />{" "}
+          {tr("Pull request")}
         </>
       )}
     </Link>
@@ -295,7 +309,7 @@ function SessionControls({
   const canCancel =
     (steer || isAdmin) && agentSession.allows(session.status, "cancel");
   if (!canInterrupt && !canCancel) return null;
-  const act = (name: string, label: string) => async () => {
+  const act = (name: string, failure: string) => async () => {
     try {
       await callCapability(name, {
         organizationId: organization.id,
@@ -308,7 +322,7 @@ function SessionControls({
     } catch (error) {
       toast({
         type: "error",
-        title: `${label} failed`,
+        title: failure,
         description: (error as Error).message,
       });
     }
@@ -319,7 +333,10 @@ function SessionControls({
     return (
       <div className="flex basis-full flex-wrap items-center gap-2 border-t pt-1.5 text-xs">
         <span className="mr-auto">
-          Cancel {agentName}’s session? It ends now. Retry starts it over.
+          {tr(
+            "Cancel {agentName}’s session? It ends now. Retry starts it over.",
+            { agentName },
+          )}
         </span>
         {open > 0 && (
           <StopTasks
@@ -329,14 +346,14 @@ function SessionControls({
           />
         )}
         <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-          Keep it running
+          {tr("Keep it running")}
         </Button>
         <Button
           size="sm"
           variant="danger"
-          onClick={act("cancelAgentSession", "Canceling")}
+          onClick={act("cancelAgentSession", tr("Canceling failed"))}
         >
-          Cancel session
+          {tr("Cancel session")}
         </Button>
       </div>
     );
@@ -346,10 +363,10 @@ function SessionControls({
         <Button
           size="sm"
           variant="secondary"
-          title="Stops its current turn"
-          onClick={act("interruptAgentSession", "Interrupting")}
+          title={tr("Stops its current turn")}
+          onClick={act("interruptAgentSession", tr("Interrupting failed"))}
         >
-          <Hand className="size-3.5" aria-hidden /> Interrupt
+          <Hand className="size-3.5" aria-hidden /> {tr("Interrupt")}
         </Button>
       )}
       {canCancel && (
@@ -361,7 +378,7 @@ function SessionControls({
             setConfirming(true);
           }}
         >
-          <CircleStop className="size-3.5" aria-hidden /> Cancel…
+          <CircleStop className="size-3.5" aria-hidden /> {tr("Cancel…")}
         </Button>
       )}
     </span>
@@ -410,16 +427,16 @@ function LiveProgress({
           <span aria-hidden className="shrink-0 [&_svg]:size-3.5">
             {stepIcons[step.kind]}
           </span>
-          <span className="sr-only">Last step: </span>
+          <span className="sr-only">{tr("Last step:")} </span>
           {step.kind === "command" ? (
             <>
-              <span className="shrink-0">Ran</span>
+              <span className="shrink-0">{tr("Ran")}</span>
               <code className="min-w-0 truncate font-mono text-foreground">
                 {step.text}
               </code>
               {step.exitCode !== null && step.exitCode !== 0 && (
                 <span className="shrink-0 text-destructive tabular-nums">
-                  exit {step.exitCode}
+                  {tr("exit {code}", { code: step.exitCode })}
                 </span>
               )}
             </>
@@ -479,13 +496,24 @@ function ApprovalCard({ card: approval }: { card: ApprovalCardPayload }) {
     session?.status === "waiting" &&
     session.approvals.some((a) => a.id === approval.approvalId),
   );
+  // The decider's own words, or why Lictory closed the request.
+  const note =
+    approval.note &&
+    (["approved", "denied", "answered"].includes(approval.status)
+      ? approval.note
+      : trServer(approval.note));
   const deciders = approval.deciderIds.map((id) => firstName(memberName(id)));
   return (
     <article
       aria-label={
         question
-          ? `${approval.agentName} asks: ${approval.title}`
-          : `${approval.agentName} asks for approval`
+          ? tr("{agentName} asks: {title}", {
+              agentName: approval.agentName,
+              title: approval.title,
+            })
+          : tr("{agentName} asks for approval", {
+              agentName: approval.agentName,
+            })
       }
       data-approval-record={approval.approvalId}
       className="mt-0.5 flex max-w-2xl items-start gap-2 text-[13px]"
@@ -499,10 +527,17 @@ function ApprovalCard({ card: approval }: { card: ApprovalCardPayload }) {
       />
       <div className="min-w-0 flex-1">
         <p>
-          <span className="text-muted-foreground">
-            {question ? "Asks " : "Asks to approve "}
-          </span>
-          <span className="font-medium">{approval.title}</span>
+          {rich(
+            question
+              ? "<ask>Asks</ask> {title}"
+              : "<ask>Asks to approve</ask> {title}",
+            {
+              ask: (text) => (
+                <span className="text-muted-foreground">{text}</span>
+              ),
+              title: <span className="font-medium">{approval.title}</span>,
+            },
+          )}
           {approval.tool && (
             <span className="text-muted-foreground">
               {" "}
@@ -513,8 +548,10 @@ function ApprovalCard({ card: approval }: { card: ApprovalCardPayload }) {
         {onCard ? (
           <p className="mt-0.5 text-xs text-muted-foreground">
             {mayDecide
-              ? "Waiting on you. Answer on the session card above."
-              : `${deciders.join(" or ")} decides on the session card above.`}
+              ? tr("Waiting on you. Answer on the session card above.")
+              : tr("{names} decides on the session card above.", {
+                  names: listText(deciders, "disjunction"),
+                })}
           </p>
         ) : pending ? (
           mayDecide ? (
@@ -529,21 +566,29 @@ function ApprovalCard({ card: approval }: { card: ApprovalCardPayload }) {
             </div>
           ) : (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              {deciders.join(" or ")} decides.
+              {tr("{names} decides.", {
+                names: listText(deciders, "disjunction"),
+              })}
             </p>
           )
         ) : (
           <p className="mt-0.5 text-xs text-muted-foreground">
             {approval.status === "approved"
-              ? `Approved by ${memberName(approval.decidedById)}`
+              ? trc("feminine", "Approved by {name}", {
+                  name: memberName(approval.decidedById),
+                })
               : approval.status === "denied"
-                ? `Denied by ${memberName(approval.decidedById)}`
+                ? tr("Denied by {name}", {
+                    name: memberName(approval.decidedById),
+                  })
                 : approval.status === "answered"
-                  ? `Answered by ${memberName(approval.decidedById)}`
+                  ? tr("Answered by {name}", {
+                      name: memberName(approval.decidedById),
+                    })
                   : approval.note
-                    ? "Closed"
-                    : "Expired before anyone answered"}
-            {approval.note ? `: “${approval.note}”` : ""}
+                    ? trc("feminine", "Closed")
+                    : tr("Expired before anyone answered")}
+            {note ? `: “${note}”` : ""}
           </p>
         )}
       </div>
@@ -556,7 +601,9 @@ function QuestionCard({ card: question }: { card: QuestionCardPayload }) {
   const resolved = question.status === "resolved";
   return (
     <article
-      aria-label={`${question.agentName} asks a question`}
+      aria-label={tr("{agentName} asks a question", {
+        agentName: question.agentName,
+      })}
       className={cn(cardClass, "px-3 py-2.5")}
     >
       <div className="flex items-start gap-2">
@@ -566,7 +613,7 @@ function QuestionCard({ card: question }: { card: QuestionCardPayload }) {
         />
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold text-muted-foreground">
-            {resolved ? "Question resolved" : "Question"} ·{" "}
+            {resolved ? tr("Question resolved") : tr("Question")} ·{" "}
             <ReferenceChip
               target={{ kind: "item", id: question.questionItemId }}
               label={question.questionItemKey}
@@ -575,8 +622,13 @@ function QuestionCard({ card: question }: { card: QuestionCardPayload }) {
           <p className="mt-0.5">{question.question}</p>
           <p className="mt-1 text-xs text-muted-foreground">
             {resolved
-              ? `Resolved by ${memberName(question.resolvedById)}; ${question.agentName} continues.`
-              : `${question.itemKey} waits for the answer.`}
+              ? tr("Resolved by {name}; {agentName} continues.", {
+                  name: memberName(question.resolvedById),
+                  agentName: question.agentName,
+                })
+              : tr("{itemKey} waits for the answer.", {
+                  itemKey: question.itemKey,
+                })}
           </p>
           {!resolved && (
             <Button
@@ -584,7 +636,7 @@ function QuestionCard({ card: question }: { card: QuestionCardPayload }) {
               className="mt-2"
               render={<Link href={question.path} />}
             >
-              Answer in the discussion
+              {tr("Answer in the discussion")}
             </Button>
           )}
         </div>

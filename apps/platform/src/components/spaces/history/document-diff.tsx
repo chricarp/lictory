@@ -16,6 +16,7 @@ import {
 } from "@lictory/core/spaces/document/canonical";
 import { PageReader } from "@lictory/platform/components/spaces/editor/document";
 import { changedWords, type TextRange } from "./word-diff";
+import { tr } from "@lictory/core/i18n/text";
 
 export function DocumentDiff({
   before,
@@ -52,8 +53,10 @@ export function DocumentDiff({
         >
           −
         </span>
-        <span className="mr-3 text-xs text-muted-foreground">Before title</span>
-        {text(before || "Untitled", ranges.before, "del")}
+        <span className="mr-3 text-xs text-muted-foreground">
+          {tr("Before title")}
+        </span>
+        {text(before || tr("Untitled"), ranges.before, "del")}
       </div>
       <div className="px-4 py-3">
         <span
@@ -62,8 +65,10 @@ export function DocumentDiff({
         >
           +
         </span>
-        <span className="mr-3 text-xs text-muted-foreground">After title</span>
-        {text(after || "Untitled", ranges.after, "ins")}
+        <span className="mr-3 text-xs text-muted-foreground">
+          {tr("After title")}
+        </span>
+        {text(after || tr("Untitled"), ranges.after, "ins")}
       </div>
     </div>
   );
@@ -72,8 +77,8 @@ export function DocumentDiff({
 export function RenderedDocumentDiff({
   before,
   after,
-  beforeLabel = "Current",
-  afterLabel = "Proposed",
+  beforeLabel = tr("Current"),
+  afterLabel = tr("Proposed"),
 }: {
   before: unknown;
   after: unknown;
@@ -127,12 +132,15 @@ export function RenderedDocumentDiff({
     <div className="space-y-3">
       <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
         <span>
-          {count} {count === 1 ? "block changed" : "blocks changed"}
+          {tr(
+            { one: "{count} block changed", other: "{count} blocks changed" },
+            { count },
+          )}
         </span>
       </div>
       {!count && (
         <p className="rounded-lg bg-muted/50 p-5 text-sm text-muted-foreground">
-          No document changes between these versions.
+          {tr("No document changes between these versions.")}
         </p>
       )}
       {groups.map((group, index) => {
@@ -147,8 +155,13 @@ export function RenderedDocumentDiff({
                   aria-hidden
                   className="size-3.5 shrink-0 in-data-open:rotate-90"
                 />
-                {group.after.length} unchanged{" "}
-                {group.after.length === 1 ? "block" : "blocks"}
+                {tr(
+                  {
+                    one: "{count} unchanged block",
+                    other: "{count} unchanged blocks",
+                  },
+                  { count: group.after.length },
+                )}
               </CollapsibleTrigger>
               <CollapsiblePanel hiddenUntilFound>
                 <Block nodes={group.after} kind="context" />
@@ -165,25 +178,33 @@ export function RenderedDocumentDiff({
         return (
           <section
             key={index}
-            aria-label={`${group.kind} block`}
+            aria-label={
+              group.kind === "moved"
+                ? tr("moved block")
+                : group.kind === "changed"
+                  ? tr("changed block")
+                  : group.kind === "added"
+                    ? tr("added block")
+                    : tr("removed block")
+            }
             className="overflow-hidden rounded-xl border"
           >
             <div className="border-b bg-muted/40 px-4 py-2 text-xs font-medium">
               {group.kind === "moved"
                 ? movedOnly
-                  ? "Moved · position changed"
-                  : "Moved and edited"
+                  ? tr("Moved · position changed")
+                  : tr("Moved and edited")
                 : group.kind === "changed"
-                  ? "Edited"
+                  ? tr("Edited")
                   : group.kind === "added"
-                    ? "Added"
-                    : "Removed"}
+                    ? tr("Added")
+                    : tr("Removed")}
             </div>
             {!movedOnly && group.before.length > 0 && (
               <Block
                 nodes={group.before}
                 kind="removed"
-                label={`Before · ${beforeLabel}`}
+                label={tr("Before · {version}", { version: beforeLabel })}
                 ranges={words?.before}
               />
             )}
@@ -191,7 +212,7 @@ export function RenderedDocumentDiff({
               <Block
                 nodes={group.after}
                 kind={movedOnly ? "context" : "added"}
-                label={`After · ${afterLabel}`}
+                label={tr("After · {version}", { version: afterLabel })}
                 ranges={words?.after}
               />
             )}
@@ -272,10 +293,10 @@ function Block({
         content={content}
         label={
           kind === "added"
-            ? "After changes"
+            ? tr("After changes")
             : kind === "removed"
-              ? "Before changes"
-              : "Unchanged content"
+              ? tr("Before changes")
+              : tr("Unchanged content")
         }
         onEditor={highlight}
       />

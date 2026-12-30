@@ -15,6 +15,7 @@ import { installation, installationId } from "@lictory/core/gateway/models";
 import { hashKey } from "@lictory/core/gateway/grant";
 import { costOf, type Metered } from "@lictory/core/gateway/meter";
 import { recordUsage } from "@lictory/core/gateway/usage";
+import { tr } from "@lictory/core/i18n/text";
 
 // The model calls this process has in flight, whose they are, and what they
 // used.
@@ -269,7 +270,9 @@ export class Calls {
           type: "error",
           data: {
             agentId: grant.agentId,
-            message: `Refused a request to the model. ${message}`,
+            message: tr("Refused a request to the model. {problem}", {
+              problem: message,
+            }),
           },
         },
       ]);

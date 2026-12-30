@@ -7,6 +7,7 @@
 // noisy events (every revision) are off until someone opts in.
 
 import type { Part } from "@lictory/core/contracts/parts";
+import { msg, type Message } from "@lictory/core/i18n/text";
 
 export const notificationCategories = [
   "review",
@@ -21,16 +22,16 @@ export const notificationCategories = [
 ] as const;
 export type NotificationCategory = (typeof notificationCategories)[number];
 
-export const categoryLabels: Record<NotificationCategory, string> = {
-  review: "Reviews and approvals",
-  discussion: "Discussions and mentions",
-  suggestions: "Suggestions and proposed changes",
-  delivery: "Work items",
-  iterations: "Sprints",
-  pages: "Pages",
-  agents: "Agent sessions",
-  channels: "Channels and direct messages",
-  organization: "Organization",
+export const categoryLabels: Record<NotificationCategory, Message> = {
+  review: msg("Reviews and approvals"),
+  discussion: msg("Discussions and mentions"),
+  suggestions: msg("Suggestions and proposed changes"),
+  delivery: msg("Work items"),
+  iterations: msg("Sprints"),
+  pages: msg("Pages"),
+  agents: msg("Agent sessions"),
+  channels: msg("Channels and direct messages"),
+  organization: msg("Organization"),
 };
 
 // The part of Lictory a category belongs to; null for what both parts share.
@@ -49,8 +50,8 @@ export const categoryParts: Record<NotificationCategory, Part | null> = {
 
 type Definition = {
   category: NotificationCategory;
-  label: string;
-  description: string;
+  label: Message;
+  description: Message;
   inApp: boolean;
   email: boolean;
   // Service notices every member receives in the app and by email, whatever
@@ -63,185 +64,201 @@ type Definition = {
 export const notificationKinds = {
   review_requested: {
     category: "review",
-    label: "Review requested",
-    description: "You or one of your disciplines is asked to review.",
+    label: msg("Review requested"),
+    description: msg("You or one of your disciplines is asked to review."),
     inApp: true,
     email: true,
   },
   review_cancelled: {
     category: "review",
-    label: "Review cancelled",
-    description: "A review you were asked for is no longer needed.",
+    label: msg("Review cancelled"),
+    description: msg("A review you were asked for is no longer needed."),
     inApp: true,
     email: false,
   },
   review_decided: {
     category: "review",
-    label: "Review decision",
-    description: "A reviewer decided on an item you own or sent for review.",
+    label: msg("Review decision"),
+    description: msg(
+      "A reviewer decided on an item you own or sent for review.",
+    ),
     inApp: true,
     email: true,
   },
   approval_invalidated: {
     category: "review",
-    label: "Your approval went stale",
-    description: "The specification changed after you approved it.",
+    label: msg("Your approval went stale"),
+    description: msg("The specification changed after you approved it."),
     inApp: true,
     email: true,
   },
   specification_revised: {
     category: "review",
-    label: "Specification revised",
-    description: "A new revision of a specification you are involved in.",
+    label: msg("Specification revised"),
+    description: msg("A new revision of a specification you are involved in."),
     inApp: false,
     email: false,
   },
   item_ready: {
     category: "review",
-    label: "Ready for delivery",
-    description: "All readiness checks pass for an item you are involved in.",
+    label: msg("Ready for delivery"),
+    description: msg(
+      "All readiness checks pass for an item you are involved in.",
+    ),
     inApp: true,
     email: true,
   },
   item_unready: {
     category: "review",
-    label: "No longer ready",
-    description: "A ready item failed a readiness check.",
+    label: msg("No longer ready"),
+    description: msg("A ready item failed a readiness check."),
     inApp: true,
     email: false,
   },
   mentioned: {
     category: "discussion",
-    label: "Mentioned",
-    description: "Someone @mentioned you in a discussion.",
+    label: msg("Mentioned"),
+    description: msg("Someone @mentioned you in a discussion."),
     inApp: true,
     email: true,
   },
   blocking_thread: {
     category: "discussion",
-    label: "Blocking discussion",
-    description: "A discussion on an item you are involved in became blocking.",
+    label: msg("Blocking discussion"),
+    description: msg(
+      "A discussion on an item you are involved in became blocking.",
+    ),
     inApp: true,
     email: true,
   },
   thread_opened: {
     category: "discussion",
-    label: "New discussion",
-    description: "A non-blocking discussion on an item you are involved in.",
+    label: msg("New discussion"),
+    description: msg(
+      "A non-blocking discussion on an item you are involved in.",
+    ),
     inApp: true,
     email: false,
   },
   thread_reply: {
     category: "discussion",
-    label: "Reply",
-    description: "Someone replied in a discussion you took part in.",
+    label: msg("Reply", "noun"),
+    description: msg("Someone replied in a discussion you took part in."),
     inApp: true,
     email: false,
   },
   thread_resolved: {
     category: "discussion",
-    label: "Discussion resolved or reopened",
-    description: "A discussion you took part in was resolved or reopened.",
+    label: msg("Discussion resolved or reopened"),
+    description: msg("A discussion you took part in was resolved or reopened."),
     inApp: true,
     email: false,
   },
   pull_request_review_requested: {
     category: "suggestions",
-    label: "Proposed change review requested",
-    description:
+    label: msg("Proposed change review requested"),
+    description: msg(
       "You or one of your disciplines is asked to review a proposed change.",
+    ),
     inApp: true,
     email: true,
   },
   pull_request_decided: {
     category: "suggestions",
-    label: "Proposed change decision",
-    description: "A reviewer decided on your proposed change.",
+    label: msg("Proposed change decision"),
+    description: msg("A reviewer decided on your proposed change."),
     inApp: true,
     email: true,
   },
   pull_request_mergeable: {
     category: "suggestions",
-    label: "Proposed change ready to apply",
-    description: "Your proposed change meets every requirement to apply.",
+    label: msg("Proposed change ready to apply"),
+    description: msg("Your proposed change meets every requirement to apply."),
     inApp: true,
     email: true,
   },
   pull_request_merged: {
     category: "suggestions",
-    label: "Proposed change applied",
-    description: "A proposed change you contribute to or review was applied.",
+    label: msg("Proposed change applied"),
+    description: msg(
+      "A proposed change you contribute to or review was applied.",
+    ),
     inApp: true,
     email: false,
   },
   suggestion_review_requested: {
     category: "suggestions",
-    label: "Suggestion review requested",
-    description: "You are asked to review a suggested change.",
+    label: msg("Suggestion review requested"),
+    description: msg("You are asked to review a suggested change."),
     inApp: true,
     email: true,
   },
   suggestion_decided: {
     category: "suggestions",
-    label: "Suggestion decision",
-    description: "A reviewer approved or requested changes on your suggestion.",
+    label: msg("Suggestion decision"),
+    description: msg(
+      "A reviewer approved or requested changes on your suggestion.",
+    ),
     inApp: true,
     email: true,
   },
   suggestion_updated: {
     category: "suggestions",
-    label: "Suggestion updated",
-    description: "A suggestion you review has a new version.",
+    label: msg("Suggestion updated"),
+    description: msg("A suggestion you review has a new version."),
     inApp: true,
     email: false,
   },
   suggestion_merged: {
     category: "suggestions",
-    label: "Suggestion accepted or rejected",
-    description:
+    label: msg("Suggestion accepted or rejected"),
+    description: msg(
       "Your suggestion, or one you review, was accepted or rejected.",
+    ),
     inApp: true,
     email: false,
   },
   assigned: {
     category: "delivery",
-    label: "Assigned to you",
-    description: "You became the assignee of a work item.",
+    label: msg("Assigned to you"),
+    description: msg("You became the assignee of a work item."),
     inApp: true,
     email: true,
   },
   status_changed: {
     category: "delivery",
-    label: "Status changed",
-    description: "The status of an item you are involved in changed.",
+    label: msg("Status changed"),
+    description: msg("The status of an item you are involved in changed."),
     inApp: true,
     email: false,
   },
   item_archived: {
     category: "delivery",
-    label: "Archived or restored",
-    description: "An item you are involved in was archived or restored.",
+    label: msg("Archived or restored"),
+    description: msg("An item you are involved in was archived or restored."),
     inApp: true,
     email: false,
   },
   relation_blocked: {
     category: "delivery",
-    label: "Blocked by another item",
-    description: "An item you are involved in became blocked by another item.",
+    label: msg("Blocked by another item"),
+    description: msg(
+      "An item you are involved in became blocked by another item.",
+    ),
     inApp: true,
     email: false,
   },
   iteration_started: {
     category: "iterations",
-    label: "Sprint started",
-    description: "A sprint of one of your teams started.",
+    label: msg("Sprint started"),
+    description: msg("A sprint of one of your teams started."),
     inApp: true,
     email: false,
   },
   iteration_completed: {
     category: "iterations",
-    label: "Sprint completed",
-    description: "A sprint of one of your teams was completed.",
+    label: msg("Sprint completed"),
+    description: msg("A sprint of one of your teams was completed."),
     inApp: true,
     email: false,
   },
@@ -249,36 +266,36 @@ export const notificationKinds = {
   // hidden again from anyone who loses that access.
   page_review_requested: {
     category: "pages",
-    label: "Page review requested",
-    description: "You are asked to review a proposed change to a page.",
+    label: msg("Page review requested"),
+    description: msg("You are asked to review a proposed change to a page."),
     inApp: true,
     email: true,
   },
   page_approval_invalidated: {
     category: "pages",
-    label: "Your page approval went stale",
-    description: "A page change you approved changed.",
+    label: msg("Your page approval went stale"),
+    description: msg("A page change you approved changed."),
     inApp: true,
     email: true,
   },
   page_mentioned: {
     category: "pages",
-    label: "Mentioned on a page",
-    description: "Someone @mentioned you in a page discussion.",
+    label: msg("Mentioned on a page"),
+    description: msg("Someone @mentioned you in a page discussion."),
     inApp: true,
     email: true,
   },
   page_blocking_thread: {
     category: "pages",
-    label: "Blocking page discussion",
-    description: "A discussion on a page you wrote became blocking.",
+    label: msg("Blocking page discussion"),
+    description: msg("A discussion on a page you wrote became blocking."),
     inApp: true,
     email: true,
   },
   page_thread_reply: {
     category: "pages",
-    label: "Page discussion reply",
-    description: "Someone replied in a page discussion you took part in.",
+    label: msg("Page discussion reply"),
+    description: msg("Someone replied in a page discussion you took part in."),
     inApp: true,
     email: false,
   },
@@ -286,40 +303,44 @@ export const notificationKinds = {
   // the agent's owner.
   agent_approval_requested: {
     category: "agents",
-    label: "An agent asks for your decision",
-    description:
+    label: msg("An agent asks for your decision"),
+    description: msg(
       "An agent session you started, or whose agent you own, waits for your approval or answer. It always appears in Waiting on you.",
+    ),
     inApp: true,
     email: true,
   },
   agent_session_waiting: {
     category: "agents",
-    label: "An agent waits for your message",
-    description:
+    label: msg("An agent waits for your message"),
+    description: msg(
       "An agent session you started waits for your next message. It always appears in Waiting on you.",
+    ),
     inApp: true,
     email: true,
   },
   agent_session_finished: {
     category: "agents",
-    label: "Agent session finished",
-    description: "An agent session you started completed or failed.",
+    label: msg("Agent session finished"),
+    description: msg("An agent session you started completed or failed."),
     inApp: true,
     email: false,
   },
   responsibility_failed: {
     category: "agents",
-    label: "A responsibility did not run",
-    description:
+    label: msg("A responsibility did not run"),
+    description: msg(
       "A responsibility you set was refused or could not start its session.",
+    ),
     inApp: true,
     email: true,
   },
   dispatch_held: {
     category: "agents",
-    label: "Dispatch on hold",
-    description:
+    label: msg("Dispatch on hold"),
+    description: msg(
       "The dispatcher stopped retrying an item of a project whose autonomy policy you set.",
+    ),
     inApp: true,
     email: true,
   },
@@ -328,45 +349,50 @@ export const notificationKinds = {
   // who can read the channel, and hidden again from anyone who loses access.
   channel_mentioned: {
     category: "channels",
-    label: "Mentioned in a channel",
-    description: "Someone @mentioned you in a channel or a direct message.",
+    label: msg("Mentioned in a channel"),
+    description: msg(
+      "Someone @mentioned you in a channel or a direct message.",
+    ),
     inApp: true,
     email: true,
   },
   direct_message: {
     category: "channels",
-    label: "Direct message",
-    description: "Someone sent you a direct message.",
+    label: msg("Direct message"),
+    description: msg("Someone sent you a direct message."),
     inApp: true,
     email: false,
   },
   channel_thread_reply: {
     category: "channels",
-    label: "Thread reply",
-    description: "Someone replied in a thread you take part in or follow.",
+    label: msg("Thread reply"),
+    description: msg("Someone replied in a thread you take part in or follow."),
     inApp: true,
     email: false,
   },
   channel_message: {
     category: "channels",
-    label: "Channel message",
-    description: "A new message in a channel set to all messages.",
+    label: msg("Channel message"),
+    description: msg("A new message in a channel set to all messages."),
     inApp: true,
     email: false,
   },
   organization_deletion_scheduled: {
     category: "organization",
-    label: "Organization scheduled for deletion",
-    description:
+    label: msg("Organization scheduled for deletion"),
+    description: msg(
       "An owner scheduled the organization's deletion; it is locked until then.",
+    ),
     inApp: true,
     email: true,
     required: true,
   },
   organization_deletion_cancelled: {
     category: "organization",
-    label: "Organization deletion cancelled",
-    description: "An owner cancelled the organization's scheduled deletion.",
+    label: msg("Organization deletion cancelled"),
+    description: msg(
+      "An owner cancelled the organization's scheduled deletion.",
+    ),
     inApp: true,
     email: true,
     required: true,
@@ -375,9 +401,10 @@ export const notificationKinds = {
   // host for you (a branch, a pull request, a comment, a merge) failed.
   code_write_failed: {
     category: "delivery",
-    label: "Code host change failed",
-    description:
+    label: msg("Code host change failed"),
+    description: msg(
       "The code host refused or never received a branch, pull request, comment or merge you asked for.",
+    ),
     inApp: true,
     email: true,
     part: "factory",

@@ -1,5 +1,6 @@
 import type { EntityType } from "@lictory/core/contracts/protocol";
 import { z } from "zod";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // The two parts of Lictory an organization uses (docs/internals/parts.md).
 // Each is complete alone, at least one is on, and both work on the same
@@ -11,15 +12,15 @@ import { z } from "zod";
 export const partIds = ["work", "factory"] as const;
 export type Part = (typeof partIds)[number];
 
-export const partNames: Record<Part, string> = {
-  work: "Work & Spaces",
-  factory: "Factory",
+export const partNames: Record<Part, Message> = {
+  work: msg("Work & Spaces"),
+  factory: msg("Factory"),
 };
 
 export const organizationPartsSchema = z
   .object({ work: z.boolean(), factory: z.boolean() })
   .refine((parts) => parts.work || parts.factory, {
-    message: "Keep at least one part on.",
+    error: () => tr("Keep at least one part on."),
   });
 export type OrganizationParts = { work: boolean; factory: boolean };
 
@@ -27,7 +28,13 @@ export type OrganizationParts = { work: boolean; factory: boolean };
 export const allParts: OrganizationParts = { work: true, factory: true };
 
 export const partOffMessage = (part: Part) =>
-  `${partNames[part]} is off in this organization. An administrator can turn it on in Organization settings → General.`;
+  part === "work"
+    ? tr(
+        "Work & Spaces is off in this organization. An administrator can turn it on in Organization settings → General.",
+      )
+    : tr(
+        "Factory is off in this organization. An administrator can turn it on in Organization settings → General.",
+      );
 
 // The error kind clients recognize, to show the switch instead of a failure.
 export const PART_OFF = "part_off";

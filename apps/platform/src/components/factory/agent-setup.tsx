@@ -27,6 +27,7 @@ import {
 } from "./crew-picker";
 import { modelOffers, offerOf, ownModel } from "./model-choices";
 import { useFactory } from "./store";
+import { tr } from "@lictory/core/i18n/text";
 
 // How an agent does one piece of work: with which model, and alone or with
 // a crew. The same choices wherever a person gives it work, remembered for
@@ -145,16 +146,16 @@ export function useAgentSetup(
   // Always there, though empty for an agent that leads no crew: the field must
   // not start anew, and lose what is being typed, when the agent arrives.
   const atMenu: MarkdownEditorProps["atMenu"] = {
-    title: "Add to crew",
+    title: tr("Add to crew"),
     empty: () =>
       !supports
         ? ""
         : plan.crew.length >= MAX_CREW
-          ? "The crew is full."
+          ? tr("The crew is full.")
           : (query.error ??
             (query.data
-              ? "No matching agents or models."
-              : "Looking for models…")),
+              ? tr("No matching agents or models.")
+              : tr("Looking for models…"))),
     items: (typed) =>
       (supports && plan.crew.length < MAX_CREW ? options : [])
         .filter((o) =>
@@ -190,7 +191,7 @@ export function useAgentSetup(
         <PlanModel
           draft={draft.choice}
           crew={draft.lead ? [] : plan.crew}
-          action={draft.lead ? "Use this model" : "Add to crew"}
+          action={draft.lead ? tr("Use this model") : tr("Add to crew")}
           onAdd={(choice) => {
             setDraft(undefined);
             if (draft.lead) choose(choice);
@@ -218,9 +219,22 @@ export function useAgentSetup(
     // Why it would wait, or what is no longer as it was.
     notice:
       gone && before && !(keys.model in models)
-        ? "The model it had is no longer available. Choose another, or it works with its own."
-        : !model && own.problem && (agent?.modelConnectionId || offers.length)
-          ? `${agent?.name}’s own model is not available: ${own.problem}. ${offers.length ? "Choose another, or the work waits." : "The work waits until it is."}`
+        ? tr(
+            "The model it had is no longer available. Choose another, or it works with its own.",
+          )
+        : agent &&
+            !model &&
+            own.problem &&
+            (agent.modelConnectionId || offers.length)
+          ? offers.length
+            ? tr(
+                "{agent}’s own model is not available: {problem}. Choose another, or the work waits.",
+                { agent: agent.name, problem: own.problem },
+              )
+            : tr(
+                "{agent}’s own model is not available: {problem}. The work waits until it is.",
+                { agent: agent.name, problem: own.problem },
+              )
           : undefined,
     input: supports
       ? {

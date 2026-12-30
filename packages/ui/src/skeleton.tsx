@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // Route loading states. Each mirrors the real page's frame (header bar, panes,
 // column widths) so the swap to content causes no layout shift. They render
@@ -68,7 +69,7 @@ function Rows({ count = 12 }: { count?: number }) {
 
 export function ListSkeleton() {
   return (
-    <Frame label="Loading list" className="flex flex-col">
+    <Frame label={tr("Loading list")} className="flex flex-col">
       <HeaderBar />
       <Rows />
     </Frame>
@@ -78,7 +79,7 @@ export function ListSkeleton() {
 // Detail pane of the split view: document column plus the review rail.
 export function ItemSkeleton() {
   return (
-    <Frame label="Loading work item" className="flex flex-col">
+    <Frame label={tr("Loading work item")} className="flex flex-col">
       <HeaderBar>
         <Bone className="h-3.5 w-16" />
         <Bone className="h-3.5 w-40" />
@@ -127,7 +128,7 @@ const cardCounts = [3, 2, 4, 1];
 
 export function BoardSkeleton() {
   return (
-    <Frame label="Loading board" className="flex flex-col">
+    <Frame label={tr("Loading board")} className="flex flex-col">
       <HeaderBar />
       <div className="flex min-h-0 flex-1 gap-3 overflow-hidden p-3">
         {cardCounts.map((cards, i) => (
@@ -158,7 +159,7 @@ export function BoardSkeleton() {
 // Only the content column is replaced while a section loads.
 export function SettingsSectionSkeleton() {
   return (
-    <Frame label="Loading settings section" className="space-y-6">
+    <Frame label={tr("Loading settings section")} className="space-y-6">
       {Array.from({ length: 3 }, (_, i) => (
         <div key={i} className="space-y-4 rounded-xl border p-5">
           <div className="flex items-center gap-3">
@@ -179,7 +180,7 @@ export function DocumentSkeleton({
   headerBar?: boolean;
 }) {
   return (
-    <Frame label="Loading page" className="flex flex-col">
+    <Frame label={tr("Loading page")} className="flex flex-col">
       {headerBar && <HeaderBar />}
       <div className="min-h-0 flex-1 overflow-hidden">
         <div className="mx-auto max-w-4xl space-y-6 px-6 py-8">

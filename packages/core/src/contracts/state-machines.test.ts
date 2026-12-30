@@ -4,6 +4,7 @@ import { is } from "drizzle-orm";
 import { PgTable, getTableConfig, isPgEnum } from "drizzle-orm/pg-core";
 import * as schema from "@lictory/core/db/schema";
 import { DomainError, requireStep } from "@lictory/core/domain/errors";
+import { msg } from "@lictory/core/i18n/text";
 import {
   commandSchema,
   refinementStates,
@@ -32,7 +33,7 @@ const door = stateMachine({
       from: ["open"],
       to: "closed",
       idempotent: true,
-      refused: "A sealed door cannot be closed.",
+      refused: msg("A sealed door cannot be closed."),
     },
     knock: {
       does: "Knock",
@@ -44,7 +45,7 @@ const door = stateMachine({
       from: ["closed"],
       to: "sealed",
       automatic: true,
-      refused: "Only a closed door is sealed.",
+      refused: msg("Only a closed door is sealed."),
     },
   },
 });

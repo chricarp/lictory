@@ -7,6 +7,7 @@ import {
 import type { AuditAction } from "@lictory/core/contracts/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 import { idsIn, projectOfIds } from "@lictory/core/domain/named-ids";
 import { requireReadableProject } from "@lictory/core/domain/project-access";
 
@@ -168,6 +169,6 @@ export async function requireAuditReader(
   if (!(await canReadAuditLog(db, userId, organizationId)))
     throw new DomainError(
       "forbidden",
-      "Only organization administrators can view the audit log.",
+      tr("Only organization administrators can view the audit log."),
     );
 }

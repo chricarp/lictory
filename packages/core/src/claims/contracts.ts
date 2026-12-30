@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Claims, the autonomy policy and the Definition of Done
 // (docs/internals/claims.md). Shared by the server, the browser and agents;
@@ -16,20 +17,21 @@ export const autonomyLevels = ["assist", "build", "autopilot"] as const;
 export type AutonomyLevel = (typeof autonomyLevels)[number];
 export const autonomyLevelMeta: Record<
   AutonomyLevel,
-  { label: string; summary: string }
+  { label: Message; summary: Message }
 > = {
   assist: {
-    label: "Assist",
-    summary: "Agents help when asked; people start every session.",
+    label: msg("Assist"),
+    summary: msg("Agents help when asked; people start every session."),
   },
   build: {
-    label: "Build",
-    summary: "Ready work is dispatched to agents; people merge.",
+    label: msg("Build"),
+    summary: msg("Ready work is dispatched to agents; people merge."),
   },
   autopilot: {
-    label: "Autopilot",
-    summary:
+    label: msg("Autopilot"),
+    summary: msg(
       "As Build, and Lictory merges agent pull requests once required checks pass.",
+    ),
   },
 };
 
@@ -41,7 +43,10 @@ export function policyStarter(
   policy: { level: AutonomyLevel; setById: string },
   setByName: string,
 ) {
-  return `${autonomyLevelMeta[policy.level].label} policy (set by ${setByName})`;
+  return tr("{level} policy (set by {name})", {
+    level: tr(autonomyLevelMeta[policy.level].label),
+    name: setByName,
+  });
 }
 
 // What must pass before Autopilot requests a merge. CI is always required.
@@ -51,11 +56,11 @@ export const autopilotRequirements = [
   "definition_of_done",
 ] as const;
 export type AutopilotRequirement = (typeof autopilotRequirements)[number];
-export const autopilotRequirementLabels: Record<AutopilotRequirement, string> =
+export const autopilotRequirementLabels: Record<AutopilotRequirement, Message> =
   {
-    checks_passed: "Required CI checks passed on the head commit",
-    code_review_approved: "The reviewer agent approved the head commit",
-    definition_of_done: "Every other Definition of Done check passes",
+    checks_passed: msg("Required CI checks passed on the head commit"),
+    code_review_approved: msg("The reviewer agent approved the head commit"),
+    definition_of_done: msg("Every other Definition of Done check passes"),
   };
 
 export const maxConcurrentSessionsLimit = 20;
@@ -98,7 +103,7 @@ export const autonomyPolicyInputSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["implementerAgentIds"],
-        message: "Choose at least one implementer agent.",
+        message: tr("Choose at least one implementer agent."),
       });
     if (
       policy.level === "autopilot" &&
@@ -107,7 +112,9 @@ export const autonomyPolicyInputSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["autopilotRequires"],
-        message: "Autopilot always requires CI checks to pass before a merge.",
+        message: tr(
+          "Autopilot always requires CI checks to pass before a merge.",
+        ),
       });
   });
 export type AutonomyPolicyInput = z.infer<typeof autonomyPolicyInputSchema>;
@@ -129,7 +136,9 @@ const checkId = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^[A-Za-z0-9_-]+$/, "Check ids use letters, digits, - and _.");
+  .regex(/^[A-Za-z0-9_-]+$/, {
+    error: () => tr("Check ids use letters, digits, - and _."),
+  });
 
 const codeKinds = [
   "pull_request_merged",
@@ -146,7 +155,11 @@ export const doneCheckDefinitionSchema = z.discriminatedUnion("kind", [
   z.object({
     id: checkId,
     kind: z.literal("acceptance_verified"),
-    label: z.string().trim().min(1, "Name the sign-off.").max(120),
+    label: z
+      .string()
+      .trim()
+      .min(1, { error: () => tr("Name the sign-off.") })
+      .max(120),
     disciplineIds: z.array(id).max(20),
   }),
 ]);
@@ -154,19 +167,24 @@ export type DoneCheckDefinition = z.infer<typeof doneCheckDefinitionSchema>;
 
 export const doneChecksSchema = z
   .array(doneCheckDefinitionSchema)
-  .max(12, "A Definition of Done can require at most 12 checks.")
+  .max(12, {
+    error: () => tr("A Definition of Done can require at most 12 checks."),
+  })
   .superRefine((checks, ctx) => {
     const ids = new Set<string>();
     const kinds = new Set<string>();
     for (const check of checks) {
       if (ids.has(check.id))
-        ctx.addIssue({ code: "custom", message: "Check ids must be unique." });
+        ctx.addIssue({
+          code: "custom",
+          message: tr("Check ids must be unique."),
+        });
       ids.add(check.id);
       if (check.kind !== "acceptance_verified") {
         if (kinds.has(check.kind))
           ctx.addIssue({
             code: "custom",
-            message: "Each code check can only be required once.",
+            message: tr("Each code check can only be required once."),
           });
         kinds.add(check.kind);
       }
@@ -181,11 +199,12 @@ export const defaultDoneChecks: DoneCheckDefinition[] = [
   { id: "checks_passed", kind: "checks_passed" },
 ];
 
-const codeLabels: Record<(typeof codeKinds)[number], string> = {
-  pull_request_merged:
+const codeLabels: Record<(typeof codeKinds)[number], Message> = {
+  pull_request_merged: msg(
     "A linked code pull request is merged and none is still open",
-  checks_passed: "Required CI checks passed on the head commit",
-  code_review_approved: "A reviewer approved the head commit",
+  ),
+  checks_passed: msg("Required CI checks passed on the head commit"),
+  code_review_approved: msg("A reviewer approved the head commit"),
 };
 
 // Labels say what a check verifies; only sign-offs are named by people.
@@ -195,8 +214,8 @@ export function doneCheckLabel(
 ) {
   if (check.kind === "acceptance_verified") return check.label;
   if (check.kind === "code_review_approved" && reviewerAgentName)
-    return `${reviewerAgentName} approved the head commit`;
-  return codeLabels[check.kind];
+    return tr("{name} approved the head commit", { name: reviewerAgentName });
+  return tr(codeLabels[check.kind]);
 }
 
 // ------------------------------------------------------------ entities

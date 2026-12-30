@@ -10,6 +10,7 @@ import {
 } from "@lictory/platform/lib/desktop-bridge";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useAnnounceChange } from "@lictory/platform/components/shell/announcer";
+import { tr } from "@lictory/core/i18n/text";
 
 type Badges = ReadonlyMap<string, NavBadge>;
 const NavBadgesContext = createContext<Badges>(new Map());
@@ -66,7 +67,7 @@ export function NavBadgesProvider({ children }: { children: ReactNode }) {
     inbox?.count ?? 0,
     (previous, next) =>
       next > previous && inbox
-        ? `New in your inbox: ${next} ${inbox.label}`
+        ? tr("New in your inbox: {count} to do", { count: next })
         : null,
     { settleMs: 5000 },
   );

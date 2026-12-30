@@ -10,6 +10,7 @@ import { Button } from "@lictory/ui/button";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { track } from "@lictory/core/lib/analytics/client";
 import { formValue } from "@lictory/core/lib/utils";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function ResetPasswordForm({ token }: { token?: string }) {
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +23,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
 
     if (!token) {
       setError(
-        "This reset link is missing its security token. Request a new one.",
+        tr("This reset link is missing its security token. Request a new one."),
       );
       return;
     }
@@ -30,7 +31,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     const formData = new FormData(event.currentTarget);
     const password = formValue(formData, "password");
     if (password !== formValue(formData, "confirmation")) {
-      setError("The passwords do not match.");
+      setError(tr("The passwords do not match."));
       return;
     }
 
@@ -41,7 +42,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     });
     if (result.error) {
       setError(
-        result.error.message ?? "This reset link is invalid or expired.",
+        errorText(result.error, tr("This reset link is invalid or expired.")),
       );
       setPending(false);
       return;
@@ -55,10 +56,10 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     return (
       <div className="grid gap-4">
         <FormMessage tone="success">
-          Your password has been updated.
+          {tr("Your password has been updated.")}
         </FormMessage>
         <Button size="lg" className="w-full" render={<Link href="/sign-in" />}>
-          Continue to sign in
+          {tr("Continue to sign in")}
         </Button>
       </div>
     );
@@ -68,8 +69,8 @@ export function ResetPasswordForm({ token }: { token?: string }) {
     <ValidatedForm onSubmit={onSubmit} className="grid gap-4">
       <NewPasswordFields
         autoFocus
-        passwordLabel="New password"
-        confirmationLabel="Confirm new password"
+        passwordLabel={tr("New password")}
+        confirmationLabel={tr("Confirm new password")}
       />
       <FormMessage>{error}</FormMessage>
       <Button
@@ -78,7 +79,7 @@ export function ResetPasswordForm({ token }: { token?: string }) {
         className="w-full"
         disabled={pending || !token}
       >
-        {pending ? "Updating password…" : "Update password"}
+        {pending ? tr("Updating password…") : tr("Update password")}
       </Button>
     </ValidatedForm>
   );

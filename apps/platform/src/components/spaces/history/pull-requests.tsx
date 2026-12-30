@@ -46,11 +46,14 @@ import {
   CountsChanged,
   DiscussionRemovalWarning,
   field,
+  pullRequestStatusText,
   sameCounts,
   useHistoryAction,
 } from "./shared";
 import { useMergePreview } from "./preview";
 import { ConflictResolution } from "./conflicts";
+import { msg, tr, trc, trServer, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type PullRequest = SpaceEntityOf<"pagePullRequest">;
 
@@ -73,18 +76,27 @@ export function suggestReviewer(
   const otherAuthor = commits.findLast((c) => c.authorId !== userId)?.authorId;
   return lastAuthor && lastAuthor !== userId ? lastAuthor : (otherAuthor ?? "");
 }
-const blockerLabels: Record<PageMergeBlocker, string> = {
-  draft: "Mark this pull request ready for review",
-  no_merge_base:
-    "No single common version. Restore the wanted version on a new branch",
-  conflicts: "Resolve conflicts on the source branch",
-  no_changes: "No changes remain to merge",
-  uncommitted_source: "Commit or discard live changes on the source branch",
-  uncommitted_target: "Commit or discard live changes on the target branch",
-  blocking_threads: "Resolve blocking discussions",
-  no_required_review: "Request at least one required review",
-  review_pending: "Required reviewers must approve the current result",
-  changes_requested: "Address the requested changes and ask for review again",
+// The other blockers name a person, a branch or a count (`blockerText`).
+const blockerLabels: Record<
+  Exclude<
+    PageMergeBlocker,
+    | "blocking_threads"
+    | "review_pending"
+    | "uncommitted_source"
+    | "uncommitted_target"
+  >,
+  Message
+> = {
+  draft: msg("Mark this pull request ready for review."),
+  no_merge_base: msg(
+    "No single common version. Restore the wanted version on a new branch.",
+  ),
+  conflicts: msg("Resolve conflicts on the source branch."),
+  no_changes: msg("No changes remain to merge."),
+  no_required_review: msg("Request at least one required review."),
+  changes_requested: msg(
+    "Address the requested changes and ask for review again.",
+  ),
 };
 export function PullRequests({
   pageId,
@@ -128,9 +140,11 @@ export function PullRequests({
     );
   return (
     <section className="space-y-4">
-      <h2 className="font-semibold">Pull requests</h2>
+      <h2 className="font-semibold">{tr("Pull requests")}</h2>
       {pullRequests.length === 0 && (
-        <p className="text-sm text-muted-foreground">No pull requests</p>
+        <p className="text-sm text-muted-foreground">
+          {tr("No pull requests")}
+        </p>
       )}
       <ul className="space-y-2">
         {pullRequests.map((p) => (
@@ -141,9 +155,13 @@ export function PullRequests({
               onClick={() => onSelect(p.id)}
             >
               <span className="font-medium">{p.title}</span>
-              <span className="ml-2 text-xs capitalize">{p.status}</span>
+              <span className="ml-2 text-xs">
+                {pullRequestStatusText(p.status)}
+              </span>
               {p.reviewers.some((r) => r.userId === userId) && (
-                <span className="ml-2 text-xs">Your review requested</span>
+                <span className="ml-2 text-xs">
+                  {tr("Your review requested")}
+                </span>
               )}
             </button>
           </li>
@@ -181,9 +199,9 @@ export function PullRequests({
             );
           }}
         >
-          <h3 className="font-medium">Create pull request</h3>
+          <h3 className="font-medium">{tr("Create pull request")}</h3>
           <label className="block text-sm">
-            Source branch
+            {tr("Source branch")}
             <DropdownSelect
               required
               className="w-full"
@@ -196,10 +214,10 @@ export function PullRequests({
                 if (!title.trim() || title === offered) setTitle(named);
                 setOffered(named);
               }}
-              placeholder="Choose branch"
+              placeholder={tr("Choose branch")}
             >
               <DropdownSelectOption value="">
-                Choose branch
+                {tr("Choose branch")}
               </DropdownSelectOption>
               {branches
                 .filter(
@@ -216,13 +234,13 @@ export function PullRequests({
             </DropdownSelect>
           </label>
           <label className="block text-sm">
-            Target branch
+            {tr("Target branch")}
             <DropdownSelect
               className="w-full"
               value={target}
               onValueChange={(value) => setTarget(value)}
             >
-              <DropdownSelectOption value="">main</DropdownSelectOption>
+              <DropdownSelectOption value="">{tr("main")}</DropdownSelectOption>
               {branches
                 .filter((b) => !b.isMain && b.id !== source)
                 .map((b) => (
@@ -233,7 +251,7 @@ export function PullRequests({
             </DropdownSelect>
           </label>
           <label className="block text-sm">
-            Title
+            {tr("Title")}
             <Input
               required
               maxLength={200}
@@ -243,7 +261,7 @@ export function PullRequests({
             />
           </label>
           <label className="block text-sm">
-            Description
+            {tr("Description")}
             <Textarea
               maxLength={20000}
               className={`${field} mt-1`}
@@ -252,7 +270,7 @@ export function PullRequests({
             />
           </label>
           <label className="block text-sm">
-            Reviewer
+            {tr("Reviewer")}
             <DropdownSelect
               className="mt-1 w-full"
               value={chosenReviewer}
@@ -260,8 +278,8 @@ export function PullRequests({
             >
               <DropdownSelectOption value="">
                 {space.publishing === "reviewed"
-                  ? "Choose a reviewer"
-                  : "No review"}
+                  ? tr("Choose a reviewer")
+                  : tr("No review")}
               </DropdownSelectOption>
               {people
                 .filter((m) => m.id !== userId)
@@ -274,7 +292,9 @@ export function PullRequests({
           </label>
           {needsReviewer && !chosenReviewer && (
             <p role="status" className="text-xs text-warning">
-              Merging needs a review. Choose a reviewer or start as draft.
+              {tr(
+                "Merging needs a review. Choose a reviewer or start as draft.",
+              )}
             </p>
           )}
           <label className="flex items-center gap-2 text-sm">
@@ -282,14 +302,14 @@ export function PullRequests({
               checked={draft}
               onCheckedChange={(checked) => setDraft(checked === true)}
             />
-            Start as draft
+            {tr("Start as draft")}
           </label>
           <ActionError error={action.error} />
           <Button
             type="submit"
             disabled={action.pending || !source || !title.trim()}
           >
-            Create pull request
+            {tr("Create pull request")}
           </Button>
         </form>
       )}
@@ -366,7 +386,7 @@ function PullRequestDetail({
     (r) => r.pullRequestId === pr.id && !r.withdrawnAt,
   );
   const branchName = (id: string) =>
-    branches.find((b) => b.id === id)?.name ?? "the branch";
+    branches.find((b) => b.id === id)?.name ?? tr("the branch");
   const sourceName = branchName(pr.sourceBranchId);
   const targetName = branchName(pr.targetBranchId);
   const requested = pr.reviewers.some((r) => r.userId === userId);
@@ -374,28 +394,47 @@ function PullRequestDetail({
   const approvedBy = currentReviews
     .filter((r) => !r.staleAt && r.decision === "approved")
     .map((r) => memberName(r.reviewerId));
-  const blockerText = (b: PageMergeBlocker) =>
-    b === "blocking_threads"
-      ? `Resolve ${gate!.blockingThreads} blocking discussion${gate!.blockingThreads === 1 ? "" : "s"}.`
+  const waitingFor = pr.reviewers
+    .filter(
+      (r) =>
+        r.required &&
+        !currentReviews.some(
+          (review) =>
+            review.reviewerId === r.userId &&
+            !review.staleAt &&
+            review.decision === "approved",
+        ),
+    )
+    .map((r) => memberName(r.userId))
+    .join(", ");
+  const blockerText = (b: PageMergeBlocker) => {
+    const uncommitted = branches.find(
+      (branch) =>
+        branch.id ===
+        (b === "uncommitted_source" ? pr.sourceBranchId : pr.targetBranchId),
+    )?.name;
+    return b === "blocking_threads"
+      ? tr(
+          {
+            one: "Resolve {count} blocking discussion.",
+            other: "Resolve {count} blocking discussions.",
+          },
+          { count: gate!.blockingThreads },
+        )
       : b === "review_pending"
-        ? `Waiting for ${
-            pr.reviewers
-              .filter(
-                (r) =>
-                  r.required &&
-                  !currentReviews.some(
-                    (review) =>
-                      review.reviewerId === r.userId &&
-                      !review.staleAt &&
-                      review.decision === "approved",
-                  ),
-              )
-              .map((r) => memberName(r.userId))
-              .join(", ") || "required reviewers"
-          } to approve this exact result.`
+        ? waitingFor
+          ? tr("Waiting for {names} to approve this exact result.", {
+              names: waitingFor,
+            })
+          : tr("Waiting for required reviewers to approve this exact result.")
         : b === "uncommitted_source" || b === "uncommitted_target"
-          ? `Commit or discard live changes on branch ${branches.find((branch) => branch.id === (b === "uncommitted_source" ? pr.sourceBranchId : pr.targetBranchId))?.name ?? "in this proposal"}.`
-          : `${blockerLabels[b]}.`;
+          ? uncommitted
+            ? tr("Commit or discard live changes on branch {name}.", {
+                name: uncommitted,
+              })
+            : tr("Commit or discard live changes on branch in this proposal.")
+          : tr(blockerLabels[b]);
+  };
   const reviewBlockers: PageMergeBlocker[] = [
     "no_required_review",
     "review_pending",
@@ -418,8 +457,8 @@ function PullRequestDetail({
                 key: "reviews",
                 state: "success" as const,
                 text: approvedBy.length
-                  ? `Approved by ${approvedBy.join(", ")}.`
-                  : "No review is required to merge.",
+                  ? tr("Approved by {names}.", { names: approvedBy.join(", ") })
+                  : tr("No review is required to merge."),
               },
             ]),
         ...(gate.blockers.includes("blocking_threads")
@@ -428,7 +467,7 @@ function PullRequestDetail({
               {
                 key: "threads",
                 state: "success" as const,
-                text: "No blocking discussions.",
+                text: tr("No blocking discussions."),
               },
             ]),
         ...(gate.blockers.includes("conflicts") ||
@@ -438,7 +477,7 @@ function PullRequestDetail({
               {
                 key: "conflicts",
                 state: "success" as const,
-                text: `No conflicts with ${targetName}.`,
+                text: tr("No conflicts with {branch}.", { branch: targetName }),
               },
             ]),
       ]
@@ -450,15 +489,15 @@ function PullRequestDetail({
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Pull request actions"
+            aria-label={tr("Pull request actions")}
           />
         }
       >
         <MoreHorizontal className="size-4" />
       </MenuTrigger>
-      <MenuContent width={220} aria-label="Pull request actions">
+      <MenuContent width={220} aria-label={tr("Pull request actions")}>
         <MenuItem icon={<Pencil />} onSelect={() => setEditing(!editing)}>
-          Edit details
+          {tr("Edit details")}
         </MenuItem>
         <MenuItem
           icon={<FileEdit />}
@@ -472,11 +511,11 @@ function PullRequestDetail({
           }}
         >
           {pagePullRequest.allows(pr.status, "markReady")
-            ? "Ready for review"
-            : "Mark as draft"}
+            ? trc("feminine", "Ready for review")
+            : tr("Mark as draft")}
         </MenuItem>
         <MenuItem icon={<X />} onSelect={() => setClosing(true)}>
-          Close pull request…
+          {tr("Close pull request…")}
         </MenuItem>
       </MenuContent>
     </Menu>
@@ -503,7 +542,7 @@ function PullRequestDetail({
       <ActionError error={action.error || error} />
       {error && (
         <Button variant="secondary" onClick={reload}>
-          Reload preview
+          {tr("Reload preview")}
         </Button>
       )}
       {editing && (
@@ -523,7 +562,7 @@ function PullRequestDetail({
           }}
         >
           <label className="block text-sm">
-            Title
+            {tr("Title")}
             <Input
               className={field}
               value={title}
@@ -533,7 +572,7 @@ function PullRequestDetail({
             />
           </label>
           <label className="block text-sm">
-            Description
+            {tr("Description")}
             <Textarea
               className={field}
               value={description}
@@ -542,13 +581,15 @@ function PullRequestDetail({
             />
           </label>
           <Button type="submit" disabled={action.pending}>
-            Save details
+            {tr("Save details")}
           </Button>
         </form>
       )}
       {closing && (
         <div className="rounded-xl border p-3 text-sm">
-          <p>Close this pull request? Open discussions will be resolved.</p>
+          <p>
+            {tr("Close this pull request? Open discussions will be resolved.")}
+          </p>
           <Button
             size="sm"
             disabled={action.pending}
@@ -559,10 +600,10 @@ function PullRequestDetail({
               );
             }}
           >
-            Confirm close
+            {tr("Confirm close")}
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setClosing(false)}>
-            Cancel
+            {tr("Cancel")}
           </Button>
         </div>
       )}
@@ -570,7 +611,9 @@ function PullRequestDetail({
         <div className="min-w-0 space-y-6">
           {pr.status === "merged" ? (
             <MergedNotice>
-              Merged by {memberName(pr.mergedById ?? pr.authorId)}.
+              {tr("Merged by {name}.", {
+                name: memberName(pr.mergedById ?? pr.authorId),
+              })}
             </MergedNotice>
           ) : (
             gate && (
@@ -580,10 +623,19 @@ function PullRequestDetail({
                 blocked={gate.blockers.length > 0 || !fresh || !loaded}
                 note={
                   !canEdit
-                    ? "Merging needs edit access to this space."
+                    ? tr("Merging needs edit access to this space.")
                     : gate.blockers.length
-                      ? `Resolve the requirement${gate.blockers.length === 1 ? "" : "s"} above to merge.`
-                      : `Merging publishes this result as the new version of ${targetName}.`
+                      ? tr(
+                          {
+                            one: "Resolve the requirement above to merge.",
+                            other: "Resolve the requirements above to merge.",
+                          },
+                          { count: gate.blockers.length },
+                        )
+                      : tr(
+                          "Merging publishes this result as the new version of {branch}.",
+                          { branch: targetName },
+                        )
                 }
                 action={
                   canEdit &&
@@ -604,8 +656,8 @@ function PullRequestDetail({
                         setMerging({ onMerge: gate.onMerge });
                       }}
                     >
-                      <GitMerge aria-hidden className="size-3.5" /> Merge pull
-                      request…
+                      <GitMerge aria-hidden className="size-3.5" />{" "}
+                      {tr("Merge pull request…")}
                     </Button>
                   )
                 }
@@ -653,10 +705,13 @@ function PullRequestDetail({
             )
           )}
           {pr.status !== "merged" && (
-            <section aria-label="Resulting document diff" className="space-y-4">
-              <h3 className="font-semibold">Resulting changes</h3>
+            <section
+              aria-label={tr("Resulting document diff")}
+              className="space-y-4"
+            >
+              <h3 className="font-semibold">{tr("Resulting changes")}</h3>
               {!preview && !error && (
-                <p role="status">Loading resulting changes…</p>
+                <p role="status">{tr("Loading resulting changes…")}</p>
               )}
               {preview?.title && !preview.conflicts.length && target && (
                 <>
@@ -665,12 +720,12 @@ function PullRequestDetail({
                     <RenderedDocumentDiff
                       before={target.content}
                       after={resultDocument}
-                      beforeLabel="Current"
-                      afterLabel="Proposed"
+                      beforeLabel={tr("Current")}
+                      afterLabel={tr("Proposed")}
                     />
                   ) : (
                     <p role="status" className="text-sm text-muted-foreground">
-                      Comparison unavailable. Reload the preview.
+                      {tr("Comparison unavailable. Reload the preview.")}
                     </p>
                   )}
                 </>
@@ -678,15 +733,16 @@ function PullRequestDetail({
               {Boolean(preview?.conflicts.length) && (
                 <>
                   <p className="text-sm">
-                    Conflicts must be resolved on the source branch before
-                    review.
+                    {tr(
+                      "Conflicts must be resolved on the source branch before review.",
+                    )}
                   </p>
                   {canEdit && (
                     <Button
                       variant="secondary"
                       onClick={() => setResolve(true)}
                     >
-                      Resolve conflicts
+                      {tr("Resolve conflicts")}
                     </Button>
                   )}
                 </>
@@ -698,15 +754,17 @@ function PullRequestDetail({
             request: who is asked, where each stands, and the decision for
             whoever is asked. */}
         <aside
-          aria-label="Reviewers"
+          aria-label={tr("Reviewers")}
           className="space-y-3 text-sm xl:sticky xl:top-6"
         >
-          <h3 className="text-[13px] font-semibold">Reviewers</h3>
+          <h3 className="text-[13px] font-semibold">{tr("Reviewers")}</h3>
           {!pr.reviewers.length && (
             <p className="text-[13px] text-muted-foreground">
               {space.publishing === "reviewed"
-                ? "Nobody is asked yet. Merging needs a required reviewer’s approval."
-                : "Nobody is asked yet."}
+                ? tr(
+                    "Nobody is asked yet. Merging needs a required reviewer’s approval.",
+                  )
+                : tr("Nobody is asked yet.")}
             </p>
           )}
           {pr.reviewers.map((r) => {
@@ -714,12 +772,12 @@ function PullRequestDetail({
               (review) => review.reviewerId === r.userId,
             );
             const state = review?.staleAt
-              ? "Outdated"
+              ? trc("feminine", "Outdated")
               : review?.decision === "approved"
-                ? "Approved"
+                ? trc("feminine", "Approved")
                 : review
-                  ? "Changes requested"
-                  : "Pending";
+                  ? tr("Changes requested")
+                  : tr("Pending");
             return (
               <div
                 key={r.userId}
@@ -732,38 +790,43 @@ function PullRequestDetail({
                       {memberName(r.userId)}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {r.required ? "Required" : "Optional"}
+                      {r.required ? tr("Required") : tr("Optional")}
                     </span>
                     <span
-                      className={`ml-auto text-xs ${state === "Approved" ? "text-success" : "text-muted-foreground"}`}
+                      className={`ml-auto text-xs ${review?.decision === "approved" && !review.staleAt ? "text-success" : "text-muted-foreground"}`}
                     >
                       {state}
                     </span>
                   </p>
                   {r.createdAt && (
                     <p className="text-xs text-muted-foreground">
-                      requested{" "}
-                      <time
-                        dateTime={r.createdAt}
-                        title={absoluteTime(r.createdAt)}
-                      >
-                        {relativeTime(r.createdAt)}
-                      </time>
+                      {rich("requested {time}", {
+                        time: (
+                          <time
+                            dateTime={r.createdAt}
+                            title={absoluteTime(r.createdAt)}
+                          >
+                            {relativeTime(r.createdAt)}
+                          </time>
+                        ),
+                      })}
                     </p>
                   )}
                   {review?.staleReason && (
                     <p
                       className="truncate text-xs text-muted-foreground"
-                      title={review.staleReason}
+                      title={trServer(review.staleReason)}
                     >
-                      {review.staleReason}
+                      {trServer(review.staleReason)}
                     </p>
                   )}
                   {editable && pr.status !== "merged" && (
                     <button
                       type="button"
                       className="text-xs text-muted-foreground hover:text-foreground"
-                      aria-label={`Cancel request for ${memberName(r.userId)}`}
+                      aria-label={tr("Cancel request for {name}", {
+                        name: memberName(r.userId),
+                      })}
                       disabled={action.pending}
                       onClick={() => {
                         void action.run({
@@ -773,7 +836,7 @@ function PullRequestDetail({
                         });
                       }}
                     >
-                      Cancel request
+                      {tr("Cancel request")}
                     </button>
                   )}
                 </div>
@@ -792,17 +855,19 @@ function PullRequestDetail({
                 {memberName(r.reviewerId)}:{" "}
                 {r.staleAt
                   ? r.decision === "approved"
-                    ? "Approved an earlier result"
-                    : "Requested changes on an earlier result"
+                    ? tr("Approved an earlier result")
+                    : tr("Requested changes on an earlier result")
                   : r.decision === "approved"
-                    ? "Approved this result"
-                    : "Changes requested"}
+                    ? tr("Approved this result")
+                    : tr("Changes requested")}
               </p>
             ))}
           {editable && pr.status !== "merged" && (
             <ChoosePerson
               label={
-                pr.reviewers.length ? "Add reviewer" : "Request required review"
+                pr.reviewers.length
+                  ? tr("Add reviewer")
+                  : tr("Request required review")
               }
               onSelect={(id) => {
                 void action.run({
@@ -851,17 +916,17 @@ function PullRequestDetail({
                       }}
                     >
                       {decision === "approve"
-                        ? "Approve"
+                        ? tr("Approve")
                         : decision === "request_changes"
-                          ? "Request changes"
-                          : "Revoke decision"}
+                          ? tr("Request changes")
+                          : tr("Revoke decision")}
                     </Button>
                   ))}
               </div>
             )}
           {gate?.contributorIds.includes(userId) && (
             <p className="text-xs text-muted-foreground">
-              Contributors cannot approve their own changes.
+              {tr("Contributors cannot approve their own changes.")}
             </p>
           )}
         </aside>
@@ -902,30 +967,37 @@ function MergeConfirmation({
   const removes = !onMerge || discussionTotal(onMerge.discussions) > 0;
   return (
     <Confirmation
-      label="Confirm merge"
+      label={tr("Confirm merge")}
       className="space-y-3 rounded-xl border border-destructive/40 bg-card p-3 text-sm"
     >
       <p className="font-medium">
-        Merge {sourceName} into {targetName}?
+        {tr("Merge {source} into {target}?", {
+          source: sourceName,
+          target: targetName,
+        })}
       </p>
       {onMerge && (
         <p>
           {onMerge.sourceRetired
-            ? `Branch ${sourceName} will be deleted after the merge.`
-            : `Branch ${sourceName} stays available after the merge.`}
+            ? tr("Branch {branch} will be deleted after the merge.", {
+                branch: sourceName,
+              })
+            : tr("Branch {branch} stays available after the merge.", {
+                branch: sourceName,
+              })}
         </p>
       )}
       <DiscussionRemovalWarning
-        where={`${sourceName} and this pull request`}
+        merging={sourceName}
         counts={onMerge?.discussions}
       />
       {changed && <CountsChanged />}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={disabled} onClick={onConfirm}>
-          {removes ? "Merge and delete discussions" : "Confirm merge"}
+          {removes ? tr("Merge and delete discussions") : tr("Confirm merge")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </Confirmation>

@@ -22,6 +22,7 @@ import {
   type DesktopNotification,
 } from "@lictory/platform/lib/desktop";
 import { useRouter } from "@lictory/platform/lib/navigation";
+import { tr } from "@lictory/core/i18n/text";
 
 // What the web app tells the desktop app (apps/desktop) when it runs inside
 // it: native notifications for new notifications that ask for the person's
@@ -180,7 +181,7 @@ export function createNotificationForwarder(options: {
 }
 
 export function desktopNotification(n: NotificationItem): DesktopNotification {
-  const actor = n.actorName ?? (n.actorId ? "Former member" : "Lictory");
+  const actor = n.actorName ?? (n.actorId ? tr("Former member") : "Lictory");
   const { headline, body } = describeNotification(n, actor);
   const title = typeof n.detail.title === "string" ? n.detail.title : null;
   return {
@@ -202,8 +203,8 @@ export function toDesktopNotifications(
   const newest = fresh[fresh.length - 1]!;
   return [
     {
-      title: `${rest} more notifications need you`,
-      body: "Open your inbox to see them all.",
+      title: tr("{count} more notifications need you", { count: rest }),
+      body: tr("Open your inbox to see them all."),
       path: paths.inbox(newest.organizationSlug, "updates"),
       tag: "lictory-summary",
     },

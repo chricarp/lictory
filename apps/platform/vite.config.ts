@@ -8,6 +8,7 @@ import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { appearanceBootScript } from "../../packages/core/src/lib/appearance";
+import { LOCALE_STORAGE_KEY, LOCALES } from "../../packages/core/src/i18n/text";
 import {
   documentStyleAttribute,
   loadRecoveryScript,
@@ -88,6 +89,49 @@ function markDocumentStyles(): Plugin {
         if (marked === html)
           throw new Error("The document links no stylesheet to mark.");
         return marked;
+      },
+    },
+  };
+}
+
+const preloadLanguageScript = `(function(){var d=document.currentScript.dataset,c=JSON.parse(d.catalogs),l;try{l=localStorage.getItem(d.key)}catch(e){}if(l!=="en"&&!c[l])l=(navigator.languages||[navigator.language]).map(function(t){return t.split("-")[0]}).find(function(t){return t==="en"||c[t]});if(!c[l])return;document.documentElement.lang=l;var p=document.createElement("link");p.rel="modulepreload";p.crossOrigin="";p.href=c[l];document.head.appendChild(p)})()`;
+
+// The document names its language, and a language's catalog loads beside the
+// code: the first render waits for it (main.tsx). The choice is the one of
+// lib/locale; a wrong guess here costs a wasted download, nothing else.
+function preloadLanguage(): Plugin {
+  return {
+    name: "lictory-preload-language",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, context) {
+        const chunks = Object.values(context.bundle ?? {});
+        const catalogs = LOCALES.filter((locale) => locale !== "en").map(
+          (locale) => {
+            const chunk = chunks.find(
+              (output) =>
+                output.type === "chunk" &&
+                output.moduleIds.some((id) =>
+                  id.endsWith(`/i18n/${locale}/index.ts`),
+                ),
+            );
+            if (!chunk) throw new Error(`No chunk for the ${locale} catalog.`);
+            return [locale, `/${chunk.fileName}`];
+          },
+        );
+        // The build's values are attributes, never part of the code.
+        return [
+          {
+            tag: "script",
+            attrs: {
+              "data-key": LOCALE_STORAGE_KEY,
+              "data-catalogs": JSON.stringify(Object.fromEntries(catalogs)),
+            },
+            children: preloadLanguageScript,
+            injectTo: "head",
+          },
+        ];
       },
     },
   };
@@ -412,6 +456,7 @@ export default defineConfig(({ mode }) => {
       developmentConfig(env),
       markDocumentStyles(),
       preloadSansFont(),
+      preloadLanguage(),
       preloadAppShell(),
       layers.plugin,
       precompress(),

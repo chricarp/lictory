@@ -4,6 +4,7 @@ import { byType } from "@lictory/core/lib/work-items";
 import { Button } from "@lictory/ui/button";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import type { LiveSpecificationProps } from "@lictory/platform/components/items/live-specification";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 // Opens a specification line's live draft (docs/internals/specification-drafts.md)
 // and mounts the live editor, which is its own chunk: readers never load
@@ -44,9 +45,7 @@ export function SpecificationDraftEditor({
       ...(branchId ? { branchId } : {}),
     })
       .catch((e: unknown) =>
-        setError(
-          e instanceof Error ? e.message : "The live draft could not open.",
-        ),
+        setError(errorText(e, tr("The live draft could not open."))),
       )
       .finally(() => {
         opening.current = false;
@@ -68,10 +67,10 @@ export function SpecificationDraftEditor({
             setAttempt((n) => n + 1);
           }}
         >
-          <RefreshCw className="size-3.5" aria-hidden /> Try again
+          <RefreshCw className="size-3.5" aria-hidden /> {tr("Try again")}
         </Button>
         <Button size="sm" variant="ghost" onClick={props.onClose}>
-          Close editor
+          {tr("Close editor")}
         </Button>
       </div>
     );
@@ -86,7 +85,7 @@ export function SpecificationDraftEditor({
 function Opening() {
   return (
     <p aria-busy="true" className="py-2 text-xs text-muted-foreground">
-      Opening the live draft…
+      {tr("Opening the live draft…")}
     </p>
   );
 }

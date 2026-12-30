@@ -57,6 +57,7 @@ import {
   touchRow,
   useTouchSizing,
 } from "@lictory/platform/components/spaces/touch";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // The page tree of one space (WAI-ARIA tree view): arrow keys move and
 // expand, Enter opens, Alt+Arrow reorders among siblings, Shift+F10 opens
@@ -260,8 +261,14 @@ export function PageTree({
     (page: SpacePage, to: Placement) => {
       const parent = to.parentId ? tree.byId.get(to.parentId) : undefined;
       return parent
-        ? `Moved “${page.title}” into “${parent.title}”.`
-        : `Moved “${page.title}” in ${space.name}.`;
+        ? tr("Moved “{page}” into “{parent}”.", {
+            page: page.title,
+            parent: parent.title,
+          })
+        : tr("Moved “{page}” in {space}.", {
+            page: page.title,
+            space: space.name,
+          });
     },
     [tree, space.name],
   );
@@ -358,7 +365,7 @@ export function PageTree({
     () => pages.filter((p) => p.archivedAt).length,
     [pages],
   );
-  const label = `Pages of ${space.name}`;
+  const label = tr("Pages of {space}", { space: space.name });
   return (
     <div
       className={cn(
@@ -367,14 +374,18 @@ export function PageTree({
       )}
     >
       <p id={hintId} className="sr-only">
-        Arrow keys move between pages and open or close subpages. Enter opens a
-        page.
+        {tr(
+          "Arrow keys move between pages and open or close subpages. Enter opens a page.",
+        )}
+        {canEdit && " "}
         {canEdit &&
-          " Alt with the up or down arrow moves a page among its siblings. Shift F10 opens its actions."}
+          tr(
+            "Alt with the up or down arrow moves a page among its siblings. Shift F10 opens its actions.",
+          )}
       </p>
       {rows.length === 0 ? (
         <p className="px-3 py-2 text-[13px] text-muted-foreground">
-          {pages.length ? "Every page is archived." : "No pages yet."}
+          {pages.length ? tr("Every page is archived.") : tr("No pages yet.")}
         </p>
       ) : (
         <div
@@ -458,12 +469,19 @@ export function PageTree({
             width={200}
             // Focus returns to the page's row, not to its hidden button.
             finalFocus={() => rowNode(menu.getPayload()?.id)}
-            render={(props, state) => (
-              <div
-                {...props}
-                aria-label={`Actions for ${(state.payload as SpacePage | undefined)?.title ?? "the page"}`}
-              />
-            )}
+            render={(props, state) => {
+              const page = state.payload as SpacePage | undefined;
+              return (
+                <div
+                  {...props}
+                  aria-label={
+                    page
+                      ? tr("Actions for {page}", { page: page.title })
+                      : tr("Actions for the page")
+                  }
+                />
+              );
+            }}
           >
             {(state) => {
               const page = state.payload as SpacePage | undefined;
@@ -483,8 +501,8 @@ export function PageTree({
           >
             <Archive className="size-3.5" aria-hidden />
             {showArchived
-              ? "Hide archived pages"
-              : `Show archived pages (${archivedCount})`}
+              ? tr("Hide archived pages")
+              : tr("Show archived pages ({count})", { count: archivedCount })}
           </Toggle>
         </div>
       )}
@@ -596,13 +614,13 @@ function PageRow({
         <span className="ml-0.5 min-w-0 flex-1 truncate">{page.title}</span>
         {archived && (
           <span className="shrink-0 text-xs text-muted-foreground">
-            Archived
+            {trc("feminine", "Archived")}
           </span>
         )}
       </TreeItemLabel>
       {archived && (
         <span id={archivedNameId} hidden>
-          {page.title}, archived
+          {tr("{page}, archived", { page: page.title })}
         </span>
       )}
       {canEdit && (
@@ -610,8 +628,8 @@ function PageRow({
           controller={menu}
           payload={page}
           data-page-actions=""
-          aria-label={`Actions for ${page.title}`}
-          title="Page actions (Shift+F10)"
+          aria-label={tr("Actions for {page}", { page: page.title })}
+          title={tr("Page actions (Shift+F10)")}
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => event.stopPropagation()}
           render={<button type="button" tabIndex={-1} />}
@@ -642,7 +660,7 @@ function PageMenuItems({
   return (
     <>
       <MenuItem onSelect={onOpen} icon={<ExternalLink className="size-3.5" />}>
-        Open
+        {tr("Open")}
       </MenuItem>
       {!archived && (
         <>
@@ -650,13 +668,13 @@ function PageMenuItems({
             onSelect={() => createPage(page.id)}
             icon={<CornerDownRight className="size-3.5" />}
           >
-            New subpage
+            {tr("New subpage")}
           </MenuItem>
           <MenuItem
             onSelect={() => movePage(page)}
             icon={<MoveRight className="size-3.5" />}
           >
-            Move…
+            {tr("Move…")}
           </MenuItem>
         </>
       )}
@@ -673,7 +691,7 @@ function PageMenuItems({
           )
         }
       >
-        {archived ? "Restore" : "Archive"}
+        {archived ? tr("Restore") : tr("Archive")}
       </MenuItem>
     </>
   );

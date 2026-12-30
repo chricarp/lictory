@@ -6,6 +6,8 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Link } from "@lictory/platform/lib/navigation";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import { channelLabel } from "@lictory/platform/components/channels/data";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The other direction of promotion: the conversations a work item was
 // promoted from (or recorded a decision or discussion from). Only channels I
@@ -19,10 +21,11 @@ type Promotion = {
   readonly kind: string;
 };
 
-const kindLabel: Record<string, string> = {
-  proposal: "Promoted from",
-  decision: "Decision recorded from",
-  discussion: "Discussion opened from",
+const linkedTo = msg("Linked to {channel}");
+const kindLabel: Record<string, Message> = {
+  proposal: msg("Promoted from {channel}"),
+  decision: msg("Decision recorded from {channel}"),
+  discussion: msg("Discussion opened from {channel}"),
 };
 
 export function ItemConversations({ workItemId }: { workItemId: string }) {
@@ -40,30 +43,32 @@ export function ItemConversations({ workItemId }: { workItemId: string }) {
   });
   if (!promotions.length) return null;
   return (
-    <section aria-label="Conversations" className="mt-10">
+    <section aria-label={tr("Conversations")} className="mt-10">
       <h2 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-        <MessagesSquare className="size-3.5" aria-hidden /> Conversations
+        <MessagesSquare className="size-3.5" aria-hidden />{" "}
+        {tr("Conversations")}
       </h2>
       <ul className="space-y-1">
         {promotions.map((p) => {
           const { channel } = p;
           const name = channelLabel(channel, memberName);
           return (
-            <li key={p.id} className="text-[13px]">
-              <span className="text-muted-foreground">
-                {kindLabel[p.kind] ?? "Linked to"}{" "}
-              </span>
-              <Link
-                href={`${paths.channel(organization.slug, p.channelId)}?message=${encodeURIComponent(p.messageId)}`}
-                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-              >
-                {channel.kind === "private" ? (
-                  <Lock className="size-3" aria-hidden />
-                ) : channel?.kind === "direct" ? null : (
-                  <Hash className="size-3" aria-hidden />
-                )}
-                {name}
-              </Link>
+            <li key={p.id} className="text-[13px] text-muted-foreground">
+              {rich(kindLabel[p.kind] ?? linkedTo, {
+                channel: (
+                  <Link
+                    href={`${paths.channel(organization.slug, p.channelId)}?message=${encodeURIComponent(p.messageId)}`}
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                  >
+                    {channel.kind === "private" ? (
+                      <Lock className="size-3" aria-hidden />
+                    ) : channel.kind === "direct" ? null : (
+                      <Hash className="size-3" aria-hidden />
+                    )}
+                    {name}
+                  </Link>
+                ),
+              })}
             </li>
           );
         })}

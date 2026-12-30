@@ -15,6 +15,7 @@ import {
 import { changedWords, type TextRange } from "@lictory/core/editor/word-diff";
 import { Markdown } from "@lictory/platform/components/items/markdown";
 import { wordMarks } from "@lictory/platform/components/review/markdown-marks";
+import { tr } from "@lictory/core/i18n/text";
 
 // What changed between two specification texts, as people read them: the
 // blocks that changed, before and after, with the changed words marked
@@ -28,8 +29,8 @@ export type DiffView = "changes" | "full";
 export function SpecDiff({
   before,
   after,
-  beforeLabel = "Before",
-  afterLabel = "After",
+  beforeLabel = tr("Before"),
+  afterLabel = tr("After"),
   view: controlled,
   onViewChange,
   className,
@@ -80,7 +81,10 @@ export function SpecDiff({
     <div className={cn("space-y-3", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>
-          {count === 1 ? "1 block changed" : `${count} blocks changed`}
+          {tr(
+            { one: "{count} block changed", other: "{count} blocks changed" },
+            { count },
+          )}
         </span>
         {count > 0 && controlled === undefined && (
           <DiffViewToggle view={view} onChange={setView} />
@@ -88,7 +92,7 @@ export function SpecDiff({
       </div>
       {count === 0 ? (
         <p className="rounded-lg bg-muted/50 p-5 text-sm text-muted-foreground">
-          No text changes.
+          {tr("No text changes.")}
         </p>
       ) : (
         changes.map((change, index) => (
@@ -116,7 +120,7 @@ export function DiffViewToggle({
 }) {
   return (
     <ToggleGroup<DiffView>
-      aria-label="Changes or full text"
+      aria-label={tr("Changes or full text")}
       value={[view]}
       onValueChange={([next]) => {
         if (next) onChange(next);
@@ -126,8 +130,8 @@ export function DiffViewToggle({
     >
       {(
         [
-          ["changes", "Show changes"],
-          ["full", "Show full text"],
+          ["changes", tr("Show changes")],
+          ["full", tr("Show full text")],
         ] as const
       ).map(([id, label]) => (
         <Toggle
@@ -182,7 +186,13 @@ function Change({
               aria-hidden
               className="size-3.5 transition-transform group-data-open/fold:rotate-90"
             />
-            {folded === 1 ? "1 unchanged block" : `${folded} unchanged blocks`}
+            {tr(
+              {
+                one: "{count} unchanged block",
+                other: "{count} unchanged blocks",
+              },
+              { count: folded },
+            )}
           </CollapsibleTrigger>
           {/* The padding sits inside: a panel kept for find-in-page still
             takes the space of its own padding while it is closed. */}
@@ -202,18 +212,18 @@ function Change({
       </div>
     );
   }
-  const label =
+  const [label, name] =
     change.kind === "changed"
-      ? "Edited"
+      ? [tr("Edited"), tr("Edited text")]
       : change.kind === "added"
-        ? "Added"
-        : "Removed";
+        ? [tr("Added"), tr("Added text")]
+        : [tr("Removed"), tr("Removed text")];
   // A group, not a region: a diff holds many of these, and landmarks are
   // for the page's few major parts.
   return (
     <div
       role="group"
-      aria-label={`${label} text`}
+      aria-label={name}
       className="overflow-hidden rounded-xl ring-1 ring-foreground/10"
     >
       {!compact && (
@@ -300,7 +310,7 @@ function Side({
           compact ? "sr-only" : "mb-1.5",
         )}
       >
-        {kind === "added" ? "After" : "Before"} · {label}
+        {kind === "added" ? tr("After") : tr("Before")} · {label}
       </p>
       {blocks.map((block, i) => (
         <Markdown key={i} source={block.source} marks={marks} />
@@ -343,12 +353,12 @@ export function TitleDiff({
   };
   return (
     <p className="text-[13px]">
-      <span className="text-muted-foreground">Title: </span>
+      <span className="text-muted-foreground">{tr("Title:")} </span>
       {marked(before, ranges.before, "del")}
       <span className="mx-1.5 text-muted-foreground" aria-hidden>
         →
       </span>
-      <span className="sr-only"> changed to </span>
+      <span className="sr-only"> {tr("changed to")} </span>
       {marked(after, ranges.after, "ins")}
     </p>
   );

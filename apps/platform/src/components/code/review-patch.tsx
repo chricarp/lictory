@@ -7,13 +7,14 @@ import { inputClass } from "@lictory/ui/input";
 import { numberPatch } from "@lictory/platform/lib/patch";
 import { patchTone } from "@lictory/platform/components/code/patch-view";
 import {
-  lineRange,
+  linesText,
   sameLine,
   sentBackLine,
   type LineComment,
   type SendBack,
   type SentBackLine,
 } from "@lictory/platform/components/code/send-back";
+import { tr } from "@lictory/core/i18n/text";
 
 // A file's diff a person can comment on: pick a line's number, or drag over
 // several (from the keyboard: arrows, Shift to select more, Enter), and say
@@ -95,13 +96,14 @@ export function ReviewPatch({
     <div
       ref={root}
       role="group"
-      aria-label={`Diff of ${file.path}`}
+      aria-label={tr("Diff of {path}", { path: file.path })}
       aria-describedby={hintId}
       className="border-t font-mono text-xs leading-5 [tab-size:4]"
     >
       <span id={hintId} className="sr-only">
-        Arrow keys move between lines, Shift selects more, Enter comments on
-        them.
+        {tr(
+          "Arrow keys move between lines, Shift selects more, Enter comments on them.",
+        )}
       </span>
       {rows.map(({ line, sent }, index) => {
         const selected = index >= from && index <= to && !!sent;
@@ -127,7 +129,17 @@ export function ReviewPatch({
                   data-diff-line={index}
                   tabIndex={index === active ? 0 : -1}
                   aria-pressed={selected}
-                  aria-label={`Comment on ${sent.side === "old" ? "removed " : line.kind === "add" ? "added " : ""}line ${sent.line}`}
+                  aria-label={
+                    sent.side === "old"
+                      ? tr("Comment on removed line {line}", {
+                          line: sent.line,
+                        })
+                      : line.kind === "add"
+                        ? tr("Comment on added line {line}", {
+                            line: sent.line,
+                          })
+                        : tr("Comment on line {line}", { line: sent.line })
+                  }
                   className={cn(
                     "relative flex cursor-pointer touch-manipulation border-r text-right text-muted-foreground tabular-nums focus-ring-inset outline-none select-none hover:bg-foreground/8 hover:text-foreground touch:py-1",
                     selected && "bg-ring/20 text-foreground",
@@ -298,11 +310,12 @@ function LineComposer({
     field.current?.focus({ preventScroll: true });
     form.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  const lines = linesText(comment.lines);
   const ready = comment.text.trim().length > 0;
   return (
     <form
       ref={form}
-      aria-label={`Comment on ${lineRange(comment.lines)}`}
+      aria-label={tr("Comment on {lines}", { lines })}
       className="scroll-my-14 border-y bg-background p-3 font-sans"
       onSubmit={(event) => {
         event.preventDefault();
@@ -313,9 +326,9 @@ function LineComposer({
         htmlFor={id}
         className="mb-1.5 flex flex-wrap items-baseline gap-x-2 text-[13px] font-medium"
       >
-        What should change?
+        {tr("What should change?")}
         <span className="text-xs font-normal text-muted-foreground">
-          {lineRange(comment.lines).replace(/^l/, "L")}
+          {lines.charAt(0).toUpperCase() + lines.slice(1)}
         </span>
       </label>
       <Textarea
@@ -351,7 +364,7 @@ function LineComposer({
           </p>
         )}
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button
           type="button"
@@ -360,14 +373,14 @@ function LineComposer({
           disabled={!ready}
           onClick={onAdd}
         >
-          Add comment
+          {tr("Add comment")}
         </Button>
         <Button type="submit" size="sm" disabled={!ready || pending}>
           {pending
-            ? "Sending…"
+            ? tr("Sending…")
             : several
-              ? "Send all back"
-              : `Send back to ${agentName}`}
+              ? tr("Send all back")
+              : tr("Send back to {agent}", { agent: agentName })}
         </Button>
       </div>
     </form>
@@ -390,16 +403,18 @@ function SavedComment({
     >
       <div className="min-w-0 flex-1">
         <p className="text-xs text-muted-foreground">
-          Your comment on {lineRange(comment.lines)}, not sent yet
+          {tr("Your comment on {lines}, not sent yet", {
+            lines: linesText(comment.lines),
+          })}
         </p>
         <p className="wrap-anywhere whitespace-pre-wrap">{comment.text}</p>
       </div>
       <div className="flex shrink-0 gap-1">
         <Button size="sm" variant="ghost" onClick={onEdit}>
-          Edit
+          {tr("Edit")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onRemove}>
-          Remove
+          {tr("Remove")}
         </Button>
       </div>
     </div>

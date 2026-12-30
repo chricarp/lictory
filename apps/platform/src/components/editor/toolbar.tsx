@@ -48,6 +48,7 @@ import {
   blocks,
   smallHeadings,
 } from "@lictory/platform/components/editor/commands";
+import { tr } from "@lictory/core/i18n/text";
 
 // The formatting toolbar of every editor (page drafts and Markdown
 // documents): one tab stop, arrow keys, Home and End move between controls,
@@ -116,7 +117,7 @@ export function Toolbar({
   source,
   compact = false,
   disabled,
-  label = "Formatting",
+  label = tr("Formatting"),
   framed = true,
   className,
 }: {
@@ -164,7 +165,7 @@ export function Toolbar({
     !compact && {
       kind: "button",
       id: "undo",
-      label: "Undo",
+      label: tr("Undo"),
       shortcut: `${mod}Z`,
       icon: <Undo2 className={icon} />,
       disabled: !state.canUndo,
@@ -173,7 +174,7 @@ export function Toolbar({
     !compact && {
       kind: "button",
       id: "redo",
-      label: "Redo",
+      label: tr("Redo"),
       shortcut: `${mod}Shift+Z`,
       icon: <Redo2 className={icon} />,
       disabled: !state.canRedo,
@@ -182,9 +183,11 @@ export function Toolbar({
     {
       kind: "menu",
       id: "block",
-      label: `Text style: ${current?.label ?? "Text"}`,
+      label: tr("Text style: {style}", {
+        style: current ? tr(current.label) : tr("Text"),
+      }),
       // Comment composers are narrow: their menus show only an icon.
-      text: compact ? "" : (current?.label ?? "Text"),
+      text: compact ? "" : current ? tr(current.label) : tr("Text"),
       icon: current?.icon ?? blockStyles[0]!.icon,
       separatorBefore: true,
       items: (
@@ -195,9 +198,9 @@ export function Toolbar({
           }
         >
           {blockStyles.map((b) => (
-            <MenuRadioItem key={b.id} value={b.id} label={b.label}>
+            <MenuRadioItem key={b.id} value={b.id} label={tr(b.label)}>
               <Row icon={b.icon} hint={b.hint}>
-                {b.label}
+                {tr(b.label)}
               </Row>
             </MenuRadioItem>
           ))}
@@ -207,7 +210,7 @@ export function Toolbar({
     {
       kind: "button",
       id: "bold",
-      label: "Bold",
+      label: tr("Bold"),
       shortcut: `${mod}B`,
       icon: <Bold className={icon} />,
       pressed: state.bold,
@@ -217,7 +220,7 @@ export function Toolbar({
     {
       kind: "button",
       id: "italic",
-      label: "Italic",
+      label: tr("Italic"),
       shortcut: `${mod}I`,
       icon: <Italic className={icon} />,
       pressed: state.italic,
@@ -226,7 +229,7 @@ export function Toolbar({
     !compact && {
       kind: "button",
       id: "strike",
-      label: "Strikethrough",
+      label: tr("Strikethrough"),
       shortcut: `${mod}Shift+S`,
       icon: <Strikethrough className={icon} />,
       pressed: state.strike,
@@ -235,7 +238,7 @@ export function Toolbar({
     {
       kind: "button",
       id: "code",
-      label: "Inline code",
+      label: tr("Inline code"),
       shortcut: `${mod}E`,
       icon: <Code className={icon} />,
       pressed: state.code,
@@ -244,7 +247,7 @@ export function Toolbar({
     {
       kind: "panel",
       id: "link",
-      label: state.link ? "Edit link" : "Link",
+      label: state.link ? tr("Edit link") : tr("Link"),
       icon: <Link2 className={icon} />,
       active: state.link,
       width: 300,
@@ -260,8 +263,8 @@ export function Toolbar({
     {
       kind: "menu",
       id: "insert",
-      label: "Insert",
-      text: compact ? "" : "Insert",
+      label: tr("Insert"),
+      text: compact ? "" : tr("Insert"),
       icon: <Plus className={icon} />,
       separatorBefore: true,
       items: (
@@ -269,18 +272,18 @@ export function Toolbar({
           {inserts.map((b) => (
             <MenuItem key={b.id} onSelect={() => b.apply(editor)}>
               <Row icon={b.icon} hint={b.hint}>
-                {b.label}
+                {tr(b.label)}
               </Row>
             </MenuItem>
           ))}
           {onImage && (
             <MenuItem onSelect={onImage}>
-              <Row icon={<ImagePlus />}>Image</Row>
+              <Row icon={<ImagePlus />}>{tr("Image")}</Row>
             </MenuItem>
           )}
           {onFile && (
             <MenuItem onSelect={onFile}>
-              <Row icon={<Paperclip />}>File or image</Row>
+              <Row icon={<Paperclip />}>{tr("File or image")}</Row>
             </MenuItem>
           )}
           <MenuSeparator />
@@ -288,14 +291,14 @@ export function Toolbar({
             onSelect={() => editor.chain().focus().insertContent(" #").run()}
           >
             <Row icon={<Hash />} hint="#">
-              Work item
+              {tr("Work item")}
             </Row>
           </MenuItem>
           <MenuItem
             onSelect={() => editor.chain().focus().insertContent(" [[").run()}
           >
             <Row icon={<FileText />} hint="[[">
-              Link to a page
+              {tr("Link to a page")}
             </Row>
           </MenuItem>
           {onDecision && (
@@ -305,7 +308,7 @@ export function Toolbar({
               // focus and close it: leaving the picker is how it closes.
               onSelect={() => onDecision()}
             >
-              <Row icon={<Scale />}>Decision</Row>
+              <Row icon={<Scale />}>{tr("Decision")}</Row>
             </MenuItem>
           )}
           {mentions && (
@@ -313,7 +316,7 @@ export function Toolbar({
               onSelect={() => editor.chain().focus().insertContent(" @").run()}
             >
               <Row icon={<span className="font-mono">@</span>} hint="@">
-                Mention someone
+                {tr("Mention someone")}
               </Row>
             </MenuItem>
           )}
@@ -325,39 +328,43 @@ export function Toolbar({
           {
             kind: "menu" as const,
             id: "table",
-            label: "Table",
-            text: "Table",
+            label: tr("Table"),
+            text: tr("Table"),
             icon: <Table className={icon} />,
             items: (
               <>
                 <MenuItem
                   onSelect={() => editor.chain().focus().addRowAfter().run()}
                 >
-                  <Row icon={<BetweenHorizontalEnd />}>Add row below</Row>
+                  <Row icon={<BetweenHorizontalEnd />}>
+                    {tr("Add row below")}
+                  </Row>
                 </MenuItem>
                 <MenuItem
                   onSelect={() => editor.chain().focus().addColumnAfter().run()}
                 >
-                  <Row icon={<BetweenVerticalEnd />}>Add column after</Row>
+                  <Row icon={<BetweenVerticalEnd />}>
+                    {tr("Add column after")}
+                  </Row>
                 </MenuItem>
                 <MenuSeparator />
                 <MenuItem
                   onSelect={() => editor.chain().focus().deleteRow().run()}
                 >
-                  <Row icon={<Trash2 />}>Delete row</Row>
+                  <Row icon={<Trash2 />}>{tr("Delete row")}</Row>
                 </MenuItem>
                 <MenuItem
                   onSelect={() => editor.chain().focus().deleteColumn().run()}
                 >
                   <Row icon={<Trash2 className="rotate-90" />}>
-                    Delete column
+                    {tr("Delete column")}
                   </Row>
                 </MenuItem>
                 <MenuItem
                   destructive
                   onSelect={() => editor.chain().focus().deleteTable().run()}
                 >
-                  <Row icon={<Trash2 />}>Delete table</Row>
+                  <Row icon={<Trash2 />}>{tr("Delete table")}</Row>
                 </MenuItem>
               </>
             ),
@@ -369,7 +376,7 @@ export function Toolbar({
           {
             kind: "button" as const,
             id: "comment",
-            label: "Comment on selection",
+            label: tr("Comment on selection"),
             shortcut: `${mod}Alt+M`,
             icon: <MessageSquarePlus className={icon} />,
             disabled: !state.selection,
@@ -382,14 +389,14 @@ export function Toolbar({
       onFile && {
         kind: "button",
         id: "attach",
-        label: "Attach a file or image",
+        label: tr("Attach a file or image"),
         icon: <Paperclip className={icon} />,
         run: onFile,
       },
     source && {
       kind: "button",
       id: "source",
-      label: source.active ? "Edit formatted text" : "Edit as Markdown",
+      label: source.active ? tr("Edit formatted text") : tr("Edit as Markdown"),
       icon: <FileCode2 className={icon} />,
       pressed: source.active,
       run: source.toggle,
@@ -467,7 +474,7 @@ export function Toolbar({
                 {control.icon}
                 {control.text && (
                   <>
-                    <span className="max-w-24 truncate">{control.text}</span>
+                    <span className="max-w-28 truncate">{control.text}</span>
                     <ChevronDown
                       className="size-3.5 text-muted-foreground"
                       aria-hidden
@@ -617,7 +624,7 @@ function LinkForm({
       }}
     >
       <label htmlFor={id} className="text-xs font-medium">
-        Link address
+        {tr("Link address")}
       </label>
       <Input
         id={id}
@@ -629,14 +636,14 @@ function LinkForm({
           setHref(value);
           setInvalid(false);
         }}
-        placeholder="https://"
+        placeholder={tr("https://")}
         aria-invalid={invalid}
         aria-describedby={invalid ? `${id}-error` : undefined}
         className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive/60 touch:text-base"
       />
       {invalid && (
         <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
-          Use a web or mail address, a /path or a #anchor.
+          {tr("Use a web or mail address, a /path or a #anchor.")}
         </p>
       )}
       <div className="flex justify-end gap-1">
@@ -649,11 +656,11 @@ function LinkForm({
               editor.chain().focus().extendMarkRange("link").unsetLink().run();
             }}
           >
-            Remove link
+            {tr("Remove link")}
           </Button>
         )}
         <Button type="submit" size="sm">
-          {linked ? "Update" : "Add link"}
+          {linked ? tr("Update") : tr("Add link")}
         </Button>
       </div>
     </form>

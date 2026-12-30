@@ -34,6 +34,7 @@ import {
   type ProjectSecretView,
 } from "@lictory/machine-protocol/environment";
 import { hostRule } from "@lictory/machine-protocol/network";
+import { tr } from "@lictory/core/i18n/text";
 
 // What agents find around a repository when they work for a project
 // (docs/internals/factory.md#project-environments). Secret values go in, and
@@ -53,7 +54,10 @@ const why = (
 ) => (error ? `${name.slice(0, 80)}: ${error.issues[0]!.message}` : null);
 const secretNameProblem = (name: string) =>
   reserved.test(name)
-    ? `Lictory sets ${name} itself, for how a session reaches the network and git. Choose another name.`
+    ? tr(
+        "Lictory sets {name} itself, for how a session reaches the network and git. Choose another name.",
+        { name },
+      )
     : why(name, projectSecretName.safeParse(name));
 const variableNameProblem = (name: string) =>
   why(
@@ -202,11 +206,13 @@ function chosen<T extends { id: string }>(
   throw repositoryId
     ? new DomainError(
         "not_found",
-        "This repository does not serve the project.",
+        tr("This repository does not serve the project."),
       )
     : new DomainError(
         "validation",
-        "Link a repository to this project first. An environment belongs to a repository.",
+        tr(
+          "Link a repository to this project first. An environment belongs to a repository.",
+        ),
       );
 }
 
@@ -219,11 +225,11 @@ export async function getProjectEnvironment(
     assertPerson(actor.agent, "reading a project's environment");
     const access = await codeAccess(tx, actor.userId, input.organizationId);
     if (!access.roster.projects.some((p) => p.id === input.projectId))
-      throw new DomainError("not_found", "This project is unavailable.");
+      throw new DomainError("not_found", tr("This project is unavailable."));
     if (!canLinkRepository(access, input.projectId))
       throw new DomainError(
         "forbidden",
-        "Only this project's administrators can see its environment.",
+        tr("Only this project's administrators can see its environment."),
       );
     const repositories = await linked(tx, input);
     if (!repositories.length && !input.repositoryId)
@@ -313,8 +319,14 @@ function checkServers(
       if (scopes.get(wanted) !== "agent")
         throw invalid(
           scopes.has(wanted)
-            ? `The MCP server ${name} uses ${wanted}, which only setup can read. Use a secret the agent can read.`
-            : `The MCP server ${name} uses ${wanted}. Add this secret first.`,
+            ? tr(
+                "The MCP server {name} uses {secret}, which only setup can read. Use a secret the agent can read.",
+                { name, secret: wanted },
+              )
+            : tr(
+                "The MCP server {name} uses {secret}. Add this secret first.",
+                { name, secret: wanted },
+              ),
         );
 }
 function checkVariables(
@@ -326,7 +338,10 @@ function checkVariables(
     if (problem) throw invalid(problem);
     if (scopes.has(name))
       throw invalid(
-        `This project has a secret ${name}. A variable of the same name would replace it: choose another, or delete the secret.`,
+        tr(
+          "This project has a secret {name}. A variable of the same name would replace it: choose another, or delete the secret.",
+          { name },
+        ),
       );
   }
 }
@@ -405,7 +420,9 @@ function assertCanStoreSecrets() {
   if (derivedCredentialsKeyInProduction(process.env))
     throw new DomainError(
       "unavailable",
-      "Project secrets cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      tr(
+        "Project secrets cannot be stored: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+      ),
     );
 }
 
@@ -416,7 +433,10 @@ function requireUnused(servers: Settings["mcpServers"], name: string) {
   if (user)
     throw new DomainError(
       "conflict",
-      `The MCP server ${user[0]} uses ${name}. Change it first.`,
+      tr("The MCP server {server} uses {name}. Change it first.", {
+        server: user[0],
+        name,
+      }),
     );
 }
 
@@ -436,11 +456,15 @@ export const putProjectSecret = (
       .select({ id: secret.id, scope: secret.scope })
       .from(secret)
       .where(and(secretsOf(link), eq(secret.name, name)));
-    if (!value && !before) throw invalid(`Enter the value of ${name}.`);
+    if (!value && !before)
+      throw invalid(tr("Enter the value of {name}.", { name }));
     const { environment } = await readSettings(tx, link);
     if (Object.hasOwn(environment.variables, name))
       throw invalid(
-        `This project has a variable ${name}. Remove it first: the two would replace each other.`,
+        tr(
+          "This project has a variable {name}. Remove it first: the two would replace each other.",
+          { name },
+        ),
       );
     if (scope === "setup" && before?.scope === "agent")
       requireUnused(environment.mcpServers, name);
@@ -448,7 +472,9 @@ export const putProjectSecret = (
     // the agent either.
     if (scope === "agent" && before?.scope === "setup" && !value)
       throw invalid(
-        `Enter the value of ${name} again to let the agent read it.`,
+        tr("Enter the value of {name} again to let the agent read it.", {
+          name,
+        }),
       );
     const row = { scope, updatedById: actor.userId, updatedAt: sql`now()` };
     if (value) {
@@ -491,7 +517,10 @@ export const deleteProjectSecret = (
       .where(and(secretsOf(link), eq(secret.name, name)))
       .returning({ id: secret.id });
     if (!gone.length)
-      throw new DomainError("not_found", "This project has no such secret.");
+      throw new DomainError(
+        "not_found",
+        tr("This project has no such secret."),
+      );
     return { name };
   });
 
@@ -558,7 +587,10 @@ async function openSecrets(tx: Tx, link: Link, ids?: string[]) {
       return { id, name, scope, value: opened.toString("utf8") };
     } catch {
       throw invalid(
-        `The project's secret ${name} cannot be opened with today's key. A project administrator has to enter it again.`,
+        tr(
+          "The project's secret {name} cannot be opened with today's key. A project administrator has to enter it again.",
+          { name },
+        ),
       );
     }
   });

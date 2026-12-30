@@ -12,6 +12,7 @@ import {
   MAX_PROFILE_PHOTO_SIZE,
   profilePhotoUrl,
 } from "@lictory/core/profile/photo";
+import { tr } from "@lictory/core/i18n/text";
 
 type Database = PostgresJsDatabase<typeof s>;
 
@@ -31,7 +32,7 @@ export async function importProviderPhoto(
       !match?.[1] ||
       match[1].length > Math.ceil(MAX_PROFILE_PHOTO_SIZE / 3) * 4
     )
-      throw new PhotoError("Invalid provider photo.", 400);
+      throw new PhotoError(tr("Invalid provider photo."), 400);
     user.image = (
       await setProfilePhoto(db, user.id, Buffer.from(match[1], "base64"))
     ).image;
@@ -107,12 +108,12 @@ export async function readProfilePhoto(
         ),
       )
       .limit(1);
-    if (!shared) throw new PhotoError("Photo not found.", 404);
+    if (!shared) throw new PhotoError(tr("Photo not found."), 404);
   }
   const [photo] = await db
     .select()
     .from(s.profilePhoto)
     .where(eq(s.profilePhoto.userId, userId));
-  if (!photo) throw new PhotoError("Photo not found.", 404);
+  if (!photo) throw new PhotoError(tr("Photo not found."), 404);
   return photo;
 }

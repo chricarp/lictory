@@ -37,6 +37,8 @@ import {
   QuoteBlock,
 } from "@lictory/platform/components/discussions/presentation";
 import { sendKeys } from "@lictory/platform/lib/shortcuts";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The page's discussions beside the document, in document order: threads
 // whose text is on screen first, then those whose text changed or was
@@ -78,7 +80,7 @@ export type CommentActions = {
 };
 
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "This could not be saved. Try again.";
+  errorText(e, tr("This could not be saved. Try again."));
 
 export function CommentsPanel({
   threads,
@@ -157,11 +159,11 @@ export function CommentsPanel({
           tabIndex={-1}
           className="min-w-0 truncate text-sm font-semibold outline-none"
         >
-          Comments
+          {tr("Comments")}
           {branched && (
             <span className="font-normal text-muted-foreground">
               {" "}
-              on {lineName}
+              {tr("on {branch}", { branch: lineName })}
             </span>
           )}
         </h2>
@@ -171,7 +173,7 @@ export function CommentsPanel({
             variant="ghost"
             size="icon"
             className="-mr-1.5 ml-auto"
-            aria-label="Close comments"
+            aria-label={tr("Close comments")}
             onClick={onClose}
           >
             <X className="size-4" aria-hidden />
@@ -212,7 +214,7 @@ export function CommentsPanel({
         />
       ))}
       {onPage.length > 0 && (
-        <SectionLabel className="mt-2">On the whole page</SectionLabel>
+        <SectionLabel className="mt-2">{tr("On the whole page")}</SectionLabel>
       )}
       {onPage.map((view) => (
         <ThreadCard
@@ -242,7 +244,21 @@ export function CommentsPanel({
             ) : (
               <ChevronRight className="size-3.5" aria-hidden />
             )}
-            {showResolved ? "Hide" : "Show"} {resolved.length} resolved
+            {showResolved
+              ? tr(
+                  {
+                    one: "Hide {count} resolved",
+                    other: "Hide {count} resolved",
+                  },
+                  { count: resolved.length },
+                )
+              : tr(
+                  {
+                    one: "Show {count} resolved",
+                    other: "Show {count} resolved",
+                  },
+                  { count: resolved.length },
+                )}
           </CollapsibleTrigger>
           <CollapsiblePanel className="flex flex-col gap-3">
             {resolved.map((view) => (
@@ -283,7 +299,7 @@ function OtherLines({ lines }: { lines: readonly OtherLine[] }) {
   const selectLine = useSelectLine();
   return (
     <div className="mt-2 flex flex-col gap-1.5">
-      <SectionLabel>On other branches</SectionLabel>
+      <SectionLabel>{tr("On other branches")}</SectionLabel>
       <ul className="flex flex-col gap-1">
         {lines.map(({ branch, open, blocking }) => (
           <li key={branch.id}>
@@ -305,18 +321,26 @@ function OtherLines({ lines }: { lines: readonly OtherLine[] }) {
               {/* Named by what it shows: "Switch to {branch} 2 open 1
                   blocking". */}
               <span className="min-w-0 flex-1 truncate font-medium">
-                <span className="sr-only">Switch to </span>
-                {branch.name}
+                {rich("<action>Switch to</action> {branch}", {
+                  action: (text) => <span className="sr-only">{text}</span>,
+                  branch: branch.name,
+                })}
               </span>
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                {open} open
+                {tr(
+                  { one: "{count} open", other: "{count} open" },
+                  { count: open },
+                )}
                 {blocking ? (
                   <span className="ml-2 inline-flex items-center gap-1 font-medium text-foreground">
                     <span
                       aria-hidden
                       className="size-1.5 rounded-full bg-destructive/80"
                     />
-                    {blocking} blocking
+                    {tr(
+                      { one: "{count} blocking", other: "{count} blocking" },
+                      { count: blocking },
+                    )}
                   </span>
                 ) : null}
               </span>
@@ -392,7 +416,11 @@ function ThreadCard({
         <article
           ref={ref}
           data-thread-id={thread.id}
-          aria-label={`${thread.blocking && isOpen ? "Blocking comment" : "Comment"} by ${author}`}
+          aria-label={
+            thread.blocking && isOpen
+              ? tr("Blocking comment by {author}", { author })
+              : tr("Comment by {author}", { author })
+          }
           onMouseEnter={linked ? () => onHover(thread.id) : undefined}
           onMouseLeave={linked ? () => onHover(null) : undefined}
         />
@@ -408,41 +436,50 @@ function ThreadCard({
         {!isOpen ? (
           <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-full focus-ring outline-none after:content-none">
             <Badge tone="good">
-              <CircleCheck className="size-3" aria-hidden /> Resolved
+              <CircleCheck className="size-3" aria-hidden /> {tr("Resolved")}
             </Badge>
             <span className="sr-only">
-              {expanded ? "Collapse" : "Expand"} resolved comment
+              {expanded
+                ? tr("Collapse resolved comment")
+                : tr("Expand resolved comment")}
             </span>
           </CollapsibleTrigger>
         ) : thread.blocking ? (
-          <span title="Must be resolved before this page's changes can merge.">
+          <span
+            title={tr("Must be resolved before this page's changes can merge.")}
+          >
             <Badge tone="danger">
-              <CircleAlert className="size-3" aria-hidden /> Blocking
+              <CircleAlert className="size-3" aria-hidden /> {tr("Blocking")}
             </Badge>
           </span>
         ) : null}
-        {placement === "otherDraft" && <span>Written on an earlier draft</span>}
-        {placement === "changed" && <span>The quoted text changed</span>}
-        {placement === "draft" && <span>On the unpublished draft</span>}
+        {placement === "otherDraft" && (
+          <span>{tr("Written on an earlier draft")}</span>
+        )}
+        {placement === "changed" && (
+          <span>{tr("The quoted text changed")}</span>
+        )}
+        {placement === "draft" && <span>{tr("On the unpublished draft")}</span>}
         {!isOpen && thread.resolvedById && (
-          <span>by {memberName(thread.resolvedById)}</span>
+          <span>
+            {tr("by {name}", { name: memberName(thread.resolvedById) })}
+          </span>
         )}
       </header>
       {placement === "detached" && (
         <p className="px-3 pt-1.5 text-xs font-medium text-warning">
-          Original text removed
-          {detachedVersion && (
-            <>
-              {" "}
-              in{" "}
-              <Link
-                href={detachedVersion.href}
-                className="underline underline-offset-2"
-              >
-                {detachedVersion.label}
-              </Link>
-            </>
-          )}
+          {detachedVersion
+            ? rich("Original text removed in {version}", {
+                version: (
+                  <Link
+                    href={detachedVersion.href}
+                    className="underline underline-offset-2"
+                  >
+                    {detachedVersion.label}
+                  </Link>
+                ),
+              })
+            : tr("Original text removed")}
         </p>
       )}
       {quote && (
@@ -516,8 +553,8 @@ function ThreadCard({
                 compact
                 minHeight="4rem"
                 maxHeight="16rem"
-                aria-label={`Reply to ${author}`}
-                placeholder={`Reply… (${sendKeys} to send)`}
+                aria-label={tr("Reply to {author}", { author })}
+                placeholder={tr("Reply… ({sendKeys} to send)", { sendKeys })}
               />
               <div className="flex justify-end gap-1">
                 <Button
@@ -525,14 +562,14 @@ function ThreadCard({
                   variant="ghost"
                   onClick={() => setReplying(false)}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </Button>
                 <Button
                   type="submit"
                   size="sm"
                   disabled={!reply.trim() || busy}
                 >
-                  Reply
+                  {tr("Reply")}
                 </Button>
               </div>
             </form>
@@ -545,7 +582,7 @@ function ThreadCard({
                   className="px-2.5"
                   onClick={() => setReplying(true)}
                 >
-                  Reply
+                  {tr("Reply")}
                 </Button>
               )}
               {isOpen ? (
@@ -558,7 +595,8 @@ function ThreadCard({
                     void run(() => actions.resolve(thread.id, true))
                   }
                 >
-                  <CircleCheck className="size-3.5" aria-hidden /> Resolve
+                  <CircleCheck className="size-3.5" aria-hidden />{" "}
+                  {tr("Resolve")}
                 </Button>
               ) : (
                 <Button
@@ -570,7 +608,7 @@ function ThreadCard({
                     void run(() => actions.resolve(thread.id, false))
                   }
                 >
-                  <RotateCcw className="size-3.5" aria-hidden /> Reopen
+                  <RotateCcw className="size-3.5" aria-hidden /> {tr("Reopen")}
                 </Button>
               )}
               {isOpen && (
@@ -585,7 +623,9 @@ function ThreadCard({
                     )
                   }
                 >
-                  {thread.blocking ? "Mark non-blocking" : "Mark blocking"}
+                  {thread.blocking
+                    ? tr("Mark non-blocking")
+                    : tr("Mark blocking")}
                 </Button>
               )}
             </>
@@ -672,16 +712,16 @@ function Composer({
             checked={blocking}
             onCheckedChange={(checked) => setBlocking(checked === true)}
           />
-          Blocking
+          {tr("Blocking")}
         </label>
         <div className="ml-auto flex gap-1">
           {onCancel && (
             <Button size="sm" variant="ghost" onClick={onCancel}>
-              Cancel
+              {tr("Cancel")}
             </Button>
           )}
           <Button type="submit" size="sm" disabled={!body.trim() || busy}>
-            {busy ? "Posting…" : submitLabel}
+            {busy ? tr("Posting…") : submitLabel}
           </Button>
         </div>
       </div>
@@ -703,9 +743,11 @@ function NewThread({
   return (
     <Composer
       autoFocus
-      label={pending.quote ? "Comment on the selected text" : "New comment"}
-      placeholder={`Add a comment… (${sendKeys} to post)`}
-      submitLabel="Comment"
+      label={
+        pending.quote ? tr("Comment on the selected text") : tr("New comment")
+      }
+      placeholder={tr("Add a comment… ({sendKeys} to post)", { sendKeys })}
+      submitLabel={tr("Comment")}
       onSubmit={async (body, blocking) => {
         await onSubmit(body, blocking);
         onCancel();
@@ -738,15 +780,18 @@ function PageComment({
         className="self-start"
         onClick={() => setOpen(true)}
       >
-        <MessageSquare className="size-3.5" aria-hidden /> Comment on the page
+        <MessageSquare className="size-3.5" aria-hidden />{" "}
+        {tr("Comment on the page")}
       </Button>
     );
   return (
     <Composer
       autoFocus
-      label="Comment on the page"
-      placeholder={`Comment on the whole page… (${sendKeys} to post)`}
-      submitLabel="Comment"
+      label={tr("Comment on the page")}
+      placeholder={tr("Comment on the whole page… ({sendKeys} to post)", {
+        sendKeys,
+      })}
+      submitLabel={tr("Comment")}
       onSubmit={async (body, blocking) => {
         await onSubmit(body, blocking);
         setOpen(false);

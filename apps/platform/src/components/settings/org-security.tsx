@@ -14,6 +14,8 @@ import {
   SettingsSection,
   SettingsSubheading,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Security = {
   requireTwoFactor: boolean;
@@ -46,9 +48,7 @@ export function OrganizationSecurity() {
         }),
       );
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Security settings failed to load.",
-      );
+      setError(errorText(e, tr("Security settings failed to load.")));
     }
   }, [organization.id]);
 
@@ -56,13 +56,15 @@ export function OrganizationSecurity() {
     if (!isAdmin) return;
     callCapability<Security>("getOrganizationSecurity", {
       organizationId: organization.id,
-    }).then(setSecurity, (e: Error) => setError(e.message));
+    }).then(setSecurity, (e: unknown) =>
+      setError(errorText(e, tr("Security settings failed to load."))),
+    );
   }, [isAdmin, organization.id]);
 
   if (!isAdmin)
     return (
       <ReadOnlyNotice>
-        Only organization administrators can see security settings.
+        {tr("Only organization administrators can see security settings.")}
       </ReadOnlyNotice>
     );
 
@@ -81,7 +83,7 @@ export function OrganizationSecurity() {
       });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Not saved.");
+      setError(errorText(e, tr("Not saved.")));
     } finally {
       setPending(null);
     }
@@ -97,12 +99,15 @@ export function OrganizationSecurity() {
         userId: member.userId,
       });
       setNotice(
-        `Two-factor reset for ${member.name}. They set it up again at next sign-in.`,
+        tr(
+          "Two-factor reset for {member}. They set it up again at next sign-in.",
+          { member: member.name },
+        ),
       );
       setConfirmReset(null);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Not reset.");
+      setError(errorText(e, tr("Not reset.")));
     } finally {
       setPending(null);
     }
@@ -112,11 +117,13 @@ export function OrganizationSecurity() {
     <SettingsSection
       id="two-factor"
       icon={<ShieldCheck />}
-      title="Require two-factor authentication"
-      description="Applies to password sign-ins. Google and Microsoft sign-ins use the provider's own checks."
+      title={tr("Require two-factor authentication")}
+      description={tr(
+        "Applies to password sign-ins. Google and Microsoft sign-ins use the provider's own checks.",
+      )}
       action={
         <Switch
-          aria-label="Require two-factor authentication"
+          aria-label={tr("Require two-factor authentication")}
           checked={required}
           disabled={!security || pending !== null || (!required && !canRequire)}
           onCheckedChange={(next) => void setRequired(next)}
@@ -126,21 +133,35 @@ export function OrganizationSecurity() {
       <SettingsBody className="space-y-2 text-[13px]">
         <p>
           {!security
-            ? "Loading…"
+            ? tr("Loading…")
             : required
-              ? `Required. ${without.length === 0 ? "Every member has two-factor authentication." : `${without.length} ${without.length === 1 ? "member has" : "members have"} not turned it on and cannot open the organization.`}`
-              : "Not required."}
+              ? without.length === 0
+                ? tr("Required. Every member has two-factor authentication.")
+                : tr(
+                    {
+                      one: "Required. {count} member has not turned it on and cannot open the organization.",
+                      other:
+                        "Required. {count} members have not turned it on and cannot open the organization.",
+                    },
+                    { count: without.length },
+                  )
+              : tr("Not required.")}
         </p>
         {security && !required && !canRequire && (
           <p className="text-muted-foreground">
-            Turn on two-factor for your own account in{" "}
-            <Link
-              href={`/account?returnTo=${encodeURIComponent(location.pathname)}#two-factor`}
-              className="font-medium text-foreground underline-offset-4 hover:underline"
-            >
-              Account settings
-            </Link>{" "}
-            first, so you are not locked out.
+            {rich(
+              "Turn on two-factor for your own account in <link>Account settings</link> first, so you are not locked out.",
+              {
+                link: (text) => (
+                  <Link
+                    href={`/account?returnTo=${encodeURIComponent(location.pathname)}#two-factor`}
+                    className="font-medium text-foreground underline-offset-4 hover:underline"
+                  >
+                    {text}
+                  </Link>
+                ),
+              },
+            )}
           </p>
         )}
         <InlineError>{error}</InlineError>
@@ -151,10 +172,10 @@ export function OrganizationSecurity() {
         )}
       </SettingsBody>
       <div className="border-t border-border">
-        <SettingsSubheading>Members</SettingsSubheading>
+        <SettingsSubheading>{tr("Members")}</SettingsSubheading>
         <SettingsList
           isEmpty={!security || security.members.length === 0}
-          empty={security ? "No members" : "Loading…"}
+          empty={security ? tr("No members") : tr("Loading…")}
         >
           {security?.members.map((member) => (
             <div
@@ -168,10 +189,10 @@ export function OrganizationSecurity() {
                 </div>
               </div>
               {member.twoFactorEnabled ? (
-                <Badge tone="good">Two-factor on</Badge>
+                <Badge tone="good">{tr("Two-factor on")}</Badge>
               ) : (
                 <Badge tone={required ? "warning" : "neutral"}>
-                  Two-factor off
+                  {tr("Two-factor off")}
                 </Badge>
               )}
               {member.twoFactorEnabled &&
@@ -185,15 +206,15 @@ export function OrganizationSecurity() {
                       onClick={() => reset(member)}
                     >
                       {pending === member.userId
-                        ? "Resetting…"
-                        : "Confirm reset"}
+                        ? tr("Resetting…")
+                        : tr("Confirm reset")}
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       onClick={() => setConfirmReset(null)}
                     >
-                      Cancel
+                      {tr("Cancel")}
                     </Button>
                   </span>
                 ) : (
@@ -201,19 +222,22 @@ export function OrganizationSecurity() {
                     size="sm"
                     variant="ghost"
                     disabled={pending !== null}
-                    aria-label={`Reset two-factor authentication for ${member.name}`}
+                    aria-label={tr(
+                      "Reset two-factor authentication for {member}",
+                      { member: member.name },
+                    )}
                     onClick={() => setConfirmReset(member.userId)}
                   >
-                    Reset two-factor
+                    {tr("Reset two-factor")}
                   </Button>
                 ))}
             </div>
           ))}
         </SettingsList>
         <p className="border-t border-border px-5 py-3 text-xs leading-5 text-muted-foreground">
-          Confirm the person&apos;s identity outside Lictory before a reset.
-          Removes their authenticator and backup codes; password and passkeys
-          stay.
+          {tr(
+            "Confirm the person's identity outside Lictory before a reset. Removes their authenticator and backup codes; password and passkeys stay.",
+          )}
         </p>
       </div>
     </SettingsSection>

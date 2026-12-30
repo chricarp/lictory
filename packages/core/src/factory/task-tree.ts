@@ -37,9 +37,11 @@ import {
 } from "@lictory/core/factory/store";
 import {
   limitReached,
+  workLimitReached,
   treeTime,
   LEAST_SECONDS,
 } from "@lictory/core/factory/task-limits";
+import { tr } from "@lictory/core/i18n/text";
 
 const q = s.agentSession;
 const closed = ["completed", "failed", "canceled"] as const;
@@ -117,7 +119,9 @@ export async function checkRoom(
   if (lead.taskWait)
     throw new DomainError("conflict", "End your turn to wait for your tasks.");
   if (lead.taskDepth >= limits.depth)
-    throw limitReached(`${limits.depth} levels`);
+    throw limitReached(
+      `This task has reached its limit of ${limits.depth} levels. Finish with the work you have.`,
+    );
   await checkCapacity(tx, root, limits, true);
 }
 
@@ -148,7 +152,7 @@ export async function checkReopen(tx: Tx, session: SessionRow) {
     (await treeTime(tx, root.id, root.organizationId, root.taskLimits)).left <
     LEAST_SECONDS
   )
-    throw limitReached(`${root.taskLimits.workMinutes} minutes of work`);
+    throw workLimitReached(root.taskLimits.workMinutes);
 }
 
 async function checkCapacity(
@@ -168,11 +172,15 @@ async function checkCapacity(
       ),
     );
   if (creating && tree.length >= limits.total)
-    throw limitReached(`${limits.total} tasks`);
+    throw limitReached(
+      `This task has reached its limit of ${limits.total} tasks. Finish with the work you have.`,
+    );
   if (tree.filter((t) => !ended(t.status)).length >= limits.parallel)
     throw new DomainError(
       "conflict",
-      `There are already ${limits.parallel} open tasks. Wait for one to end.`,
+      tr("There are already {count} open tasks. Wait for one to end.", {
+        count: limits.parallel,
+      }),
       undefined,
       "task_limit",
     );
@@ -180,7 +188,7 @@ async function checkCapacity(
     (await treeTime(tx, root.id, root.organizationId, limits)).left <
     LEAST_SECONDS
   )
-    throw limitReached(`${limits.workMinutes} minutes of work`);
+    throw workLimitReached(limits.workMinutes);
 }
 
 const childrenOf = (lead: SessionRow) =>
@@ -287,12 +295,14 @@ async function reserveWake(
 ) {
   const limits = root.taskLimits!;
   if (root.taskWakes >= limits.wakes)
-    return limitReached(`${limits.wakes} wakes`);
+    return limitReached(
+      `This task has reached its limit of ${limits.wakes} wakes. Finish with the work you have.`,
+    );
   if (
     (await treeTime(tx, root.id, root.organizationId, limits)).left <
     LEAST_SECONDS
   )
-    return limitReached(`${limits.workMinutes} minutes of work`);
+    return workLimitReached(limits.workMinutes);
   await updateSession(tx, root, { taskWakes: root.taskWakes + 1 });
   return {
     ids,
@@ -343,10 +353,23 @@ export async function unfinishedTasks(
     (t) => t.status === "completed" && t.head && !merged.includes(t.head),
   );
   return [
-    open.length &&
-      `${open.length} open ${open.length === 1 ? "task" : "tasks"} (${open.map((t) => t.title).join(", ")}). Stop this session to cancel open tasks or review their results yourself.`,
+    open.length === 1
+      ? tr(
+          "1 open task ({title}). Stop this session to cancel open tasks or review their results yourself.",
+          { title: open[0]!.title },
+        )
+      : open.length &&
+        tr(
+          "{count} open tasks ({titles}). Stop this session to cancel open tasks or review their results yourself.",
+          {
+            count: open.length,
+            titles: open.map((t) => t.title).join(", "),
+          },
+        ),
     separate.length &&
-      `Not merged (${separate.map((t) => t.title).join(", ")}). Review the task branches before merging.`,
+      tr("Not merged ({titles}). Review the task branches before merging.", {
+        titles: separate.map((t) => t.title).join(", "),
+      }),
   ]
     .filter(Boolean)
     .join("\n");

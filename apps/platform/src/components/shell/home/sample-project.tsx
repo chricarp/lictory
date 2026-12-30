@@ -13,6 +13,7 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { factoryPaths } from "@lictory/platform/components/factory/paths";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Link, useRouter } from "@lictory/platform/lib/navigation";
+import { tr, msg, errorText } from "@lictory/core/i18n/text";
 
 function useAction() {
   const [pending, setPending] = useState(false);
@@ -23,7 +24,7 @@ function useAction() {
     } catch (error) {
       toast({
         type: "error",
-        title: error instanceof Error ? error.message : "Try again.",
+        title: errorText(error, tr("Try again.")),
       });
     } finally {
       setPending(false);
@@ -49,15 +50,15 @@ export function TrySample() {
         })
       }
     >
-      Try it on a sample project
+      {tr("Try it on a sample project")}
     </Button>
   );
 }
 
 const descriptions = [
-  "One agent fixes the walk planner’s estimate.",
-  "One agent builds it, another reviews it.",
-  "Two agents try different designs. You choose.",
+  msg("One agent fixes the walk planner’s estimate."),
+  msg("One agent builds it, another reviews it."),
+  msg("Two agents try different designs. You choose."),
 ];
 
 export function SampleProject({
@@ -147,6 +148,10 @@ export function SampleProject({
     models.flatMap((c) => c.models).find((m) => m.id === agent?.model)?.label ??
     agent?.model ??
     selected?.label;
+  const description = (number: number) => {
+    const text = descriptions[number - 1];
+    return text && tr(text);
+  };
   const complete =
     tasks.length === 3 &&
     tasks.every((i) => categoryOf(delivery, i) === "done");
@@ -156,31 +161,46 @@ export function SampleProject({
       variant={complete ? "primary" : "ghost"}
       render={<Link href={paths.settings(organization.slug, "code")} />}
     >
-      Connect your own code
+      {tr("Connect your own code")}
     </Button>
   );
   return (
     <section
-      aria-label="Daylight sample project"
+      aria-label={tr("Daylight sample project")}
       className="rounded-xl bg-card text-[13px] shadow-(--shadow-border)"
     >
       <div className="flex items-start gap-3 px-4 py-4">
         <Sun aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
         <div className="min-w-0 space-y-1">
-          <h2 className="font-semibold">Daylight · Sample project</h2>
+          <h2 className="font-semibold">{tr("Daylight · Sample project")}</h2>
           <p className="text-xs leading-5 text-muted-foreground">
             {complete ? (
-              "All three changes are part of Daylight."
+              tr("All three changes are part of Daylight.")
             ) : configured ? (
               <>
                 {!tasks.some(
                   (i) => i.number === 1 && categoryOf(delivery, i) === "done",
-                ) && "Merge the fix to unlock the other tasks."}{" "}
-                Runs use {model ?? "your plan"} on one machine at your usual
-                rates.
+                ) && tr("Merge the fix to unlock the other tasks.")}{" "}
+                {model
+                  ? tr("Runs use {model} on one machine at your usual rates.", {
+                      model,
+                    })
+                  : tr(
+                      "Runs use your plan on one machine at your usual rates.",
+                    )}
               </>
+            ) : needsMachine && needsModel ? (
+              tr(
+                "Connect a machine and a model to start. Nothing runs until you choose a task.",
+              )
+            ) : needsMachine ? (
+              tr(
+                "Connect a machine to start. Nothing runs until you choose a task.",
+              )
             ) : (
-              `Connect ${[needsMachine && "a machine", needsModel && "a model"].filter(Boolean).join(" and ")} to start. Nothing runs until you choose a task.`
+              tr(
+                "Connect a model to start. Nothing runs until you choose a task.",
+              )
             )}
           </p>
           {!configured && !complete && (
@@ -193,7 +213,7 @@ export function SampleProject({
                     <Link href={factoryPaths.addMachine(organization.slug)} />
                   }
                 >
-                  Connect a machine
+                  {tr("Connect a machine")}
                 </Button>
               )}
               {needsModel && (
@@ -204,7 +224,7 @@ export function SampleProject({
                     <Link href={paths.settings(organization.slug, "models")} />
                   }
                 >
-                  Connect a model
+                  {tr("Connect a model")}
                 </Button>
               )}
             </div>
@@ -233,7 +253,10 @@ export function SampleProject({
             <li key={item.id} className="flex items-center gap-3 px-4 py-3">
               <span className="grid size-5 shrink-0 place-items-center rounded-full bg-muted text-xs">
                 {done ? (
-                  <Check aria-label="Done" className="size-3.5 text-success" />
+                  <Check
+                    aria-label={tr("Done")}
+                    className="size-3.5 text-success"
+                  />
                 ) : (
                   item.number
                 )}
@@ -243,7 +266,7 @@ export function SampleProject({
                   {item.title}
                 </Link>
                 <p className="mt-0.5 text-xs leading-4 text-muted-foreground">
-                  {descriptions[item.number - 1]}
+                  {description(item.number)}
                 </p>
               </div>
               {session || done ? (
@@ -252,12 +275,16 @@ export function SampleProject({
                   variant={done ? "ghost" : "secondary"}
                   render={<Link href={href} />}
                 >
-                  {done ? "Merged" : session?.pullRequestId ? "Review" : "Open"}
+                  {done
+                    ? tr("Merged")
+                    : session?.pullRequestId
+                      ? tr("Review")
+                      : tr("Open")}
                 </Button>
               ) : (
                 <Button
                   size="sm"
-                  aria-label={"Start " + item.title}
+                  aria-label={tr("Start {title}", { title: item.title })}
                   disabled={pending || !configured || locked}
                   variant={locked ? "secondary" : "primary"}
                   onClick={() =>
@@ -275,7 +302,7 @@ export function SampleProject({
                     })
                   }
                 >
-                  Start
+                  {tr("Start")}
                 </Button>
               )}
             </li>
@@ -288,20 +315,20 @@ export function SampleProject({
           size="sm"
           variant="ghost"
           disabled={active || pending}
-          title={active ? "An agent is still working on it." : undefined}
+          title={active ? tr("An agent is still working on it.") : undefined}
           onClick={() => setRemoving(true)}
         >
-          Remove sample
+          {tr("Remove sample")}
         </Button>
       </div>
       {removing && (
         <Dialog
-          title="Remove the sample project?"
+          title={tr("Remove the sample project?")}
           onClose={() => setRemoving(false)}
           footer={
             <>
               <Button variant="ghost" onClick={() => setRemoving(false)}>
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 variant="danger"
@@ -315,14 +342,15 @@ export function SampleProject({
                   })
                 }
               >
-                Remove sample
+                {tr("Remove sample")}
               </Button>
             </>
           }
         >
           <p className="text-[13px] leading-5">
-            This deletes its code, its three tasks and their sessions. Usage and
-            audit records stay.
+            {tr(
+              "This deletes its code, its three tasks and their sessions. Usage and audit records stay.",
+            )}
           </p>
         </Dialog>
       )}

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allParts } from "@lictory/core/contracts/parts";
+import { tr } from "@lictory/core/i18n/text";
 import {
   CHORD_TIMEOUT_MS,
   canListHandleKey,
@@ -145,7 +146,7 @@ void test("shortcuts declare every shell, navigation and list binding in one pla
   assert.equal(ids.size, shortcuts.length);
   for (const s of shortcuts) {
     assert.ok(s.keys.length > 0);
-    assert.ok(s.label.length > 0);
+    assert.ok(tr(s.label).length > 0);
     assert.equal(typeof s.singleKey, "boolean");
   }
 });

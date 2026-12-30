@@ -26,7 +26,6 @@ import { Badge, SectionLabel } from "@lictory/ui/primitives";
 import { ItemScreenTitle } from "@lictory/platform/components/items/screen-title";
 import {
   PrStatusIcon,
-  plural,
   prStatusMeta,
 } from "@lictory/platform/components/review/flow-ui";
 import {
@@ -40,6 +39,7 @@ import {
   useBranchData,
   type BranchScreen,
 } from "@lictory/platform/components/review/branch/shared";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // ─── Entry point on the specification page ─────────────────────────────────
 export function BranchEntry({
@@ -61,11 +61,11 @@ export function BranchEntry({
     <div className="my-6 overflow-hidden rounded-lg border text-[13px]">
       <div className="flex flex-wrap items-center gap-2 bg-muted/20 px-3 py-2">
         <GitBranch className="size-4 text-muted-foreground" />
-        <span className="font-medium">Current specification</span>
+        <span className="font-medium">{tr("Current specification")}</span>
         {item.mainProtected && (
           <Badge>
             <LockKeyhole className="size-3" />
-            Protected
+            {tr("Protected")}
           </Badge>
         )}
         <Button
@@ -75,8 +75,8 @@ export function BranchEntry({
           onClick={() => onNavigate({ kind: "branches" })}
         >
           <GitPullRequest className="size-3.5" />
-          Proposed changes
-          {active.length ? ` (${active.length})` : ""}
+          {tr("Proposed changes")}
+          {active.length > 0 && ` (${active.length})`}
         </Button>
       </div>
       {(active.length > 0 || mine.length > 0) && (
@@ -91,7 +91,7 @@ export function BranchEntry({
                 <PrStatusIcon status={p.status} />
                 <span className="min-w-0 flex-1 truncate">{p.title}</span>
                 <span className="text-xs text-muted-foreground">
-                  {prStatusMeta[p.status].label}
+                  {prStatusMeta[p.status].label()}
                 </span>
                 <ChevronRight className="size-3.5 text-muted-foreground" />
               </button>
@@ -109,7 +109,7 @@ export function BranchEntry({
                   {b.name}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  Your change · continue editing
+                  {tr("Your change · continue editing")}
                 </span>
                 <ChevronRight className="size-3.5 text-muted-foreground" />
               </button>
@@ -138,7 +138,7 @@ export function BranchOverview({
   const nameProblem = name
     ? (branchNameProblem(finalName) ??
       (branches.some((b) => b.name === finalName)
-        ? "That name is already in use."
+        ? tr("That name is already in use.")
         : null))
     : null;
   const main = branches.find(isMain);
@@ -151,7 +151,7 @@ export function BranchOverview({
     lineName(branches.find((b) => b.id === id));
   return (
     <>
-      <ItemScreenTitle>Proposed changes</ItemScreenTitle>
+      <ItemScreenTitle>{tr("Proposed changes")}</ItemScreenTitle>
       <ErrorMessage message={error} />
       {!readOnly && (
         <form
@@ -174,20 +174,20 @@ export function BranchOverview({
           }}
         >
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <Plus className="size-4" /> Start a change
+            <Plus className="size-4" /> {tr("Start a change")}
           </h2>
           <div className="flex flex-wrap items-start gap-2">
             <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium">
-              Name of the change
+              {tr("Name of the change")}
               <Input
-                aria-label="Name of the change"
+                aria-label={tr("Name of the change")}
                 className={`${field} h-8`}
                 value={name}
                 onValueChange={(value) =>
                   setName(sanitizeBranchNameInput(value))
                 }
                 onBlur={() => setName((n) => finalizeBranchName(n))}
-                placeholder="e.g. clarify-timeout"
+                placeholder={tr("e.g. clarify-timeout")}
                 required
                 aria-invalid={nameProblem ? true : undefined}
                 aria-describedby={
@@ -208,15 +208,15 @@ export function BranchOverview({
               )}
             </label>
             <label className="flex w-44 min-w-0 flex-col gap-1 text-xs font-medium">
-              Start from
+              {tr("Start from")}
               <DropdownSelect
-                aria-label="Start from"
+                aria-label={tr("Start from")}
                 className="w-full"
                 value={from}
                 onValueChange={(value) => setFrom(value)}
               >
                 <DropdownSelectOption value="">
-                  Current specification
+                  {tr("Current specification")}
                 </DropdownSelectOption>
                 {branches
                   .filter((b) => !isMain(b))
@@ -232,16 +232,16 @@ export function BranchOverview({
               className="mt-5"
               disabled={pending || !name || !!nameProblem}
             >
-              Start change
+              {tr("Start change")}
             </Button>
           </div>
         </form>
       )}
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <SectionLabel>Reviews</SectionLabel>
+          <SectionLabel>{tr("Reviews")}</SectionLabel>
           <ToggleGroup<"active" | "merged">
-            aria-label="Review filter"
+            aria-label={tr("Review filter")}
             value={[filter]}
             onValueChange={([next]) => {
               if (next) setFilter(next);
@@ -251,8 +251,16 @@ export function BranchOverview({
           >
             {(
               [
-                ["active", "Open", prs.filter((p) => p.status !== "merged")],
-                ["merged", "Applied", prs.filter((p) => p.status === "merged")],
+                [
+                  "active",
+                  trc("feminine", "Open"),
+                  prs.filter((p) => p.status !== "merged"),
+                ],
+                [
+                  "merged",
+                  trc("feminine", "Applied"),
+                  prs.filter((p) => p.status === "merged"),
+                ],
               ] as const
             ).map(([id, label, list]) => (
               <Toggle
@@ -289,33 +297,35 @@ export function BranchOverview({
                   </span>
                 </span>
                 <Badge tone={p.status === "open" ? "good" : undefined}>
-                  {prStatusMeta[p.status].label}
+                  {prStatusMeta[p.status].label()}
                 </Badge>
               </button>
             ))
           ) : (
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">
               {filter === "merged"
-                ? "Nothing applied yet."
-                : "Nothing in review."}
+                ? tr("Nothing applied yet.")
+                : tr("Nothing in review.")}
             </p>
           )}
         </div>
       </section>
       <section className="space-y-2">
-        <SectionLabel>Changes</SectionLabel>
+        <SectionLabel>{tr("Changes")}</SectionLabel>
         <div className="divide-y rounded-lg border">
           <div className="flex items-center gap-2 px-4 py-3 text-sm">
             <GitBranch className="size-4" />
-            <b>Current specification</b>
+            <b>{tr("Current specification")}</b>
             {item.mainProtected && (
               <Badge>
                 <LockKeyhole className="size-3" />
-                Protected
+                {tr("Protected")}
               </Badge>
             )}
             <span className="ml-auto text-xs text-muted-foreground">
-              Revision {item.revisionNumber}
+              {tr("Revision {revisionNumber}", {
+                revisionNumber: item.revisionNumber,
+              })}
             </span>
           </div>
           {branches
@@ -336,21 +346,36 @@ export function BranchOverview({
                       {b.name}
                     </b>
                     <span className="text-xs text-muted-foreground">
-                      {memberName(b.authorId)} ·{" "}
-                      {ahead
-                        ? `${plural(ahead, "version")} not in the specification yet`
-                        : "no changes yet"}{" "}
-                      · {plural(b.collaboratorIds.length, "collaborator")}
+                      {[
+                        memberName(b.authorId),
+                        ahead
+                          ? tr(
+                              {
+                                one: "{count} version not in the specification yet",
+                                other:
+                                  "{count} versions not in the specification yet",
+                              },
+                              { count: ahead },
+                            )
+                          : tr("no changes yet"),
+                        tr(
+                          {
+                            one: "{count} collaborator",
+                            other: "{count} collaborators",
+                          },
+                          { count: b.collaboratorIds.length },
+                        ),
+                      ].join(" · ")}
                     </span>
                   </span>
                   {pr ? (
                     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                       <PrStatusIcon status={pr.status} className="size-3.5" />
-                      {prStatusMeta[pr.status].label}
+                      {prStatusMeta[pr.status].label()}
                     </span>
                   ) : ahead ? (
                     <span className="text-xs text-muted-foreground">
-                      Ready to send for review
+                      {tr("Ready to send for review")}
                     </span>
                   ) : null}
                 </button>
@@ -358,7 +383,7 @@ export function BranchOverview({
             })}
           {branches.length <= 1 && (
             <p className="px-4 py-3 text-sm text-muted-foreground">
-              No proposed changes yet.
+              {tr("No proposed changes yet.")}
             </p>
           )}
         </div>

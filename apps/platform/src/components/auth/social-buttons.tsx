@@ -12,6 +12,7 @@ import { Button } from "@lictory/ui/button";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { track } from "@lictory/core/lib/analytics/client";
 import { oauthErrorMessage } from "@lictory/core/lib/oauth-errors";
+import { tr } from "@lictory/core/i18n/text";
 
 export function SocialButtons({
   providers,
@@ -66,7 +67,9 @@ export function SocialButtons({
       // Network failures should leave both sign-in methods available to retry.
     }
     setFailure(
-      `We couldn't reach ${label(provider)}. Check your connection and try again.`,
+      tr("We couldn't reach {provider}. Check your connection and try again.", {
+        provider: label(provider),
+      }),
     );
     setPending(null);
   }
@@ -86,13 +89,15 @@ export function SocialButtons({
           >
             <ProviderIcon provider={provider} />
             {pending === provider
-              ? `Redirecting to ${label(provider)}…`
-              : `Continue with ${label(provider)}`}
+              ? tr("Redirecting to {provider}…", { provider: label(provider) })
+              : tr("Continue with {provider}", { provider: label(provider) })}
           </Button>
         ))}
       </div>
       <span role="status" className="sr-only">
-        {pending ? `Redirecting to ${label(pending)}…` : ""}
+        {pending
+          ? tr("Redirecting to {provider}…", { provider: label(pending) })
+          : ""}
       </span>
       {passwordForm && <AuthDivider />}
     </>
@@ -104,7 +109,7 @@ function AuthDivider() {
   return (
     <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
       <Separator decorative className={line} />
-      or
+      {tr("or")}
       <Separator decorative className={line} />
     </div>
   );

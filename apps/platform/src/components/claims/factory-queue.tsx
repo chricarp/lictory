@@ -53,6 +53,7 @@ import { ReleaseDialog } from "@lictory/platform/components/claims/item-panels";
 import { useFactory } from "@lictory/platform/components/factory/store";
 import { startableAgents } from "@lictory/platform/components/factory/start-session-defaults";
 import { waitsForRunner } from "@lictory/core/factory/entities";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 type Dispatch = {
   workItemId: string;
@@ -174,9 +175,11 @@ function Queue({ project }: { project: Project }) {
   const queuedLine = (claim: ClaimEntity) => {
     const queued = queuedOf(claim);
     if (!queued) return null;
-    return queued.noRunner
-      ? `Queued: no online machine can run ${agentById.get(claim.agentId)?.name ?? "its agent"}`
-      : "Queued for a machine";
+    if (!queued.noRunner) return tr("Queued for a machine");
+    const name = agentById.get(claim.agentId)?.name;
+    return name
+      ? tr("Queued: no online machine can run {name}", { name })
+      : tr("Queued: no online machine can run its agent");
   };
   // Work a person owns stays theirs: the dispatcher gives an assigned item
   // only to an implementer acting for its assignee.
@@ -187,7 +190,7 @@ function Queue({ project }: { project: Project }) {
     policy.level !== "assist" &&
     item.assigneeId &&
     !implementerOwners.has(item.assigneeId)
-      ? `Assigned to ${memberName(item.assigneeId)}`
+      ? tr("Assigned to {name}", { name: memberName(item.assigneeId) })
       : undefined;
   // Work people already do, apart from what is blocked: an item the
   // policy leaves to its assignee, or one a person's pull request covers.
@@ -216,7 +219,7 @@ function Queue({ project }: { project: Project }) {
       item,
       reason: [
         ...(item.assigneeId
-          ? [`Assigned to ${memberName(item.assigneeId)}.`]
+          ? [tr("Assigned to {name}.", { name: memberName(item.assigneeId) })]
           : []),
         ...linked,
         ...verdict.reasons.filter((r) => r.code !== "pull_request_linked"),
@@ -258,7 +261,7 @@ function Queue({ project }: { project: Project }) {
     0;
   const header = (
     <PageHeader
-      title="Agent queue"
+      title={tr("Agent queue")}
       icon={<ListChecks />}
       breadcrumbs={[
         {
@@ -266,15 +269,27 @@ function Queue({ project }: { project: Project }) {
           href: paths.project(organization.slug, project.key),
         },
       ]}
-      description={`${level.summary}${stored ? ` Set ${relativeTime(stored.updatedAt)} by ${memberName(stored.updatedById)}.` : ""}`}
+      description={[
+        tr(level.summary),
+        stored &&
+          tr("Set {time} by {name}.", {
+            time: relativeTime(stored.updatedAt),
+            name: memberName(stored.updatedById),
+          }),
+      ]
+        .filter(Boolean)
+        .join(" ")}
       meta={
         <>
           <StatusChip tone={policy.level === "assist" ? "neutral" : "info"}>
-            {level.label}
+            {tr(level.label)}
           </StatusChip>
           {policy.level !== "assist" && (
             <span className="tabular-nums">
-              {live} of {policy.maxConcurrentSessions} sessions
+              {tr("{live} of {total} sessions", {
+                live,
+                total: policy.maxConcurrentSessions,
+              })}
             </span>
           )}
         </>
@@ -284,10 +299,10 @@ function Queue({ project }: { project: Project }) {
           variant="ghost"
           size="sm"
           render={<Link href={settings} />}
-          aria-label="Autonomy settings"
+          aria-label={tr("Autonomy settings")}
         >
           <Settings2 className="size-3.5" />
-          <span className="max-sm:hidden">Autonomy settings</span>
+          <span className="max-sm:hidden">{tr("Autonomy settings")}</span>
         </Button>
       }
     />
@@ -296,7 +311,7 @@ function Queue({ project }: { project: Project }) {
     return (
       <div className="flex h-full flex-col">
         {header}
-        <LoadingState label="Opening the factory queue" />
+        <LoadingState label={tr("Opening the factory queue")} />
       </div>
     );
   if (nothing)
@@ -309,21 +324,23 @@ function Queue({ project }: { project: Project }) {
               headingLevel={2}
               illustration="planning"
               icon={Bot}
-              title="Agents work here when asked"
+              title={tr("Agents work here when asked")}
               action={
                 <Button variant="secondary" render={<Link href={settings} />}>
-                  Autonomy settings
+                  {tr("Autonomy settings")}
                 </Button>
               }
             >
-              Build dispatches ready work to agents; Autopilot also merges it.
+              {tr(
+                "Build dispatches ready work to agents; Autopilot also merges it.",
+              )}
             </MissingState>
           ) : (
             <MissingState
               headingLevel={2}
               illustration="planning"
               icon={Bot}
-              title="Nothing to dispatch yet"
+              title={tr("Nothing to dispatch yet")}
               action={
                 <Button
                   variant="secondary"
@@ -337,13 +354,15 @@ function Queue({ project }: { project: Project }) {
                     />
                   }
                 >
-                  {organization.parts.work ? "Open the backlog" : "Open tasks"}
+                  {organization.parts.work
+                    ? tr("Open the backlog")
+                    : tr("Open tasks")}
                 </Button>
               }
             >
               {organization.parts.work
-                ? "Ready work with accepted scope appears here."
-                : "Tasks ready for agents appear here."}
+                ? tr("Ready work with accepted scope appears here.")
+                : tr("Tasks ready for agents appear here.")}
             </MissingState>
           )}
         </div>
@@ -358,7 +377,7 @@ function Queue({ project }: { project: Project }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6">
           <Group
-            title="Waiting on people"
+            title={tr("Waiting on people")}
             icon={<MessageCircleQuestion />}
             count={groups.waiting.length + groups.agreement.length}
           >
@@ -394,8 +413,24 @@ function Queue({ project }: { project: Project }) {
                   title={item.title}
                   meta={
                     claim.state === "waiting" || claim.waitingThreadIds.length
-                      ? `${claim.agentName} asked ${claim.waitingThreadIds.length === 1 ? "a question" : `${claim.waitingThreadIds.length} questions`} about the specification`
-                      : `${claim.agentName} waits on ${firstName(memberName(claim.ownerId))}'s answer since ${relativeTime(claim.sessionWaitingSince ?? claim.claimedAt)}`
+                      ? tr(
+                          {
+                            one: "{agent} asked a question about the specification",
+                            other:
+                              "{agent} asked {count} questions about the specification",
+                          },
+                          {
+                            agent: claim.agentName,
+                            count: claim.waitingThreadIds.length,
+                          },
+                        )
+                      : tr("{agent} waits on {name}'s answer since {time}", {
+                          agent: claim.agentName,
+                          name: firstName(memberName(claim.ownerId)),
+                          time: relativeTime(
+                            claim.sessionWaitingSince ?? claim.claimedAt,
+                          ),
+                        })
                   }
                   chips={
                     <ClaimBadge claim={claim} assigneeId={item.assigneeId} />
@@ -414,7 +449,7 @@ function Queue({ project }: { project: Project }) {
                           />
                         }
                       >
-                        Open session
+                        {tr("Open session")}
                       </Button>
                     )
                   }
@@ -429,11 +464,17 @@ function Queue({ project }: { project: Project }) {
                 identifier={key(item)}
                 title={item.title}
                 meta={reasonText(verdict.reasons[0]?.message)}
-                chips={<StatusChip tone="attention">Accept scope</StatusChip>}
+                chips={
+                  <StatusChip tone="attention">{tr("Accept scope")}</StatusChip>
+                }
               />
             ))}
           </Group>
-          <Group title="Claimed" icon={<Bot />} count={groups.claimed.length}>
+          <Group
+            title={tr("Claimed")}
+            icon={<Bot />}
+            count={groups.claimed.length}
+          >
             {groups.claimed.map(({ item, claim }) => {
               // Every follow-up round is used: a person retries or pushes.
               const backoff = dispatch.get(item.id);
@@ -458,10 +499,14 @@ function Queue({ project }: { project: Project }) {
                       <span className="min-w-0 truncate">
                         {queuedLine(claim) ??
                           (claim.lastProgress
-                            ? `${claim.lastProgress} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
+                            ? `${trServer(claim.lastProgress)} · ${relativeTime(claim.lastProgressAt ?? claim.claimedAt)}`
                             : claim.state === "active"
-                              ? `Lease ends in ${leaseLeftLabel(claim)}`
-                              : `Claimed ${relativeTime(claim.claimedAt)}`)}
+                              ? tr("Lease ends in {time}", {
+                                  time: leaseLeftLabel(claim),
+                                })
+                              : tr("Claimed {time}", {
+                                  time: relativeTime(claim.claimedAt),
+                                }))}
                       </span>
                     </>
                   }
@@ -469,7 +514,7 @@ function Queue({ project }: { project: Project }) {
                     <>
                       {held && (
                         <StatusChip tone="attention">
-                          Follow-ups held
+                          {tr("Follow-ups held")}
                         </StatusChip>
                       )}
                       <ClaimBadge
@@ -488,7 +533,7 @@ function Queue({ project }: { project: Project }) {
                             variant="ghost"
                             onClick={() => void retry(item.id)}
                           >
-                            Retry
+                            {tr("Retry")}
                           </Button>
                         )}
                         {canRelease && (
@@ -497,7 +542,7 @@ function Queue({ project }: { project: Project }) {
                             variant="ghost"
                             onClick={() => setReleasing(claim)}
                           >
-                            Release claim…
+                            {tr("Release claim…")}
                           </Button>
                         )}
                       </>
@@ -508,7 +553,7 @@ function Queue({ project }: { project: Project }) {
             })}
           </Group>
           <Group
-            title="Claimable now"
+            title={tr("Claimable now")}
             icon={<CircleCheck />}
             count={claimableNow.length}
           >
@@ -524,16 +569,29 @@ function Queue({ project }: { project: Project }) {
                   meta={
                     held &&
                     reasonText(
-                      `${held.lastError} (${held.failures} failed ${held.failures === 1 ? "start" : "starts"})`,
+                      tr(
+                        {
+                          one: "{reason} ({count} failed start)",
+                          other: "{reason} ({count} failed starts)",
+                        },
+                        {
+                          reason: trServer(held.lastError),
+                          count: held.failures,
+                        },
+                      ),
                     )
                   }
                   chips={
                     held &&
                     (held.held ? (
-                      <StatusChip tone="attention">Dispatch held</StatusChip>
+                      <StatusChip tone="attention">
+                        {tr("Dispatch held")}
+                      </StatusChip>
                     ) : (
                       <StatusChip>
-                        Retrying {relativeTime(held.nextAttemptAt)}
+                        {tr("Retrying {time}", {
+                          time: relativeTime(held.nextAttemptAt),
+                        })}
                       </StatusChip>
                     ))
                   }
@@ -546,7 +604,7 @@ function Queue({ project }: { project: Project }) {
                             variant="ghost"
                             onClick={() => void retry(item.id)}
                           >
-                            Retry
+                            {tr("Retry")}
                           </Button>
                         )}
                         {canStartAgent && (
@@ -555,7 +613,7 @@ function Queue({ project }: { project: Project }) {
                             variant="ghost"
                             onClick={() => openStartSession(item.id)}
                           >
-                            Start agent
+                            {tr("Start agent")}
                           </Button>
                         )}
                       </>
@@ -566,10 +624,12 @@ function Queue({ project }: { project: Project }) {
             })}
           </Group>
           <Group
-            title="Left to people"
+            title={tr("Left to people")}
             icon={<UsersRound />}
             count={peopleOwn.length}
-            note="A person can still start an agent on any of these from the item."
+            note={tr(
+              "A person can still start an agent on any of these from the item.",
+            )}
           >
             {peopleOwn.map(({ item, reason }) => (
               <ListRow
@@ -583,7 +643,7 @@ function Queue({ project }: { project: Project }) {
             ))}
           </Group>
           <Group
-            title="Blocked"
+            title={tr("Blocked")}
             icon={<OctagonPause />}
             count={blockedNow.length}
           >
@@ -637,7 +697,7 @@ function Group({
       {rows.length > shown.length && (
         <li className="px-3.5 py-2">
           <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
-            Show all {rows.length}
+            {tr("Show all {count}", { count: rows.length })}
           </Button>
         </li>
       )}

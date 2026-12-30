@@ -1,9 +1,10 @@
 import { Text } from "@react-email/components";
 import {
-  AuthEmailLayout,
+  authEmailLayout,
   emailParagraph,
   type EmailBrand,
 } from "@lictory/core/emails/components/auth-email-layout";
+import { intlLocale, tr } from "@lictory/core/i18n/text";
 
 export type InvitationEmailMessage = {
   to: string;
@@ -15,32 +16,58 @@ export type InvitationEmailMessage = {
   brand?: EmailBrand;
 };
 
+// Written in the active language: call it inside `inLocale`.
 export function createInvitationEmail(message: InvitationEmailMessage) {
   const { inviterName, organizationName, existingUser, actionUrl } = message;
-  const introduction = `${inviterName} invited you to join ${organizationName} on Lictory.`;
+  const introduction = tr(
+    "{inviterName} invited you to join {organizationName} on Lictory.",
+    { inviterName, organizationName },
+  );
   const instructions = existingUser
-    ? `Sign in with ${message.to} to accept.`
-    : `Create a Lictory account with ${message.to}, verify your email, then accept.`;
-  const expiry = `This invitation expires on ${message.expiresAt.toUTCString()}.`;
+    ? tr("Sign in with {email} to accept.", { email: message.to })
+    : tr(
+        "Create a Lictory account with {email}, verify your email, then accept.",
+        { email: message.to },
+      );
+  const expiry = tr("This invitation expires on {time}.", {
+    time: message.expiresAt.toLocaleString(intlLocale(), {
+      dateStyle: "long",
+      timeStyle: "long",
+      timeZone: "UTC",
+    }),
+  });
   const actionLabel = existingUser
-    ? "Review invitation"
-    : "Create account and join";
+    ? tr("Review invitation")
+    : tr("Create account and join");
+  const unexpected = tr(
+    "If you were not expecting this invitation, ignore it.",
+  );
   return {
-    subject: `${inviterName} invited you to ${organizationName} on Lictory`,
-    text: `${introduction}\n\n${instructions}\n\n${expiry}\n\n${actionLabel}: ${actionUrl}\n\nIf you were not expecting this invitation, ignore it.`,
-    react: (
-      <AuthEmailLayout
-        preview={introduction}
-        heading={`Join ${organizationName}`}
-        actionLabel={actionLabel}
-        actionUrl={actionUrl}
-        brand={message.brand}
-        footerText="If you were not expecting this invitation, ignore it."
-      >
-        <Text style={emailParagraph}>{introduction}</Text>
-        <Text style={emailParagraph}>{instructions}</Text>
-        <Text style={emailParagraph}>{expiry}</Text>
-      </AuthEmailLayout>
-    ),
+    subject: tr("{inviterName} invited you to {organizationName} on Lictory", {
+      inviterName,
+      organizationName,
+    }),
+    text: [
+      introduction,
+      instructions,
+      expiry,
+      `${actionLabel}: ${actionUrl}`,
+      unexpected,
+    ].join("\n\n"),
+    react: authEmailLayout({
+      preview: introduction,
+      heading: tr("Join {organizationName}", { organizationName }),
+      actionLabel,
+      actionUrl,
+      brand: message.brand,
+      footerText: unexpected,
+      children: (
+        <>
+          <Text style={emailParagraph}>{introduction}</Text>
+          <Text style={emailParagraph}>{instructions}</Text>
+          <Text style={emailParagraph}>{expiry}</Text>
+        </>
+      ),
+    }),
   };
 }

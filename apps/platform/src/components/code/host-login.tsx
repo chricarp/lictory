@@ -6,6 +6,8 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { Actor } from "@lictory/platform/components/identity/actor";
 import { useCodeHosts } from "@lictory/platform/components/code/store";
 import { providerLabels } from "@lictory/platform/components/code/parts";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Provider = CodePullRequestEntity["provider"];
 
@@ -41,17 +43,20 @@ export function HostLogin({
   return (
     <span
       className="inline-flex min-w-0 items-center gap-1.5"
-      title={`${login ?? "Unknown"} on ${providerLabels[provider]}, not linked to a member`}
+      title={tr("{login} on {host}, not linked to a member", {
+        login: login ?? tr("Unknown"),
+        host: providerLabels[provider],
+      })}
     >
       <Actor
         person={{
           id: `login:${login ?? "unknown"}`,
-          name: login ?? "Unknown",
+          name: login ?? tr("Unknown"),
         }}
         size={size}
       />
       <span className="text-xs text-muted-foreground">
-        ({providerLabels[provider]} login)
+        {tr("({host} login)", { host: providerLabels[provider] })}
       </span>
     </span>
   );
@@ -74,15 +79,26 @@ export function UnlinkedLogins({
   const host = providerLabels[provider];
   return (
     <p className="text-xs text-muted-foreground">
-      {unlinked.join(", ")}: {host} {unlinked.length === 1 ? "login" : "logins"}{" "}
-      not linked to a member. Each person links their own under{" "}
-      <Link
-        href={paths.settings(organization.slug, "code")}
-        className="underline underline-offset-2 hover:text-foreground"
-      >
-        Organization settings → Code hosts
-      </Link>
-      .
+      {rich(
+        {
+          one: "{logins}: {host} login not linked to a member. Each person links their own under <link>Organization settings → Code hosts</link>.",
+          other:
+            "{logins}: {host} logins not linked to a member. Each person links their own under <link>Organization settings → Code hosts</link>.",
+        },
+        {
+          logins: unlinked.join(", "),
+          host,
+          count: unlinked.length,
+          link: (text) => (
+            <Link
+              href={paths.settings(organization.slug, "code")}
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              {text}
+            </Link>
+          ),
+        },
+      )}
     </p>
   );
 }

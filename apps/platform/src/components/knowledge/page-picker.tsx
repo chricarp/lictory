@@ -6,6 +6,7 @@ import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
 import type { Space, SpacePage } from "@lictory/platform/data/spaces";
+import { tr } from "@lictory/core/i18n/text";
 
 const SHOWN = 60;
 
@@ -70,19 +71,19 @@ export function PagePicker({
   return (
     <Picker
       title={title}
-      placeholder="Search pages"
+      placeholder={tr("Search pages")}
       emptyText={
         all.length
-          ? "No matching pages"
+          ? tr("No matching pages")
           : editable
-            ? "No pages you can edit"
-            : "No pages"
+            ? tr("No pages you can edit")
+            : tr("No pages")
       }
       multiple={keepOpen}
       onQueryChange={setQuery}
       options={shown.map(({ page, space }) => ({
         value: page.id,
-        label: page.title || "Untitled",
+        label: page.title || tr("Untitled"),
         hint: first?.get(page.id) ?? space.name,
         icon: <FileText className="size-3.5" aria-hidden />,
       }))}

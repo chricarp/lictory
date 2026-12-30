@@ -23,6 +23,7 @@ import {
   type Network,
   type Target,
 } from "@lictory/core/gateway/upstream";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // Where each provider answers each protocol, and how it takes its key.
 // Requests go out as the coding tool wrote them, so only endpoints that speak
@@ -154,14 +155,16 @@ export function secretProblem(
     /[^\x20-\x7e\s]/.test(secret) ||
     (provider !== "vertex" && /\s/.test(secret))
   )
-    return "This credential has characters a key never has. Copy it again.";
+    return tr("This credential has characters a key never has. Copy it again.");
   if (provider !== "vertex") return null;
   try {
     const { private_key } = serviceAccount.parse(JSON.parse(secret));
     createSign("RSA-SHA256").update("").sign(private_key);
     return null;
   } catch {
-    return "Paste the whole JSON key file of a Google Cloud service account.";
+    return tr(
+      "Paste the whole JSON key file of a Google Cloud service account.",
+    );
   }
 }
 function googleToken(secret: string): Promise<string> {
@@ -211,7 +214,7 @@ async function signIn(secret: string): Promise<string> {
     .safeParse(parse(await readSmall(response, 64_000)));
   if (!parsed.success)
     throw new UpstreamError(
-      "Google refused the service account key. Add a new one.",
+      tr("Google refused the service account key. Add a new one."),
       false,
     );
   return parsed.data.access_token;
@@ -268,8 +271,9 @@ export function redactStream(
 }
 
 /** What a server that answers, but not as a model server, needs. */
-export const NOT_COMPATIBLE =
-  "It answered, but not as an OpenAI or Anthropic API. Check the address. It often ends in /v1.";
+export const NOT_COMPATIBLE = msg(
+  "It answered, but not as an OpenAI or Anthropic API. Check the address. It often ends in /v1.",
+);
 
 /**
  * A provider's answer in a sentence for an administrator. Its own words are read, never shown: they can
@@ -284,24 +288,39 @@ export function refusal(
   const text = body.toString("utf8");
   if (status === 401)
     return secret
-      ? "The key was refused. Enter another one."
-      : "It asks for a key. Enter one.";
+      ? tr("The key was refused. Enter another one.")
+      : tr("It asks for a key. Enter one.");
   if (emptyAccount({ status, body: text }, provider))
-    return "Its account has no credit left. Add credit there and try again.";
+    return tr(
+      "Its account has no credit left. Add credit there and try again.",
+    );
   if (status === 403)
-    return "The key was refused for this. Check what it may use, or enter another one.";
+    return tr(
+      "The key was refused for this. Check what it may use, or enter another one.",
+    );
   if (status === 429)
-    return "It limits how much it is used. Try again in a few minutes.";
+    return tr("It limits how much it is used. Try again in a few minutes.");
   if (status >= 500)
-    return `It failed with an error of its own (${status}). Try again later, or check the server's log.`;
+    return tr(
+      "It failed with an error of its own ({status}). Try again later, or check the server's log.",
+      { status },
+    );
   if (status >= 300 && status < 400)
-    return `It points to another address (${status}). Enter the final address.`;
+    return tr(
+      "It points to another address ({status}). Enter the final address.",
+      { status },
+    );
   if (model && /model/i.test(text) && (status === 404 || lacksModel.test(text)))
-    return `It has no model named ${model}. Check the model's name.`;
-  if (status === 404 || status === 405) return NOT_COMPATIBLE;
+    return tr("It has no model named {model}. Check the model's name.", {
+      model,
+    });
+  if (status === 404 || status === 405) return tr(NOT_COMPATIBLE);
   return model
-    ? `It refused a test request to ${model} (${status}). Check that this is a chat model.`
-    : `It refused the request (${status}). Check the address.`;
+    ? tr(
+        "It refused a test request to {model} ({status}). Check that this is a chat model.",
+        { model, status },
+      )
+    : tr("It refused the request ({status}). Check the address.", { status });
 }
 const lacksModel =
   /model_not_found|model\b[^{}]{0,200}\b(?:not found|not exist|no such|unknown|invalid)|(?:unknown|invalid|no such) model/i;
@@ -349,7 +368,7 @@ export async function listModels(
   if (status !== 200)
     throw new UpstreamError(refusal(status, body, endpoint), true);
   const parsed = listed.safeParse(parse(body));
-  if (!parsed.success) throw new UpstreamError(NOT_COMPATIBLE, true);
+  if (!parsed.success) throw new UpstreamError(tr(NOT_COMPATIBLE), true);
   return parsed.data.data.map((m) => {
     const [input, output] = [
       dollarsPerToken(m.pricing?.prompt),
@@ -474,20 +493,27 @@ export function hostProblem(
   if (!baseUrl)
     return facts.baseUrl
       ? null
-      : `Enter its address, such as ${facts.baseUrlHint}.`;
+      : tr("Enter its address, such as {example}.", {
+          example: facts.baseUrlHint ?? "",
+        });
   const { protocol, hostname } = new URL(baseUrl);
   if (provider === "self-hosted") return null;
   if (
     protocol !== "https:" &&
     !["127.0.0.1", "localhost", "[::1]"].includes(hostname)
   )
-    return `${facts.label} needs an https address, because its key travels with every call.`;
+    return tr(
+      "{provider} needs an https address, because its key travels with every call.",
+      { provider: facts.label },
+    );
   // A Google token opens the whole cloud project, so it goes nowhere else.
   if (
     provider === "vertex" &&
     !/(^|\.)googleapis\.com$/.test(hostname) &&
     hostname !== "127.0.0.1"
   )
-    return `Use Vertex's own address, such as ${facts.baseUrlHint}.`;
+    return tr("Use Vertex's own address, such as {example}.", {
+      example: facts.baseUrlHint ?? "",
+    });
   return null;
 }

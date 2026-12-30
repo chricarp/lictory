@@ -34,17 +34,19 @@ import {
   RequestReview,
   useMyReview,
 } from "@lictory/platform/components/review/review-panel";
+import { msg, tr, trc, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
-const labels: Record<LifecycleStage, string> = {
-  proposal: "Shape the proposal",
-  refinement: "Agree on what to build",
-  review: "Review the current specification",
-  ready: "Ready for delivery",
-  committed: "Accepted for delivery",
+const labels: Record<LifecycleStage, Message> = {
+  proposal: msg("Shape the proposal"),
+  refinement: msg("Agree on what to build"),
+  review: msg("Review the current specification"),
+  ready: msg("Ready for delivery"),
+  committed: msg("Accepted for delivery"),
   // Not "In progress": that is a delivery status name in most workflows.
-  underway: "Delivery underway",
-  completed: "Delivered",
-  canceled: "Canceled",
+  underway: msg("Delivery underway"),
+  completed: msg("Delivered"),
+  canceled: msg("Canceled"),
 };
 
 // The item stays the same artifact as its purpose changes. Keep the next step
@@ -106,8 +108,11 @@ export function ItemWorkflow({
   // where an item stands. An amendment is refined while delivery continues,
   // so its stage is the current revision's refinement state.
   const steps = type.hasSpecification
-    ? [...refinementOrder.map((s) => refinementMeta[s].label), "Delivery"]
-    : ["Create", "Delivery"];
+    ? [
+        ...refinementOrder.map((s) => tr(refinementMeta[s].label)),
+        tr("Delivery"),
+      ]
+    : [trc("stage", "Create"), tr("Delivery")];
   // A task without a specification is created, then delivered.
   const step =
     !type.hasSpecification || (delivering && !amendment)
@@ -121,15 +126,18 @@ export function ItemWorkflow({
   const container = isTopLevel(type);
   const label =
     type.hasSpecification || delivering
-      ? labels[stage]
-      : "Ready to plan the work";
+      ? tr(labels[stage])
+      : tr("Ready to plan the work");
   const agreed = item.committedRevisionNumber;
   const description = amendment
-    ? `Delivery continues with revision ${agreed ?? "—"} until this change is accepted.`
+    ? tr(
+        "Delivery continues with revision {number} until this change is accepted.",
+        { number: agreed ?? "—" },
+      )
     : !type.hasSpecification
       ? null
       : stage === "ready"
-        ? "Delivery starts when a person accepts it."
+        ? tr("Delivery starts when a person accepts it.")
         : stage === "refinement" || stage === "review"
           ? nextRefinementAction(item)
           : null;
@@ -148,7 +156,7 @@ export function ItemWorkflow({
       align="start"
       trigger={(props) => (
         <Button {...props} size="sm">
-          Request reviews
+          {tr("Request reviews")}
         </Button>
       )}
     />
@@ -158,7 +166,10 @@ export function ItemWorkflow({
   const action = mine.review ? (
     <div className="flex flex-wrap gap-1.5">
       <Button size="sm" onClick={() => mine.decide("approve")}>
-        <Check className="size-3.5" /> Approve revision {current?.number}
+        <Check className="size-3.5" />{" "}
+        {rich("Approve revision {currentNumber}", {
+          currentNumber: current?.number,
+        })}
       </Button>
       {mine.review.status !== "changes_requested" && (
         <Button
@@ -166,7 +177,7 @@ export function ItemWorkflow({
           variant="secondary"
           onClick={() => mine.decide("changes_requested")}
         >
-          Request changes
+          {tr("Request changes")}
         </Button>
       )}
     </div>
@@ -176,36 +187,36 @@ export function ItemWorkflow({
       <Button
         size="sm"
         variant="secondary"
-        title="Optional: explore with the team before review"
+        title={tr("Optional: explore with the team before review")}
         onClick={onStartRefinement}
       >
-        <FilePenLine className="size-3.5" /> Start refinement
+        <FilePenLine className="size-3.5" /> {tr("Start refinement")}
       </Button>
     </div>
   ) : type.hasSpecification &&
     ((!delivering && stage !== "ready") || amendment) ? (
     requestReviews || (
       <Button variant="secondary" size="sm" onClick={onReview}>
-        Review & checks
+        {tr("Review & checks")}
       </Button>
     )
   ) : stage === "canceled" ? null : container &&
     (stage === "ready" || delivering) ? (
     <Button variant="ghost" size="sm" onClick={onBreakdown}>
-      <ListTree className="size-3.5" /> View breakdown
+      <ListTree className="size-3.5" /> {tr("View breakdown")}
     </Button>
   ) : stage === "ready" ? null : (
     <Link
       href={destination}
       className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary focus-ring outline-none hover:bg-primary/5 max-sm:-ml-2.5"
     >
-      {delivering ? "Open board" : "Open backlog"}
+      {delivering ? tr("Open board") : tr("Open backlog")}
       <ArrowRight className="size-3.5" />
     </Link>
   );
   const stages = (
     <ol
-      aria-label="Workflow stages"
+      aria-label={tr("Workflow stages")}
       className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground max-sm:hidden"
     >
       {steps.map((name, index) => {
@@ -264,27 +275,48 @@ export function ItemWorkflow({
     refinement &&
     refinement !== "ready"
       ? stage === "proposal" && empty && noReviewYet
-        ? "Describe the intent and expected behavior, then request reviews."
+        ? tr("Describe the intent and expected behavior, then request reviews.")
         : // Two buttons for one draft: say what the quieter one is for.
           stage === "proposal" && noReviewYet && !readOnly && onStartRefinement
-          ? "Request reviews when the intent is clear, or start refinement to explore it first."
+          ? tr(
+              "Request reviews when the intent is clear, or start refinement to explore it first.",
+            )
           : nextRefinementAction(item)
       : null;
   // One dominant statement, then the evidence behind it. An amendment names
   // both revisions in one sentence: the one under refinement and the one
   // delivery still uses.
   const statement = mine.review
-    ? `Your ${mine.review.responsibility} review is requested`
+    ? tr("Your {responsibility} review is requested", {
+        responsibility: mine.review.responsibility,
+      })
     : amendment && current
-      ? `Revision ${current.number} is ${refinement ? refinementMeta[refinement].label.toLowerCase() : "in refinement"}`
+      ? {
+          draft: tr("Revision {number} is draft", { number: current.number }),
+          refinement: tr("Revision {number} is in refinement", {
+            number: current.number,
+          }),
+          in_review: tr("Revision {number} is in review", {
+            number: current.number,
+          }),
+          ready: tr("Revision {number} is ready", { number: current.number }),
+        }[refinement ?? "refinement"]
       : label;
   // When a NEXT line names the step, the general guidance would repeat it.
   const subline = mine.review
     ? mine.staleRevision && current
-      ? `You approved revision ${mine.staleRevision.number}. Revision ${current.number} needs your review again.`
+      ? tr(
+          "You approved revision {number}. Revision {current} needs your review again.",
+          { number: mine.staleRevision.number, current: current.number },
+        )
       : null
     : amendment && agreed != null
-      ? `Delivery continues with revision ${agreed}${status ? ` · ${status.name}` : ""}.`
+      ? status
+        ? tr("Delivery continues with revision {number} · {status}.", {
+            number: agreed,
+            status: status.name,
+          })
+        : tr("Delivery continues with revision {number}.", { number: agreed })
       : next
         ? null
         : description;
@@ -339,7 +371,7 @@ export function ItemWorkflow({
         <li>
           <Opens
             to={onOpen && (() => onOpen("readiness"))}
-            hint="Show the readiness checks"
+            hint={tr("Show the readiness checks")}
           >
             <Pill
               tone={
@@ -348,7 +380,10 @@ export function ItemWorkflow({
                   : "neutral"
               }
             >
-              {item.readinessPassed}/{item.readinessTotal} checks
+              {tr("{passed}/{total} checks", {
+                passed: item.readinessPassed,
+                total: item.readinessTotal,
+              })}
             </Pill>
           </Opens>
         </li>
@@ -357,7 +392,7 @@ export function ItemWorkflow({
         <li>
           <Opens
             to={onOpen && (() => onOpen("review"))}
-            hint="Show the reviews"
+            hint={tr("Show the reviews")}
           >
             <Pill
               tone={
@@ -368,8 +403,16 @@ export function ItemWorkflow({
                     : "neutral"
               }
             >
-              {approvedReviews}/{requested.length} approved
-              {outdated.length > 0 && ` · ${outdated.length} outdated`}
+              {[
+                tr("{approved}/{total} approved", {
+                  approved: approvedReviews,
+                  total: requested.length,
+                }),
+                outdated.length > 0 &&
+                  tr("{count} outdated", { count: outdated.length }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Pill>
           </Opens>
         </li>
@@ -383,12 +426,24 @@ export function ItemWorkflow({
               className="rounded-full focus-ring outline-none"
             >
               <Pill tone="info">
-                {inReview} {inReview === 1 ? "change" : "changes"} in review
+                {tr(
+                  {
+                    one: "{count} change in review",
+                    other: "{count} changes in review",
+                  },
+                  { count: inReview },
+                )}
               </Pill>
             </button>
           ) : (
             <Pill tone="info">
-              {inReview} {inReview === 1 ? "change" : "changes"} in review
+              {tr(
+                {
+                  one: "{count} change in review",
+                  other: "{count} changes in review",
+                },
+                { count: inReview },
+              )}
             </Pill>
           )}
         </li>
@@ -397,11 +452,16 @@ export function ItemWorkflow({
         <li>
           <Opens
             to={onOpen && (() => onOpen("discussions"))}
-            hint="Show the discussions"
+            hint={tr("Show the discussions")}
           >
             <Pill tone="danger">
-              {item.blockingThreads} blocking discussion
-              {item.blockingThreads === 1 ? "" : "s"}
+              {tr(
+                {
+                  one: "{count} blocking discussion",
+                  other: "{count} blocking discussions",
+                },
+                { count: item.blockingThreads },
+              )}
             </Pill>
           </Opens>
         </li>
@@ -430,27 +490,41 @@ export function ItemWorkflow({
               its parent's specification: an empty revision 1 is not the
               agreement. */}
         {!type.hasSpecification && parent && empty
-          ? `Part of ${identifier(project, parent.number)}’s accepted scope`
+          ? tr("Part of {key}’s accepted scope", {
+              key: identifier(project, parent.number),
+            })
           : item.deliveredRevisionNumber == null
-            ? `Accepted revision ${item.committedRevisionNumber}`
+            ? tr("Accepted revision {number}", {
+                number: item.committedRevisionNumber,
+              })
             : item.deliveredRevisionNumber === item.committedRevisionNumber
-              ? `Delivered revision ${item.deliveredRevisionNumber}`
-              : `Accepted revision ${item.committedRevisionNumber} · Delivered revision ${item.deliveredRevisionNumber}`}
+              ? tr("Delivered revision {number}", {
+                  number: item.deliveredRevisionNumber,
+                })
+              : tr(
+                  "Accepted revision {accepted} · Delivered revision {delivered}",
+                  {
+                    accepted: item.committedRevisionNumber,
+                    delivered: item.deliveredRevisionNumber,
+                  },
+                )}
       </li>
     </>
   );
   const evidence = (
     <dl className="grid gap-1.5 text-[11.5px] sm:gap-2">
-      {specEvidence && <EvidenceRow label="Spec">{specEvidence}</EvidenceRow>}
+      {specEvidence && (
+        <EvidenceRow label={tr("Spec")}>{specEvidence}</EvidenceRow>
+      )}
       {deliveryEvidence && (
-        <EvidenceRow label="Delivery">{deliveryEvidence}</EvidenceRow>
+        <EvidenceRow label={tr("Delivery")}>{deliveryEvidence}</EvidenceRow>
       )}
     </dl>
   );
   return (
     <section
       {...keepFocus}
-      aria-label="Item workflow"
+      aria-label={tr("Item workflow")}
       className={cn(
         "mt-5 outline-none",
         children &&
@@ -482,7 +556,7 @@ export function ItemWorkflow({
             {/* What holds the item back leads, right under the statement. */}
             {next && (
               <p className="mt-1 pl-4 text-[13px] leading-relaxed">
-                <span className="sr-only">Next: </span>
+                <span className="sr-only">{tr("Next:")} </span>
                 {next}
               </p>
             )}
@@ -498,7 +572,9 @@ export function ItemWorkflow({
                 className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-primary focus-ring outline-none hover:underline"
               >
                 <GitCompareArrows aria-hidden className="size-3.5" />
-                What changed since revision {mine.staleRevision.number}
+                {tr("What changed since revision {number}", {
+                  number: mine.staleRevision.number,
+                })}
               </button>
             )}
           </div>
@@ -519,9 +595,15 @@ export function ItemWorkflow({
                   className="size-3 shrink-0 self-center text-warning"
                 />
                 <span>
-                  {responsibility}: {memberName(approval.reviewerId)} approved
-                  revision {revisionNumber(approval.revisionId) ?? "?"};
-                  revision {current.number} needs their review again.
+                  {tr(
+                    "{responsibility}: {name} approved revision {number}; revision {current} needs their review again.",
+                    {
+                      responsibility,
+                      name: memberName(approval.reviewerId),
+                      number: revisionNumber(approval.revisionId) ?? "?",
+                      current: current.number,
+                    },
+                  )}
                 </span>
               </li>
             ))}
@@ -552,8 +634,10 @@ export function ItemWorkflow({
             )}
             <span className="min-w-0 flex-1">
               {amendment && current
-                ? `Revision ${current.number} is not accepted for delivery`
-                : "Delivery decision"}
+                ? tr("Revision {number} is not accepted for delivery", {
+                    number: current.number,
+                  })
+                : tr("Delivery decision")}
             </span>
             <ChevronDown
               aria-hidden

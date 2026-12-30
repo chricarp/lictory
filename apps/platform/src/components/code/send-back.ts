@@ -4,6 +4,7 @@ import type { SessionEntity } from "@lictory/core/factory/entities";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { message } from "@lictory/platform/components/code/parts";
 import type { PatchLine } from "@lictory/platform/lib/patch";
+import { intlLocale, tr } from "@lictory/core/i18n/text";
 
 // What a person says about lines of an agent's change, collected while they
 // read it and sent back to the agent together (`sendBackTask`).
@@ -52,14 +53,26 @@ export const sameLine = (a: SentBackLine, b: SentBackLine) =>
   a.side === b.side &&
   a.quote === b.quote;
 
-// "line 12", "lines 12–14".
+function ends(lines: readonly SentBackLine[]) {
+  const first = lines[0]?.line ?? 0;
+  const last = lines.at(-1)?.line ?? 0;
+  return { from: Math.min(first, last), to: Math.max(first, last) };
+}
+
+// "line 12", "lines 12–14", as the agent reads them.
 export function lineRange(lines: readonly SentBackLine[]) {
-  const first = lines[0];
-  const last = lines.at(-1);
-  if (!first || !last) return "";
-  return lines.length === 1 || first.line === last.line
-    ? `line ${first.line}`
-    : `lines ${Math.min(first.line, last.line)}–${Math.max(first.line, last.line)}`;
+  if (!lines.length) return "";
+  const { from, to } = ends(lines);
+  return from === to ? `line ${from}` : `lines ${from}–${to}`;
+}
+
+// The same for the person who comments on them.
+export function linesText(lines: readonly SentBackLine[]) {
+  if (!lines.length) return "";
+  const { from, to } = ends(lines);
+  return from === to
+    ? tr("line {line}", { line: from })
+    : tr("lines {from}–{to}", { from, to });
 }
 
 // The draft as one instruction: the note, then each comment under the lines
@@ -108,15 +121,23 @@ export function sendBackRefusal<S extends Ran>({
   const latest = sessions.findLast((s) => !ended(s));
   if (!latest)
     return sessions.length
-      ? `${agentName} stopped before it was done. Retry it first, then send this back.`
+      ? tr(
+          "{agent} stopped before it was done. Retry it first, then send this back.",
+          { agent: agentName },
+        )
       : null;
   if (latest.status === "completed")
     return canStart
       ? null
-      : `${agentName} works only for its owner, who can send this back.`;
+      : tr("{agent} works only for its owner, who can send this back.", {
+          agent: agentName,
+        });
   return mine(latest)
     ? null
-    : `${agentName} is on this now and listens to ${decider(latest)}. You can send it back once it is done.`;
+    : tr(
+        "{agent} is on this now and listens to {person}. You can send it back once it is done.",
+        { agent: agentName, person: decider(latest) },
+      );
 }
 
 const empty: SendBackDraft = { note: "", comments: [] };
@@ -154,7 +175,11 @@ export function useSendBack(
     const { text, lines } = sendBackInput(whole);
     if (pending || !text) return false;
     if (text.length > MAX_TEXT) {
-      setError(`Keep it under ${MAX_TEXT.toLocaleString("en")} characters.`);
+      setError(
+        tr("Keep it under {count} characters.", {
+          count: MAX_TEXT.toLocaleString(intlLocale()),
+        }),
+      );
       return false;
     }
     setPending(true);

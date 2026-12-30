@@ -23,6 +23,7 @@ import {
   composeIntelligenceContext,
   promptContext,
 } from "@lictory/core/intelligence/compose";
+import { tr } from "@lictory/core/i18n/text";
 
 // Context is bounded: long documents and large trees are truncated rather than
 // sent whole, and only what refinement needs is included.
@@ -70,7 +71,7 @@ export async function itemReviewContext(
       .from(s.workItem)
       .where(and(eq(s.workItem.organizationId, organizationId), which));
   const [target] = await itemsWhere(eq(s.workItem.id, workItemId));
-  if (!target) throw new Error("The reviewed item no longer exists.");
+  if (!target) throw new Error(tr("The reviewed item no longer exists."));
   const [project] = await tx
     .select()
     .from(s.project)

@@ -1,10 +1,10 @@
-import { agentSession } from "@lictory/core/contracts/state-machines";
 import type { ClaimEntity } from "@lictory/core/claims/contracts";
 import type {
   SessionEntity,
   SessionStatus,
 } from "@lictory/core/factory/entities";
 import type { StatusTone } from "@lictory/ui/status-chip";
+import { tr, trc, msg, trServer, type Message } from "@lictory/core/i18n/text";
 
 // One vocabulary for where an agent's work stands, shared by every surface
 // that shows a session or a claim: Home, Agents, channel session cards, the
@@ -38,14 +38,16 @@ export type SessionState = {
   needsPerson: boolean;
 };
 
-export const statusLabels: Record<SessionStatus, string> = {
-  queued: "Queued",
-  assigned: "Starting",
-  running: "Running",
-  waiting: "Waiting on a person",
-  completed: "Completed",
-  failed: "Failed",
-  canceled: "Canceled",
+// A session's status, shown with `sessionStatusLabel` (a session is feminine
+// in Italian).
+const statusLabels: Record<SessionStatus, Message> = {
+  queued: msg("Queued", "session"),
+  assigned: msg("Starting", "session"),
+  running: msg("Running", "session"),
+  waiting: msg("Waiting on a person", "session"),
+  completed: msg("Completed", "session"),
+  failed: msg("Failed", "session"),
+  canceled: msg("Canceled", "session"),
 };
 
 export const sessionTone: Record<SessionStatus, StatusTone> = {
@@ -83,9 +85,26 @@ const glyphs: Record<SessionStatus, StateGlyph> = {
   canceled: "canceled",
 };
 
-// The meaning of each status, from the declared state machine.
+export const statusLabel = (status: SessionStatus) =>
+  trc("session", statusLabels[status]);
+
+// The meaning of each status, as the state machine declares it
+// (contracts/state-machines).
+const statusMeanings: Record<SessionStatus, Message> = {
+  queued: msg("Waiting for a machine that may run its agent."),
+  assigned: msg("Claimed by a machine, which is preparing the workspace."),
+  running: msg("The agent is working."),
+  waiting: msg(
+    "The agent waits on a person: a decision it asked for, or the next message.",
+  ),
+  completed: msg("The agent finished; its result is a claim, not proof."),
+  failed: msg(
+    "Stopped by an error, after its machine was lost too often, or after working longer than its agent allows.",
+  ),
+  canceled: msg("Stopped by a person."),
+};
 export const statusMeaning = (status: SessionStatus) =>
-  agentSession.states[status];
+  tr(statusMeanings[status]);
 
 export const activeStatuses: SessionStatus[] = [
   "queued",
@@ -94,21 +113,22 @@ export const activeStatuses: SessionStatus[] = [
   "waiting",
 ];
 
-const claimLabels: Record<ClaimEntity["state"], string> = {
-  starting: "Starting",
-  active: "Running",
-  waiting: "Waiting on people",
+const claimLabels: Record<ClaimEntity["state"], Message> = {
+  starting: msg("Starting", "session"),
+  active: msg("Running", "session"),
+  waiting: msg("Waiting on people", "session"),
 };
 
-const claimMeanings: Record<ClaimEntity["state"], string> = {
-  starting: "Claimed; the session is starting.",
-  active: "Working on the item.",
-  waiting: "Waiting on answers in the item's discussions.",
+const claimMeanings: Record<ClaimEntity["state"], Message> = {
+  starting: msg("Claimed; the session is starting."),
+  active: msg("Working on the item."),
+  waiting: msg("Waiting on answers in the item's discussions."),
 };
 
 // Why a queued session does not start, and what starts it.
-export const noRunnerMeaning =
-  "No machine that can run this agent is online. It starts when one is.";
+const noRunnerMeaning = msg(
+  "No machine that can run this agent is online. It starts when one is.",
+);
 
 export const firstName = (name: string) => {
   return name.trim().split(/\s+/)[0] ?? name;
@@ -129,32 +149,34 @@ export function sessionWait(session: SessionLike, noMachine = false) {
   const on = wait?.on;
   if (on === "held")
     return {
-      label: "Agents stopped",
-      text: "Work will continue when an administrator lets agents work again.",
+      label: tr("Agents stopped"),
+      text: tr(
+        "Work will continue when an administrator lets agents work again.",
+      ),
     };
   if (wait?.on === "budget")
     return {
-      label: "Waiting for budget",
-      text: wait.text,
+      label: tr("Waiting for budget"),
+      text: trServer(wait.text),
       settings: "spend",
-      action: "View budget",
+      action: tr("View budget"),
     };
   if (wait && (on === "sign_in" || on === "provider" || on === "rate_limit"))
     return {
       label:
         on === "sign_in"
-          ? "Waiting for sign-in"
-          : "Waiting for a model connection",
-      text: wait.text,
+          ? tr("Waiting for sign-in")
+          : tr("Waiting for a model connection"),
+      text: trServer(wait.text),
       settings: "models",
-      action: "Check models",
+      action: tr("Check models"),
     };
   if (wait?.on === "host")
     return {
-      label: "Waiting for the code host",
-      text: wait.text,
+      label: tr("Waiting for the code host"),
+      text: trServer(wait.text),
       settings: "code",
-      action: "Check connection",
+      action: tr("Check connection"),
     };
   if (
     session.status === "queued" &&
@@ -162,11 +184,15 @@ export function sessionWait(session: SessionLike, noMachine = false) {
     (!on || on === "node" || on === "hub")
   )
     return {
-      label: "Waiting to continue",
+      label: tr("Waiting to continue"),
       text: session.saved
-        ? "The machine stopped. Another machine can continue from the last save."
-        : "The machine stopped before saving. The task will start again when a machine is ready.",
-      action: "View machines",
+        ? tr(
+            "The machine stopped. Another machine can continue from the last save.",
+          )
+        : tr(
+            "The machine stopped before saving. The task will start again when a machine is ready.",
+          ),
+      action: tr("View machines"),
     };
   if (
     on === "machine" ||
@@ -175,12 +201,13 @@ export function sessionWait(session: SessionLike, noMachine = false) {
     (!wait && noMachine)
   )
     return {
-      label: "Waiting for a machine",
-      text:
-        wait?.text ?? "Start a machine that can run this agent or connect one.",
-      action: "View machines",
+      label: tr("Waiting for a machine"),
+      text: wait
+        ? trServer(wait.text)
+        : tr("Start a machine that can run this agent or connect one."),
+      action: tr("View machines"),
     };
-  if (wait) return { label: "On hold", text: wait.text };
+  if (wait) return { label: tr("On hold"), text: trServer(wait.text) };
   return null;
 }
 
@@ -197,23 +224,28 @@ export function sessionState(
   } = {},
 ): SessionState {
   const { claim, decider, noRunner } = options;
-  const waitingOn = decider ? `Waiting on ${firstName(decider)}` : null;
+  const waitingOn = decider
+    ? tr("Waiting on {name}", { name: firstName(decider) })
+    : null;
   if (session?.status === "waiting" && session.waitingForTasks)
     return {
-      label: "Waiting for tasks",
+      label: tr("Waiting for tasks"),
       tone: "info",
       glyph: "queued",
-      meaning:
+      meaning: tr(
         "The lead will resume when its wait ends. It uses no machine meanwhile.",
+      ),
       active: true,
       needsPerson: false,
     };
   if (session?.mayPublish)
     return {
-      label: "Not published",
+      label: trc("session", "Not published"),
       tone: "attention",
       glyph: "unpublished",
-      meaning: "Lictory saved the work because the code host did not take it.",
+      meaning: tr(
+        "Lictory saved the work because the code host did not take it.",
+      ),
       active: false,
       needsPerson: true,
     };
@@ -234,20 +266,21 @@ export function sessionState(
   }
   if (session?.status === "queued" && noRunner)
     return {
-      label: "No machine",
+      label: tr("No machine"),
       tone: "attention",
       glyph: "queued",
-      meaning: noRunnerMeaning,
+      meaning: tr(noRunnerMeaning),
       active: true,
       needsPerson: false,
     };
   // Its runner cannot start it, or go on with it, now.
   if (session?.waitingFor)
     return {
-      label: session.status === "queued" ? "Queued" : "On hold",
+      label:
+        session.status === "queued" ? statusLabel("queued") : tr("On hold"),
       tone: "attention",
       glyph: "queued",
-      meaning: session.waitingFor.text,
+      meaning: trServer(session.waitingFor.text),
       active: true,
       needsPerson: false,
     };
@@ -255,9 +288,7 @@ export function sessionState(
     const status = session.status;
     const waiting = status === "waiting";
     return {
-      label: waiting
-        ? (waitingOn ?? statusLabels.waiting)
-        : statusLabels[status],
+      label: waiting && waitingOn ? waitingOn : statusLabel(status),
       tone: sessionTone[status],
       glyph: glyphs[status],
       meaning: statusMeaning(status),
@@ -269,23 +300,23 @@ export function sessionState(
     const waiting =
       claim.state === "waiting" || claim.waitingThreadIds.length > 0;
     return {
-      label: waiting ? claimLabels.waiting : claimLabels[claim.state],
+      label: trc("session", claimLabels[waiting ? "waiting" : claim.state]),
       tone: waiting ? "attention" : "info",
       glyph: waiting
         ? "waiting"
         : claim.state === "starting"
           ? "starting"
           : "running",
-      meaning: claimMeanings[waiting ? "waiting" : claim.state],
+      meaning: tr(claimMeanings[waiting ? "waiting" : claim.state]),
       active: true,
       needsPerson: waiting,
     };
   }
   return {
-    label: "Not started",
+    label: trc("session", "Not started"),
     tone: "neutral",
     glyph: "queued",
-    meaning: "No agent is working on this.",
+    meaning: tr("No agent is working on this."),
     active: false,
     needsPerson: false,
   };

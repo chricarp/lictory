@@ -14,6 +14,7 @@ import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // Inline pickers typed into a document: "/" for blocks and actions, "#"
 // for a work item, "[[" for a page, "@" for a person. One small store per
@@ -371,7 +372,7 @@ export function SuggestionMenu({ store }: { store: MenuStore }) {
                       className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] text-muted-foreground ring-1 ring-foreground/10 hover:bg-background hover:text-foreground"
                     >
                       <Pin className="size-3" aria-hidden />
-                      Pin
+                      {tr("Pin")}
                       <kbd className="font-sans text-[10px] opacity-70">⇧↵</kbd>
                     </button>
                   )}
@@ -387,7 +388,7 @@ export function SuggestionMenu({ store }: { store: MenuStore }) {
       )}
       {active?.alternate && (
         <span id={alternateId} className="sr-only">
-          Shift+Enter: {active.alternate.label}
+          {tr("Shift+Enter: {label}", { label: active.alternate.label })}
         </span>
       )}
     </DropdownSurface>,

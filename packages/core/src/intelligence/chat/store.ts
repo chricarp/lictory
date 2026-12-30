@@ -15,6 +15,7 @@ import {
   latestChatRuns,
   runSummary,
 } from "@lictory/core/intelligence/chat/runs";
+import { tr } from "@lictory/core/i18n/text";
 
 // Persistence for Intelligence conversations. Every read and write is scoped to
 // the organization and to the person who owns the chat; callers must already
@@ -118,8 +119,9 @@ async function readChats(
         ? {
             id: `legacy:${c.id}`,
             status: "failed",
-            error:
+            error: tr(
               "This earlier turn was interrupted before its answer was saved. Retry to continue.",
+            ),
             updatedAt: c.updatedAt.toISOString(),
           }
         : null,
@@ -174,7 +176,8 @@ export async function openChat(
     .values({ id: chatId, ...owner, listed: options.listed ?? true })
     .onConflictDoNothing();
   const chat = await findChat(db, owner, chatId);
-  if (!chat) throw new CapabilityError("forbidden", "This chat is not yours.");
+  if (!chat)
+    throw new CapabilityError("forbidden", tr("This chat is not yours."));
   return chat;
 }
 
@@ -280,8 +283,9 @@ function savedChat(
           ? {
               id: `legacy:${chatId}`,
               status: "failed" as const,
-              error:
+              error: tr(
                 "This earlier turn was interrupted before its answer was saved. Retry to continue.",
+              ),
               updatedAt: found.chat.updatedAt.toISOString(),
             }
           : null;

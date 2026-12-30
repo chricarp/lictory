@@ -4,6 +4,7 @@ import {
   type EgressPolicy,
   type Resolver,
 } from "@lictory/core/lib/egress";
+import { tr } from "@lictory/core/i18n/text";
 
 // A small MCP client for connectors (docs/internals/agents-at-work.md#connectors):
 // the Streamable HTTP transport (JSON-RPC over POST, answered as JSON or as
@@ -108,7 +109,9 @@ function messagesOf(contentType: string, body: string): unknown[] {
   } catch {
     throw new ConnectorError(
       "protocol",
-      "The server's answer is not MCP (expected JSON or an event stream). Check the URL: it should be the server's MCP endpoint.",
+      tr(
+        "The server's answer is not MCP (expected JSON or an event stream). Check the URL: it should be the server's MCP endpoint.",
+      ),
     );
   }
 }
@@ -164,25 +167,46 @@ export class McpConnection {
       throw new ConnectorError(
         "unauthorized",
         endpoint.auth
-          ? `The server refused the token (HTTP ${status}). Check the token and its header.`
-          : `The server asks for authentication (HTTP ${status}). Add its token to the connector.`,
+          ? tr(
+              "The server refused the token (HTTP {status}). Check the token and its header.",
+              { status },
+            )
+          : tr(
+              "The server asks for authentication (HTTP {status}). Add its token to the connector.",
+              { status },
+            ),
       );
     if (status >= 300 && status < 400)
       throw new ConnectorError(
         "protocol",
-        `The server redirected (HTTP ${status}${response.headers.location ? ` to ${clip(response.headers.location, 200)}` : ""}). Lictory does not follow redirects: enter the final URL.`,
+        response.headers.location
+          ? tr(
+              "The server redirected (HTTP {status} to {location}). Lictory does not follow redirects: enter the final URL.",
+              { status, location: clip(response.headers.location, 200) },
+            )
+          : tr(
+              "The server redirected (HTTP {status}). Lictory does not follow redirects: enter the final URL.",
+              { status },
+            ),
       );
     if (status === 202 || status === 204) return { status, messages: [] };
     if (status === 404 && this.sessionId) return { status, messages: [] };
     if (status < 200 || status >= 300)
       throw new ConnectorError(
         status >= 500 ? "unreachable" : "protocol",
-        `The server answered HTTP ${status}${status === 404 ? ": no MCP endpoint at this URL" : ""}.`,
+        status === 404
+          ? tr(
+              "The server answered HTTP {status}: no MCP endpoint at this URL.",
+              { status },
+            )
+          : tr("The server answered HTTP {status}.", { status }),
       );
     if (response.truncated)
       throw new ConnectorError(
         "too_large",
-        `The server's answer is larger than ${Math.round(endpoint.maxResponseBytes / 1024)} KB.`,
+        tr("The server's answer is larger than {size} KB.", {
+          size: Math.round(endpoint.maxResponseBytes / 1024),
+        }),
       );
     const session = response.headers["mcp-session-id"];
     if (session && !this.sessionId) this.sessionId = session.slice(0, 500);
@@ -211,7 +235,10 @@ export class McpConnection {
     // The server ended the session: start a new one, once.
     if (status === 404) {
       if (retried || method === "initialize")
-        throw new ConnectorError("protocol", "The server ended the session.");
+        throw new ConnectorError(
+          "protocol",
+          tr("The server ended the session."),
+        );
       this.sessionId = null;
       this.info = null;
       this.protocolVersion = null;
@@ -224,12 +251,17 @@ export class McpConnection {
     if (!answer)
       throw new ConnectorError(
         "protocol",
-        `The server did not answer ${method}.`,
+        tr("The server did not answer {method}.", { method }),
       );
     if (answer.error)
       throw new ConnectorError(
         "server",
-        `The server refused ${method}: ${clip(String(answer.error.message ?? "no reason given"))}`,
+        answer.error.message == null
+          ? tr("The server refused {method}: no reason given", { method })
+          : tr("The server refused {method}: {message}", {
+              method,
+              message: clip(String(answer.error.message)),
+            }),
       );
     return answer.result;
   }
@@ -251,7 +283,7 @@ export class McpConnection {
     if (!result || typeof result !== "object")
       throw new ConnectorError(
         "protocol",
-        "The server's answer to initialize is not MCP.",
+        tr("The server's answer to initialize is not MCP."),
       );
     const version =
       typeof result.protocolVersion === "string"
@@ -285,7 +317,7 @@ export class McpConnection {
       if (!result || !Array.isArray(result.tools))
         throw new ConnectorError(
           "protocol",
-          "The server's tool list is not MCP.",
+          tr("The server's tool list is not MCP."),
         );
       for (const raw of result.tools as Record<string, unknown>[]) {
         if (typeof raw?.name !== "string" || !raw.name) continue;
@@ -329,7 +361,7 @@ export class McpConnection {
     if (!result || typeof result !== "object")
       throw new ConnectorError(
         "protocol",
-        "The server's tool result is not MCP.",
+        tr("The server's tool result is not MCP."),
       );
     const parts: string[] = [];
     if (Array.isArray(result.content))

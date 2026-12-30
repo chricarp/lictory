@@ -29,6 +29,7 @@ import {
   webhookBody,
   type TestOutcome,
 } from "@lictory/core/agent-events/subscriptions";
+import { tr } from "@lictory/core/i18n/text";
 
 // Delivers agent events to webhooks and MCP Events subscriptions
 // (docs/internals/agent-events.md). The email outbox's lease pattern, per
@@ -230,7 +231,7 @@ async function deliverSubscription(
     requireStep(machine, row.status, "expire");
     await settle({
       status: "expired",
-      statusReason: "Its agent was archived or changed owner.",
+      statusReason: tr("Its agent was archived or changed owner."),
       leaseUntil: null,
     });
     return result;
@@ -268,7 +269,9 @@ async function deliverSubscription(
       requireStep(machine, row.status, "expire");
       await settle({
         status: "expired",
-        statusReason: "Its person is no longer a member of its organization.",
+        statusReason: tr(
+          "Its person is no longer a member of its organization.",
+        ),
         leaseUntil: null,
       });
       return result;
@@ -329,7 +332,9 @@ async function deliverSubscription(
           cursorSeq: decodeCursor(event.cursor).seq,
           lastAttemptAt: at,
           lastError: sent.reason,
-          lastErrorDetail: `${sent.detail} The event was skipped.`,
+          lastErrorDetail: tr("{problem} The event was skipped.", {
+            problem: sent.detail,
+          }),
         });
         continue;
       }
@@ -355,8 +360,13 @@ async function deliverSubscription(
           ? {
               status: "suspended" as const,
               statusReason: gone
-                ? "The receiver answered 410 Gone: it no longer takes these events."
-                : `Suspended after ${attempts} failed attempts to deliver one event (${sent.detail}). Resume it once the receiver works again.`,
+                ? tr(
+                    "The receiver answered 410 Gone: it no longer takes these events.",
+                  )
+                : tr(
+                    "Suspended after {attempts} failed attempts to deliver one event ({problem}). Resume it once the receiver works again.",
+                    { attempts, problem: sent.detail },
+                  ),
             }
           : {}),
       });
@@ -374,7 +384,10 @@ async function deliverSubscription(
     ...(refused
       ? {
           lastError: "policy",
-          lastErrorDetail: `Events of ${refused} were not sent: its administrators do not allow webhooks to ${host}.`,
+          lastErrorDetail: tr(
+            "Events of {organization} were not sent: its administrators do not allow webhooks to {host}.",
+            { organization: refused, host },
+          ),
         }
       : {}),
   });

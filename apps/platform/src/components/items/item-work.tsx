@@ -84,6 +84,7 @@ import type {
 } from "@lictory/platform/components/items/work-state";
 import { workDotTone } from "@lictory/platform/components/items/work-line";
 import { useWorkStateOf } from "@lictory/platform/components/items/work-states";
+import { tr } from "@lictory/core/i18n/text";
 
 // The one page of a piece of work, where agents work: a header that says
 // where it stands and the one thing to do next, then Overview (what it is),
@@ -272,7 +273,7 @@ export function ItemWorkPage({
       {!focusScreen && (
         <WorkHeader work={work} view={view} onSendBack={setSeed} />
       )}
-      {tab === null && <LoadingState label="Opening the work" />}
+      {tab === null && <LoadingState label={tr("Opening the work")} />}
       <TabsPanel
         value="overview"
         keepMounted
@@ -292,10 +293,10 @@ export function ItemWorkPage({
               access={view.access}
             />
           ) : view.target ? (
-            <LoadingState label="Checking the workspace" />
+            <LoadingState label={tr("Checking the workspace")} />
           ) : (
             <p className="p-5 text-[13px] text-muted-foreground">
-              Start a session on a machine to open a workspace.
+              {tr("Start a session on a machine to open a workspace.")}
             </p>
           )}
         </TabsPanel>
@@ -370,7 +371,7 @@ function WorkHeader({
               agentSession.allows(session.status, "cancel") &&
               state.action?.kind === "answer" && (
                 <Button variant="secondary" onClick={() => setStopping(true)}>
-                  Stop all
+                  {tr("Stop all")}
                 </Button>
               )}
             <NextAction
@@ -391,13 +392,17 @@ function WorkHeader({
           )}
         >
           <PullRequestTabs
-            label="Work"
+            label={tr("Work")}
             tabs={[
-              { value: "overview", label: "Overview", icon: <LayoutList /> },
-              { value: "activity", label: "Activity", icon: <Bot /> },
+              {
+                value: "overview",
+                label: tr("Overview"),
+                icon: <LayoutList />,
+              },
+              { value: "activity", label: tr("Activity"), icon: <Bot /> },
               {
                 value: "changes",
-                label: "Changes",
+                label: tr("Changes"),
                 icon: <FileDiff />,
                 count: open,
               },
@@ -405,7 +410,7 @@ function WorkHeader({
                 ? [
                     {
                       value: "workspace",
-                      label: "Workspace",
+                      label: tr("Workspace"),
                       icon: <SquareTerminal />,
                     },
                   ]
@@ -526,7 +531,7 @@ function NextAction({
       return (
         <Button variant="secondary" onClick={onStop}>
           <CircleStop aria-hidden className="size-3.5" />
-          {session && session.agentCount > 1 ? "Stop all" : "Stop"}
+          {session && session.agentCount > 1 ? tr("Stop all") : tr("Stop")}
         </Button>
       );
     case "retry":
@@ -592,7 +597,7 @@ function ActivityTab({ work, view }: { work: ItemWork; view: WorkTabs }) {
     return work.complete ? (
       <GiveToAgent work={work} />
     ) : (
-      <LoadingState label="Loading the activity" />
+      <LoadingState label={tr("Loading the activity")} />
     );
   const merged = changes.some(
     (c) =>
@@ -603,9 +608,9 @@ function ActivityTab({ work, view }: { work: ItemWork; view: WorkTabs }) {
   return (
     <>
       {conversations.length > 1 && (
-        <Switcher label="Conversation">
+        <Switcher label={tr("Conversation")}>
           <DropdownSelect
-            aria-label="Conversation"
+            aria-label={tr("Conversation")}
             value={conversation.id}
             onValueChange={(id) => setTab("activity", { session: id })}
             size="sm"
@@ -615,7 +620,7 @@ function ActivityTab({ work, view }: { work: ItemWork; view: WorkTabs }) {
               const agent = agentById.get(c.latest.agentId);
               return (
                 <DropdownSelectOption key={c.id} value={c.id}>
-                  {`${agent?.name ?? "Agent"}, ${relativeTime(c.sessions[0]!.createdAt)}: ${stateOf(c.latest, agent).label.toLowerCase()}`}
+                  {`${agent?.name ?? tr("Agent")}, ${relativeTime(c.sessions[0]!.createdAt)}: ${stateOf(c.latest, agent).label.toLowerCase()}`}
                 </DropdownSelectOption>
               );
             })}
@@ -631,7 +636,7 @@ function ActivityTab({ work, view }: { work: ItemWork; view: WorkTabs }) {
           verdicts={verdicts}
           over={
             merged
-              ? "Its change is merged. Start a new task for what is left."
+              ? tr("Its change is merged. Start a new task for what is left.")
               : undefined
           }
           actions={<SessionActions work={work} conversation={conversation} />}
@@ -667,7 +672,11 @@ function SessionActions({
       <Menu>
         <MenuTrigger
           render={
-            <Button variant="ghost" size="icon" aria-label="Agent actions" />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={tr("Agent actions")}
+            />
           }
         >
           <MoreHorizontal aria-hidden className="size-4" />
@@ -676,13 +685,13 @@ function SessionActions({
           {interrupt && (
             <MenuItem onSelect={() => void interrupt()}>
               <Hand aria-hidden className="size-3.5 text-muted-foreground" />
-              Interrupt, and let me say something
+              {tr("Interrupt, and let me say something")}
             </MenuItem>
           )}
           {canRelease && (
             <MenuItem onSelect={() => setReleasing(true)}>
               <Bot aria-hidden className="size-3.5 text-muted-foreground" />
-              Release claim…
+              {tr("Release claim…")}
             </MenuItem>
           )}
         </MenuContent>
@@ -716,14 +725,20 @@ function GiveToAgent({ work }: { work: ItemWork }) {
   if (readOnly)
     return (
       <Centered>
-        <EmptyState illustration="ready" title="No agent worked on this" />
+        <EmptyState
+          illustration="ready"
+          title={tr("No agent worked on this")}
+        />
       </Centered>
     );
   return (
     <Centered>
       <EmptyState
         illustration="ready"
-        title={state.label.endsWith("is working") ? state.label : "Start agent"}
+        title={
+          // Held from outside Lictory.
+          state.moving && !state.changeId ? state.label : tr("Start agent")
+        }
         action={
           !startable.length && (
             <Button
@@ -734,18 +749,20 @@ function GiveToAgent({ work }: { work: ItemWork }) {
                 />
               }
             >
-              Add an agent
+              {tr("Add an agent")}
             </Button>
           )
         }
       >
         {startable.length
-          ? "It works on its own branch. What it does shows here, and what it changes under Changes."
-          : "You have no agent to start yet."}
+          ? tr(
+              "It works on its own branch. What it does shows here, and what it changes under Changes.",
+            )
+          : tr("You have no agent to start yet.")}
       </EmptyState>
       {startable.length > 0 && (
         <ul
-          aria-label="Agents"
+          aria-label={tr("Agents")}
           className="mx-auto -mt-8 w-full max-w-sm divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border) sm:-mt-12"
         >
           {startable.map((agent) => (
@@ -761,13 +778,15 @@ function GiveToAgent({ work }: { work: ItemWork }) {
                     {agent.name}
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    via {memberName(agent.ownerId)} ·{" "}
+                    {tr("via {name}", { name: memberName(agent.ownerId) })} ·{" "}
                     {agent.kind === "hosted"
-                      ? WORKS_IN_LICTORY
+                      ? tr(WORKS_IN_LICTORY)
                       : engineLabel(agent, runners)}
                   </span>
                 </span>
-                <span className="text-xs font-medium text-primary">Start…</span>
+                <span className="text-xs font-medium text-primary">
+                  {tr("Start…")}
+                </span>
               </button>
             </li>
           ))}
@@ -854,24 +873,25 @@ function ChangesTab({
       withSolutions(
         <Centered>
           {checkpoint ?? (
-            <EmptyState illustration="drafts" title="No changes yet">
-              An agent&apos;s work shows here once it opens a pull request. So
-              does any pull request that names{" "}
-              {identifier(project, item.number)}.
+            <EmptyState illustration="drafts" title={tr("No changes yet")}>
+              {tr(
+                "An agent's work shows here once it opens a pull request. So does any pull request that names {key}.",
+                { key: identifier(project, item.number) },
+              )}
             </EmptyState>
           )}
           <div className="mx-auto max-w-sm">{code}</div>
         </Centered>,
       )
     ) : (
-      <LoadingState label="Loading the changes" />
+      <LoadingState label={tr("Loading the changes")} />
     );
   return (
     <>
       {changes.length > 1 && (
-        <Switcher label="Change">
+        <Switcher label={tr("Change")}>
           <DropdownSelect
-            aria-label="Change"
+            aria-label={tr("Change")}
             value={change.id}
             onValueChange={(id) => view.setTab("changes", { change: id })}
             size="sm"
@@ -879,7 +899,7 @@ function ChangesTab({
           >
             {changes.map((c) => (
               <DropdownSelectOption key={c.id} value={c.id}>
-                {`#${c.number} ${c.title}${c.state === "open" ? "" : `, ${c.state}`}`}
+                {`#${c.number} ${c.title}${c.state === "open" ? "" : `, ${c.state === "merged" ? tr("merged") : tr("closed")}`}`}
               </DropdownSelectOption>
             ))}
           </DropdownSelect>

@@ -701,6 +701,13 @@
       "when": 1798457946702,
       "tag": "0099_project_visibility_zero_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1798486507046,
+      "tag": "0100_user_locale",
+      "breakpoints": true
     }
   ]
 }

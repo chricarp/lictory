@@ -26,7 +26,12 @@
       ],
     },
     "packages/core": {
-      "entry": ["src/**/*.test.ts", "src/jobs/index.ts"],
+      // scripts/messages.ts reads external.ts; nothing imports it.
+      "entry": [
+        "src/**/*.test.{ts,tsx}",
+        "src/jobs/index.ts",
+        "src/i18n/external.ts",
+      ],
       "project": ["src/**/*.{ts,tsx}"],
     },
     "packages/ui": {

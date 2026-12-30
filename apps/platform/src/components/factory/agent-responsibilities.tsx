@@ -64,6 +64,16 @@ import {
   placeOfAgent,
 } from "@lictory/platform/components/workspace/readers";
 import { InlineError } from "@lictory/platform/components/workspace/settings-section";
+import {
+  errorText,
+  intlLocale,
+  msg,
+  tr,
+  trc,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // An agent's responsibilities (docs/internals/agents-at-work.md): the
 // standing tasks it performs without being asked, on a schedule or when
@@ -78,12 +88,12 @@ const holdsResponsibilities = (agent: Pick<AgentEntity, "kind">) =>
 // "in 5m", "in 3h", else the day and time ("Mon 09:00").
 function untilTime(iso: string, now = Date.now()) {
   const ms = new Date(iso).getTime() - now;
-  if (ms < 60_000) return "now";
+  if (ms < 60_000) return tr("now");
   const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `in ${minutes}m`;
+  if (minutes < 60) return tr("in {minutes}m", { minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 12) return `in ${hours}h`;
-  return new Date(iso).toLocaleString(undefined, {
+  if (hours < 12) return tr("in {hours}h", { hours });
+  return new Date(iso).toLocaleString(intlLocale(), {
     weekday: "short",
     hour: "2-digit",
     minute: "2-digit",
@@ -107,13 +117,13 @@ function useTriggerNames() {
       repository:
         trigger.kind === "event" && trigger.repositoryId
           ? (repositories.find((r) => r.id === trigger.repositoryId)
-              ?.fullName ?? "a repository")
+              ?.fullName ?? tr("a repository"))
           : null,
       channel:
         trigger.kind === "event" && trigger.channelId
           ? channel?.name
             ? `#${channel.name}`
-            : "a channel"
+            : tr("a channel")
           : null,
       project: responsibility.projectId
         ? (projects.find((p) => p.id === responsibility.projectId)?.key ?? null)
@@ -124,13 +134,21 @@ function useTriggerNames() {
 
 const firingMeta: Record<
   FiringEntity["status"],
-  { label: string; tone: StatusTone; icon: React.ReactNode }
+  { label: Message; tone: StatusTone; icon: React.ReactNode }
 > = {
-  pending: { label: "Starting", tone: "info", icon: <Loader /> },
-  started: { label: "Ran", tone: "success", icon: <CircleCheck /> },
-  skipped: { label: "Skipped", tone: "neutral", icon: <CircleSlash /> },
-  refused: { label: "Couldn't start", tone: "danger", icon: <CircleAlert /> },
-  failed: { label: "Failed to start", tone: "danger", icon: <CircleAlert /> },
+  pending: { label: msg("Starting"), tone: "info", icon: <Loader /> },
+  started: { label: msg("Ran"), tone: "success", icon: <CircleCheck /> },
+  skipped: { label: msg("Skipped"), tone: "neutral", icon: <CircleSlash /> },
+  refused: {
+    label: msg("Couldn't start"),
+    tone: "danger",
+    icon: <CircleAlert />,
+  },
+  failed: {
+    label: msg("Failed to start"),
+    tone: "danger",
+    icon: <CircleAlert />,
+  },
 };
 
 export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
@@ -157,7 +175,7 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
   return (
     <section id="responsibilities" className="scroll-mt-4">
       <Panel
-        title="Responsibilities"
+        title={tr("Responsibilities")}
         icon={<Repeat />}
         // A zero count reads as "no rows"; the form for a new one is a row.
         count={own.length > 0 ? own.length : undefined}
@@ -171,7 +189,7 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
                 aria-controls={showRemoved ? removedId : undefined}
                 onClick={() => setShowRemoved((v) => !v)}
               >
-                Removed ({restorable.length})
+                {tr("Removed ({count})", { count: restorable.length })}
               </Button>
             )}
             {canAdd && editing !== "new" && (
@@ -180,12 +198,12 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
                 variant="ghost"
                 onClick={() => setEditing("new")}
               >
-                <Plus className="size-3.5" aria-hidden /> Add
+                <Plus className="size-3.5" aria-hidden /> {tr("Add")}
               </Button>
             )}
           </>
         }
-        empty={owner ? "No responsibilities" : undefined}
+        empty={owner ? tr("No responsibilities") : undefined}
       >
         {editing === "new" && (
           <li className="px-3.5 py-3">
@@ -217,7 +235,11 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
         )}
         {showRemoved && restorable.length > 0 && (
           <li className="bg-muted/30">
-            <ul id={removedId} aria-label="Removed" className="divide-y">
+            <ul
+              id={removedId}
+              aria-label={trc("responsibilities", "Removed")}
+              className="divide-y"
+            >
               {restorable.map((responsibility) => (
                 <RemovedRow
                   key={responsibility.id}
@@ -252,7 +274,7 @@ async function call(
     toast({
       type: "error",
       title: failed,
-      description: (error as Error).message,
+      description: errorText(error, tr("The request failed. Try again.")),
     });
     return null;
   }
@@ -293,7 +315,7 @@ function ResponsibilityRow({
     const result = (await call(
       "runResponsibility",
       scope,
-      "It did not run",
+      tr("It did not run"),
     )) as {
       firing: FiringEntity;
     } | null;
@@ -301,8 +323,10 @@ function ResponsibilityRow({
     if (result && result.firing.status !== "started")
       toast({
         type: "error",
-        title: firingMeta[result.firing.status].label,
-        description: result.firing.reason ?? undefined,
+        title: tr(firingMeta[result.firing.status].label),
+        description: result.firing.reason
+          ? trServer(result.firing.reason)
+          : undefined,
       });
   };
   return (
@@ -320,7 +344,7 @@ function ResponsibilityRow({
           </h3>
           {state === "paused" && (
             <StatusChip tone="neutral" icon={<Pause />}>
-              Paused
+              {tr("Paused")}
             </StatusChip>
           )}
         </div>
@@ -328,9 +352,16 @@ function ResponsibilityRow({
           <span data-trigger>
             {describeTrigger(responsibility.trigger, names(responsibility))}
           </span>
-          {report?.name && <> · reports in #{report.name}</>}
-          {" · set by "}
-          {memberName(responsibility.updatedById)}
+          {report?.name && (
+            <>
+              {" · "}
+              {tr("reports in #{channel}", { channel: report.name })}
+            </>
+          )}
+          {" · "}
+          {tr("set by {name}", {
+            name: memberName(responsibility.updatedById),
+          })}
         </p>
         <p className="line-clamp-2 text-xs leading-5 whitespace-pre-line">
           {responsibility.task}
@@ -341,18 +372,21 @@ function ResponsibilityRow({
               <FiringSummary firing={last} />
             </span>
           ) : (
-            <span>Not run yet</span>
+            <span>{tr("Not run yet")}</span>
           )}
           {responsibility.nextRunAt && (
             <span className="flex items-center gap-1" data-next-run>
               <CalendarClock className="size-3" aria-hidden />
-              Next{" "}
-              <time
-                dateTime={responsibility.nextRunAt}
-                title={absoluteTime(responsibility.nextRunAt)}
-              >
-                {untilTime(responsibility.nextRunAt)}
-              </time>
+              {rich("Next {time}", {
+                time: (
+                  <time
+                    dateTime={responsibility.nextRunAt}
+                    title={absoluteTime(responsibility.nextRunAt)}
+                  >
+                    {untilTime(responsibility.nextRunAt)}
+                  </time>
+                ),
+              })}
             </span>
           )}
           {last && (
@@ -360,11 +394,13 @@ function ResponsibilityRow({
               type="button"
               aria-expanded={showRuns}
               aria-controls={showRuns ? runsId : undefined}
-              aria-label={`Runs of ${responsibility.title}`}
+              aria-label={tr("Runs of {name}", {
+                name: responsibility.title,
+              })}
               className="rounded-sm underline underline-offset-2 focus-ring outline-none hover:text-foreground"
               onClick={() => setShowRuns((v) => !v)}
             >
-              Runs
+              {tr("Runs")}
             </button>
           )}
         </div>
@@ -386,7 +422,7 @@ function ResponsibilityRow({
             onClick={() => void runNow()}
           >
             <Play className="size-3.5" aria-hidden />
-            Run now
+            {tr("Run now")}
           </Button>
           <Menu>
             <MenuTrigger
@@ -394,7 +430,9 @@ function ResponsibilityRow({
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`More actions for ${responsibility.title}`}
+                  aria-label={tr("More actions for {name}", {
+                    name: responsibility.title,
+                  })}
                 >
                   <MoreHorizontal className="size-4" aria-hidden />
                 </Button>
@@ -402,7 +440,7 @@ function ResponsibilityRow({
             />
             <MenuContent align="end">
               <MenuItem onSelect={onEdit}>
-                <Pencil className="size-3.5" aria-hidden /> Edit
+                <Pencil className="size-3.5" aria-hidden /> {tr("Edit")}
               </MenuItem>
               {machine.allows(state, "pause") && (
                 <MenuItem
@@ -410,11 +448,11 @@ function ResponsibilityRow({
                     void call(
                       "setResponsibilityPaused",
                       { ...scope, paused: true },
-                      "It was not paused",
+                      tr("It was not paused"),
                     )
                   }
                 >
-                  <Pause className="size-3.5" aria-hidden /> Pause
+                  <Pause className="size-3.5" aria-hidden /> {tr("Pause")}
                 </MenuItem>
               )}
               {machine.allows(state, "resume") && (
@@ -423,11 +461,11 @@ function ResponsibilityRow({
                     void call(
                       "setResponsibilityPaused",
                       { ...scope, paused: false },
-                      "It was not resumed",
+                      tr("It was not resumed"),
                     )
                   }
                 >
-                  <Play className="size-3.5" aria-hidden /> Resume
+                  <Play className="size-3.5" aria-hidden /> {tr("Resume")}
                 </MenuItem>
               )}
               <MenuItem
@@ -435,11 +473,11 @@ function ResponsibilityRow({
                   void call(
                     "setResponsibilityArchived",
                     { ...scope, archived: true },
-                    "It was not removed",
+                    tr("It was not removed"),
                   )
                 }
               >
-                <Trash2 className="size-3.5" aria-hidden /> Remove
+                <Trash2 className="size-3.5" aria-hidden /> {tr("Remove")}
               </MenuItem>
             </MenuContent>
           </Menu>
@@ -459,10 +497,15 @@ function FiringSummary({
 }) {
   const { organization } = useWorkspace();
   const meta = firingMeta[firing.status];
+  const reason = firing.reason && trServer(firing.reason);
   return (
     <>
-      <StatusChip tone={meta.tone} icon={meta.icon} title={firing.trigger}>
-        {meta.label}
+      <StatusChip
+        tone={meta.tone}
+        icon={meta.icon}
+        title={trServer(firing.trigger)}
+      >
+        {tr(meta.label)}
       </StatusChip>
       <time dateTime={firing.at} title={absoluteTime(firing.at)}>
         {relativeTime(firing.at)}
@@ -472,15 +515,15 @@ function FiringSummary({
           className="underline underline-offset-2"
           href={factoryPaths.session(organization.slug, firing.sessionId)}
         >
-          Session
+          {tr("Session")}
         </Link>
       ) : (
-        firing.reason && (
+        reason && (
           <span
             className={cn("min-w-0", wrap ? "break-words" : "truncate")}
-            title={firing.reason}
+            title={reason}
           >
-            {firing.reason}
+            {reason}
           </span>
         )
       )}
@@ -515,7 +558,13 @@ function RecentRuns({
         setFirings(result.firings);
         setError(undefined);
       },
-      (e: Error) => live && setError(`Runs did not load. ${e.message}`),
+      (e: Error) =>
+        live &&
+        setError(
+          tr("Runs did not load. {message}", {
+            message: errorText(e, tr("Try again.")),
+          }),
+        ),
     );
     return () => {
       live = false;
@@ -526,7 +575,9 @@ function RecentRuns({
   return (
     <ol
       id={id}
-      aria-label={`Runs of ${responsibility.title}`}
+      aria-label={tr("Runs of {name}", {
+        name: responsibility.title,
+      })}
       data-runs
       className="mt-1 space-y-1 border-l pl-3 text-xs text-muted-foreground"
     >
@@ -570,7 +621,7 @@ function RemovedRow({
         responsibilityId: responsibility.id,
         archived: false,
       },
-      "It was not restored",
+      tr("It was not restored"),
     );
     setPending(false);
     onRestored(Boolean(result));
@@ -588,13 +639,17 @@ function RemovedRow({
           {describeTrigger(responsibility.trigger, names(responsibility))}
           {responsibility.archivedAt && (
             <>
-              {" · removed "}
-              <time
-                dateTime={responsibility.archivedAt}
-                title={absoluteTime(responsibility.archivedAt)}
-              >
-                {relativeTime(responsibility.archivedAt)}
-              </time>
+              {" · "}
+              {rich("removed {time}", {
+                time: (
+                  <time
+                    dateTime={responsibility.archivedAt}
+                    title={absoluteTime(responsibility.archivedAt)}
+                  >
+                    {relativeTime(responsibility.archivedAt)}
+                  </time>
+                ),
+              })}
             </>
           )}
         </p>
@@ -604,22 +659,31 @@ function RemovedRow({
           size="sm"
           variant="ghost"
           disabled={pending}
-          aria-label={`Restore ${responsibility.title}`}
+          aria-label={tr("Restore {name}", {
+            name: responsibility.title,
+          })}
           onClick={() => void restore()}
         >
-          <RotateCcw className="size-3.5" aria-hidden /> Restore
+          <RotateCcw className="size-3.5" aria-hidden /> {tr("Restore")}
         </Button>
       )}
     </li>
   );
 }
 
-const cadenceLabels: Record<ScheduleCadence, string> = {
-  hourly: "Every hour",
-  daily: "Every day",
-  weekdays: "Weekdays",
-  weekly: "Every week",
+const cadenceLabels: Record<ScheduleCadence, Message> = {
+  hourly: msg("Every hour"),
+  daily: msg("Every day"),
+  weekdays: msg("Weekdays"),
+  weekly: msg("Every week"),
 };
+
+const weekday = (day: number) =>
+  new Intl.DateTimeFormat(intlLocale(), {
+    weekday: "long",
+    timeZone: "UTC",
+    // The first of January 2024 was a Monday.
+  }).format(Date.UTC(2024, 0, day));
 
 const ANY = "any";
 const NONE = "none";
@@ -776,7 +840,7 @@ function ResponsibilityForm({
         });
       onDone();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The change was not saved.")));
       setPending(false);
     }
   };
@@ -784,7 +848,11 @@ function ResponsibilityForm({
   return (
     <form
       aria-label={
-        responsibility ? `Edit ${responsibility.title}` : "New responsibility"
+        responsibility
+          ? tr("Edit {name}", {
+              name: responsibility.title,
+            })
+          : tr("New responsibility")
       }
       className="space-y-3"
       onSubmit={(e) => {
@@ -794,21 +862,21 @@ function ResponsibilityForm({
     >
       <div className="space-y-1.5">
         <label htmlFor={ids.title} className={label}>
-          Name
+          {tr("Name")}
         </label>
         <Input
           id={ids.title}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           maxLength={80}
-          placeholder="e.g. Triage new issues"
+          placeholder={tr("e.g. Triage new issues")}
           autoFocus
           aria-describedby={error ? ids.error : undefined}
         />
       </div>
       <div className="space-y-1.5">
         <label htmlFor={ids.task} className={label}>
-          What should it do each time?
+          {tr("What should it do each time?")}
         </label>
         <Textarea
           id={ids.task}
@@ -816,7 +884,9 @@ function ResponsibilityForm({
           onChange={(e) => setTask(e.target.value)}
           rows={4}
           maxLength={8000}
-          placeholder="e.g. Read the new issue, label it, and ask for what is missing to reproduce it."
+          placeholder={tr(
+            "e.g. Read the new issue, label it, and ask for what is missing to reproduce it.",
+          )}
           className={cn(
             inputClass,
             "h-auto min-h-24 resize-y py-2.5 text-[14px] leading-6",
@@ -825,7 +895,7 @@ function ResponsibilityForm({
       </div>
       <div className="space-y-2">
         <span className={label} id={`${ids.cadence}-when`}>
-          When
+          {tr("When")}
         </span>
         <div>
           <Segmented
@@ -833,15 +903,19 @@ function ResponsibilityForm({
             onValueChange={setKind}
             aria-labelledby={`${ids.cadence}-when`}
           >
-            <SegmentedItem value="schedule">On a schedule</SegmentedItem>
-            <SegmentedItem value="event">When something happens</SegmentedItem>
+            <SegmentedItem value="schedule">
+              {tr("On a schedule")}
+            </SegmentedItem>
+            <SegmentedItem value="event">
+              {tr("When something happens")}
+            </SegmentedItem>
           </Segmented>
         </div>
         {kind === "schedule" ? (
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor={ids.cadence} className={label}>
-                Repeats
+                {tr("Repeats")}
               </label>
               <DropdownSelect
                 id={ids.cadence}
@@ -851,7 +925,7 @@ function ResponsibilityForm({
               >
                 {scheduleCadences.map((c) => (
                   <DropdownSelectOption key={c} value={c}>
-                    {cadenceLabels[c]}
+                    {tr(cadenceLabels[c])}
                   </DropdownSelectOption>
                 ))}
               </DropdownSelect>
@@ -859,7 +933,7 @@ function ResponsibilityForm({
             {cadence === "weekly" && (
               <div className="space-y-1.5">
                 <label htmlFor={ids.day} className={label}>
-                  Day
+                  {tr("Day")}
                 </label>
                 <DropdownSelect
                   id={ids.day}
@@ -867,9 +941,9 @@ function ResponsibilityForm({
                   onValueChange={(v) => setDay(Number(v))}
                   className="w-full"
                 >
-                  {weekdayNames.map((name, index) => (
-                    <DropdownSelectOption key={name} value={String(index + 1)}>
-                      {name}
+                  {weekdayNames.map((_, index) => (
+                    <DropdownSelectOption key={index} value={String(index + 1)}>
+                      {weekday(index + 1)}
                     </DropdownSelectOption>
                   ))}
                 </DropdownSelect>
@@ -877,7 +951,7 @@ function ResponsibilityForm({
             )}
             <div className="space-y-1.5">
               <label htmlFor={ids.at} className={label}>
-                {cadence === "hourly" ? "Minute past the hour" : "Time"}
+                {cadence === "hourly" ? tr("Minute past the hour") : tr("Time")}
               </label>
               {cadence === "hourly" ? (
                 <Input
@@ -903,7 +977,7 @@ function ResponsibilityForm({
             </div>
             <div className="space-y-1.5">
               <label htmlFor={ids.zone} className={label}>
-                Time zone
+                {tr("Time zone")}
               </label>
               <Input
                 id={ids.zone}
@@ -924,7 +998,7 @@ function ResponsibilityForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor={ids.event} className={label}>
-                Event
+                {tr("Event")}
               </label>
               <DropdownSelect
                 id={ids.event}
@@ -934,7 +1008,7 @@ function ResponsibilityForm({
               >
                 {offeredEvents.map((e) => (
                   <DropdownSelectOption key={e} value={e}>
-                    {responsibilityEventMeta[e].label}
+                    {tr(responsibilityEventMeta[e].label)}
                   </DropdownSelectOption>
                 ))}
               </DropdownSelect>
@@ -942,7 +1016,7 @@ function ResponsibilityForm({
             {filter === "repository" && (
               <div className="space-y-1.5">
                 <label htmlFor={ids.repository} className={label}>
-                  Repository
+                  {tr("Repository")}
                 </label>
                 <DropdownSelect
                   id={ids.repository}
@@ -951,7 +1025,7 @@ function ResponsibilityForm({
                   className="w-full"
                 >
                   <DropdownSelectOption value={ANY}>
-                    Any repository
+                    {tr("Any repository")}
                   </DropdownSelectOption>
                   {repositories
                     .filter((r) => !r.hostArchived)
@@ -972,13 +1046,13 @@ function ResponsibilityForm({
             {filter === "channel" && (
               <div className="space-y-1.5">
                 <label htmlFor={ids.channel} className={label}>
-                  Channel
+                  {tr("Channel")}
                 </label>
                 <DropdownSelect
                   id={ids.channel}
                   value={channelId}
                   onValueChange={setChannelId}
-                  placeholder="Choose a channel"
+                  placeholder={tr("Choose a channel")}
                   className="w-full"
                 >
                   {readable.map((c) => (
@@ -999,10 +1073,13 @@ function ResponsibilityForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <label htmlFor={ids.project} className={label}>
-            Project{" "}
-            <span className="font-normal text-muted-foreground">
-              (optional)
-            </span>
+            {rich("Project <span>(optional)</span>", {
+              span: (text) => (
+                <span className="font-normal text-muted-foreground">
+                  {text}
+                </span>
+              ),
+            })}
           </label>
           <DropdownSelect
             id={ids.project}
@@ -1011,7 +1088,7 @@ function ResponsibilityForm({
             className="w-full"
           >
             <DropdownSelectOption value={NONE}>
-              {agent.projectIds ? "None" : "Any project"}
+              {agent.projectIds ? tr("None") : tr("Any project")}
             </DropdownSelectOption>
             {inScope.map((p) => (
               <DropdownSelectOption key={p.id} value={p.id} label={p.name}>
@@ -1023,10 +1100,13 @@ function ResponsibilityForm({
         {parts.work && (
           <div className="space-y-1.5">
             <label htmlFor={ids.report} className={label}>
-              Report in{" "}
-              <span className="font-normal text-muted-foreground">
-                (optional)
-              </span>
+              {rich("Report in <span>(optional)</span>", {
+                span: (text) => (
+                  <span className="font-normal text-muted-foreground">
+                    {text}
+                  </span>
+                ),
+              })}
             </label>
             <DropdownSelect
               id={ids.report}
@@ -1035,7 +1115,7 @@ function ResponsibilityForm({
               className="w-full"
             >
               <DropdownSelectOption value={NONE}>
-                No channel
+                {tr("No channel")}
               </DropdownSelectOption>
               {postable.map((c) => (
                 <DropdownSelectOption
@@ -1056,20 +1136,22 @@ function ResponsibilityForm({
             checked={allowOverlap}
             onCheckedChange={(checked) => setAllowOverlap(checked === true)}
           />
-          Run again before the last run ends
+          {tr("Run again before the last run ends")}
         </label>
         <label htmlFor={ids.perHour} className="flex items-center gap-2">
-          At most
-          <Input
-            id={ids.perHour}
-            type="number"
-            min={1}
-            max={RESPONSIBILITY_MAX_PER_HOUR}
-            value={perHour}
-            onChange={(e) => setPerHour(e.target.value)}
-            className="h-8 w-16 px-2 text-[13px]"
-          />
-          runs an hour
+          {rich("At most {number} runs an hour", {
+            number: (
+              <Input
+                id={ids.perHour}
+                type="number"
+                min={1}
+                max={RESPONSIBILITY_MAX_PER_HOUR}
+                value={perHour}
+                onChange={(e) => setPerHour(e.target.value)}
+                className="h-8 w-16 px-2 text-[13px]"
+              />
+            ),
+          })}
         </label>
       </div>
       {error && (
@@ -1079,13 +1161,13 @@ function ResponsibilityForm({
       )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button
           type="submit"
           disabled={pending || !title.trim() || !task.trim()}
         >
-          {responsibility ? "Save" : "Add responsibility"}
+          {responsibility ? tr("Save") : tr("Add responsibility")}
         </Button>
       </div>
     </form>
@@ -1103,7 +1185,7 @@ export function ComingUp() {
     .filter((r) => r.nextRunAt && !r.archivedAt)
     .sort((a, b) => a.nextRunAt!.localeCompare(b.nextRunAt!));
   return (
-    <Panel title="Coming up" icon={<CalendarClock />} count={next.length}>
+    <Panel title={tr("Coming up")} icon={<CalendarClock />} count={next.length}>
       {next.slice(0, COMING_UP).map((r) => {
         const agent = agentById.get(r.agentId);
         return (

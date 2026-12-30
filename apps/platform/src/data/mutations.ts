@@ -3,6 +3,7 @@ import {
   carriesAuthoredText,
   type RecoveryStore,
 } from "@lictory/platform/data/recovery";
+import { sourceText, msg, trServer } from "@lictory/core/i18n/text";
 
 // What a Zero mutator call reports, reduced to what the workspace needs.
 export type MutationOutcome =
@@ -37,7 +38,8 @@ export type RejectionDetails = {
   issues?: unknown;
 };
 
-// Thrown by confirmed mutations; `details` carries the domain answer.
+// Thrown by confirmed mutations: `message` is in the reader's language,
+// `details` carries the domain answer as the server wrote it.
 export class MutationRejected extends Error {
   constructor(
     message: string,
@@ -48,6 +50,16 @@ export class MutationRejected extends Error {
     this.name = "MutationRejected";
   }
 }
+
+// The runner's own answers are English like the server's: they are stored for
+// recovery and translated where they are shown.
+const interrupted = sourceText(
+  msg(
+    "You’re offline or the connection was interrupted, so this change was not saved.",
+  ),
+);
+const notSent = sourceText(msg("This change could not be sent."));
+const notSaved = sourceText(msg("This change could not be saved."));
 
 const categories = new Set<string>([
   "unauthorized",
@@ -67,8 +79,8 @@ export function rejectionOf(
     return {
       category: "unavailable",
       message: /offline|disconnect|closed|connect/i.test(error.message)
-        ? "You’re offline or the connection was interrupted, so this change was not saved."
-        : error.message || "This change could not be sent.",
+        ? interrupted
+        : error.message || notSent,
     };
   const raw = error.details;
   if (raw && typeof raw === "object") {
@@ -82,7 +94,7 @@ export function rejectionOf(
       message:
         typeof d.message === "string" && d.message
           ? d.message
-          : error.message || "This change could not be saved.",
+          : error.message || notSaved,
       currentRevisionId:
         typeof d.currentRevisionId === "string"
           ? d.currentRevisionId
@@ -92,7 +104,7 @@ export function rejectionOf(
   }
   return {
     category: "server",
-    message: error.message || "This change could not be saved.",
+    message: error.message || notSaved,
   };
 }
 
@@ -126,6 +138,7 @@ export class PendingTracker {
 export type Rejection = {
   mutationId: string;
   command: Command;
+  // As the server wrote it; shown through trServer.
   message: string;
   // The authored text is kept in the recovery store.
   recoverable: boolean;
@@ -176,7 +189,11 @@ export function createMutationRunner(deps: {
   async function confirm(mutation: Mutation) {
     const details = await start(mutation, true).server;
     if (details)
-      throw new MutationRejected(details.message, mutation.id, details);
+      throw new MutationRejected(
+        trServer(details.message),
+        mutation.id,
+        details,
+      );
     return mutation.id;
   }
 
@@ -197,9 +214,7 @@ export function createMutationRunner(deps: {
         error: {
           type: "zero",
           message:
-            error instanceof Error
-              ? error.message
-              : "This change could not be sent.",
+            error instanceof Error && error.message ? error.message : notSent,
         },
       };
       const server = Promise.resolve(settle(mutation, confirmed, outcome));
@@ -217,9 +232,7 @@ export function createMutationRunner(deps: {
           error: {
             type: "zero",
             message:
-              error instanceof Error
-                ? error.message
-                : "This change could not be sent.",
+              error instanceof Error && error.message ? error.message : notSent,
           },
         }),
     );

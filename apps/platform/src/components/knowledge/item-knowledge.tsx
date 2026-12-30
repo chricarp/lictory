@@ -62,6 +62,8 @@ import {
   type PageChoice,
 } from "@lictory/platform/components/knowledge/page-picker";
 import { knowledgeAnchor } from "@lictory/platform/components/knowledge/anchor";
+import { errorText, msg, tr, trc, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // "Knowledge 3" beside the item's other header toggles (Discussions,
 // Changes): the readable pages about the item, counted as lists count them.
@@ -84,11 +86,15 @@ export function KnowledgeJump({
     <>
       <BookOpen className="size-3.5" aria-hidden />
       <span className="max-sm:sr-only @max-[62rem]/frame:sr-only">
-        Knowledge
+        {tr("Knowledge")}
       </span>
       <span className="text-muted-foreground tabular-nums">{count}</span>
       <span className="sr-only">
-        {count === 1 ? " page" : " pages"} about this item
+        {" "}
+        {tr(
+          { one: "page about this item", other: "pages about this item" },
+          { count },
+        )}
       </span>
     </>
   );
@@ -97,7 +103,7 @@ export function KnowledgeJump({
       <Button
         variant="ghost"
         size="sm"
-        title="Pages about this item"
+        title={tr("Pages about this item")}
         onClick={() => {
           const section = document.getElementById(knowledgeAnchor);
           section?.scrollIntoView({ block: "start" });
@@ -137,8 +143,8 @@ export function KnowledgeJump({
 // updates proposed from it. Only pages I can read appear, and nothing
 // counts or hints at the others.
 
-const errorText = (e: unknown) =>
-  e instanceof Error && e.message ? e.message : "The change was not saved.";
+const refusalText = (e: unknown) =>
+  errorText(e, tr("The change was not saved."));
 
 export function ItemKnowledge({
   item,
@@ -210,12 +216,12 @@ export function ItemKnowledge({
         knowledge.pages.map((p) => [
           p.page.id,
           p.attachment
-            ? `Attached · ${purposeLabels[p.attachment.purpose]}`
+            ? `${trc("feminine", "Attached")} · ${tr(purposeLabels[p.attachment.purpose])}`
             : p.citation?.current
-              ? "Cited by the specification"
+              ? tr("Cited by the specification")
               : p.mention
-                ? `Mentions ${key}`
-                : "Cited earlier",
+                ? tr("Mentions {key}", { key })
+                : tr("Cited earlier"),
         ]),
       ),
     [knowledge.pages, key],
@@ -230,18 +236,18 @@ export function ItemKnowledge({
       });
     } catch (e) {
       toast({
-        title: "Page not detached",
+        title: tr("Page not detached"),
         type: "error",
-        description: errorText(e),
+        description: refusalText(e),
         duration: 8000,
       });
       return;
     }
     const id = toast({
-      title: `Detached “${entry.page.title}”`,
+      title: tr("Detached “{title}”", { title: entry.page.title }),
       duration: 8000,
       action: {
-        label: "Undo",
+        label: tr("Undo"),
         onAction: () => {
           toast.dismiss(id);
           mutateConfirmed({
@@ -253,9 +259,9 @@ export function ItemKnowledge({
             commitId: attachment.commitId,
           }).catch((e: unknown) =>
             toast({
-              title: "Page not attached again",
+              title: tr("Page not attached again"),
               type: "error",
-              description: errorText(e),
+              description: refusalText(e),
               duration: 8000,
             }),
           );
@@ -277,7 +283,7 @@ export function ItemKnowledge({
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <SectionLabel>
-          <span id={`${knowledgeAnchor}-label`}>Knowledge</span>
+          <span id={`${knowledgeAnchor}-label`}>{tr("Knowledge")}</span>
         </SectionLabel>
         <div hidden={compact} className="ml-auto flex items-center gap-1">
           <ProposePageUpdate item={item} itemKey={key} first={related} />
@@ -306,7 +312,7 @@ export function ItemKnowledge({
       )}
       {empty ? null : knowledge.pages.length > 0 ? (
         <ul
-          aria-label={`Pages about ${key}`}
+          aria-label={tr("Pages about {key}", { key })}
           className="overflow-hidden rounded-lg border"
         >
           {knowledge.pages.map((entry) => (
@@ -329,7 +335,7 @@ export function ItemKnowledge({
       {knowledge.proposals.length > 0 && (
         <div className="mt-4">
           <h4 className="mb-1 text-xs text-muted-foreground">
-            Page updates proposed from {key}
+            {tr("Page updates proposed from {key}", { key })}
           </h4>
           <ul className="overflow-hidden rounded-lg border">
             {knowledge.proposals.map((origin) => {
@@ -340,7 +346,7 @@ export function ItemKnowledge({
                 : origin.deletedAt
                   ? base
                   : `${base}?branch=${origin.branchId}`;
-              const pageTitle = origin.page.title || "Untitled";
+              const pageTitle = origin.page.title || tr("Untitled");
               // Named by the change (its pull request's title, or the title
               // it was opened with before there is one), with the page as
               // context; the branch is machinery, on hover.
@@ -349,7 +355,7 @@ export function ItemKnowledge({
               return (
                 <li
                   key={origin.id}
-                  title={`Branch ${origin.name}`}
+                  title={tr("Branch {name}", { name: origin.name })}
                   className="relative flex min-h-11 items-start gap-x-2.5 px-3 py-2 text-[13px] hover:bg-muted/50"
                 >
                   <GitBranch
@@ -373,13 +379,21 @@ export function ItemKnowledge({
                         </>
                       )}
                       {typeof origin.revisionNumber === "number" && (
-                        <>From revision {origin.revisionNumber} · </>
+                        <>
+                          {tr("From revision {number}", {
+                            number: origin.revisionNumber,
+                          })}
+                          {" · "}
+                        </>
                       )}
                       {memberName(origin.authorId)} ·{" "}
                       <time dateTime={origin.createdAt}>
                         {relativeTime(origin.createdAt)}
                       </time>
-                      <span className="sr-only"> · branch {origin.name}</span>
+                      <span className="sr-only">
+                        {" · "}
+                        {tr("branch {name}", { name: origin.name })}
+                      </span>
                     </span>
                   </span>
                   <ProposalBadge state={state} />
@@ -395,19 +409,19 @@ export function ItemKnowledge({
 
 const proposalLabels: Record<
   ProposalState,
-  { label: string; tone: "neutral" | "good" | "info" }
+  { label: Message; tone: "neutral" | "good" | "info" }
 > = {
-  no_pull_request: { label: "Not proposed yet", tone: "neutral" },
-  draft: { label: "Draft", tone: "neutral" },
-  open: { label: "In review", tone: "info" },
-  merged: { label: "Merged", tone: "good" },
-  closed: { label: "Closed", tone: "neutral" },
-  branch_deleted: { label: "Branch deleted", tone: "neutral" },
+  no_pull_request: { label: msg("Not proposed yet"), tone: "neutral" },
+  draft: { label: msg("Draft"), tone: "neutral" },
+  open: { label: msg("In review"), tone: "info" },
+  merged: { label: msg("Merged"), tone: "good" },
+  closed: { label: msg("Closed", "feminine"), tone: "neutral" },
+  branch_deleted: { label: msg("Branch deleted"), tone: "neutral" },
 };
 
 function ProposalBadge({ state }: { state: ProposalState }) {
   const { label, tone } = proposalLabels[state];
-  return <Badge tone={tone}>{label}</Badge>;
+  return <Badge tone={tone}>{tr(label)}</Badge>;
 }
 
 function SourceQuote({
@@ -427,17 +441,20 @@ function SourceQuote({
       <figcaption className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
         <Quote className="size-3.5" aria-hidden />
         <span>
-          Created from{" "}
-          <span className="font-medium text-foreground">
-            {source.page.title}
-          </span>{" "}
-          · {source.space.name}
+          {rich("Created from {title} · {space}", {
+            title: (
+              <span className="font-medium text-foreground">
+                {source.page.title}
+              </span>
+            ),
+            space: source.space.name,
+          })}
         </span>
         <Link
           href={at}
           className="ml-auto font-medium text-foreground underline-offset-2 hover:underline"
         >
-          Open source
+          {tr("Open source")}
         </Link>
       </figcaption>
       {source.quote && (
@@ -479,7 +496,7 @@ function KnowledgeRow({
   onDetach?: () => void;
 }) {
   const { page, space, mention, attachment, citation } = entry;
-  const title = page.title || "Untitled";
+  const title = page.title || tr("Untitled");
   // Every version this item relies on is its own link: a pin never hides
   // behind a mention, and a mention never opens an older version.
   const versionLink = (commitId: string) => {
@@ -490,9 +507,11 @@ function KnowledgeRow({
         href={`${href}?commit=${commitId}`}
         className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
       >
-        {n ? `v${n}` : "pinned version"}
+        {n ? `v${n}` : tr("pinned version")}
         <span className="sr-only">
-          : open {n ? `version ${n}` : "that version"} of “{title}”
+          {n
+            ? tr(": open version {version} of “{title}”", { version: n, title })
+            : tr(": open that version of “{title}”", { title })}
         </span>
       </Link>
     );
@@ -505,40 +524,62 @@ function KnowledgeRow({
     );
   const block = details?.blocks[0];
   const facts: React.ReactNode[] = [];
+  const mentionLink = (text: React.ReactNode) => (
+    <Link
+      href={`${href}#block-${mention?.blockIds[0]}`}
+      title={tr(
+        "Opens the latest version of “{title}” where it mentions {itemKey}",
+        { title, itemKey },
+      )}
+      className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
+    >
+      {text}
+    </Link>
+  );
   if (mention)
     facts.push(
       <>
-        <Link
-          href={`${href}#block-${mention.blockIds[0]}`}
-          title={`Opens the latest version of “${title}” where it mentions ${itemKey}`}
-          className="relative z-10 rounded-sm font-medium text-foreground underline decoration-foreground/30 underline-offset-2 focus-ring outline-none hover:decoration-foreground"
-        >
-          Mentioned in latest
-        </Link>
         {block?.heading
-          ? ` under “${block.heading}”`
+          ? rich("<link>Mentioned in latest</link> under “{heading}”", {
+              link: mentionLink,
+              heading: block.heading,
+            })
           : mention.blockIds.length > 1
-            ? ` in ${mention.blockIds.length} places`
-            : ""}
+            ? rich("<link>Mentioned in latest</link> in {count} places", {
+                link: mentionLink,
+                count: mention.blockIds.length,
+              })
+            : mentionLink(tr("Mentioned in latest"))}
       </>,
     );
   if (attachment?.commitId)
-    facts.push(<>Attached at {versionLink(attachment.commitId)}</>);
+    facts.push(
+      rich("Attached at {version}", {
+        version: versionLink(attachment.commitId),
+      }),
+    );
   if (citation?.current) {
     const pins = citation.current.commitIds;
     facts.push(
       pins.length ? (
         <>
-          Revision {citation.current.number} cites {list(pins)}
-          {citation.current.latest ? " and the latest" : ""}
+          {rich(
+            citation.current.latest
+              ? "Revision {number} cites {versions} and the latest"
+              : "Revision {number} cites {versions}",
+            { number: citation.current.number, versions: list(pins) },
+          )}
         </>
       ) : (
-        `Cited by revision ${citation.current.number}`
+        tr("Cited by revision {number}", { number: citation.current.number })
       ),
     );
   } else if (citation?.earlier)
     facts.push(
-      `Cited by revision ${citation.earlier.number}, not by the current revision ${revisionNumber}`,
+      tr(
+        "Cited by revision {number}, not by the current revision {revisionNumber}",
+        { number: citation.earlier.number, revisionNumber },
+      ),
     );
   // The title opens the version the item relies on: its one pin, the
   // latest otherwise (at the mention, when there is one).
@@ -585,14 +626,16 @@ function KnowledgeRow({
             href={target}
             title={
               pinned
-                ? `Opens ${targetVersion ? `version ${targetVersion}` : "the pinned version"}`
-                : "Opens the latest version"
+                ? targetVersion
+                  ? tr("Opens version {version}", { version: targetVersion })
+                  : tr("Opens the pinned version")
+                : tr("Opens the latest version")
             }
             className="min-w-0 truncate font-medium outline-none after:absolute after:inset-0 focus-visible:underline"
           >
             {title}
           </Link>
-          {attachment && <Badge>{purposeLabels[attachment.purpose]}</Badge>}
+          {attachment && <Badge>{tr(purposeLabels[attachment.purpose])}</Badge>}
           <span className="min-w-0 truncate text-xs text-muted-foreground">
             {space.name}
           </span>
@@ -611,7 +654,7 @@ function KnowledgeRow({
           <p className="mt-1 line-clamp-2 text-xs text-foreground/75">
             {olderPin && (
               <span className="font-medium text-muted-foreground">
-                Latest mention:{" "}
+                {tr("Latest mention:")}{" "}
               </span>
             )}
             “{block.excerpt}”
@@ -620,30 +663,39 @@ function KnowledgeRow({
         {pinnedExcerpt && (
           <p className="mt-1 line-clamp-2 text-xs text-foreground/75">
             <span className="font-medium text-muted-foreground">
-              {targetVersion ? `v${targetVersion}` : "Pinned version"}{" "}
-              (pinned):{" "}
+              {targetVersion
+                ? tr("v{version} (pinned):", { version: targetVersion })
+                : tr("Pinned version (pinned):")}{" "}
             </span>
             “{pinnedExcerpt}”
           </p>
         )}
         {newerPin && (
           <p className="mt-1 text-xs text-muted-foreground">
-            Newer version
-            {details ? ` v${details.publishedVersion}` : ""} published ·{" "}
-            <Link
-              href={`${href}/history?view=versions&version=${page.publishedCommitId}&compare=${newerPin}`}
-              className="relative z-10 font-medium text-foreground underline-offset-2 hover:underline"
-            >
-              Compare
-            </Link>
+            {rich(
+              details
+                ? "Newer version v{version} published · <link>Compare</link>"
+                : "Newer version published · <link>Compare</link>",
+              {
+                version: details?.publishedVersion,
+                link: (text) => (
+                  <Link
+                    href={`${href}/history?view=versions&version=${page.publishedCommitId}&compare=${newerPin}`}
+                    className="relative z-10 font-medium text-foreground underline-offset-2 hover:underline"
+                  >
+                    {text}
+                  </Link>
+                ),
+              },
+            )}
           </p>
         )}
       </div>
       {onDetach && (
         <button
           type="button"
-          aria-label={`Detach “${page.title}”`}
-          title="Detach"
+          aria-label={tr("Detach “{page}”", { page: page.title })}
+          title={tr("Detach")}
           className="relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
           onClick={onDetach}
         >
@@ -673,13 +725,13 @@ function AttachPage({
       align="end"
       trigger={(props) => (
         <Button {...props} variant="ghost" size="sm">
-          <Plus className="size-3.5" aria-hidden /> Attach page
+          <Plus className="size-3.5" aria-hidden /> {tr("Attach page")}
         </Button>
       )}
     >
       {() => (
         <PagePicker
-          title={`Attach a page to ${itemKey}`}
+          title={tr("Attach a page to {itemKey}", { itemKey })}
           exclude={exclude}
           first={first}
           onSelect={onChoose}
@@ -689,10 +741,10 @@ function AttachPage({
   );
 }
 
-const purposeHints: Record<PageAttachmentPurpose, string> = {
-  background: "Context worth reading first",
-  design: "How it is meant to look or work",
-  runbook: "How to operate or support it",
+const purposeHints: Record<PageAttachmentPurpose, Message> = {
+  background: msg("Context worth reading first"),
+  design: msg("How it is meant to look or work"),
+  runbook: msg("How to operate or support it"),
 };
 
 function AttachForm({
@@ -734,17 +786,20 @@ function AttachForm({
         })
           .then(onDone)
           .catch((err: unknown) => {
-            setError(errorText(err));
+            setError(refusalText(err));
             setBusy(false);
           });
       }}
     >
       <h2 id={labelId} className="text-sm font-semibold">
-        Attach “{choice.page.title}” to {itemKey}
+        {tr("Attach “{title}” to {itemKey}", {
+          title: choice.page.title,
+          itemKey,
+        })}
       </h2>
       <div>
         <p id={purposeId} className="mb-1 text-xs text-muted-foreground">
-          Purpose
+          {tr("Purpose")}
         </p>
         <RadioGroup<PageAttachmentPurpose>
           aria-labelledby={purposeId}
@@ -768,9 +823,11 @@ function AttachForm({
                 <RadioDot />
               </Radio>
               <span>
-                <span className="block font-medium">{purposeLabels[p]}</span>
+                <span className="block font-medium">
+                  {tr(purposeLabels[p])}
+                </span>
                 <span className="block text-xs text-muted-foreground">
-                  {purposeHints[p]}
+                  {tr(purposeHints[p])}
                 </span>
               </span>
             </label>
@@ -783,7 +840,7 @@ function AttachForm({
           onCheckedChange={(checked) => setPin(checked === true)}
           className="mt-0.5"
         />
-        <span>Pin the version published now</span>
+        <span>{tr("Pin the version published now")}</span>
       </label>
       {error && (
         <p role="alert" className="text-xs text-destructive">
@@ -792,10 +849,10 @@ function AttachForm({
       )}
       <div className="flex items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button type="submit" size="sm" disabled={busy}>
-          {busy ? "Attaching…" : "Attach page"}
+          {busy ? tr("Attaching…") : tr("Attach page")}
         </Button>
       </div>
     </form>
@@ -825,7 +882,8 @@ function ProposePageUpdate({
       onOpenChange={(open) => !open && setChoice(undefined)}
       trigger={(props) => (
         <Button {...props} variant="ghost" size="sm">
-          <FilePen className="size-3.5" aria-hidden /> Propose page update
+          <FilePen className="size-3.5" aria-hidden />{" "}
+          {tr("Propose page update")}
         </Button>
       )}
     >
@@ -840,7 +898,7 @@ function ProposePageUpdate({
           />
         ) : (
           <PagePicker
-            title="Propose an update to"
+            title={tr("Propose an update to")}
             keepOpen
             editable
             first={first}
@@ -927,13 +985,16 @@ function ProposeForm({
         if (!change)
           return setError({
             field: "title",
-            text: "Describe the change.",
+            text: tr("Describe the change."),
           });
         const final = finalizeBranchName(name);
         const problem = branchNameProblem(final);
         if (problem) {
           setAdvanced(true);
-          return setError({ field: "name", text: `Branch name: ${problem}` });
+          return setError({
+            field: "name",
+            text: tr("Branch name: {problem}", { problem }),
+          });
         }
         setBusy(true);
         setError(undefined);
@@ -956,8 +1017,10 @@ function ProposeForm({
             );
           })
           .catch((err: unknown) => {
-            const text = errorText(err);
-            const aboutName = /branch name/i.test(text);
+            const text = refusalText(err);
+            // The server's own words, before they are translated.
+            const aboutName =
+              err instanceof Error && /branch name/i.test(err.message);
             if (aboutName) setAdvanced(true);
             setError({ field: aboutName ? "name" : "title", text });
             setBusy(false);
@@ -965,21 +1028,25 @@ function ProposeForm({
       }}
     >
       <h2 id={labelId} className="text-sm font-semibold">
-        Propose an update to “{choice.page.title}”
+        {tr("Propose an update to “{title}”", { title: choice.page.title })}
       </h2>
       <p id={`${titleId}-hint`} className="text-xs text-muted-foreground">
-        Opens a branch linked to {itemKey} revision {item.revisionNumber}.{" "}
-        {reviewed ? "Published after review." : "Published when you merge it."}
+        {tr(
+          reviewed
+            ? "Opens a branch linked to {itemKey} revision {number}. Published after review."
+            : "Opens a branch linked to {itemKey} revision {number}. Published when you merge it.",
+          { itemKey, number: item.revisionNumber },
+        )}
       </p>
       <label htmlFor={titleId} className="text-xs font-medium">
-        What changes
+        {tr("What changes")}
       </label>
       <Input
         id={titleId}
         autoFocus
         value={title}
         maxLength={200}
-        placeholder="e.g. Document the finance approval time"
+        placeholder={tr("e.g. Document the finance approval time")}
         onValueChange={(value) => {
           setTitle(value);
           if (error?.field === "title") setError(undefined);
@@ -998,14 +1065,18 @@ function ProposeForm({
             className="mr-1 size-3 transition-transform duration-150 in-data-open:rotate-90"
             aria-hidden
           />
-          Advanced
-          <span className="ml-1.5 font-mono text-[11px] in-data-open:hidden">
-            · branch {name}
-          </span>
+          {rich("Advanced<span>· branch {name}</span>", {
+            span: (text) => (
+              <span className="ml-1.5 font-mono text-[11px] in-data-open:hidden">
+                {text}
+              </span>
+            ),
+            name,
+          })}
         </CollapsibleTrigger>
         <CollapsiblePanel className="mt-2 flex flex-col gap-1.5">
           <label htmlFor={nameId} className="font-medium">
-            Branch name
+            {tr("Branch name")}
           </label>
           <Input
             id={nameId}
@@ -1032,10 +1103,10 @@ function ProposeForm({
       )}
       <div className="flex items-center justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-          Back
+          {tr("Back")}
         </Button>
         <Button type="submit" size="sm" disabled={busy}>
-          {busy ? "Opening…" : "Create branch and edit"}
+          {busy ? tr("Opening…") : tr("Create branch and edit")}
         </Button>
       </div>
     </form>

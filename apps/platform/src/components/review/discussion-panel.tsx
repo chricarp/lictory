@@ -20,6 +20,7 @@ import {
   SuggestionComposer,
   SuggestionList,
 } from "@lictory/platform/components/review/inline-suggestions";
+import { tr } from "@lictory/core/i18n/text";
 
 // The specification's discussions beside its text, like a page's comments:
 // threads whose passage is on screen in document order, then those whose
@@ -29,7 +30,13 @@ import {
 // Pull request and suggestion threads stay with their change.
 
 const mod = commentShortcut;
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const openDiscussions = (count: number) =>
+  tr(
+    { one: "{count} open discussion", other: "{count} open discussions" },
+    { count },
+  );
+const discussionCount = (count: number) =>
+  tr({ one: "{count} discussion", other: "{count} discussions" }, { count });
 
 // Header toggle: the open discussions of the current revision, with a
 // small marker when some block readiness.
@@ -37,23 +44,30 @@ export function DiscussionsToggle({ controls }: { controls?: string }) {
   const discussions = useSpecDiscussions();
   if (!discussions) return null;
   const { open, blocking, panelOpen, setPanelOpen } = discussions;
+  const holding = blocking
+    ? tr(
+        {
+          one: "{count} blocking readiness",
+          other: "{count} blocking readiness",
+        },
+        { count: blocking },
+      )
+    : null;
   const tooltip = [
-    open ? plural(open, "open discussion") : "No open discussions",
-    blocking ? `${blocking} blocking readiness` : null,
+    open ? openDiscussions(open) : tr("No open discussions"),
+    holding,
   ]
     .filter(Boolean)
     .join(" · ");
   // Named by what it shows ("3 discussions"), plus what blocks.
-  const label = open ? plural(open, "discussion") : "Discussions";
+  const label = open ? discussionCount(open) : tr("Discussions");
   return (
     <Tooltip label={tooltip}>
       <button
         type="button"
         aria-expanded={panelOpen}
         aria-controls={controls}
-        aria-label={
-          blocking ? `${label}, ${blocking} blocking readiness` : label
-        }
+        aria-label={holding ? `${label}, ${holding}` : label}
         onClick={() => setPanelOpen(!panelOpen)}
         className={cn(
           "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] touch:h-11 touch:px-3",
@@ -86,12 +100,14 @@ export function CommentsJump() {
   const { threads, reviewable } = useItem();
   if (reviewable) return null;
   const open = threads.filter((t) => t.status === "open").length;
-  const label = open ? plural(open, "open discussion") : "Discussions";
+  const label = open ? openDiscussions(open) : tr("Discussions");
   return (
     <button
       type="button"
-      aria-label={`Go to discussions${open ? ` (${label})` : ""}`}
-      title="Go to discussions"
+      aria-label={
+        open ? `${tr("Go to discussions")} (${label})` : tr("Go to discussions")
+      }
+      title={tr("Go to discussions")}
       onClick={() => {
         const section = document.getElementById("item-comments");
         section?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -105,7 +121,7 @@ export function CommentsJump() {
     >
       <MessageSquare className="size-3.5" aria-hidden />
       <span className="tabular-nums max-sm:sr-only">
-        {open ? plural(open, "discussion") : "Discussions"}
+        {open ? discussionCount(open) : tr("Discussions")}
       </span>
       {open > 0 && (
         <span aria-hidden className="tabular-nums sm:hidden">
@@ -244,7 +260,7 @@ export function SpecDiscussionPanel({
           tabIndex={-1}
           className="shrink-0 text-sm font-semibold outline-none"
         >
-          Discussions
+          {tr("Discussions")}
         </h2>
         <DiscussionCounts
           open={open}
@@ -255,7 +271,7 @@ export function SpecDiscussionPanel({
           variant="ghost"
           size="icon"
           className="-mr-1.5 ml-auto"
-          aria-label="Close discussions"
+          aria-label={tr("Close discussions")}
           onClick={onClose}
         >
           <X className="size-4" aria-hidden />
@@ -289,14 +305,14 @@ export function SpecDiscussionPanel({
       >
         {open === 0 && !pending && (
           <p className="text-[13px] text-muted-foreground">
-            No open discussions.
+            {tr("No open discussions.")}
           </p>
         )}
         {anchored.map(card)}
         {general.length > 0 && (
           <HeadingScope level={3}>
             <SectionLabel className="mt-2">
-              On the whole specification
+              {tr("On the whole specification")}
             </SectionLabel>
           </HeadingScope>
         )}
@@ -318,7 +334,10 @@ export function SpecDiscussionPanel({
         )}
       </div>
       <p className="mt-1 text-xs leading-4 text-muted-foreground max-sm:hidden touch:hidden">
-        Alt+↑ / Alt+↓ move between discussions · {mod} comments on selected text
+        {tr(
+          "Alt+↑ / Alt+↓ move between discussions · {mod} comments on selected text",
+          { mod },
+        )}
       </p>
     </section>
   );

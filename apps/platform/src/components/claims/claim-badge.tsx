@@ -6,6 +6,7 @@ import {
   type ActorSize,
   type AgentIdentity,
 } from "@lictory/platform/components/identity/actor";
+import { firstName } from "@lictory/platform/lib/session-state";
 import { SessionStateChip } from "@lictory/platform/components/shell/session-chip";
 import {
   claimBadgeLabel,
@@ -19,6 +20,7 @@ import {
   useLiveClaims,
 } from "@lictory/platform/components/claims/claims";
 import { AssigneePicker } from "@lictory/platform/components/ui/people-picker";
+import { tr } from "@lictory/core/i18n/text";
 
 // The compact "an agent holds this" mark on board cards, backlog rows and
 // the queue, in the shared state vocabulary: "Forge · running", or, when
@@ -46,7 +48,17 @@ export function ClaimBadge({
   const state = claimState(claim, owner, queued);
   const forWhom = claimFor(claim, assigneeId, memberName);
   const label = withAgent ? claimBadgeLabel(claim, owner, queued) : state.label;
-  const meaning = `${claim.agentName} via ${owner}${forWhom ? `, ${forWhom}` : ""}. ${state.label}: ${state.meaning}`;
+  const holder = {
+    agent: claim.agentName,
+    person: owner,
+  };
+  const who = forWhom
+    ? tr("{agent} via {person}, for {name}", {
+        ...holder,
+        name: firstName(memberName(assigneeId ?? null)),
+      })
+    : tr("{agent} via {person}", holder);
+  const meaning = `${who}. ${state.label}: ${state.meaning}`;
   return (
     <span
       data-claim={claimShownState(claim)}
@@ -94,7 +106,9 @@ export function ClaimOwner({
       {forWhom && (
         <span
           className="shrink-0 text-muted-foreground"
-          title={`Assigned to ${memberName(assigneeId ?? null)}`}
+          title={tr("Assigned to {name}", {
+            name: memberName(assigneeId ?? null),
+          })}
         >
           ,&nbsp;{forWhom}
         </span>
@@ -131,7 +145,10 @@ export function OwnerField({
   return (
     <span
       data-claim-worker
-      title={`No person is assigned; ${claim.agentName} works on it via ${memberName(claim.ownerId)}.`}
+      title={tr("No person is assigned; {agent} works on it via {name}.", {
+        agent: claim.agentName,
+        name: memberName(claim.ownerId),
+      })}
       className="flex min-w-0 items-center gap-1"
     >
       <ClaimOwner

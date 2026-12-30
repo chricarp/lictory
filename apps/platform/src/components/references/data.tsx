@@ -13,6 +13,7 @@ import { mayName } from "@lictory/platform/components/workspace/readers";
 import { useOptionalSpaceIndex } from "@lictory/platform/components/spaces/store";
 import { ancestorsOf, type Space } from "@lictory/platform/data/spaces";
 import { ItemContext } from "@lictory/platform/components/items/item-context";
+import { tr } from "@lictory/core/i18n/text";
 
 // What a reference shows, resolved against what I may read now. A target I
 // cannot read resolves to undefined: chips then show only the label stored
@@ -152,7 +153,7 @@ function useResolverValue(enabled = true): Resolver {
         href: project ? paths.item(slug, project.key, key) : undefined,
         typeName: type.name,
         status: {
-          label: status?.name ?? "Unknown status",
+          label: status?.name ?? tr("Unknown status"),
           category: status?.category,
           color: status?.color,
         },

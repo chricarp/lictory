@@ -1,12 +1,16 @@
 import { createHash } from "node:crypto";
 
 import type { AuthEmailMessage } from "@lictory/core/emails/auth-email";
+import { loadMessages } from "@lictory/core/i18n/messages";
+import { inLocale, type Locale } from "@lictory/core/i18n/text";
 import { sendEmail } from "@lictory/core/lib/mailer";
 
-export async function sendAuthEmail(message: AuthEmailMessage) {
+export async function sendAuthEmail(message: AuthEmailMessage, locale: Locale) {
   // The templates (React Email) load with the first email, not at boot.
   const { createAuthEmail } = await import("@lictory/core/emails/auth-email");
-  const email = createAuthEmail(message);
+  const email = inLocale(await loadMessages(locale), () =>
+    createAuthEmail(message),
+  );
   await sendEmail({
     to: message.to,
     subject: email.subject,
@@ -16,10 +20,10 @@ export async function sendAuthEmail(message: AuthEmailMessage) {
   });
 }
 
-export function deliverAuthEmail(message: AuthEmailMessage) {
+export function deliverAuthEmail(message: AuthEmailMessage, locale: Locale) {
   // Serverless requests must await delivery before the invocation can freeze.
   // Propagate provider failures so the auth flow cannot report a false success.
-  return sendAuthEmail(message);
+  return sendAuthEmail(message, locale);
 }
 
 function createIdempotencyKey(message: AuthEmailMessage) {

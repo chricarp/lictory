@@ -11,6 +11,7 @@ import {
   type AgentScope,
 } from "@lictory/core/factory/authority";
 import type { Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Saved views (docs/internals/saved-views.md). Ordinary commands:
 // `applyMutation` has taken the organization lock, checked membership and
@@ -39,11 +40,11 @@ export async function applySavedViewCommand(
       assertAgentProject(ctx.agentScope, c.projectId);
       const project = ctx.roster.projects.find((p) => p.id === c.projectId);
       if (!project)
-        throw new DomainError("not_found", "This project is unavailable.");
+        throw new DomainError("not_found", tr("This project is unavailable."));
       if (project.archivedAt)
         throw new DomainError(
           "conflict",
-          "This project is archived. Restore it to save views in it.",
+          tr("This project is archived. Restore it to save views in it."),
         );
       await tx.insert(s.savedView).values({
         id: c.viewId,
@@ -82,7 +83,9 @@ export async function applySavedViewCommand(
       )
         throw new DomainError(
           "conflict",
-          "This view's author is no longer in the organization, so nobody could see it after unsharing. Delete it instead.",
+          tr(
+            "This view's author is no longer in the organization, so nobody could see it after unsharing. Delete it instead.",
+          ),
         );
       await tx
         .update(s.savedView)
@@ -127,7 +130,7 @@ const scoped = (ctx: Context, viewId: string) =>
 const notFound = () =>
   new DomainError(
     "not_found",
-    "This view no longer exists. Reload the list to see the current views.",
+    tr("This view no longer exists. Reload the list to see the current views."),
   );
 
 // A view the person can see: their own, or one shared in the organization.
@@ -144,7 +147,7 @@ async function visible(tx: Tx, ctx: Context, viewId: string) {
   if (ctx.roster.projects.find((p) => p.id === view.projectId)?.archivedAt)
     throw new DomainError(
       "conflict",
-      "This project is archived. Restore it to change its views.",
+      tr("This project is archived. Restore it to change its views."),
     );
   return view;
 }
@@ -165,13 +168,17 @@ function requireCurator(
     return;
   throw new DomainError(
     "forbidden",
-    `Project administrators and members whose discipline can change item properties ${
-      action === "share"
-        ? "share views with the project"
-        : action === "unshare"
-          ? "stop sharing views"
-          : "change the project's shared views"
-    }.`,
+    action === "share"
+      ? tr(
+          "Project administrators and members whose discipline can change item properties share views with the project.",
+        )
+      : action === "unshare"
+        ? tr(
+            "Project administrators and members whose discipline can change item properties stop sharing views.",
+          )
+        : tr(
+            "Project administrators and members whose discipline can change item properties change the project's shared views.",
+          ),
   );
 }
 

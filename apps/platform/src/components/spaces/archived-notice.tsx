@@ -4,6 +4,7 @@ import { Button } from "@lictory/ui/button";
 import type { Space } from "@lictory/platform/data/spaces";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // Archiving a space is reversible; its administrators restore it here.
 export function ArchivedSpaceNotice({ space }: { space: Space }) {
@@ -21,7 +22,7 @@ export function ArchivedSpaceNotice({ space }: { space: Space }) {
         archived: false,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The space was not restored.");
+      setError(errorText(e, tr("The space was not restored.")));
     } finally {
       setPending(false);
     }
@@ -31,9 +32,9 @@ export function ArchivedSpaceNotice({ space }: { space: Space }) {
       <div className="flex flex-wrap items-center gap-3">
         <Archive className="size-4 shrink-0 text-warning" aria-hidden />
         <p className="min-w-0 flex-1 basis-56">
-          <span className="font-medium">This space is archived.</span>{" "}
+          <span className="font-medium">{tr("This space is archived.")}</span>{" "}
           <span className="text-muted-foreground">
-            Read-only and hidden from navigation.
+            {tr("Read-only and hidden from navigation.")}
           </span>
         </p>
         {canManageSpace(space) && (
@@ -43,7 +44,7 @@ export function ArchivedSpaceNotice({ space }: { space: Space }) {
             disabled={pending}
             onClick={() => void restore()}
           >
-            {pending ? "Restoring…" : "Restore space"}
+            {pending ? tr("Restoring…") : tr("Restore space")}
           </Button>
         )}
       </div>

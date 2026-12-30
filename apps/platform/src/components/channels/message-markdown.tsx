@@ -9,6 +9,7 @@ import { parseReferenceTarget } from "@lictory/core/contracts/references";
 import { cn } from "@lictory/core/lib/utils";
 import { ReferenceChip } from "@lictory/platform/components/references/chips";
 import { remarkMentionAt } from "@lictory/platform/components/channels/mention-at";
+import { tr } from "@lictory/core/i18n/text";
 
 // Chat Markdown: compact typography, mentions of people and agents as
 // highlighted names (my own mentions stronger), work items, pages and
@@ -152,7 +153,7 @@ function components(userId: string): Components {
           type="checkbox"
           checked={Boolean(checked)}
           readOnly
-          aria-label={checked ? "Done" : "Not done"}
+          aria-label={checked ? tr("Done") : tr("Not done")}
           className="mr-1 align-middle"
         />
       ) : null,

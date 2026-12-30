@@ -5,6 +5,7 @@ import type {
 } from "@lictory/core/contracts/protocol";
 import { cn } from "@lictory/core/lib/utils";
 import type { Space } from "@lictory/platform/data/spaces";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Names and explanations shared by every Spaces surface, so the sidebar, the
 // space home, creation and settings describe homes and access the same way.
@@ -57,6 +58,7 @@ type Roster = Pick<Directory, "projects" | "teams">;
 
 export type SpaceHome = {
   kind: "organization" | "project" | "team";
+  // A project or team that is not in the directory has no name here.
   // "Payments", "Checkout team · Payments", or the organization's name.
   label: string;
   projectName?: string;
@@ -76,32 +78,62 @@ export function homeOf(
   if (space.teamId)
     return {
       kind: "team",
-      label: `${team?.name ?? "Team"} · ${project?.name ?? "Project"}`,
-      projectName: project?.name ?? "the project",
-      teamName: team?.name ?? "the team",
+      label: `${team?.name ?? tr("Team")} · ${project?.name ?? tr("Project")}`,
+      projectName: project?.name,
+      teamName: team?.name,
       closed,
     };
   if (space.projectId)
     return {
       kind: "project",
-      label: project?.name ?? "Project",
-      projectName: project?.name ?? "the project",
+      label: project?.name ?? tr("Project"),
+      projectName: project?.name,
       closed,
     };
   return { kind: "organization", label: organizationName };
 }
 
+// Who reads a space beyond its members: the organization, or only the project
+// when the project is members-only.
+export const viewersOf = (home: SpaceHome, organizationName: string) =>
+  home.closed ? (home.projectName ?? tr("the project")) : organizationName;
+
 // Who gets what from the home while a space is Inherited.
 export function inheritedAccess(home: SpaceHome, organizationName: string) {
   switch (home.kind) {
     case "organization":
-      return `Everyone in ${organizationName} can edit.`;
+      return tr("Everyone in {organization} can edit.", {
+        organization: organizationName,
+      });
     case "project":
-      return home.closed
-        ? `Members of ${home.projectName} can edit. Nobody else sees it.`
-        : `Members of ${home.projectName} can edit. Everyone else in ${organizationName} can view.`;
+      if (home.closed)
+        return home.projectName
+          ? tr("Members of {project} can edit. Nobody else sees it.", {
+              project: home.projectName,
+            })
+          : tr("Members of the project can edit. Nobody else sees it.");
+      return home.projectName
+        ? tr(
+            "Members of {project} can edit. Everyone else in {organization} can view.",
+            { project: home.projectName, organization: organizationName },
+          )
+        : tr(
+            "Members of the project can edit. Everyone else in {organization} can view.",
+            { organization: organizationName },
+          );
     case "team":
-      return `Members of the ${home.teamName} team can edit. Everyone else in ${home.closed ? home.projectName : organizationName} can view.`;
+      return home.teamName
+        ? tr(
+            "Members of the {team} team can edit. Everyone else in {organization} can view.",
+            {
+              team: home.teamName,
+              organization: viewersOf(home, organizationName),
+            },
+          )
+        : tr(
+            "Members of the team can edit. Everyone else in {organization} can view.",
+            { organization: viewersOf(home, organizationName) },
+          );
   }
 }
 
@@ -111,41 +143,46 @@ export function accessSummary(
   organizationName: string,
   grantCount: number,
 ) {
-  const named =
-    grantCount === 1
-      ? "1 person has named access"
-      : `${grantCount} people have named access`;
-  if (space.accessMode === "restricted")
-    return grantCount
-      ? `Restricted: only people with named access can open it. ${named}.`
-      : "Restricted: only people with named access can open it.";
-  const base = inheritedAccess(home, organizationName);
-  return grantCount ? `${base} ${named}.` : base;
+  const base =
+    space.accessMode === "restricted"
+      ? tr("Restricted: only people with named access can open it.")
+      : inheritedAccess(home, organizationName);
+  if (!grantCount) return base;
+  const named = tr(
+    {
+      one: "{count} person has named access.",
+      other: "{count} people have named access.",
+    },
+    { count: grantCount },
+  );
+  return `${base} ${named}`;
 }
 
-export const levelLabels: Record<SpaceAccessLevel, string> = {
-  view: "Can view",
-  comment: "Can comment",
-  edit: "Can edit",
+export const levelLabels: Record<SpaceAccessLevel, Message> = {
+  view: msg("Can view"),
+  comment: msg("Can comment"),
+  edit: msg("Can edit"),
 };
 
-export const levelDescriptions: Record<SpaceAccessLevel, string> = {
-  view: "Read pages and their history.",
-  comment: "Read and take part in discussions.",
-  edit: "Create, move and publish pages.",
+export const levelDescriptions: Record<SpaceAccessLevel, Message> = {
+  view: msg("Read pages and their history."),
+  comment: msg("Read and take part in discussions."),
+  edit: msg("Create, move and publish pages."),
 };
 
 export const publishingDescriptions = {
-  direct: "Editors publish straight to the page.",
-  reviewed: "Changes publish after a review approves them.",
+  direct: msg("Editors publish straight to the page."),
+  reviewed: msg("Changes publish after a review approves them."),
 } as const;
 
 // What open blocking discussions hold back: merging, never a Direct space's
 // Publish.
 export function blockingEffect(space: Pick<Space, "publishing">) {
   return space.publishing === "reviewed"
-    ? "Blocking discussions stop changes from merging."
-    : "Blocking discussions stop pull requests from merging, not publishing.";
+    ? tr("Blocking discussions stop changes from merging.")
+    : tr(
+        "Blocking discussions stop pull requests from merging, not publishing.",
+      );
 }
 
 export function blockingSummary(
@@ -153,6 +190,18 @@ export function blockingSummary(
   count: number,
 ) {
   return space.publishing === "reviewed"
-    ? `${count} blocking: blocks merging`
-    : `${count} blocking: blocks merging pull requests`;
+    ? tr(
+        {
+          one: "{count} blocking: blocks merging",
+          other: "{count} blocking: blocks merging",
+        },
+        { count },
+      )
+    : tr(
+        {
+          one: "{count} blocking: blocks merging pull requests",
+          other: "{count} blocking: blocks merging pull requests",
+        },
+        { count },
+      );
 }

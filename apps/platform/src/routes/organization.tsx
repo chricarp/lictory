@@ -62,11 +62,12 @@ import { DeletionScheduledNotice } from "@lictory/platform/components/settings/o
 import { Exports } from "@lictory/platform/components/settings/org-export";
 import { PageTitle } from "@lictory/platform/routes/title";
 import { useConnectionState } from "@rocicorp/zero/react";
+import { tr, msg } from "@lictory/core/i18n/text";
 
 // A just-created or just-joined organization reaches this browser a moment
 // after the person navigates to it.
 const ARRIVAL_GRACE_MS = 2500;
-export const ACCESS_REMOVED = "Organization access has been removed.";
+export const ACCESS_REMOVED = msg("Organization access has been removed.");
 
 export function OrganizationLayout() {
   const { org } = useParams<{ org: string }>();
@@ -114,10 +115,11 @@ export function OrganizationLayout() {
     if (!lost || notified.current) return;
     notified.current = true;
     toast({
-      title: ACCESS_REMOVED,
+      title: tr(ACCESS_REMOVED),
       type: "error",
-      description:
+      description: tr(
         "An administrator removed you, or the organization was deleted.",
+      ),
       duration: 10000,
     });
     router.replace("/");
@@ -147,7 +149,11 @@ export function OrganizationLayout() {
   if (organization.deletion)
     return (
       <main className="min-h-dvh">
-        <PageTitle title={`${organization.name} is scheduled for deletion`} />
+        <PageTitle
+          title={tr("{organization} is scheduled for deletion", {
+            organization: organization.name,
+          })}
+        />
         <DeletionScheduledNotice
           organization={{ ...organization, deletion: organization.deletion }}
           exports={<Exports organizationId={organization.id} />}
@@ -311,13 +317,13 @@ export function UnknownProjectRoute() {
     <MissingState
       illustration="search"
       icon={Search}
-      title="This page does not exist"
+      title={tr("This page does not exist")}
       action={
         <Button
           variant="secondary"
           render={<Link href={paths.project(organization.slug, project.key)} />}
         >
-          Back to {project.name}
+          {tr("Back to {project}", { project: project.name })}
         </Button>
       }
     />
@@ -331,17 +337,17 @@ export function OrganizationNotFound() {
     <MissingState
       illustration="search"
       icon={FileQuestion}
-      title="This page does not exist"
+      title={tr("This page does not exist")}
       action={
         <Button
           variant="secondary"
           render={<Link href={paths.inbox(organization.slug)} />}
         >
-          Go to Inbox
+          {tr("Go to Inbox")}
         </Button>
       }
     >
-      Check the address.
+      {tr("Check the address.")}
     </MissingState>
   );
 }
@@ -350,20 +356,22 @@ function TwoFactorRequired({ organizationName }: { organizationName: string }) {
   const pathname = usePathname();
   return (
     <main className="min-h-dvh">
-      <PageTitle title="Two-factor authentication required" />
+      <PageTitle title={tr("Two-factor authentication required")} />
       <MissingState
         icon={ShieldCheck}
-        title="Turn on two-factor authentication"
+        title={tr("Turn on two-factor authentication")}
         action={
           <Link
             href={`/account?returnTo=${encodeURIComponent(pathname)}#two-factor`}
             className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-[13px] font-medium text-primary-foreground focus-ring outline-none hover:bg-primary/90"
           >
-            Set up two-factor authentication
+            {tr("Set up two-factor authentication")}
           </Link>
         }
       >
-        {organizationName} requires it for its members.
+        {tr("{organization} requires it for its members.", {
+          organization: organizationName,
+        })}
       </MissingState>
     </main>
   );

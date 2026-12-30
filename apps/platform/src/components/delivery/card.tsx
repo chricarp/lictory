@@ -40,6 +40,7 @@ import {
   type ItemMenu,
   type ItemMenuTarget,
 } from "@lictory/platform/components/items/item-context-menu";
+import { tr } from "@lictory/core/i18n/text";
 
 // How an estimate is read aloud: "5 points", "Estimate M".
 export function estimateSpoken(
@@ -47,8 +48,11 @@ export function estimateSpoken(
   label: string,
 ) {
   return project?.estimateScale === "tshirt"
-    ? `Estimate ${label}`
-    : `${label} ${label === "1" ? "point" : "points"}`;
+    ? tr("Estimate {estimate}", { estimate: label })
+    : tr(
+        { one: "{points} point", other: "{points} points" },
+        { points: label, count: Number(label) },
+      );
 }
 
 export function estimateLabel(
@@ -84,7 +88,22 @@ export function startBlocker(
     return undefined;
   return {
     policy: project.readinessPolicy,
-    detail: `${item.readinessPassed}/${item.readinessTotal} readiness checks pass${item.blockingThreads ? `, ${item.blockingThreads} blocking discussion${item.blockingThreads > 1 ? "s" : ""}` : ""}`,
+    detail: [
+      tr("{passed}/{total} readiness checks pass", {
+        passed: item.readinessPassed,
+        total: item.readinessTotal,
+      }),
+      item.blockingThreads > 0 &&
+        tr(
+          {
+            one: "{count} blocking discussion",
+            other: "{count} blocking discussions",
+          },
+          { count: item.blockingThreads },
+        ),
+    ]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -224,8 +243,9 @@ export const ItemCard = memo(function ItemCard({
           >
             {/* A unit, so an estimate is not read as a count. */}
             <span aria-hidden>
-              {estimate}
-              {project?.estimateScale !== "tshirt" && " pts"}
+              {project?.estimateScale === "tshirt"
+                ? estimate
+                : tr("{points} pts", { points: estimate })}
             </span>
             <span className="sr-only">{estimateSpoken(project, estimate)}</span>
           </span>
@@ -233,7 +253,7 @@ export const ItemCard = memo(function ItemCard({
         {planned && item.refinementState && (
           <span
             className={cn(
-              "inline-flex h-5 items-center gap-1 rounded-full px-1.5 ring-1 ring-inset",
+              "inline-flex h-5 max-w-full items-center gap-1 rounded-full px-1.5 ring-1 ring-inset",
               // Color only when it needs attention: blockers carry it.
               item.refinementState === "ready"
                 ? "bg-success/8 text-success ring-success/20"
@@ -241,31 +261,52 @@ export const ItemCard = memo(function ItemCard({
             )}
             title={
               item.refinementState !== "ready"
-                ? `Specification not ready: ${item.readinessPassed}/${item.readinessTotal} checks pass`
-                : "Specification ready"
+                ? tr("Specification not ready: {passed}/{total} checks pass", {
+                    passed: item.readinessPassed,
+                    total: item.readinessTotal,
+                  })
+                : tr("Specification ready")
             }
           >
             <RefinementIcon state={item.refinementState} />
             {/* "Spec" keeps refinement apart from the delivery column. */}
-            Spec: {refinementMeta[item.refinementState].label.toLowerCase()}
-            {item.refinementState !== "ready" &&
-              ` · ${item.readinessPassed}/${item.readinessTotal} checks`}
+            <span className="truncate">
+              {[
+                tr("Spec: {state}", {
+                  state: tr(
+                    refinementMeta[item.refinementState].label,
+                  ).toLowerCase(),
+                }),
+                item.refinementState !== "ready" &&
+                  tr("{passed}/{total} checks", {
+                    passed: item.readinessPassed,
+                    total: item.readinessTotal,
+                  }),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
           </span>
         )}
         {planned && item.blockingThreads > 0 && (
           <span
             className="inline-flex h-5 items-center gap-1 rounded-full bg-destructive/8 px-1.5 text-destructive ring-1 ring-destructive/20 ring-inset"
-            title="Open blocking discussions"
+            title={tr("Open blocking discussions")}
           >
             <CircleAlert className="size-3" />
-            {item.blockingThreads} blocker
-            {item.blockingThreads === 1 ? "" : "s"}
+            {tr(
+              { one: "{count} blocker", other: "{count} blockers" },
+              { count: item.blockingThreads },
+            )}
           </span>
         )}
         {pullRequests && <PullRequestChip pullRequests={pullRequests} />}
         {item.childCount > 0 && (
-          <span className="tabular-nums" title="Children done">
-            {item.childDoneCount}/{item.childCount} done
+          <span className="tabular-nums" title={tr("Children done")}>
+            {tr("{done}/{total} done", {
+              done: item.childDoneCount,
+              total: item.childCount,
+            })}
           </span>
         )}
         {move && <span className="-my-1 ml-auto">{move}</span>}

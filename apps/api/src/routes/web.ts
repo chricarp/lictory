@@ -63,6 +63,7 @@ import {
 } from "@lictory/core/profile/server";
 import { limit, MB, noStore } from "@lictory/api/middleware";
 import { requestUser } from "@lictory/core/lib/session-lookup";
+import { LOCALES, tr } from "@lictory/core/i18n/text";
 import { readsWorkItem } from "@lictory/api/routes/events";
 
 // Browser-facing routes: thin adapters from HTTP to capabilities and the
@@ -133,6 +134,7 @@ export function webRoutes() {
               appearance: user.appearance,
               theme: user.theme,
               singleKeyShortcuts: user.singleKeyShortcuts,
+              locale: user.locale ?? null,
               twoFactorEnabled: twoFactorEnabled(user),
               // Instance policy, enforced by the server either way.
               instanceAdmin: isInstanceAdmin(user),
@@ -159,7 +161,7 @@ export function webRoutes() {
     const user = await currentUser(c.req.raw);
     if (!user)
       return errorResponse(
-        new CapabilityError("unauthorized", "Sign in again to continue."),
+        new CapabilityError("unauthorized", tr("Sign in again to continue.")),
       );
     const [accounts, sessions] = await Promise.all([
       db
@@ -207,7 +209,7 @@ export function webRoutes() {
     const user = await currentUser(c.req.raw);
     if (!user)
       return c.json(
-        { error: { message: "Sign in to change your appearance." } },
+        { error: { message: tr("Sign in to change your appearance.") } },
         401,
       );
     const parsed = appearanceSchema.safeParse(
@@ -217,8 +219,9 @@ export function webRoutes() {
       return c.json(
         {
           error: {
-            message:
+            message: tr(
               "Choose light, dark or system, or one of the listed themes.",
+            ),
           },
         },
         400,
@@ -237,13 +240,20 @@ export function webRoutes() {
     return c.json({ appearance, theme });
   });
 
-  // Personal keyboard preferences: scoped to the signed-in user only.
-  const preferencesSchema = z.object({ singleKeyShortcuts: z.boolean() });
+  // Personal preferences (language, keyboard): the signed-in user's only.
+  const preferencesSchema = z
+    .object({
+      singleKeyShortcuts: z.boolean().optional(),
+      locale: z.enum(LOCALES).optional(),
+    })
+    .refine(
+      (b) => b.singleKeyShortcuts !== undefined || b.locale !== undefined,
+    );
   app.post("/api/preferences", async (c) => {
     const user = await currentUser(c.req.raw);
     if (!user)
       return c.json(
-        { error: { message: "Sign in to change your preferences." } },
+        { error: { message: tr("Sign in to change your preferences.") } },
         401,
       );
     const parsed = preferencesSchema.safeParse(
@@ -253,17 +263,15 @@ export function webRoutes() {
       return c.json(
         {
           error: {
-            message: "Turn single-key shortcuts on or off with true or false.",
+            message: tr(
+              "Choose one of the listed languages, or turn single-key shortcuts on or off with true or false.",
+            ),
           },
         },
         400,
       );
-    const { singleKeyShortcuts } = parsed.data;
-    await db
-      .update(s.user)
-      .set({ singleKeyShortcuts })
-      .where(eq(s.user.id, user.id));
-    return c.json({ singleKeyShortcuts });
+    await db.update(s.user).set(parsed.data).where(eq(s.user.id, user.id));
+    return c.json(parsed.data);
   });
 
   // Any capability on the web surface, invoked as the signed-in user. Lookups
@@ -306,7 +314,7 @@ export function webRoutes() {
         finish: "finishAttachmentUpload",
         remove: "removeAttachment",
       },
-      "Invalid file request.",
+      tr("Invalid file request."),
       { shape: "string" },
     ),
   );
@@ -336,7 +344,10 @@ export function webRoutes() {
     try {
       const user = await currentUser(c.req.raw);
       if (!user)
-        throw new CapabilityError("unauthorized", "Sign in again to continue.");
+        throw new CapabilityError(
+          "unauthorized",
+          tr("Sign in again to continue."),
+        );
       const { name, content } = await readSessionFile(
         db,
         { userId: user.id },
@@ -359,7 +370,10 @@ export function webRoutes() {
 
   app.post(
     "/api/factory/files",
-    limit(MAX_FILE, `Files can be up to ${MAX_FILE / MB} MB each.`),
+    limit(
+      MAX_FILE,
+      tr("Files can be up to {limit} MB each.", { limit: MAX_FILE / MB }),
+    ),
     async (c) => {
       try {
         return json(
@@ -385,7 +399,7 @@ export function webRoutes() {
   // GET ?handle=x checks availability; without it, returns suggestions.
   const signInForHandle = () =>
     Response.json(
-      { error: { message: "Sign in to choose a handle." } },
+      { error: { message: tr("Sign in to choose a handle.") } },
       { status: 401 },
     );
   app.get("/api/handle", async (c) => {
@@ -406,7 +420,7 @@ export function webRoutes() {
       .object({ handle: z.string().max(64) })
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success)
-      return c.json({ error: { message: "Enter a handle." } }, 400);
+      return c.json({ error: { message: tr("Enter a handle.") } }, 400);
     const result = await claimHandle(db, user.id, parsed.data.handle);
     if (!result.available)
       return c.json({ error: { message: result.reason } }, 409);
@@ -425,7 +439,7 @@ export function webRoutes() {
     const session = await auth.api.getSession({ headers: request.headers });
     if (!session)
       return c.json(
-        { error: { message: "Sign in to invite a teammate." } },
+        { error: { message: tr("Sign in to invite a teammate.") } },
         401,
       );
     const parsed = invitationSchema.safeParse(
@@ -433,7 +447,7 @@ export function webRoutes() {
     );
     if (!parsed.success)
       return c.json(
-        { error: { message: "Enter an email address or handle." } },
+        { error: { message: tr("Enter an email address or handle.") } },
         400,
       );
     try {
@@ -447,7 +461,9 @@ export function webRoutes() {
         return c.json(
           {
             error: {
-              message: "Only organization administrators can invite teammates.",
+              message: tr(
+                "Only organization administrators can invite teammates.",
+              ),
             },
           },
           403,
@@ -473,7 +489,9 @@ export function webRoutes() {
         const handle = normalizeHandle(recipient);
         if (handleProblem(handle))
           return c.json(
-            { error: { message: "Enter a valid email address or handle." } },
+            {
+              error: { message: tr("Enter a valid email address or handle.") },
+            },
             400,
           );
         const [account] = await db
@@ -485,8 +503,9 @@ export function webRoutes() {
           return c.json(
             {
               error: {
-                message:
+                message: tr(
                   "No account has that username. Invite them by email instead.",
+                ),
               },
             },
             404,
@@ -514,8 +533,12 @@ export function webRoutes() {
               code: problem.code,
               message:
                 problem.code === "signup_closed"
-                  ? "No account uses this email, and accounts on this installation are created by its administrators. Ask your Lictory administrator to create the account, then invite them."
-                  : "This email's domain isn't allowed on this installation. Invite them with their company email address.",
+                  ? tr(
+                      "No account uses this email, and accounts on this installation are created by its administrators. Ask your Lictory administrator to create the account, then invite them.",
+                    )
+                  : tr(
+                      "This email's domain isn't allowed on this installation. Invite them with their company email address.",
+                    ),
             },
           },
           400,
@@ -541,8 +564,9 @@ export function webRoutes() {
       return c.json(
         {
           error: {
-            message:
+            message: tr(
               "The invitation email could not be sent. Try again to resend it.",
+            ),
           },
         },
         502,
@@ -554,7 +578,8 @@ export function webRoutes() {
   // the join succeeds even when promised project access could not be added.
   app.get("/api/invitations/:id/placement", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) return c.json({ error: { message: "Sign in again." } }, 401);
+    if (!session)
+      return c.json({ error: { message: tr("Sign in again.") } }, 401);
     const outcome = await placementOutcomeFor(
       db,
       c.req.param("id"),
@@ -565,7 +590,8 @@ export function webRoutes() {
 
   app.get("/api/invitations", async (c) => {
     const session = await auth.api.getSession({ headers: c.req.raw.headers });
-    if (!session) return c.json({ error: { message: "Sign in again." } }, 401);
+    if (!session)
+      return c.json({ error: { message: tr("Sign in again.") } }, 401);
     const organizationId = c.req.query("organizationId") ?? "";
     const permission = await auth.api.hasPermission({
       headers: c.req.raw.headers,
@@ -575,7 +601,9 @@ export function webRoutes() {
       return c.json(
         {
           error: {
-            message: "Only organization administrators can view invitations.",
+            message: tr(
+              "Only organization administrators can view invitations.",
+            ),
           },
         },
         403,
@@ -619,7 +647,10 @@ export function webRoutes() {
     try {
       const user = await currentUser(c.req.raw);
       if (!user)
-        throw new CapabilityError("unauthorized", "Sign in again to continue.");
+        throw new CapabilityError(
+          "unauthorized",
+          tr("Sign in again to continue."),
+        );
       // Absent and empty parameters both mean "no filter".
       const filters = auditLogFilterInput.safeParse(
         Object.fromEntries(
@@ -629,7 +660,10 @@ export function webRoutes() {
         ),
       );
       if (!filters.success)
-        throw new CapabilityError("validation", "Invalid audit log filters.");
+        throw new CapabilityError(
+          "validation",
+          tr("Invalid audit log filters."),
+        );
       const organizationId = c.req.param("id");
       const lines = await auditLogCsv(
         db,
@@ -673,7 +707,10 @@ export function webRoutes() {
     try {
       const user = await currentUser(c.req.raw);
       if (!user)
-        throw new CapabilityError("unauthorized", "Sign in again to continue.");
+        throw new CapabilityError(
+          "unauthorized",
+          tr("Sign in again to continue."),
+        );
       const archive = await openOrganizationExport(
         db,
         user.id,
@@ -719,7 +756,7 @@ export function webRoutes() {
         resetScope: "resetNotificationPreferences",
         watch: "watchWorkItem",
       },
-      "Invalid notification request.",
+      tr("Invalid notification request."),
       { input: (action, rest) => (action === "list" ? rest.query : rest) },
     ),
   );
@@ -747,7 +784,9 @@ export function webRoutes() {
     // Multipart framing adds a little to the document itself.
     limit(
       MAX_CONTEXT_DOCUMENT_SIZE + 64 * 1024,
-      `Documents can be at most ${MAX_CONTEXT_DOCUMENT_SIZE / MB} MB.`,
+      tr("Documents can be at most {limit} MB.", {
+        limit: MAX_CONTEXT_DOCUMENT_SIZE / MB,
+      }),
       "string",
     ),
     async (c) => {
@@ -822,10 +861,13 @@ export function webRoutes() {
 
   // Organization branding.
   const logoTarget = async (request: Request, id: string, kind: string) => {
-    if (!isLogoKind(kind)) throw new LogoError("Unknown logo kind.", 404);
+    if (!isLogoKind(kind)) throw new LogoError(tr("Unknown logo kind."), 404);
     const user = await currentUser(request);
     if (!user)
-      throw new CapabilityError("unauthorized", "Sign in again to continue.");
+      throw new CapabilityError(
+        "unauthorized",
+        tr("Sign in again to continue."),
+      );
     return { organizationId: id, kind, userId: user.id };
   };
   app.get("/api/organizations/:id/logo/:kind", async (c) => {
@@ -862,7 +904,7 @@ export function webRoutes() {
       const kind = c.req.param("kind");
       const sha = c.req.param("sha");
       if (!isLogoKind(kind) || !/^[0-9a-f]{64}$/.test(sha))
-        throw new LogoError("No logo uploaded.", 404);
+        throw new LogoError(tr("No logo uploaded."), 404);
       const logo = await readPublicLogo(db, c.req.param("id"), kind, sha);
       return new Response(new Uint8Array(logo.content), {
         headers: {
@@ -880,7 +922,7 @@ export function webRoutes() {
     "/api/organizations/:id/logo/:kind",
     limit(
       MAX_LOGO_SIZE,
-      `Logos can be at most ${MAX_LOGO_SIZE / 1024} KB.`,
+      tr("Logos can be at most {limit} KB.", { limit: MAX_LOGO_SIZE / 1024 }),
       "string",
     ),
     async (c) => {
@@ -996,10 +1038,10 @@ export function webRoutes() {
     try {
       const { userId } = await webPrincipal(c.req.raw);
       if (Number(c.req.header("content-length")) > MAX_PROFILE_PHOTO_SIZE)
-        throw new PhotoError("Choose a photo smaller than 4 MB.", 413);
+        throw new PhotoError(tr("Choose a photo smaller than 4 MB."), 413);
       // Bound the actual stream too: Content-Length is not authoritative.
       const reader = c.req.raw.body?.getReader();
-      if (!reader) throw new PhotoError("Choose a photo to upload.", 400);
+      if (!reader) throw new PhotoError(tr("Choose a photo to upload."), 400);
       const chunks: Uint8Array[] = [];
       let size = 0;
       try {
@@ -1009,7 +1051,7 @@ export function webRoutes() {
           size += value.length;
           if (size > MAX_PROFILE_PHOTO_SIZE) {
             await reader.cancel();
-            throw new PhotoError("Choose a photo smaller than 4 MB.", 413);
+            throw new PhotoError(tr("Choose a photo smaller than 4 MB."), 413);
           }
           chunks.push(value);
         }

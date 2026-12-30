@@ -9,6 +9,8 @@ import { Button } from "@lictory/ui/button";
 import { SectionLabel } from "@lictory/ui/primitives";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { errorText, listText, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Evidence, not a percentage: each check states what it verified and, when it
 // fails, what would make it pass.
@@ -20,12 +22,15 @@ export function Readiness() {
   return (
     <section data-rail-section="readiness" className="scroll-mt-4">
       {/* How many pass is the status card's to say (`ItemWorkflow`). */}
-      <SectionLabel className="mb-2">Readiness</SectionLabel>
+      <SectionLabel className="mb-2">{tr("Readiness")}</SectionLabel>
       {!readiness ? (
-        <p className="text-[13px] text-muted-foreground">Evaluating…</p>
+        <p className="text-[13px] text-muted-foreground">{tr("Evaluating…")}</p>
       ) : checks.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
-          No {type.name} check applies here, so this item cannot become ready.
+          {tr(
+            "No {type} check applies here, so this item cannot become ready.",
+            { type: type.name },
+          )}
         </p>
       ) : (
         <ul className="space-y-1.5">
@@ -35,8 +40,9 @@ export function Readiness() {
         </ul>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
-        {item.refinementState === "ready" &&
-          "All checks pass for this revision. "}
+        {item.refinementState === "ready" && (
+          <>{tr("All checks pass for this revision.")} </>
+        )}
         {/* One concept, one name: these checks are the project's
             Definition of Ready, as its settings page calls them. */}
         <Link
@@ -47,27 +53,32 @@ export function Readiness() {
           )}
           className="underline underline-offset-2 hover:text-foreground"
         >
-          Definition of Ready
+          {tr("Definition of Ready")}
         </Link>
       </p>
       {readiness?.pinned && latest && (
         <p className="mt-1 text-xs text-muted-foreground">
-          Kept on Definition of Ready{" "}
-          {readiness.policyRevisionNumber
-            ? `version ${readiness.policyRevisionNumber}`
-            : "defaults"}
-          ; moves to{" "}
-          <Link
-            href={paths.projectSettings(
-              organization.slug,
-              project.key,
-              "readiness",
-            )}
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            version {latest.number}
-          </Link>{" "}
-          if it stops being ready or done.
+          {rich(
+            readiness.policyRevisionNumber
+              ? "Kept on Definition of Ready version {number}; moves to <link>version {latestNumber}</link> if it stops being ready or done."
+              : "Kept on Definition of Ready defaults; moves to <link>version {latestNumber}</link> if it stops being ready or done.",
+            {
+              number: readiness.policyRevisionNumber,
+              link: (text) => (
+                <Link
+                  href={paths.projectSettings(
+                    organization.slug,
+                    project.key,
+                    "readiness",
+                  )}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {text}
+                </Link>
+              ),
+              latestNumber: latest.number,
+            },
+          )}
         </p>
       )}
     </section>
@@ -90,9 +101,16 @@ function CheckRow({ check }: { check: ReadinessCheck }) {
         <CircleDashed className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       )}
       <div className="min-w-0 flex-1">
-        <p className={cn(!check.passed && "text-foreground")}>{check.label}</p>
+        <p className={cn(!check.passed && "text-foreground")}>
+          {/* A sign-off is named by people, every other check by Lictory. */}
+          {check.signOff && !check.intelligence
+            ? check.label
+            : trServer(check.label)}
+        </p>
         {!check.passed && check.detail && (
-          <p className="text-xs text-muted-foreground">{check.detail}</p>
+          <p className="text-xs text-muted-foreground">
+            {trServer(check.detail)}
+          </p>
         )}
         {check.intelligence && <IntelligenceEvidence check={check} />}
         {check.signOff && <SignOff check={check} />}
@@ -108,8 +126,11 @@ function IntelligenceEvidence({ check }: { check: ReadinessCheck }) {
   if (!result.runId || !result.reviewedCurrent) return null;
   return (
     <p className="text-xs text-muted-foreground">
-      Automated check · Lictory Intelligence review
-      {result.score !== null && ` scored ${result.score}`}
+      {result.score !== null
+        ? tr("Automated check · Lictory Intelligence review scored {score}", {
+            score: result.score,
+          })
+        : tr("Automated check · Lictory Intelligence review")}
       {result.model && ` · ${result.model}`}
       {result.completedAt && ` · ${relativeTime(result.completedAt)}`}
     </p>
@@ -144,8 +165,8 @@ function SignOff({ check }: { check: ReadinessCheck }) {
         signOff.disciplineIds.includes(d.id)),
   );
   const who = signOff.disciplineIds.length
-    ? signOff.disciplineIds.map(disciplineName).join(" or ")
-    : "anyone with a discipline in this project";
+    ? listText(signOff.disciplineIds.map(disciplineName), "disjunction")
+    : tr("anyone with a discipline in this project");
   const run = async (signedOff: boolean) => {
     setPending(true);
     setError(undefined);
@@ -157,7 +178,7 @@ function SignOff({ check }: { check: ReadinessCheck }) {
         signedOff,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The sign-off was not saved.");
+      setError(errorText(e, tr("The sign-off was not saved.")));
     } finally {
       setPending(false);
     }
@@ -166,14 +187,17 @@ function SignOff({ check }: { check: ReadinessCheck }) {
     <div className="mt-1 space-y-1">
       {signOff.signedOffBy ? (
         <p className="text-xs text-muted-foreground">
-          {override ? "Overridden" : "Signed off"} by{" "}
-          {memberName(signOff.signedOffBy)}
+          {tr(override ? "Overridden by {name}" : "Signed off by {name}", {
+            name: memberName(signOff.signedOffBy),
+          })}
           {signOff.signedOffAt && ` · ${relativeTime(signOff.signedOffAt)}`}
         </p>
       ) : (
         !eligible &&
         !override && (
-          <p className="text-xs text-muted-foreground">Signed off by {who}.</p>
+          <p className="text-xs text-muted-foreground">
+            {tr("Signed off by {who}.", { who })}
+          </p>
         )
       )}
       {eligible &&
@@ -187,11 +211,11 @@ function SignOff({ check }: { check: ReadinessCheck }) {
           >
             {signOff.signedOffBy
               ? override
-                ? "Withdraw override"
-                : "Withdraw sign-off"
+                ? tr("Withdraw override")
+                : tr("Withdraw sign-off")
               : override
-                ? "Override for this revision"
-                : "Sign off"}
+                ? tr("Override for this revision")
+                : tr("Sign off")}
           </Button>
         )}
       {error && (

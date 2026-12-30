@@ -21,6 +21,7 @@ import {
   botToken,
   installationOf,
 } from "@lictory/core/channels/slack/installation";
+import { tr } from "@lictory/core/i18n/text";
 
 // Linking a Lictory channel to a Slack channel
 // (docs/internals/channels.md#slack). A person who manages the Lictory
@@ -33,7 +34,10 @@ import {
 export const BACKFILL_MAX = 200;
 
 export const needsPrivateSlack = (slackName: string) =>
-  `This channel belongs to a members-only project, and everyone in the Slack workspace can read #${slackName}. Link it to a private Slack channel.`;
+  tr(
+    "This channel belongs to a members-only project, and everyone in the Slack workspace can read #{name}. Link it to a private Slack channel.",
+    { name: slackName },
+  );
 
 async function manageable(
   tx: Tx,
@@ -52,12 +56,15 @@ async function manageable(
   if (access.channel.kind === "direct")
     throw new DomainError(
       "validation",
-      "Direct conversations are not linked to Slack.",
+      tr("Direct conversations are not linked to Slack."),
     );
   if (!access.canManage)
     throw new DomainError(
       "forbidden",
-      `Only members of #${access.channel.name ?? "this channel"} (or organization administrators, for public channels) link it to Slack.`,
+      tr(
+        "Only members of #{name} (or organization administrators, for public channels) link it to Slack.",
+        { name: access.channel.name ?? "channel" },
+      ),
     );
   return access;
 }
@@ -67,7 +74,9 @@ async function connected(tx: Database | Tx, organizationId: string) {
   if (installation?.status !== "connected")
     throw new DomainError(
       "unavailable",
-      "Slack is not connected. An organization administrator connects it in Organization settings → Slack.",
+      tr(
+        "Slack is not connected. An organization administrator connects it in Organization settings → Slack.",
+      ),
     );
   return installation;
 }
@@ -153,10 +162,16 @@ export async function linkSlackChannel(
   if (!info.isMember)
     throw new DomainError(
       "validation",
-      `The Lictory app is not in #${info.name} in Slack. Invite it there first (/invite @Lictory).`,
+      tr(
+        "The Lictory app is not in #{name} in Slack. Invite it there first (/invite @Lictory).",
+        { name: info.name },
+      ),
     );
   if (info.isArchived)
-    throw new DomainError("validation", `#${info.name} is archived in Slack.`);
+    throw new DomainError(
+      "validation",
+      tr("#{name} is archived in Slack.", { name: info.name }),
+    );
   return db.transaction(async (tx) => {
     await lock(tx, organizationId);
     const access = await manageable(tx, userId, organizationId, channelId);
@@ -164,12 +179,12 @@ export async function linkSlackChannel(
     if (current.teamId !== installation.teamId)
       throw new DomainError(
         "conflict",
-        "Slack was reinstalled meanwhile. Try again.",
+        tr("Slack was reinstalled meanwhile. Try again."),
       );
     if (access.channel.archivedAt)
       throw new DomainError(
         "conflict",
-        "This channel is archived. Restore it to link it.",
+        tr("This channel is archived. Restore it to link it."),
         undefined,
         "invalid_state",
       );
@@ -185,8 +200,14 @@ export async function linkSlackChannel(
       throw new DomainError(
         "validation",
         isPrivate
-          ? `#${access.channel.name} is private: link it to a private Slack channel, so people outside it never read it in Slack.`
-          : `#${access.channel.name} is public in Lictory: link it to a public Slack channel, so a private Slack conversation is never shown to the whole organization.`,
+          ? tr(
+              "#{name} is private: link it to a private Slack channel, so people outside it never read it in Slack.",
+              { name: access.channel.name ?? "channel" },
+            )
+          : tr(
+              "#{name} is public in Lictory: link it to a public Slack channel, so a private Slack conversation is never shown to the whole organization.",
+              { name: access.channel.name ?? "channel" },
+            ),
       );
     if (access.channel.externalId) {
       if (
@@ -198,7 +219,9 @@ export async function linkSlackChannel(
       }
       throw new DomainError(
         "conflict",
-        "This channel is already linked to an external channel. Unlink it first.",
+        tr(
+          "This channel is already linked to an external channel. Unlink it first.",
+        ),
       );
     }
     const [taken] = await tx
@@ -225,8 +248,14 @@ export async function linkSlackChannel(
       throw new DomainError(
         "conflict",
         taken.known
-          ? `#${info.name} in Slack is already linked to another Lictory channel.`
-          : `#${info.name} in Slack can't be linked. Choose another Slack channel.`,
+          ? tr(
+              "#{name} in Slack is already linked to another Lictory channel.",
+              { name: info.name },
+            )
+          : tr(
+              "#{name} in Slack can't be linked. Choose another Slack channel.",
+              { name: info.name },
+            ),
       );
     const [link] = await tx
       .insert(s.channelExternalLink)
@@ -247,7 +276,7 @@ export async function linkSlackChannel(
       channelId,
       actorId: userId,
       kind: "system",
-      body: `linked this channel to #${info.name} in Slack`,
+      body: tr("linked this channel to #{name} in Slack", { name: info.name }),
     });
     await tx
       .update(s.channel)
@@ -322,7 +351,9 @@ export async function unlinkSlackChannel(
         channelId,
         actorId: userId,
         kind: "system",
-        body: `unlinked this channel from #${link.externalName} in Slack`,
+        body: tr("unlinked this channel from #{name} in Slack", {
+          name: link.externalName,
+        }),
       });
     await recordAuditEvent(tx, {
       organizationId,

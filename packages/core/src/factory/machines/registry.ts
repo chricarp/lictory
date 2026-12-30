@@ -9,6 +9,7 @@ import {
   type AgentRelease,
 } from "@lictory/machine-protocol/agent-versions";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 // What the npm registry says about the coding agents. Lictory asks nothing
 // else there and downloads no package: machines do that.
@@ -26,12 +27,8 @@ export type Listing = {
 
 export type Ask = (path: string) => Promise<Record<string, unknown>>;
 const said = (text: string) =>
-  new DomainError(
-    "unavailable",
-    `${new URL(NPM_REGISTRY).host} ${text}`,
-    undefined,
-    "registry",
-  );
+  new DomainError("unavailable", text, undefined, "registry");
+const registry = new URL(NPM_REGISTRY).host;
 
 const read: Ask = async (path) => {
   let response: Response;
@@ -42,11 +39,16 @@ const read: Ask = async (path) => {
       signal: AbortSignal.timeout(60_000),
     });
   } catch {
-    throw said("does not answer.");
+    throw said(tr("{registry} does not answer.", { registry }));
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw said(`answered ${response.status}.`);
+    throw said(
+      tr("{registry} answered {status}.", {
+        registry,
+        status: response.status,
+      }),
+    );
   }
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -63,9 +65,9 @@ const read: Ask = async (path) => {
       chunks.push(chunk.value);
     }
   } catch {
-    throw said("does not answer.");
+    throw said(tr("{registry} does not answer.", { registry }));
   }
-  if (size > LIMIT) throw said("sent too much.");
+  if (size > LIMIT) throw said(tr("{registry} sent too much.", { registry }));
   try {
     const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (value && typeof value === "object")
@@ -73,7 +75,9 @@ const read: Ask = async (path) => {
   } catch {
     // Said below.
   }
-  throw said("did not send what a registry sends.");
+  throw said(
+    tr("{registry} did not send what a registry sends.", { registry }),
+  );
 };
 
 type Manifest = {
@@ -157,6 +161,13 @@ export async function readVersion(
   const release = agentRelease
     .omit({ publishedAt: true })
     .safeParse({ version, integrity, parts });
-  if (!release.success) throw said(`does not list ${name}@${version} in full.`);
+  if (!release.success)
+    throw said(
+      tr("{registry} does not list {name}@{version} in full.", {
+        registry,
+        name,
+        version,
+      }),
+    );
   return release.data;
 }

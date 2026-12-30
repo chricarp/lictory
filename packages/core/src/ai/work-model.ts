@@ -44,6 +44,7 @@ import { decoded, send, UpstreamError } from "@lictory/core/gateway/upstream";
 import { recordUsage } from "@lictory/core/gateway/usage";
 import { tokenCount } from "@lictory/core/factory/protocol";
 import type { ModelWire } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 export type WorkCall = {
   db: Database;
@@ -190,7 +191,10 @@ function meter(
       async (tx) => {
         const wait = await takeProbe(tx, [service], id);
         if (wait)
-          throw new DomainError("unavailable", wait.text + " Try again later.");
+          throw new DomainError(
+            "unavailable",
+            tr("{problem} Try again later.", { problem: wait.text }),
+          );
       },
     );
     if (!("held" in answer))
@@ -198,7 +202,9 @@ function meter(
         "unavailable",
         "refused" in answer
           ? answer.refused
-          : "Other model calls are using the remaining budget. Try again when they finish.",
+          : tr(
+              "Other model calls are using the remaining budget. Try again when they finish.",
+            ),
       );
     const timer = setInterval(() => {
       void renewHolds(db, [id]).catch(() =>

@@ -8,6 +8,8 @@ import {
   ORGANIZATION_HANDLE_MAX,
 } from "@lictory/core/lib/organization-handles";
 import { cn } from "@lictory/core/lib/utils";
+import { tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Ignore obsolete answers when typing or unmounting. The final write always
 // checks uniqueness again; availability is only guidance.
@@ -33,7 +35,7 @@ export function useOrganizationHandle(value: string, current?: string) {
               available: !result.error,
               message: result.error
                 ? organizationHandleError(result.error)
-                : `${handle} is available.`,
+                : tr("{handle} is available.", { handle }),
             });
         })
         .catch(() => {
@@ -41,8 +43,9 @@ export function useOrganizationHandle(value: string, current?: string) {
             setChecked({
               handle,
               available: null,
-              message:
+              message: tr(
                 "Could not check availability. You can try saving the handle.",
+              ),
             });
         });
     }, 250);
@@ -59,10 +62,12 @@ export function useOrganizationHandle(value: string, current?: string) {
     blocked: !handle || (!unchanged && (!!problem || !result || taken)),
     invalid: (invalid && !unchanged) || taken,
     message: unchanged
-      ? "This is your current organization handle."
+      ? tr("This is your current organization handle.")
       : !handle
-        ? "Letters, numbers, hyphens and underscores."
-        : (problem ?? result?.message ?? "Checking availability…"),
+        ? tr("Letters, numbers, hyphens and underscores.")
+        : problem
+          ? trServer(problem)
+          : (result?.message ?? tr("Checking availability…")),
   };
 }
 
@@ -81,7 +86,7 @@ export function OrganizationHandleField({
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium">
-        Organization handle
+        {tr("Organization handle")}
       </label>
       <Input
         id={id}
@@ -96,11 +101,16 @@ export function OrganizationHandleField({
         disabled={disabled}
         aria-invalid={status.invalid || undefined}
         aria-describedby={`${id}-url ${id}-status`}
-        placeholder="e.g. acme"
+        placeholder={tr("e.g. acme")}
       />
       <p id={`${id}-url`} className="text-xs break-all text-muted-foreground">
-        Your organization’s address:{" "}
-        <span className="font-mono">/{status.handle || "your-handle"}</span>
+        {rich("Your organization’s address: {address}", {
+          address: (
+            <span className="font-mono">
+              /{status.handle || tr("your-handle")}
+            </span>
+          ),
+        })}
       </p>
       <p
         id={`${id}-status`}

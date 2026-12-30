@@ -25,6 +25,7 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { agentsWaitingLabel } from "@lictory/platform/components/factory/overview-blocks";
 import { useWaitingOnYou } from "@lictory/platform/components/workspace/inbox";
 import { waitingGroup } from "@lictory/platform/components/shell/home/derive";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // The Factory in the shell (components/shell/nav-registry.tsx): who does the
 // work and where, and its palette entries. What the agents are doing is on
@@ -44,14 +45,14 @@ function AgentsSection({ badge }: NavSectionProps) {
       icon={<Bot />}
       badge={badge}
     >
-      Agents
+      {tr("Agents")}
     </SidebarLink>
   );
 }
 
 export const agentsSection: NavSection = {
   id: "agents",
-  label: "Agents",
+  label: msg("Agents"),
   icon: Bot,
   href: factoryPaths.agents,
   part: "factory",
@@ -75,14 +76,14 @@ function MachinesSection() {
   const href = factoryPaths.machines(organization.slug);
   return (
     <SidebarLink href={href} active={active(href)} icon={<Server />}>
-      Machines
+      {tr("Machines")}
     </SidebarLink>
   );
 }
 
 export const machinesSection: NavSection = {
   id: "machines",
-  label: "Machines",
+  label: msg("Machines"),
   icon: Server,
   href: factoryPaths.machines,
   part: "factory",
@@ -95,7 +96,7 @@ export const machinesSection: NavSection = {
 export const factoryPalette: PaletteProvider = {
   id: "factory",
   part: "factory",
-  group: "Agents",
+  group: msg("Agents"),
   useEntries: () => {
     const { organization, isAdmin, directory } = useWorkspace();
     const { confirmAgentAction } = useShell();
@@ -114,7 +115,7 @@ export const factoryPalette: PaletteProvider = {
       const entries: PaletteEntry[] = ordered.map((s) => ({
         id: `session-${s.id}`,
         label: sessionTitle(s.title),
-        hint: agentById.get(s.agentId)?.name ?? "Agent",
+        hint: agentById.get(s.agentId)?.name ?? tr("Agent"),
         chip: <SessionStateChip state={stateOf(s, agentById.get(s.agentId))} />,
         icon: <Bot className="size-4" />,
         keywords: `agent task ${agentById.get(s.agentId)?.name ?? ""}`,
@@ -125,7 +126,7 @@ export const factoryPalette: PaletteProvider = {
           entries.push({
             id: `agent-${agent.id}`,
             label: agent.name,
-            hint: "Agent",
+            hint: tr("Agent"),
             icon: <Bot className="size-4" />,
             keywords: "agent",
             href: factoryPaths.agent(org, agent.id),
@@ -133,21 +134,21 @@ export const factoryPalette: PaletteProvider = {
       entries.push(
         {
           id: "coding-tools",
-          label: "Coding tools",
+          label: tr("Coding tools"),
           icon: <Server className="size-4" />,
           keywords: "machines versions update",
           href: factoryPaths.codingTools(org),
         },
         {
           id: "add-machine",
-          label: "Connect a machine",
+          label: tr("Connect a machine"),
           icon: <Server className="size-4" />,
           keywords: "add new machine computer server install",
           href: factoryPaths.addMachine(org),
         },
         {
           id: "new-agent",
-          label: "New agent",
+          label: tr("New agent"),
           icon: <Plus className="size-4" />,
           keywords: "create add agent",
           href: factoryPaths.newAgent(org),
@@ -157,7 +158,7 @@ export const factoryPalette: PaletteProvider = {
         const { title, icon: Icon } = agentActions[action];
         entries.push({
           id: action,
-          label: title,
+          label: tr(title),
           icon: <Icon className="size-4" />,
           keywords: "emergency stop pause resume agents",
           run: () => confirmAgentAction(action),

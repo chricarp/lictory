@@ -45,19 +45,25 @@ export function recoverFailedLoad(key: string, documentStyleAttribute: string) {
       });
       return;
     }
+    // The catalogs may be what did not load, so both languages are here.
+    const italian = document.documentElement.lang === "it";
     const main = document.createElement("main");
     main.style.cssText =
       "max-width:28rem;margin:20vh auto 0;padding:0 16px;font:15px/1.5 system-ui,sans-serif";
     const heading = document.createElement("h1");
     heading.style.cssText = "font-size:20px;margin:0 0 8px";
-    heading.textContent = "Lictory didn’t load";
+    heading.textContent = italian
+      ? "Impossibile caricare Lictory"
+      : "Lictory didn’t load";
     const text = document.createElement("p");
     text.style.cssText = "margin:0 0 16px";
-    text.textContent = "Check your connection, then reload the page.";
+    text.textContent = italian
+      ? "Controlla la connessione, poi ricarica la pagina."
+      : "Check your connection, then reload the page.";
     const button = document.createElement("button");
     button.type = "button";
     button.style.cssText = "font:inherit;padding:6px 14px";
-    button.textContent = "Reload";
+    button.textContent = italian ? "Ricarica" : "Reload";
     button.addEventListener("click", () => {
       try {
         sessionStorage.removeItem(key);

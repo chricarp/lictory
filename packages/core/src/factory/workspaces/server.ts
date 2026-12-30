@@ -48,6 +48,13 @@ import {
   carrySignIn,
   terminalAt,
 } from "@lictory/core/factory/workspaces/sign-in";
+import { loadMessages } from "@lictory/core/i18n/messages";
+import {
+  inLocale,
+  localeFromHeader,
+  tr,
+  trServer,
+} from "@lictory/core/i18n/text";
 export type Login = (
   headers: Headers,
 ) => Promise<{ session: { id: string; userId: string } } | null>;
@@ -164,21 +171,29 @@ export function workspaceServer(
         })
         .end(req.method === "HEAD" ? undefined : client.html);
     } catch (error) {
-      if (error instanceof SignedOut)
-        return sendNotice(
-          res,
-          platform.origin,
-          401,
-          "Sign in to Lictory to open this workspace.",
-          {
-            href: `/sign-in?callbackUrl=${encodeURIComponent(`${workspacePath}/${sessionId}/`)}`,
-            text: "Sign in",
-          },
-        );
-      if (!(error instanceof DomainError)) throw error;
-      sendNotice(res, platform.origin, 403, error.message, {
-        href: "/",
-        text: "Go to Lictory",
+      if (!(error instanceof SignedOut || error instanceof DomainError))
+        throw error;
+      // Nobody is signed in for sure: the language the browser asks for.
+      const messages = await loadMessages(
+        localeFromHeader(req.headers["accept-language"]),
+      );
+      inLocale(messages, () => {
+        if (error instanceof SignedOut)
+          sendNotice(
+            res,
+            platform.origin,
+            401,
+            tr("Sign in to Lictory to open this workspace."),
+            {
+              href: `/sign-in?callbackUrl=${encodeURIComponent(`${workspacePath}/${sessionId}/`)}`,
+              text: tr("Sign in"),
+            },
+          );
+        else
+          sendNotice(res, platform.origin, 403, trServer(error.message), {
+            href: "/",
+            text: tr("Go to Lictory"),
+          });
       });
     }
   }

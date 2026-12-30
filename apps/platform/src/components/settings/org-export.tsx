@@ -13,24 +13,39 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import {
+  errorText,
+  intlLocale,
+  msg,
+  tr,
+  trc,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
 
 type Listing = { exports: ExportSummaryView[]; retentionDays: number };
 
 const date = absoluteTime;
 
 function bytes(size: number) {
+  const fixed = (n: number, digits: number) =>
+    n.toLocaleString(intlLocale(), {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      useGrouping: false,
+    });
   if (size < 1024) return `${size} B`;
-  if (size < 1024 ** 2) return `${(size / 1024).toFixed(1)} KB`;
-  if (size < 1024 ** 3) return `${(size / 1024 ** 2).toFixed(1)} MB`;
-  return `${(size / 1024 ** 3).toFixed(2)} GB`;
+  if (size < 1024 ** 2) return `${fixed(size / 1024, 1)} KB`;
+  if (size < 1024 ** 3) return `${fixed(size / 1024 ** 2, 1)} MB`;
+  return `${fixed(size / 1024 ** 3, 2)} GB`;
 }
 
-const statusLabel: Record<ExportSummaryView["status"], string> = {
-  queued: "Queued",
-  running: "Preparing",
-  ready: "Ready",
-  failed: "Failed",
-  expired: "Expired",
+const statusLabel: Record<ExportSummaryView["status"], Message> = {
+  queued: msg("Queued", "feminine"),
+  running: msg("Preparing", "feminine"),
+  ready: msg("Ready", "feminine"),
+  failed: msg("Failed", "feminine"),
+  expired: msg("Expired", "feminine"),
 };
 
 // Organization data export for administrators: start an export, watch it
@@ -40,7 +55,7 @@ export function OrganizationExport() {
   if (!isAdmin)
     return (
       <ReadOnlyNotice>
-        Only organization administrators can export data.
+        {tr("Only organization administrators can export data.")}
       </ReadOnlyNotice>
     );
   return <Exports organizationId={organization.id} />;
@@ -61,7 +76,7 @@ export function Exports({ organizationId }: { organizationId: string }) {
         }),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load exports.");
+      setError(errorText(e, tr("Could not load exports.")));
     }
   }, [organizationId]);
 
@@ -76,8 +91,7 @@ export function Exports({ organizationId }: { organizationId: string }) {
       .then((result) => current && setListing(result))
       .catch(
         (e: unknown) =>
-          current &&
-          setError(e instanceof Error ? e.message : "Could not load exports."),
+          current && setError(errorText(e, tr("Could not load exports."))),
       );
     return () => {
       current = false;
@@ -99,7 +113,7 @@ export function Exports({ organizationId }: { organizationId: string }) {
       });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The export did not start.");
+      setError(errorText(e, tr("The export did not start.")));
     } finally {
       setPending(false);
     }
@@ -109,7 +123,7 @@ export function Exports({ organizationId }: { organizationId: string }) {
     <SettingsSection
       id="export"
       icon={<PackageOpen />}
-      title="Data export"
+      title={tr("Data export")}
       action={
         <Button
           size="sm"
@@ -117,10 +131,13 @@ export function Exports({ organizationId }: { organizationId: string }) {
           disabled={pending || active}
           onClick={() => void start()}
         >
-          {active ? "Export in progress" : "Export data"}
+          {active ? tr("Export in progress") : tr("Export data")}
         </Button>
       }
-      footer={`A .tar.gz of JSON Lines files, a work item CSV and attachments. Downloadable for ${listing?.retentionDays ?? 7} days. It contains only the projects the person exporting can see.`}
+      footer={tr(
+        "A .tar.gz of JSON Lines files, a work item CSV and attachments. Downloadable for {retentionDays} days. It contains only the projects the person exporting can see.",
+        { retentionDays: listing?.retentionDays ?? 7 },
+      )}
     >
       {error && (
         <SettingsBody className="py-2">
@@ -130,11 +147,14 @@ export function Exports({ organizationId }: { organizationId: string }) {
       {listing === null ? (
         !error && (
           <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">
-            Loading…
+            {tr("Loading…")}
           </p>
         )
       ) : (
-        <SettingsList isEmpty={listing.exports.length === 0} empty="No exports">
+        <SettingsList
+          isEmpty={listing.exports.length === 0}
+          empty={tr("No exports")}
+        >
           {listing.exports.map((e) => (
             <div
               key={e.id}
@@ -145,18 +165,22 @@ export function Exports({ organizationId }: { organizationId: string }) {
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{date(e.createdAt)}</span>
                   <Badge tone={e.status === "failed" ? "danger" : undefined}>
-                    {statusLabel[e.status]}
+                    {trc("feminine", statusLabel[e.status])}
                   </Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                  Requested by {e.requestedBy.name ?? "a former member"}
-                  {e.size !== null && e.status === "ready"
-                    ? ` · ${bytes(e.size)}`
-                    : ""}
-                  {e.expiresAt && e.status === "ready"
-                    ? ` · Available until ${date(e.expiresAt)}`
-                    : ""}
-                  {e.error ? ` · ${e.error}` : ""}
+                  {[
+                    tr("Requested by {name}", {
+                      name: e.requestedBy.name ?? tr("a former member"),
+                    }),
+                    e.status === "ready" && e.size !== null && bytes(e.size),
+                    e.status === "ready" &&
+                      e.expiresAt &&
+                      tr("Available until {time}", { time: date(e.expiresAt) }),
+                    e.error && trServer(e.error),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </p>
               </div>
               {e.status === "ready" && (
@@ -169,7 +193,7 @@ export function Exports({ organizationId }: { organizationId: string }) {
                     )
                   }
                 >
-                  <Download className="size-3.5" /> Download
+                  <Download className="size-3.5" /> {tr("Download")}
                 </Button>
               )}
             </div>

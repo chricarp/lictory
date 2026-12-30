@@ -18,11 +18,13 @@ import type {
   CodeConnectionEntity,
   CodeLinkTarget,
   CodePullRequestEntity,
+  CodeRepositoryEntity,
 } from "@lictory/core/code/entities";
 import { reviewState } from "@lictory/core/code/merge-rules";
 import { cn } from "@lictory/core/lib/utils";
 import { StatusChip, type StatusTone } from "@lictory/ui/status-chip";
 import { Tooltip } from "@lictory/ui/tooltip";
+import { errorText, msg, tr, trc, type Message } from "@lictory/core/i18n/text";
 
 // Small, shared pieces of the Code UI: state icons, check and review
 // badges and addresses. Color carries meaning only next to words or an
@@ -55,12 +57,20 @@ export function PullRequestIcon({
 }) {
   const [Icon, tone, label]: [LucideIcon, string, string] =
     state === "merged"
-      ? [GitMerge, "text-merged", "Merged"]
+      ? [GitMerge, "text-merged", trc("pull request", "Merged")]
       : state === "closed"
-        ? [GitPullRequestClosed, "text-destructive", "Closed"]
+        ? [
+            GitPullRequestClosed,
+            "text-destructive",
+            trc("pull request", "Closed"),
+          ]
         : draft
-          ? [GitPullRequestDraft, "text-muted-foreground", "Draft"]
-          : [GitPullRequest, "text-success", "Open"];
+          ? [
+              GitPullRequestDraft,
+              "text-muted-foreground",
+              trc("pull request", "Draft"),
+            ]
+          : [GitPullRequest, "text-success", trc("pull request", "Open")];
   return (
     <Icon
       role="img"
@@ -93,16 +103,16 @@ export function TargetIcon({
   );
 }
 
-const checkWords: Record<CodeChecks["state"], string> = {
-  success: "Checks passed",
-  failure: "Checks failing",
-  pending: "Checks running",
-  none: "No checks reported",
+const checkWords: Record<CodeChecks["state"], Message> = {
+  success: msg("Checks passed"),
+  failure: msg("Checks failing"),
+  pending: msg("Checks running"),
+  none: msg("No checks reported"),
 };
 
 export function ChecksIcon({
   state,
-  label = checkWords[state],
+  label = tr(checkWords[state]),
   className,
 }: {
   state: CodeChecks["state"];
@@ -156,21 +166,28 @@ export function ChecksBadge({ checks }: { checks: CodeChecks }) {
       icon={<ChecksIcon state={checks.state} label="" className="size-3" />}
     >
       {checks.state === "failure"
-        ? `${failing || "Checks"} failing`
+        ? failing
+          ? tr(
+              { one: "{count} failing", other: "{count} failing" },
+              { count: failing },
+            )
+          : tr("Checks failing")
         : checks.state === "pending"
-          ? `${pending || "Checks"} running`
+          ? pending
+            ? tr("{count} running", { count: pending })
+            : tr("Checks running")
           : checks.state === "none"
-            ? "No checks"
-            : checkWords[checks.state]}
+            ? tr("No checks")
+            : tr(checkWords[checks.state])}
     </StatusChip>
   );
 }
 
-const reviewWords: Record<CodePullRequestEntity["reviewDecision"], string> = {
-  approved: "Approved",
-  changes_requested: "Changes requested",
-  review_required: "Review required",
-  none: "No reviews",
+const reviewWords: Record<CodePullRequestEntity["reviewDecision"], Message> = {
+  approved: msg("Approved", "feminine"),
+  changes_requested: msg("Changes requested"),
+  review_required: msg("Review required"),
+  none: msg("No reviews"),
 };
 
 const reviewLooks: Record<
@@ -208,15 +225,21 @@ export function ReviewBadge({
   const [tone, Icon] = reviewLooks[decision];
   return (
     <StatusChip tone={tone} icon={<Icon />}>
-      {reviewWords[decision]}
+      {decision === "approved"
+        ? trc("feminine", reviewWords.approved)
+        : tr(reviewWords[decision])}
     </StatusChip>
   );
 }
 
-export const stateWords: Record<CodePullRequestEntity["state"], string> = {
-  open: "Open",
-  merged: "Merged",
-  closed: "Closed",
+// How open a repository is, as its host says it.
+export const visibilityWords: Record<
+  CodeRepositoryEntity["visibility"],
+  Message
+> = {
+  public: msg("public"),
+  private: msg("private"),
+  internal: msg("internal"),
 };
 
 export function shortSha(sha: string | null | undefined) {
@@ -235,13 +258,19 @@ export function webhookRefusal(connection: CodeConnectionEntity) {
     at: refusedAt,
     text:
       connection.lastWebhookRefusal === "payload"
-        ? `${host} sent a delivery that is not JSON. Set the webhook's content type to application/json.`
-        : `${host} sent a delivery whose signature does not match the webhook secret. Paste the secret again in the host's webhook settings, or create a new one.`,
+        ? tr(
+            "{host} sent a delivery that is not JSON. Set the webhook's content type to application/json.",
+            { host },
+          )
+        : tr(
+            "{host} sent a delivery whose signature does not match the webhook secret. Paste the secret again in the host's webhook settings, or create a new one.",
+            { host },
+          ),
   };
 }
 
 export const message = (e: unknown) =>
-  e instanceof Error ? e.message : "The request failed. Try again.";
+  errorText(e, tr("The request failed. Try again."));
 
 // An item's open pull request on a board card or backlog row: its number,
 // checks and review, so work waiting on a merge is visible where people
@@ -257,21 +286,28 @@ export function PullRequestChip({
   const review = reviewState(pr);
   const reviewWord =
     review === "approved"
-      ? "approved"
+      ? trc("feminine", "approved")
       : review === "changes_requested"
-        ? "changes requested"
+        ? tr("changes requested")
         : null;
   const checksWord =
     pr.checks.state === "failure"
-      ? "Failing"
+      ? trc("checks", "Failing")
       : pr.checks.state === "pending"
-        ? "Running"
+        ? trc("checks", "Running")
         : null;
   const spoken = [
-    `${pr.draft ? "Draft pull request" : "Pull request"} #${pr.number}`,
-    checkWords[pr.checks.state].toLowerCase(),
-    reviewWord ?? "not reviewed",
-    more.length > 0 && `and ${more.length} more`,
+    pr.draft
+      ? tr("Draft pull request #{number}", { number: pr.number })
+      : tr("Pull request #{number}", { number: pr.number }),
+    tr(checkWords[pr.checks.state]).toLowerCase(),
+    reviewWord ?? tr("not reviewed"),
+    more.length > 0 &&
+      trc(
+        "feminine",
+        { one: "and {count} more", other: "and {count} more" },
+        { count: more.length },
+      ),
   ]
     .filter(Boolean)
     .join(", ");
@@ -297,7 +333,9 @@ export function PullRequestChip({
               review === "approved" ? "text-success" : "text-destructive"
             }
           >
-            {review === "approved" ? "Approved" : "Changes"}
+            {review === "approved"
+              ? trc("feminine", "Approved")
+              : tr("Changes")}
           </span>
         )}
         {more.length > 0 && <span>+{more.length}</span>}

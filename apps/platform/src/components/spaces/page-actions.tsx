@@ -56,6 +56,7 @@ import {
   type PageTemplateContext,
   type PageTemplateKind,
 } from "@lictory/core/spaces/template-catalog";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // Page tree actions of one space, shared by the tree, the space home and the
 // page header so each action has one implementation and one dialog. Page
@@ -115,7 +116,7 @@ export function PageActionsProvider({
   const [announcement, setAnnouncement] = useState("");
   const titleOf = useCallback(
     (id: string | null) =>
-      id ? (pages.find((p) => p.id === id)?.title ?? "a page") : space.name,
+      id ? (pages.find((p) => p.id === id)?.title ?? tr("a page")) : space.name,
     [pages, space.name],
   );
   const moveTo = useCallback(
@@ -128,7 +129,7 @@ export function PageActionsProvider({
   const restorePage = useCallback(
     (page: SpacePage) => {
       void mutate({ type: "archivePage", pageId: page.id, archived: false });
-      setAnnouncement(`Restored “${page.title}”.`);
+      setAnnouncement(tr("Restored “{page}”.", { page: page.title }));
     },
     [mutate],
   );
@@ -142,14 +143,20 @@ export function PageActionsProvider({
       void mutate({ type: "archivePage", pageId: page.id, archived: true });
       const title =
         subpages > 0
-          ? `Archived “${page.title}” and ${subpages === 1 ? "1 subpage" : `${subpages} subpages`}`
-          : `Archived “${page.title}”`;
+          ? tr(
+              {
+                one: "Archived “{page}” and {count} subpage",
+                other: "Archived “{page}” and {count} subpages",
+              },
+              { page: page.title, count: subpages },
+            )
+          : tr("Archived “{page}”", { page: page.title });
       setAnnouncement(`${title}.`);
       const id = toast({
         title,
         duration: 8000,
         action: {
-          label: "Undo",
+          label: tr("Undo"),
           onAction: () => {
             toast.dismiss(id);
             restorePage(page);
@@ -202,7 +209,7 @@ export function PageActionsProvider({
               ...(content ? { content } : {}),
             });
             setCreating(undefined);
-            setAnnouncement(`Created “${title}”.`);
+            setAnnouncement(tr("Created “{title}”.", { title }));
             startsInEditor.add(pageId);
             router.push(paths.spacePage(organization.slug, space.slug, pageId));
           }}
@@ -218,7 +225,15 @@ export function PageActionsProvider({
             moveTo(
               moving,
               to,
-              `Moved “${moving.title}” ${to.parentId ? `into “${titleOf(to.parentId)}”` : `to the top level of ${space.name}`}.`,
+              to.parentId
+                ? tr("Moved “{page}” into “{parent}”.", {
+                    page: moving.title,
+                    parent: titleOf(to.parentId),
+                  })
+                : tr("Moved “{page}” to the top level of {space}.", {
+                    page: moving.title,
+                    space: space.name,
+                  }),
             );
             setMoving(undefined);
           }}
@@ -275,59 +290,64 @@ function NewPageDialog({
     } catch {
       setError(
         template === "blank"
-          ? "The page was not created. Check your connection and try again."
-          : `The ${pageTemplates[template].name} template did not load, so no page was created. Try again or start from a blank page.`,
+          ? tr("The page was not created. Check your connection and try again.")
+          : tr(
+              "The {name} template did not load, so no page was created. Try again or start from a blank page.",
+              { name: tr(pageTemplates[template].name) },
+            ),
       );
       setPending(false);
     }
   };
   return (
     <Dialog
-      title={parentTitle ? "New subpage" : "New page"}
-      description={parentTitle ? `Under “${parentTitle}”` : undefined}
+      title={parentTitle ? tr("New subpage") : tr("New page")}
+      description={
+        parentTitle ? tr("Under “{page}”", { page: parentTitle }) : undefined
+      }
       onClose={onClose}
       onSubmit={() => void submit()}
       width="max-w-xl"
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!title.trim() || pending}>
-            {pending ? "Creating…" : "Create page"}
+            {pending ? tr("Creating…") : tr("Create page")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Title" htmlFor={id}>
+        <Field label={tr("Title")} htmlFor={id}>
           <Input
             id={id}
             data-autofocus
             value={title}
             maxLength={200}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Refund runbook"
+            placeholder={tr("e.g. Refund runbook")}
             autoComplete="off"
           />
         </Field>
         <RadioCards
-          legend="Start from"
+          legend={tr("Start from")}
           name="page-template"
           value={template}
           onChange={setTemplate}
           options={pageTemplateKinds.map((kind) => ({
             value: kind,
-            label: pageTemplates[kind].name,
-            description: pageTemplates[kind].description,
+            label: tr(pageTemplates[kind].name),
+            description: tr(pageTemplates[kind].description),
           }))}
         />
         {listsIteration && project && iterations.length > 0 && (
           <Field
-            label="Sprint"
+            label={tr("Sprint")}
             htmlFor={iterationFieldId}
             optional
-            hint="The page lists this sprint’s work, live."
+            hint={tr("The page lists this sprint’s work, live.")}
           >
             <DropdownSelect
               id={iterationFieldId}
@@ -335,11 +355,16 @@ function NewPageDialog({
               onValueChange={(value) => setIterationId(value)}
               className="w-full"
             >
-              <DropdownSelectOption value="">No live list</DropdownSelectOption>
+              <DropdownSelectOption value="">
+                {tr("No live list")}
+              </DropdownSelectOption>
               {iterations.map((i) => (
                 <DropdownSelectOption key={i.id} value={i.id}>
-                  {project.key} {iterationLabel(i, project.iterationMode)}
-                  {i.state === "active" ? " (active)" : ""}
+                  {i.state === "active"
+                    ? tr("{iteration} (active)", {
+                        iteration: `${project.key} ${iterationLabel(i, project.iterationMode)}`,
+                      })
+                    : `${project.key} ${iterationLabel(i, project.iterationMode)}`}
                 </DropdownSelectOption>
               ))}
             </DropdownSelect>
@@ -420,40 +445,40 @@ function MovePageDialog({
   );
   return (
     <Dialog
-      title={`Move “${page.title}”`}
+      title={tr("Move “{page}”", { page: page.title })}
       onClose={onClose}
       onSubmit={() => to && onMove(to)}
       footer={
         <>
           {!to && (
             <span className="mr-auto text-xs text-muted-foreground">
-              The page is already there.
+              {tr("The page is already there.")}
             </span>
           )}
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!to}>
-            Move page
+            {tr("Move page")}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
-        <Field label="Filter pages" htmlFor={filterId}>
+        <Field label={tr("Filter pages")} htmlFor={filterId}>
           <Input
             id={filterId}
             data-autofocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title"
+            placeholder={tr("Search by title")}
             autoComplete="off"
             className="h-9 text-[13px]"
           />
         </Field>
         <div>
           <div id={parentLabelId} className="mb-1.5 text-xs font-medium">
-            New parent
+            {trc("page", "New parent")}
           </div>
           <RadioGroup<string>
             value={parentId ?? TOP_LEVEL}
@@ -466,38 +491,40 @@ function MovePageDialog({
             {!q &&
               option(
                 null,
-                `Top level of ${space.name}`,
+                tr("Top level of {space}", { space: space.name }),
                 0,
-                currentParent === null ? "Current" : undefined,
+                currentParent === null ? tr("Current") : undefined,
               )}
             {shown.map(({ page: p, depth }) =>
               option(
                 p.id,
                 p.title,
                 q ? 0 : depth,
-                p.id === currentParent ? "Current" : undefined,
+                p.id === currentParent ? tr("Current") : undefined,
               ),
             )}
             {matches.length > shown.length && (
               <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                {matches.length - shown.length} more. Type to narrow down.
+                {tr("{count} more. Type to narrow down.", {
+                  count: matches.length - shown.length,
+                })}
               </p>
             )}
             {q && matches.length === 0 && (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-                No pages match.
+                {tr("No pages match.")}
               </p>
             )}
           </RadioGroup>
         </div>
         <RadioCards
-          legend="Position"
+          legend={tr("Position")}
           name={`${name}-position`}
           value={where}
           onChange={setWhere}
           options={[
-            { value: "last", label: "Last" },
-            { value: "first", label: "First" },
+            { value: "last", label: trc("position", "Last") },
+            { value: "first", label: trc("position", "First") },
           ]}
         />
       </div>

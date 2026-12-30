@@ -43,6 +43,7 @@ import {
   type MachineReport,
 } from "@lictory/machine-protocol/protocol";
 import { sessionHarness } from "@lictory/core/factory/chosen-model";
+import { tr } from "@lictory/core/i18n/text";
 
 // Which version of each coding agent a machine's next session gets. Lictory
 // decides, and machines hold what it names. A version no machine of the
@@ -197,7 +198,10 @@ export function step(
   if (bad)
     return {
       agent,
-      stop: { version: bad.version, reason: bad.error ?? "Not installed." },
+      stop: {
+        version: bad.version,
+        reason: bad.error ?? tr("Not installed."),
+      },
     };
   if (use && row.stopped[use] && !proven && previous)
     return {
@@ -543,10 +547,18 @@ export async function blameVersion(
     await stop(tx, organizationId, tool, version, {
       runnerId: held.runnerId,
       machine: at.name,
-      reason: "The agent did not begin its first session.",
+      reason: tr("The agent did not begin its first session."),
       sessionId,
     });
-    return `${codingTools[tool].label} ${version} does not begin on ${at.name}. The session goes on with ${here.previous}.`;
+    return tr(
+      "{tool} {version} does not begin on {machine}. The session goes on with {previous}.",
+      {
+        tool: codingTools[tool].label,
+        version,
+        machine: at.name,
+        previous: here.previous,
+      },
+    );
   }
   // It does not begin with the earlier version either, so the session is the
   // reason.
@@ -611,12 +623,15 @@ export async function checkVersions(
     if (also && !all.some((r) => r.version === also))
       throw new DomainError(
         "not_found",
-        `The registry has no ${name}@${also}.`,
+        tr("The registry has no {name}@{version}.", { name, version: also }),
       );
     if (!all.length)
       throw new DomainError(
         "unavailable",
-        `The registry lists no version of ${name} with its date and checksum.`,
+        tr(
+          "The registry lists no version of {name} with its date and checksum.",
+          { name },
+        ),
         undefined,
         "registry",
       );
@@ -650,7 +665,10 @@ export async function checkVersions(
           if (read.integrity !== integrity)
             throw new DomainError(
               "unavailable",
-              `The registry says two things about ${name}@${version}.`,
+              tr("The registry says two things about {name}@{version}.", {
+                name,
+                version,
+              }),
               undefined,
               "registry",
             );
@@ -770,7 +788,7 @@ function stepped(
         throw new DomainError(
           "conflict",
           row.problem ??
-            "Lictory knows no version yet. Try again in a few minutes.",
+            tr("Lictory knows no version yet. Try again in a few minutes."),
         );
       return row.mode === "fixed"
         ? { mode: "fixed", version, taken: null, stopped: again(version) }
@@ -783,7 +801,10 @@ function stepped(
     }
     case "back":
       if (!back)
-        throw new DomainError("conflict", "No machine has an earlier version.");
+        throw new DomainError(
+          "conflict",
+          tr("No machine has an earlier version."),
+        );
       return { mode: "held", version: back, taken: null, stopped };
     case "fix":
       return {
@@ -821,7 +842,9 @@ async function requireAdministrator(
   if (!isAdmin(await authorize(tx, userId, organizationId)))
     throw new DomainError(
       "forbidden",
-      "Only an organization administrator can change coding agents on machines.",
+      tr(
+        "Only an organization administrator can change coding agents on machines.",
+      ),
     );
 }
 

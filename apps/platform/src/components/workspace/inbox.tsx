@@ -57,17 +57,42 @@ import {
 import type { CodePullRequestAttentionReason } from "@lictory/platform/components/code/attention";
 import { useCodeAttention } from "@lictory/platform/components/code/code-attention";
 import { useChangePlace } from "@lictory/platform/components/code/change-href";
+import { tr, trc, msg, errorText, type Message } from "@lictory/core/i18n/text";
+
+type ItemReason =
+  | "review_requested"
+  | "suggestion"
+  | "changes_requested"
+  | "blocked"
+  | "scope_changed"
+  | "unready"
+  | "ready";
+const itemReasons: Record<ItemReason, Message> = {
+  review_requested: msg("Review requested"),
+  suggestion: msg("Suggestion to accept"),
+  changes_requested: msg("Changes requested"),
+  blocked: msg("Blocked"),
+  scope_changed: msg("Scope changed after commitment"),
+  unready: msg("Requirements need attention"),
+  ready: msg("Ready for delivery"),
+};
 
 type Entry = {
   item: WorkItem;
-  reason: string;
+  reason: ItemReason;
   detail: string;
   icon: React.ReactNode;
   weight: number;
 };
 
 const blockingCount = (n: number) =>
-  `${n} blocking discussion${n > 1 ? "s" : ""} open`;
+  tr(
+    {
+      one: "{count} blocking discussion open",
+      other: "{count} blocking discussions open",
+    },
+    { count: n },
+  );
 
 // What needs my attention right now, derived from synchronized state.
 // Deliberately narrow: review requests, blocked items I own, requested changes
@@ -134,15 +159,24 @@ const attention = lastCall(
           ),
         ].map((id) => memberName(id));
         // Blocking discussions on what I review wait on my answer too.
-        const blocking = item.blockingThreads
-          ? ` · ${blockingCount(item.blockingThreads)}`
-          : "";
+        const blocking =
+          item.blockingThreads > 0 && blockingCount(item.blockingThreads);
         found.push({
           item,
-          reason: pending.length ? "Review requested" : "Suggestion to accept",
-          detail: pending.length
-            ? `${requesters.length ? `By ${requesters.join(", ")} · ` : ""}${pending.map((r) => r.responsibility).join(", ")} · revision ${item.revisionNumber}${suggestion ? " · a suggestion to accept" : ""}${blocking}`
-            : `Accept or reject it${blocking}`,
+          reason: pending.length ? "review_requested" : "suggestion",
+          detail: (pending.length
+            ? [
+                requesters.length > 0 &&
+                  tr("By {names}", { names: requesters.join(", ") }),
+                pending.map((r) => r.responsibility).join(", "),
+                tr("revision {number}", { number: item.revisionNumber }),
+                suggestion && tr("a suggestion to accept"),
+                blocking,
+              ]
+            : [tr("Accept or reject it"), blocking]
+          )
+            .filter(Boolean)
+            .join(" · "),
           icon: <ShieldAlert className="size-4 text-primary" />,
           weight: 0,
         });
@@ -154,7 +188,7 @@ const attention = lastCall(
       )
         found.push({
           item,
-          reason: "Changes requested",
+          reason: "changes_requested",
           detail: item.reviews
             .filter((r) => r.status === "changes_requested")
             .map((r) => r.responsibility)
@@ -165,7 +199,7 @@ const attention = lastCall(
       else if (mine(item) && item.blockingThreads > 0)
         found.push({
           item,
-          reason: "Blocked",
+          reason: "blocked",
           detail: blockingCount(item.blockingThreads),
           icon: <CircleAlert className="size-4 text-destructive" />,
           weight: 2,
@@ -181,8 +215,10 @@ const attention = lastCall(
       )
         found.push({
           item,
-          reason: "Scope changed after commitment",
-          detail: "Compare the current specification with the committed scope",
+          reason: "scope_changed",
+          detail: tr(
+            "Compare the current specification with the committed scope",
+          ),
           icon: <MessageSquareWarning className="size-4 text-warning" />,
           weight: 2,
         });
@@ -194,16 +230,22 @@ const attention = lastCall(
       )
         found.push({
           item,
-          reason: "Requirements need attention",
-          detail: `Underway · ${item.readinessPassed}/${item.readinessTotal} readiness checks pass`,
+          reason: "unready",
+          detail: tr("Underway · {passed}/{total} readiness checks pass", {
+            passed: item.readinessPassed,
+            total: item.readinessTotal,
+          }),
           icon: <CircleAlert className="size-4 text-warning" />,
           weight: 2,
         });
       else if (mine(item) && readyForSelection(item, delivery))
         found.push({
           item,
-          reason: "Ready for delivery",
-          detail: `${item.readinessPassed}/${item.readinessTotal} checks pass`,
+          reason: "ready",
+          detail: tr("{passed}/{total} checks pass", {
+            passed: item.readinessPassed,
+            total: item.readinessTotal,
+          }),
           icon: <CircleCheckBig className="size-4 text-success" />,
           weight: 3,
         });
@@ -241,40 +283,40 @@ const attention = lastCall(
 
 const pageReasons: Record<
   PageAttentionEntry["reason"],
-  { reason: string; detail: string; icon: React.ReactNode }
+  { reason: Message; detail: Message; icon: React.ReactNode }
 > = {
   review_requested: {
-    reason: "Review requested",
-    detail: "A page change awaits your review",
+    reason: msg("Review requested"),
+    detail: msg("A page change awaits your review"),
     icon: <ShieldAlert className="size-4 text-primary" />,
   },
   review_again: {
-    reason: "Review again",
-    detail: "The page change was updated after your review",
+    reason: msg("Review again"),
+    detail: msg("The page change was updated after your review"),
     icon: <ShieldAlert className="size-4 text-primary" />,
   },
   changes_requested: {
-    reason: "Changes requested",
-    detail: "A reviewer asked for changes to your page change",
+    reason: msg("Changes requested"),
+    detail: msg("A reviewer asked for changes to your page change"),
     icon: <MessageSquareWarning className="size-4 text-warning" />,
   },
   ready_to_merge: {
-    reason: "Ready to merge",
-    detail: "Your page change is approved and nothing blocks it",
+    reason: msg("Ready to merge"),
+    detail: msg("Your page change is approved and nothing blocks it"),
     icon: <CircleCheckBig className="size-4 text-success" />,
   },
 };
 
 const codePullRequestReasons: Record<
   CodePullRequestAttentionReason,
-  { reason: string; icon: React.ReactNode }
+  { reason: Message; icon: React.ReactNode }
 > = {
   review_requested: {
-    reason: "Review requested",
+    reason: msg("Review requested"),
     icon: <GitPullRequest aria-hidden className="size-4 text-primary" />,
   },
   ready_to_merge: {
-    reason: "Ready to merge",
+    reason: msg("Ready to merge"),
     icon: <GitPullRequest aria-hidden className="size-4 text-success" />,
   },
 };
@@ -363,14 +405,16 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           identifier={key}
           title={
             <>
-              <span className="sr-only">Failed · </span>
+              <span className="sr-only">{trc("session", "Failed")} · </span>
               {titleBeside(session.title, key)}
             </>
           }
           meta={
             <>
               <span className="shrink-0 font-medium text-foreground/80">
-                {agent?.name ?? "The agent"} failed
+                {agent
+                  ? tr("{agent} failed", { agent: agent.name })
+                  : tr("The agent failed")}
               </span>
               <span className="truncate">
                 {asSentence(sessionOutcome(session))}
@@ -397,7 +441,13 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           leading={agent ? <AgentAvatar agent={agent} size={20} /> : undefined}
           identifier={key}
           title={titleBeside(session.title, key)}
-          meta={`${agent?.name ?? "An agent"} is waiting for your next message`}
+          meta={
+            agent
+              ? tr("{agent} is waiting for your next message", {
+                  agent: agent.name,
+                })
+              : tr("An agent is waiting for your next message")
+          }
           time={session.updatedAt}
         />
       );
@@ -413,7 +463,8 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
   }
   if (row.kind === "page") {
     const entry = row.entry;
-    const { reason, icon } = pageReasons[entry.reason];
+    const { reason: why, icon } = pageReasons[entry.reason];
+    const reason = tr(why);
     const pr = entry.pullRequest;
     return (
       <ListRow
@@ -421,8 +472,10 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
         leading={icon}
         title={
           <>
-            <span className="sr-only">{reason} · Page · </span>
-            {entry.page.title || "Untitled"}
+            <span className="sr-only">
+              {reason} · {tr("Page")} ·{" "}
+            </span>
+            {entry.page.title || tr("Untitled")}
           </>
         }
         meta={
@@ -444,13 +497,14 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
   }
   if (row.kind === "pullRequest") {
     const { pullRequest: pr, reason: codeReason, authorLabel } = row.entry;
-    const { reason, icon } = codePullRequestReasons[codeReason];
+    const { reason: why, icon } = codePullRequestReasons[codeReason];
+    const reason = tr(why);
     const noun =
       pr.provider === "lictory"
-        ? "Change"
+        ? trc("noun", "Change")
         : pr.provider === "gitlab"
-          ? "Merge request"
-          : "Pull request";
+          ? tr("Merge request")
+          : tr("Pull request");
     const place = changePlace(pr);
     return (
       <ListRow
@@ -474,8 +528,13 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
             <span className="truncate font-mono">{pr.repositoryFullName}</span>
             {codeReason === "ready_to_merge" && (
               <span className="shrink-0">
-                {pr.checks.state === "none" ? "No checks ran" : "Checks passed"}
-                {reviewState(pr) === "approved" && ", approved"}
+                {reviewState(pr) === "approved"
+                  ? pr.checks.state === "none"
+                    ? tr("No checks ran, approved")
+                    : tr("Checks passed, approved")
+                  : pr.checks.state === "none"
+                    ? tr("No checks ran")
+                    : tr("Checks passed")}
               </span>
             )}
           </>
@@ -484,7 +543,8 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
       />
     );
   }
-  const { item, reason, detail, icon } = row.entry;
+  const { item, detail, icon } = row.entry;
+  const reason = tr(itemReasons[row.entry.reason]);
   const project = projects.find((p) => p.id === item.projectId);
   const key = identifier(project, item.number);
   const href = paths.item(organization.slug, project?.key ?? "", key);
@@ -494,16 +554,25 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
       // A blocked item of mine has a next step like the rows beside it:
       // its blocking discussions, answered or resolved on the item.
       chips={
-        reason === "Blocked" && (
+        row.entry.reason === "blocked" && (
           <Button
             size="sm"
             variant="secondary"
             render={<Link href={href} />}
             // The name starts with the visible label (WCAG 2.5.3), then
             // says which item's blocking discussions it opens.
-            aria-label={`${item.blockingThreads > 1 ? "Open discussions" : "Open discussion"}: blocking ${key}`}
+            aria-label={tr(
+              {
+                one: "Open discussion: blocking {key}",
+                other: "Open discussions: blocking {key}",
+              },
+              { count: item.blockingThreads, key },
+            )}
           >
-            {item.blockingThreads > 1 ? "Open discussions" : "Open discussion"}
+            {tr(
+              { one: "Open discussion", other: "Open discussions" },
+              { count: item.blockingThreads },
+            )}
           </Button>
         )
       }
@@ -549,11 +618,17 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
   return (
     <div {...keepFocus} className="h-full overflow-y-auto outline-none">
       {rows.length === 0 ? (
-        <EmptyState illustration="inbox" title="Nothing needs your attention" />
+        <EmptyState
+          illustration="inbox"
+          title={tr("Nothing needs your attention")}
+        />
       ) : (
         // One list, in groups by what I do about it (the queue's order):
         // agents stopped on my answer, reviews others wait on, my own work.
-        <ul aria-label="Waiting on you" className="mx-auto w-full max-w-5xl">
+        <ul
+          aria-label={tr("Waiting on you")}
+          className="mx-auto w-full max-w-5xl"
+        >
           {groupRows(rows.slice(0, shown)).map(({ group, rows: inGroup }) => (
             <li key={group} className="pt-4 first:pt-2">
               <SectionCaption
@@ -561,10 +636,10 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
                 count={inGroup.length}
                 className="mb-1 px-3.5"
               >
-                {waitingGroupLabels[group]}
+                {tr(waitingGroupLabels[group])}
               </SectionCaption>
               <ul
-                aria-label={waitingGroupLabels[group]}
+                aria-label={tr(waitingGroupLabels[group])}
                 className="divide-y divide-border/70"
               >
                 {inGroup.map((row) => (
@@ -577,13 +652,15 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
       )}
       {rows.length > shown && (
         <div className="flex items-center justify-center gap-3 border-t px-4 py-3 text-xs text-muted-foreground">
-          Showing {shown} of {rows.length}
+          {tr("Showing {shown} of {count}", { shown, count: rows.length })}
           <Button
             size="sm"
             variant="secondary"
             onClick={() => setShown((n) => n + PAGE)}
           >
-            Show {Math.min(PAGE, rows.length - shown)} more
+            {tr("Show {count} more", {
+              count: Math.min(PAGE, rows.length - shown),
+            })}
           </Button>
         </div>
       )}
@@ -600,7 +677,9 @@ function RetrySession({ sessionId }: { sessionId: string }) {
       size="sm"
       variant="secondary"
       disabled={busy}
-      title="Runs it again from the task and resends your earlier messages"
+      title={tr(
+        "Runs it again from the task and resends your earlier messages",
+      )}
       onClick={async () => {
         setBusy(true);
         try {
@@ -612,13 +691,13 @@ function RetrySession({ sessionId }: { sessionId: string }) {
           setBusy(false);
           toast({
             type: "error",
-            title: "The session was not retried",
-            description: (error as Error).message,
+            title: tr("The session was not retried"),
+            description: errorText(error, tr("Try again.")),
           });
         }
       }}
     >
-      <RotateCcw className="size-3.5" aria-hidden /> Retry
+      <RotateCcw className="size-3.5" aria-hidden /> {tr("Retry")}
     </Button>
   );
 }

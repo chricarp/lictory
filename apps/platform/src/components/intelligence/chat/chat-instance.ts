@@ -10,6 +10,7 @@ import {
   ASK_QUESTIONS,
   RECOMMEND_ACTION,
 } from "@lictory/core/intelligence/chat/shared";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
 
 // Saved transcripts are authoritative. The browser submits one new message,
 // one answer, or one retry, then renders the snapshot the server stores.
@@ -29,7 +30,7 @@ const PRODUCING = new Set(["queued", "running"]);
 const SETTLED = new Set(["completed", "canceled", "failed", "waiting"]);
 
 export class ConnectivityError extends Error {
-  constructor(message = "The connection dropped. Litto will try again.") {
+  constructor(message = tr("The connection dropped. Litto will try again.")) {
     super(message);
     this.name = "ConnectivityError";
   }
@@ -52,10 +53,11 @@ export async function responseError(response: Response) {
   const body = (await response.json().catch(() => null)) as {
     error?: { message?: string } | string;
   } | null;
-  if (typeof body?.error === "string" && body.error) return body.error;
+  if (typeof body?.error === "string" && body.error)
+    return trServer(body.error);
   if (body?.error && typeof body.error === "object" && body.error.message)
-    return body.error.message;
-  return `Request failed (${response.status}).`;
+    return trServer(body.error.message);
+  return tr("Request failed ({status}).", { status: response.status });
 }
 
 type PollEnv = {
@@ -473,7 +475,9 @@ export class LittoChat {
     } catch (error) {
       if (signal?.aborted || isAbortError(error)) throw error;
       this.connectionError = new ConnectivityError(
-        "Cannot refresh this conversation. Showing the last saved state; reconnecting…",
+        tr(
+          "Cannot refresh this conversation. Showing the last saved state; reconnecting…",
+        ),
       );
       this.publish();
       throw this.connectionError;
@@ -497,7 +501,7 @@ export class LittoChat {
       snapshot = (await response.json()) as ChatSnapshot;
     } catch {
       this.connectionError = new ConnectivityError(
-        "Cannot read the saved conversation. Reconnecting…",
+        tr("Cannot read the saved conversation. Reconnecting…"),
       );
       this.publish();
       throw this.connectionError;
@@ -508,7 +512,7 @@ export class LittoChat {
       this.messages = [];
       this.serverRun = null;
       this.localRun = null;
-      this.localError = new Error("This conversation no longer exists.");
+      this.localError = new Error(tr("This conversation no longer exists."));
       this.publish();
       return;
     }
@@ -613,9 +617,7 @@ export class LittoChat {
       });
     } catch (error) {
       const wrapped = new ConnectivityError(
-        error instanceof Error
-          ? error.message
-          : "Litto could not be stopped. Try again.",
+        errorText(error, tr("Litto could not be stopped. Try again.")),
       );
       this.stopError = true;
       this.localError = wrapped;
@@ -638,7 +640,7 @@ export class LittoChat {
       this.absorb(snapshot, false);
     } catch {
       const error = new ConnectivityError(
-        "Litto's cancellation could not be confirmed. Try Stop again.",
+        tr("Litto's cancellation could not be confirmed. Try Stop again."),
       );
       this.stopError = true;
       this.localError = error;
@@ -735,9 +737,10 @@ export class LittoChat {
       this.fail(
         pending,
         new ConnectivityError(
-          error instanceof Error
-            ? error.message
-            : "The message did not reach Litto. Retry to send it again.",
+          errorText(
+            error,
+            tr("The message did not reach Litto. Retry to send it again."),
+          ),
         ),
         true,
       );
@@ -761,7 +764,9 @@ export class LittoChat {
       this.fail(
         pending,
         new ConnectivityError(
-          "Litto's response could not be read. Retry to check the same submission.",
+          tr(
+            "Litto's response could not be read. Retry to check the same submission.",
+          ),
         ),
         true,
       );
@@ -901,7 +906,11 @@ export class LittoChat {
     const run = this.localRun ?? this.serverRun;
     const failed =
       !this.localRun && run?.status === "failed"
-        ? new Error(run.error ?? "Litto stopped unexpectedly. Try again.")
+        ? new Error(
+            run.error
+              ? trServer(run.error)
+              : tr("Litto stopped unexpectedly. Try again."),
+          )
         : undefined;
     const error = this.localError ?? failed ?? this.connectionError;
     const status =

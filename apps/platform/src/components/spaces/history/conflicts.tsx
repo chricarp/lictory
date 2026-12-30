@@ -17,8 +17,20 @@ import {
 } from "@lictory/platform/components/spaces/dialog";
 import { useMergePreview } from "./preview";
 import { ActionError, field, useHistoryAction } from "./shared";
+import { errorText, msg, tr } from "@lictory/core/i18n/text";
 
 type Resolutions = Extract<Command, { type: "syncPageBranch" }>["resolutions"];
+const sideLabels = {
+  base: { title: msg("Base"), content: msg("base conflict content") },
+  ours: { title: msg("Ours"), content: msg("ours conflict content") },
+  theirs: { title: msg("Theirs"), content: msg("theirs conflict content") },
+};
+const choiceLabels = {
+  ours: msg("Use ours"),
+  theirs: msg("Use theirs"),
+  both: msg("Use both"),
+  manual: msg("Edit manually"),
+};
 export function ConflictResolution({
   branchId,
   fromBranchId,
@@ -65,15 +77,15 @@ export function ConflictResolution({
         onClose,
       );
     } catch (e) {
-      setParseError(
-        e instanceof Error ? e.message : "Check the manual resolution.",
-      );
+      setParseError(errorText(e, tr("Check the manual resolution.")));
     }
   };
   return (
     <Dialog
-      title="Sync branch / resolve conflicts"
-      description="Ours is your branch; theirs is the target. Creates a commit and restarts the live draft."
+      title={tr("Sync branch / resolve conflicts")}
+      description={tr(
+        "Ours is your branch; theirs is the target. Creates a commit and restarts the live draft.",
+      )}
       width="max-w-3xl"
       onClose={onClose}
       onSubmit={submit}
@@ -87,10 +99,10 @@ export function ConflictResolution({
               reload();
             }}
           >
-            Reload preview
+            {tr("Reload preview")}
           </Button>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button
             type="submit"
@@ -101,7 +113,7 @@ export function ConflictResolution({
               preview.conflicts.some((c) => !choices[c.id])
             }
           >
-            Sync branch
+            {tr("Sync branch")}
           </Button>
         </>
       }
@@ -109,16 +121,21 @@ export function ConflictResolution({
       <ActionError error={error || action.error || parseError} />
       {action.error && (
         <p className="text-sm">
-          If either head moved, reload the preview before trying again.
+          {tr("If either head moved, reload the preview before trying again.")}
         </p>
       )}
-      {!preview && !error && <p role="status">Loading merge preview…</p>}
+      {!preview && !error && (
+        <p role="status">{tr("Loading merge preview…")}</p>
+      )}
       {preview?.alreadyUpToDate && (
-        <p>Your branch already includes the target version.</p>
+        <p>{tr("Your branch already includes the target version.")}</p>
       )}
       {preview && !preview.conflicts.length && !preview.alreadyUpToDate && (
         <p>
-          No conflicts. Sync {preview.theirs.name} into {preview.ours.name}.
+          {tr("No conflicts. Sync {source} into {target}.", {
+            source: preview.theirs.name,
+            target: preview.ours.name,
+          })}
         </p>
       )}
       <div className="space-y-4">
@@ -129,8 +146,8 @@ export function ConflictResolution({
           >
             <legend id={`${legendId}-${index}`} className="px-1 font-medium">
               {c.kind === "title"
-                ? "Title conflict"
-                : `Content conflict ${index + 1}`}
+                ? tr("Title conflict")
+                : tr("Content conflict {index}", { index: index + 1 })}
             </legend>
             <div className="grid gap-3 sm:grid-cols-3">
               {(["base", "ours", "theirs"] as const).map((side) => (
@@ -138,15 +155,15 @@ export function ConflictResolution({
                   key={side}
                   className="min-w-0 overflow-x-auto rounded-lg bg-muted p-2"
                 >
-                  <h3 className="mb-2 text-xs font-semibold capitalize">
-                    {side}
+                  <h3 className="mb-2 text-xs font-semibold">
+                    {tr(sideLabels[side].title)}
                   </h3>
                   {c.kind === "title" ? (
                     <p className="text-sm">{c[side]}</p>
                   ) : (
                     <ConflictSide
                       json={c[side].json}
-                      label={`${side} conflict content`}
+                      label={tr(sideLabels[side].content)}
                     />
                   )}
                 </section>
@@ -162,10 +179,10 @@ export function ConflictResolution({
               className="flex flex-row flex-wrap gap-3"
             >
               {[
-                "ours",
-                "theirs",
-                ...(c.kind === "title" ? [] : ["both"]),
-                "manual",
+                "ours" as const,
+                "theirs" as const,
+                ...(c.kind === "title" ? [] : ["both" as const]),
+                "manual" as const,
               ].map((choice) => (
                 <label
                   key={choice}
@@ -177,15 +194,15 @@ export function ConflictResolution({
                   >
                     <RadioDot />
                   </Radio>
-                  {choice === "manual" ? "Edit manually" : `Use ${choice}`}
+                  {tr(choiceLabels[choice])}
                 </label>
               ))}
             </RadioGroup>
             {choices[c.id] === "manual" && (
               <label className="block text-sm">
                 {c.kind === "title"
-                  ? "Resolved title"
-                  : "Resolved content (Markdown converted to page blocks)"}
+                  ? tr("Resolved title")
+                  : tr("Resolved content (Markdown converted to page blocks)")}
                 <Textarea
                   className={`${field} mt-1 min-h-24`}
                   value={manual[c.id] ?? ""}

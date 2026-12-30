@@ -36,6 +36,7 @@ import {
 import { templatePageContent } from "@lictory/core/spaces/templates";
 import { useProjectContext } from "@lictory/platform/components/knowledge/store";
 import { PagePicker } from "@lictory/platform/components/knowledge/page-picker";
+import { errorText, listText, tr } from "@lictory/core/i18n/text";
 
 // Context pages of delivery surfaces (docs/internals/delivery.md, Context
 // pages): the few pages a project, a team or an iteration keeps at hand
@@ -50,8 +51,8 @@ export type ContextList = ContextScope & {
   iteration?: Iteration;
 };
 
-const errorText = (e: unknown) =>
-  e instanceof Error && e.message ? e.message : "The change was not saved.";
+const refusalText = (e: unknown) =>
+  errorText(e, tr("The change was not saved."));
 
 function useCanManageContext(projectId: string) {
   const { canManage, capabilitiesIn } = useWorkspace();
@@ -76,7 +77,7 @@ export function ContextControl({
   const [adding, setAdding] = useState<ContextList>();
   const [notes, setNotes] = useState<ContextList>();
   if (compact && !count && !canManage) return null;
-  const name = lists.map((l) => l.label).join(" and ");
+  const name = listText(lists.map((l) => l.label));
   return (
     <Popover
       width={360}
@@ -91,11 +92,15 @@ export function ContextControl({
           {...props}
           variant="ghost"
           size="sm"
-          aria-label={`Context pages of ${name}${count ? `: ${count}` : ""}`}
-          title={`Context pages of ${name}`}
+          aria-label={
+            count
+              ? tr("Context pages of {name}: {count}", { name, count })
+              : tr("Context pages of {name}", { name })
+          }
+          title={tr("Context pages of {name}", { name })}
         >
           <BookOpen className="size-3.5" aria-hidden />
-          {!compact && <span className="max-sm:hidden">Context</span>}
+          {!compact && <span className="max-sm:hidden">{tr("Context")}</span>}
           {count > 0 && (
             <span className="text-muted-foreground tabular-nums">{count}</span>
           )}
@@ -168,7 +173,7 @@ export function ContextSection({
     toast({
       title,
       type: "error",
-      description: errorText(e),
+      description: refusalText(e),
       duration: 8000,
     });
   const move = (link: ContextLink, direction: -1 | 1) => {
@@ -179,7 +184,7 @@ export function ContextSection({
       projectId: project.id,
       linkId: link.id,
       ...step,
-    }).catch(fail("Page not moved"));
+    }).catch(fail(tr("Page not moved")));
   };
   const unlink = (link: ContextLink, index: number) => {
     mutateConfirmed({
@@ -189,10 +194,13 @@ export function ContextSection({
     })
       .then(() => {
         const id = toast({
-          title: `Removed “${link.page.title}” from ${list.label}`,
+          title: tr("Removed “{title}” from {list}", {
+            title: link.page.title,
+            list: list.label,
+          }),
           duration: 8000,
           action: {
-            label: "Undo",
+            label: tr("Undo"),
             onAction: () => {
               toast.dismiss(id);
               // Back where it was, between its former neighbours.
@@ -205,12 +213,12 @@ export function ContextSection({
                 iterationId: list.iterationId ?? null,
                 afterId: links[index - 1]?.id ?? null,
                 beforeId: links[index + 1]?.id ?? null,
-              }).catch(fail("Page not added back"));
+              }).catch(fail(tr("Page not added back")));
             },
           },
         });
       })
-      .catch(fail("Page not removed"));
+      .catch(fail(tr("Page not removed")));
   };
   return (
     <section aria-labelledby={heading ? headingId : undefined}>
@@ -223,7 +231,9 @@ export function ContextSection({
         </h3>
       )}
       {links.length === 0 ? (
-        <p className="px-2 py-1.5 text-xs text-muted-foreground">No pages</p>
+        <p className="px-2 py-1.5 text-xs text-muted-foreground">
+          {tr("No pages")}
+        </p>
       ) : (
         <ul>
           {links.map((link, index) => (
@@ -243,7 +253,7 @@ export function ContextSection({
                 )}
                 className="min-w-0 flex-1 truncate py-1.5 outline-none after:absolute after:inset-0 focus-visible:underline"
               >
-                {link.page.title || "Untitled"}
+                {link.page.title || tr("Untitled")}
               </Link>
               <span className="max-w-[40%] shrink-0 truncate text-xs text-muted-foreground group-focus-within:hidden group-hover:hidden">
                 {link.space.name}
@@ -251,21 +261,26 @@ export function ContextSection({
               {canManage && (
                 <span className="relative z-10 hidden items-center group-focus-within:flex group-hover:flex touch:flex">
                   <IconButton
-                    label={`Move “${link.page.title}” up`}
+                    label={tr("Move “{title}” up", { title: link.page.title })}
                     disabled={index === 0}
                     onClick={() => move(link, -1)}
                   >
                     <ArrowUp className="size-3.5" />
                   </IconButton>
                   <IconButton
-                    label={`Move “${link.page.title}” down`}
+                    label={tr("Move “{title}” down", {
+                      title: link.page.title,
+                    })}
                     disabled={index === links.length - 1}
                     onClick={() => move(link, 1)}
                   >
                     <ArrowDown className="size-3.5" />
                   </IconButton>
                   <IconButton
-                    label={`Remove “${link.page.title}” from ${list.label}`}
+                    label={tr("Remove “{title}” from {list}", {
+                      title: link.page.title,
+                      list: list.label,
+                    })}
                     onClick={() => unlink(link, index)}
                   >
                     <X className="size-3.5" />
@@ -284,14 +299,16 @@ export function ContextSection({
                 variant="ghost"
                 size="sm"
                 onClick={onAdd}
-                aria-label={`Add a page to ${list.label}`}
+                aria-label={tr("Add a page to {list}", {
+                  list: list.label,
+                })}
               >
-                <Plus className="size-3.5" aria-hidden /> Add page
+                <Plus className="size-3.5" aria-hidden /> {tr("Add page")}
               </Button>
               {onCreateNotes && (
                 <Button variant="ghost" size="sm" onClick={onCreateNotes}>
-                  <FilePlus2 className="size-3.5" aria-hidden /> Create sprint
-                  notes
+                  <FilePlus2 className="size-3.5" aria-hidden />{" "}
+                  {tr("Create sprint notes")}
                 </Button>
               )}
             </>
@@ -341,7 +358,7 @@ export function AddContextPage({
   const { mutateConfirmed } = useWorkspace();
   return (
     <PagePicker
-      title={`Add a page to ${list.label}`}
+      title={tr("Add a page to {list}", { list: list.label })}
       exclude={exclude}
       onSelect={({ page }) => {
         onDone();
@@ -354,9 +371,9 @@ export function AddContextPage({
           iterationId: list.iterationId ?? null,
         }).catch((e: unknown) =>
           toast({
-            title: "Page not added",
+            title: tr("Page not added"),
             type: "error",
-            description: errorText(e),
+            description: refusalText(e),
             duration: 8000,
           }),
         );
@@ -404,7 +421,7 @@ export function IterationNotesForm({
   const spaces = useNotesSpaces(project);
   const label = iterationLabel(iteration, project.iterationMode);
   const [spaceId, setSpaceId] = useState(spaces[0]?.id ?? "");
-  const [title, setTitle] = useState(`${label} notes`);
+  const [title, setTitle] = useState(tr("{label} notes", { label }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const spaceField = useId();
@@ -464,8 +481,8 @@ export function IterationNotesForm({
       // the page, which the same mutation then returns.
       setError(
         e instanceof MutationRejected && e.details.category !== "unavailable"
-          ? `${errorText(e)} No page was created.`
-          : `${errorText(e)} Try again.`,
+          ? tr("{problem} No page was created.", { problem: refusalText(e) })
+          : tr("{problem} Try again.", { problem: refusalText(e) }),
       );
       setBusy(false);
       return;
@@ -483,16 +500,16 @@ export function IterationNotesForm({
       }}
     >
       <h2 id={labelId} className="text-sm font-semibold">
-        Notes for {label}
+        {tr("Notes for {label}", { label })}
       </h2>
       {spaces.length === 0 ? (
         <p role="alert" className="text-xs text-destructive">
-          No space you can edit. Ask for edit access or create a space.
+          {tr("No space you can edit. Ask for edit access or create a space.")}
         </p>
       ) : (
         <>
           <label htmlFor={spaceField} className="text-xs font-medium">
-            Space
+            {tr("Space")}
           </label>
           <DropdownSelect
             id={spaceField}
@@ -507,7 +524,7 @@ export function IterationNotesForm({
             ))}
           </DropdownSelect>
           <label htmlFor={titleField} className="text-xs font-medium">
-            Title
+            {tr("Title")}
           </label>
           <Input
             id={titleField}
@@ -527,7 +544,7 @@ export function IterationNotesForm({
       <div className="flex items-center justify-end gap-2">
         {onBack && (
           <Button type="button" variant="ghost" size="sm" onClick={onBack}>
-            Back
+            {tr("Back")}
           </Button>
         )}
         <Button
@@ -535,7 +552,7 @@ export function IterationNotesForm({
           size="sm"
           disabled={busy || !space || !title.trim()}
         >
-          {busy ? "Creating…" : "Create and open"}
+          {busy ? tr("Creating…") : tr("Create and open")}
         </Button>
       </div>
     </form>
@@ -564,7 +581,7 @@ export function IterationContext({
       className="rounded-xl bg-card p-3 shadow-(--shadow-border)"
     >
       <h2 id="iteration-pages" className="mb-1 px-1 text-sm font-semibold">
-        Pages
+        {tr("Pages")}
       </h2>
       <ContextSection
         project={project}
@@ -577,7 +594,7 @@ export function IterationContext({
               width={360}
               trigger={(props) => (
                 <Button {...props} variant="ghost" size="sm">
-                  <Plus className="size-3.5" aria-hidden /> Add page
+                  <Plus className="size-3.5" aria-hidden /> {tr("Add page")}
                 </Button>
               )}
             >
@@ -594,8 +611,8 @@ export function IterationContext({
               width={360}
               trigger={(props) => (
                 <Button {...props} variant="ghost" size="sm">
-                  <FilePlus2 className="size-3.5" aria-hidden /> Create sprint
-                  notes
+                  <FilePlus2 className="size-3.5" aria-hidden />{" "}
+                  {tr("Create sprint notes")}
                 </Button>
               )}
             >

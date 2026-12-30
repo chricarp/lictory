@@ -5,11 +5,12 @@ import {
 } from "@lictory/platform/components/admin/admin-console";
 import { useParams } from "@lictory/platform/lib/navigation";
 import { PageTitle } from "@lictory/platform/routes/title";
+import { tr } from "@lictory/core/i18n/text";
 
 export function AdminRoute() {
   return (
     <AdminConsoleLayout>
-      <PageTitle title="Admin console" />
+      <PageTitle title={tr("Admin console")} />
       <Outlet />
     </AdminConsoleLayout>
   );

@@ -36,20 +36,40 @@ import { useFactory } from "@lictory/platform/components/factory/store";
 import { useSettingsQuery } from "@lictory/platform/components/settings/factory-fields";
 import { CodingTools } from "./coding-tools";
 import { ConnectMachine } from "@lictory/platform/components/factory/machine-connect";
+import {
+  errorText,
+  intlLocale,
+  msg,
+  tr,
+  trc,
+  trServer,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 type Machine = RunnerEntity & { machine: NonNullable<RunnerEntity["machine"]> };
 const toolName = (id: string) => harnessLabels[id as HarnessId] ?? id;
 const size = (mb: number) =>
-  mb < 1024 ? `${mb} MB` : `${+(mb / 1024).toFixed(1)} GB`;
+  mb < 1024
+    ? `${mb} MB`
+    : `${(+(mb / 1024).toFixed(1)).toLocaleString(intlLocale(), { useGrouping: false })} GB`;
 const inUse = (s: SessionEntity) =>
   takesSlot(s.status) || s.status === "waiting";
 const room = (used: number, total: number) =>
-  `${Math.max(0, total - used)} of ${total} ${total === 1 ? "slot" : "slots"} free`;
+  tr(
+    {
+      one: "{free} of {count} slot free",
+      other: "{free} of {count} slots free",
+    },
+    { free: Math.max(0, total - used), count: total },
+  );
 
 function lastSeen(iso: string) {
   const date = new Date(iso);
   return date.toDateString() === new Date().toDateString()
-    ? date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    ? date.toLocaleTimeString(intlLocale(), {
+        hour: "numeric",
+        minute: "2-digit",
+      })
     : absoluteTime(iso);
 }
 
@@ -58,7 +78,7 @@ function State({ runner, used }: { runner: Machine; used: number }) {
   if (state === "quarantined")
     return (
       <StatusChip tone="danger" icon={<StatusDot />}>
-        Taken out of service
+        {tr("Taken out of service")}
       </StatusChip>
     );
   if (!runnerOnline(runner))
@@ -68,8 +88,11 @@ function State({ runner, used }: { runner: Machine; used: number }) {
         icon={<StatusDot />}
         title={runner.lastSeenAt ? absoluteTime(runner.lastSeenAt) : undefined}
       >
-        Not reachable
-        {runner.lastSeenAt && ` since ${lastSeen(runner.lastSeenAt)}`}
+        {runner.lastSeenAt
+          ? tr("Not reachable since {time}", {
+              time: lastSeen(runner.lastSeenAt),
+            })
+          : tr("Not reachable")}
       </StatusChip>
     );
   if (state === "draining" || refusing)
@@ -78,24 +101,27 @@ function State({ runner, used }: { runner: Machine; used: number }) {
         tone={refusing ? "attention" : "neutral"}
         icon={<StatusDot />}
       >
-        {used ? "Finishing up" : "Not taking work"}
+        {used ? tr("Finishing up") : tr("Not taking work")}
       </StatusChip>
     );
   if (used)
     return (
       <StatusChip tone="info" icon={<StatusDot />}>
-        Working on {used} {used === 1 ? "task" : "tasks"}
+        {tr(
+          { one: "Working on {count} task", other: "Working on {count} tasks" },
+          { count: used },
+        )}
       </StatusChip>
     );
   if (!runner.harnesses.length)
     return (
       <StatusChip tone="attention" icon={<StatusDot />}>
-        No coding tools
+        {tr("No coding tools")}
       </StatusChip>
     );
   return (
     <StatusChip tone="success" icon={<StatusDot />}>
-      Ready
+      {trc("machine", "Ready")}
     </StatusChip>
   );
 }
@@ -131,8 +157,8 @@ export function FactoryMachines() {
   const connect = (
     <Button render={<Link href={factoryPaths.addMachine(organization.slug)} />}>
       <Plus aria-hidden className="size-3.5" />
-      <span className="sm:hidden">Connect</span>
-      <span className="max-sm:hidden">Connect a machine</span>
+      <span className="sm:hidden">{tr("Connect")}</span>
+      <span className="max-sm:hidden">{tr("Connect a machine")}</span>
     </Button>
   );
   const row = (runner: Machine) => {
@@ -148,10 +174,12 @@ export function FactoryMachines() {
           <>
             <span>
               {runner.harnesses.map((h) => toolName(h.id)).join(", ") ||
-                "No tools reported"}
+                tr("No tools reported")}
             </span>
             <span>
-              Machine <code>{runner.version}</code>
+              {rich("Machine {version}", {
+                version: <code>{runner.version}</code>,
+              })}
             </span>
             {runner.ownerId && <span>{memberName(runner.ownerId)}</span>}
             <span className="tabular-nums">
@@ -166,26 +194,28 @@ export function FactoryMachines() {
   };
   return (
     <FactoryPage
-      title="Machines"
+      title={tr("Machines")}
       icon={<Server />}
       meta={
         machines.length > 0 && (
           <span>
-            {machines.filter((r) => runnerOnline(r)).length} of{" "}
-            {machines.length} online
+            {tr("{online} of {total} online", {
+              online: machines.filter((r) => runnerOnline(r)).length,
+              total: machines.length,
+            })}
           </span>
         )
       }
       actions={
         <>
           <Button
-            aria-label="Coding tools"
+            aria-label={tr("Coding tools")}
             variant="secondary"
             render={<Link href={factoryPaths.codingTools(organization.slug)} />}
           >
             {" "}
             <Wrench aria-hidden />
-            <span className="max-sm:hidden">Coding tools</span>
+            <span className="max-sm:hidden">{tr("Coding tools")}</span>
           </Button>
           {machines.length > 0 && connect}
         </>
@@ -195,29 +225,29 @@ export function FactoryMachines() {
         <HostedRunnerPanel runners={runners} sessions={sessions} />
       )}
       {!complete && !machines.length ? (
-        <LoadingState label="Loading machines" />
+        <LoadingState label={tr("Loading machines")} />
       ) : !machines.length ? (
         <MissingState
           headingLevel={2}
           icon={Server}
           illustration="planning"
-          title="No machine connected"
+          title={tr("No machine connected")}
           action={connect}
         >
-          Agents write code on a computer or server of yours.
+          {tr("Agents write code on a computer or server of yours.")}
         </MissingState>
       ) : (
         <>
-          <Panel title="For everyone">
+          <Panel title={tr("For everyone")}>
             {machines.filter((r) => !r.personal).map(row)}
           </Panel>
-          <Panel title="Personal">
+          <Panel title={tr("Personal")}>
             {machines.filter((r) => r.personal).map(row)}
           </Panel>
         </>
       )}
       {id && complete && (
-        <p role="status">This machine is no longer available.</p>
+        <p role="status">{tr("This machine is no longer available.")}</p>
       )}
       {search.has("add") && (
         <ConnectMachine
@@ -244,15 +274,22 @@ function MachinePage({
   const recent = tasks.filter((s) => !!s.completedAt).slice(0, 5);
   const problems = [
     !runnerOnline(runner) &&
-      "Check that the machine can reach Lictory and that its service is running.",
+      tr(
+        "Check that the machine can reach Lictory and that its service is running.",
+      ),
     runner.lastError &&
-      `${runner.lastError.message} (${relativeTime(runner.lastError.at)})`,
+      `${trServer(runner.lastError.message)} (${relativeTime(runner.lastError.at)})`,
     report.refusing &&
-      "The machine has stopped accepting tasks. Check its service log.",
+      tr("The machine has stopped accepting tasks. Check its service log."),
     report.updateFailed &&
-      `The update to ${report.updateFailed} failed. Check the service log and run the installer again.`,
+      tr(
+        "The update to {version} failed. Check the service log and run the installer again.",
+        { version: report.updateFailed },
+      ),
     !runner.harnesses.length &&
-      "No coding tools are available. Check the engine image and the machine’s connection.",
+      tr(
+        "No coding tools are available. Check the engine image and the machine’s connection.",
+      ),
   ].filter(Boolean);
   return (
     <FactoryPage
@@ -260,15 +297,15 @@ function MachinePage({
       icon={<Server />}
       back={{
         href: factoryPaths.machines(organization.slug),
-        label: "Back to machines",
+        label: tr("Back to machines"),
       }}
     >
       <div className="flex flex-wrap items-center gap-3">
         <State runner={runner} used={used} />
         <span className="mr-auto text-[13px] text-muted-foreground">
           {runner.ownerId
-            ? `Personal · ${memberName(runner.ownerId)}`
-            : "For everyone"}
+            ? tr("Personal · {name}", { name: memberName(runner.ownerId) })
+            : tr("For everyone")}
         </span>
         {(isAdmin || runner.ownerId === userId) && (
           <MachineActions runner={runner} />
@@ -288,15 +325,17 @@ function MachinePage({
               <p key={i}>{text}</p>
             ))}
             <p>
-              On the machine, run <code>sudo lictory-machine doctor</code>.
+              {rich("On the machine, run {command}.", {
+                command: <code>sudo lictory-machine doctor</code>,
+              })}
             </p>
           </div>
         </div>
       )}
       <Panel
-        title="Current tasks"
+        title={tr("Current tasks")}
         count={current.length}
-        empty="No tasks running here."
+        empty={tr("No tasks running here.")}
       >
         {current.map((session) => (
           <SessionRow
@@ -309,7 +348,7 @@ function MachinePage({
       </Panel>
       <div className="grid items-start gap-5 @min-[46rem]/frame:grid-cols-2">
         <Panel
-          title="Machine report"
+          title={tr("Machine report")}
           actions={
             runner.lastSeenAt && (
               <time
@@ -324,37 +363,40 @@ function MachinePage({
         >
           {[
             [
-              "Computer",
+              tr("Computer"),
               [runner.hostname, osLabel(runner.os), runner.arch]
                 .filter(Boolean)
                 .join(" · "),
             ],
-            ["Version", runner.version],
-            ["Engine", report.engineVersion || "Unknown"],
+            [tr("Version"), runner.version],
+            [tr("Engine"), report.engineVersion || trc("feminine", "Unknown")],
             [
-              "Updates",
+              tr("Updates"),
               report.updating
-                ? `Updating to ${report.updating}`
+                ? tr("Updating to {version}", { version: report.updating })
                 : report.updates
-                  ? "Automatic"
-                  : "Manual",
+                  ? trc("updates", "Automatic")
+                  : trc("updates", "Manual"),
             ],
-            ["Task slots", room(used, runner.maxSessions)],
-            ["Processors", report.cpus],
+            [tr("Task slots"), room(used, runner.maxSessions)],
+            [tr("Processors"), report.cpus],
             [
-              "Memory",
+              tr("Memory"),
               report.freeMemoryMb == null
                 ? size(report.memoryMb)
-                : `${size(report.freeMemoryMb)} free of ${size(report.memoryMb)}`,
+                : tr("{free} free of {total}", {
+                    free: size(report.freeMemoryMb),
+                    total: size(report.memoryMb),
+                  }),
             ],
-            ["Disk", `${size(report.freeDiskMb)} free`],
+            [tr("Disk"), tr("{size} free", { size: size(report.freeDiskMb) })],
             [
-              "Isolation",
+              tr("Isolation"),
               runner.isolation === "container"
-                ? "One container per attempt"
-                : "Separate processes",
+                ? tr("One container per attempt")
+                : tr("Separate processes"),
             ],
-            ["Connected", absoluteTime(runner.registeredAt)],
+            [trc("feminine", "Connected"), absoluteTime(runner.registeredAt)],
           ].map(([label, value]) => (
             <li
               key={label}
@@ -369,12 +411,12 @@ function MachinePage({
         </Panel>
         <div className="space-y-5">
           <Panel
-            title="Coding tools"
+            title={tr("Coding tools")}
             more={{
-              label: "All versions",
+              label: tr("All versions"),
               href: factoryPaths.codingTools(organization.slug),
             }}
-            empty="No tools reported."
+            empty={tr("No tools reported.")}
           >
             {runner.harnesses.map((h) => (
               <li
@@ -383,7 +425,7 @@ function MachinePage({
               >
                 {toolName(h.id)}
                 <span className="font-mono text-xs text-muted-foreground">
-                  {h.version ?? "Version unknown"}
+                  {h.version ?? tr("Version unknown")}
                 </span>
               </li>
             ))}
@@ -391,7 +433,7 @@ function MachinePage({
           <SignIns runnerId={runner.id} />
         </div>
       </div>
-      <Panel title="Recent tasks">
+      <Panel title={tr("Recent tasks")}>
         {recent.map((session) => (
           <SessionRow
             key={session.id}
@@ -418,9 +460,9 @@ function SignIns({ runnerId }: { runnerId: string }) {
   );
   return (
     <Panel
-      title="Sign-ins"
+      title={tr("Sign-ins")}
       more={{
-        label: "Models",
+        label: tr("Models"),
         href: paths.settings(organization.slug, "models"),
       }}
       empty={
@@ -428,13 +470,13 @@ function SignIns({ runnerId }: { runnerId: string }) {
           <>
             {error}{" "}
             <Button size="sm" variant="secondary" onClick={reload}>
-              Try again
+              {tr("Try again")}
             </Button>
           </>
         ) : data ? (
-          "No coding plans to show."
+          tr("No coding plans to show.")
         ) : (
-          "Checking sign-ins…"
+          tr("Checking sign-ins…")
         )
       }
     >
@@ -450,13 +492,17 @@ function SignIns({ runnerId }: { runnerId: string }) {
           meta={
             <>
               {s.account && <span>{s.account}</span>}
-              {s.until && <span>Expires {absoluteTime(s.until)}</span>}
-              {s.problem && <span>{s.problem}</span>}
+              {s.until && (
+                <span>
+                  {tr("Expires {time}", { time: absoluteTime(s.until) })}
+                </span>
+              )}
+              {s.problem && <span>{trServer(s.problem)}</span>}
               {plan.settings &&
                 plan.enabled &&
                 !s.leaving &&
                 (s.state === "ended" || s.state === "none") && (
-                  <span>Sign in →</span>
+                  <span>{tr("Sign in →")}</span>
                 )}
             </>
           }
@@ -472,14 +518,14 @@ function SignIns({ runnerId }: { runnerId: string }) {
               icon={<StatusDot />}
             >
               {s.leaving
-                ? "Signing out"
+                ? tr("Signing out")
                 : s.state === "signed_in"
-                  ? "Signed in"
+                  ? tr("Signed in")
                   : s.state === "checking"
-                    ? "Checking"
+                    ? tr("Checking")
                     : s.state === "ended"
-                      ? "Expired"
-                      : "Signed out"}
+                      ? tr("Expired")
+                      : tr("Signed out")}
             </StatusChip>
           }
         />
@@ -489,22 +535,32 @@ function SignIns({ runnerId }: { runnerId: string }) {
 }
 
 const actions = {
-  drain: [
-    "Stop taking work",
-    "Current tasks can finish. No new tasks will start here until you put the machine back.",
-  ],
-  quarantine: [
-    "Take out of service",
-    "Work here stops now. Other machines can continue from the last save. You can put this machine back later.",
-  ],
-  resume: [
-    "Put back",
-    "This machine can take new tasks as soon as it is ready.",
-  ],
-  remove: [
-    "Remove",
-    "Its credential will stop working. Tasks return to the queue. To connect it again you’ll need a new command.",
-  ],
+  drain: {
+    label: msg("Stop taking work"),
+    title: (name: string) => tr("Stop taking work — {name}?", { name }),
+    text: msg(
+      "Current tasks can finish. No new tasks will start here until you put the machine back.",
+    ),
+  },
+  quarantine: {
+    label: msg("Take out of service"),
+    title: (name: string) => tr("Take out of service — {name}?", { name }),
+    text: msg(
+      "Work here stops now. Other machines can continue from the last save. You can put this machine back later.",
+    ),
+  },
+  resume: {
+    label: msg("Put back"),
+    title: (name: string) => tr("Put back — {name}?", { name }),
+    text: msg("This machine can take new tasks as soon as it is ready."),
+  },
+  remove: {
+    label: msg("Remove"),
+    title: (name: string) => tr("Remove — {name}?", { name }),
+    text: msg(
+      "Its credential will stop working. Tasks return to the queue. To connect it again you’ll need a new command.",
+    ),
+  },
 };
 function MachineActions({ runner }: { runner: Machine }) {
   const { organization } = useWorkspace();
@@ -523,7 +579,7 @@ function MachineActions({ runner }: { runner: Machine }) {
       } else await callCapability("setMachineState", { ...input, step });
       setStep(undefined);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The request failed. Try again.")));
     } finally {
       setBusy(false);
     }
@@ -542,13 +598,13 @@ function MachineActions({ runner }: { runner: Machine }) {
                 setStep(s);
               }}
             >
-              {actions[s][0]}
+              {tr(actions[s].label)}
             </Button>
           ),
       )}
       {step && (
         <Dialog
-          title={`${actions[step][0]} — ${runner.name}?`}
+          title={actions[step].title(runner.name)}
           onClose={() => setStep(undefined)}
           footer={
             <>
@@ -557,7 +613,7 @@ function MachineActions({ runner }: { runner: Machine }) {
                 disabled={busy}
                 onClick={() => setStep(undefined)}
               >
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 disabled={busy}
@@ -568,12 +624,12 @@ function MachineActions({ runner }: { runner: Machine }) {
                 }
                 onClick={submit}
               >
-                {actions[step][0]}
+                {tr(actions[step].label)}
               </Button>
             </>
           }
         >
-          <p className="text-sm">{actions[step][1]}</p>
+          <p className="text-sm">{tr(actions[step].text)}</p>
           {error && (
             <p role="alert" className="mt-2 text-sm text-destructive">
               {error}

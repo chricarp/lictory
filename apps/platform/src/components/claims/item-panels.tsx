@@ -57,6 +57,15 @@ import {
   useClaimability,
   useLiveClaims,
 } from "@lictory/platform/components/claims/claims";
+import {
+  errorText,
+  msg,
+  tr,
+  trc,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The claim's state chip and when it changed.
 function ClaimStateLine({
@@ -71,8 +80,10 @@ function ClaimStateLine({
       <SessionStateChip state={state} />
       <span className="text-xs text-muted-foreground">
         {claim.sessionWaitingSince
-          ? `since ${relativeTime(claim.sessionWaitingSince)}`
-          : `claimed ${relativeTime(claim.claimedAt)}`}
+          ? tr("since {time}", {
+              time: relativeTime(claim.sessionWaitingSince),
+            })
+          : tr("claimed {time}", { time: relativeTime(claim.claimedAt) })}
       </span>
     </div>
   );
@@ -82,8 +93,8 @@ function LeaseLine({ claim }: { claim: ClaimEntity }) {
   return (
     <p className="text-xs text-muted-foreground">
       {leaseLeft(claim) > 0
-        ? `Lease ends in ${leaseLeftLabel(claim)}`
-        : "Lease ended; returning to the queue"}
+        ? tr("Lease ends in {time}", { time: leaseLeftLabel(claim) })
+        : tr("Lease ended; returning to the queue")}
     </p>
   );
 }
@@ -129,7 +140,9 @@ function ClaimSessionState({
       </div>
       {leaseLeft(claim) > 0 && (
         <p className="text-xs text-muted-foreground">
-          Held for the Definition of Done up to {leaseLeftLabel(claim)} more
+          {tr("Held for the Definition of Done up to {time} more", {
+            time: leaseLeftLabel(claim),
+          })}
         </p>
       )}
     </>
@@ -146,17 +159,21 @@ function StartingSession({ sessionId }: { sessionId: string }) {
   const agent = session ? agentById.get(session.agentId) : undefined;
   if (!session || !waitsForRunner(session, agent, runners))
     return session?.status === "queued"
-      ? "Queued for a machine"
-      : "Session starting";
+      ? tr("Queued for a machine")
+      : tr("Session starting");
   return (
     <>
-      Queued: no online machine can run {agent?.name}.{" "}
-      <Link
-        href={factoryPaths.machines(organization.slug)}
-        className="rounded-sm text-foreground underline underline-offset-2 focus-ring outline-none"
-      >
-        Machines
-      </Link>
+      {rich("Queued: no online machine can run {name}. <link>Machines</link>", {
+        name: agent?.name ?? tr("its agent"),
+        link: (text) => (
+          <Link
+            href={factoryPaths.machines(organization.slug)}
+            className="rounded-sm text-foreground underline underline-offset-2 focus-ring outline-none"
+          >
+            {text}
+          </Link>
+        ),
+      })}
     </>
   );
 }
@@ -201,9 +218,12 @@ export function ClaimPanel() {
       ? `${claim.agentName}\u0000${claimState(claim, null, queued).label}`
       : "",
     (previous, next) => {
-      const [agent, state] = next.split("\u0000");
-      if (!next) return `${previous.split("\u0000")[0]} released the item`;
-      if (!previous) return `${agent} claimed the item`;
+      const [agent = "", state = ""] = next.split("\u0000");
+      if (!next)
+        return tr("{agent} released the item", {
+          agent: previous.split("\u0000")[0]!,
+        });
+      if (!previous) return tr("{agent} claimed the item", { agent });
       return `${agent}: ${state}`;
     },
   );
@@ -227,22 +247,23 @@ export function ClaimPanel() {
   };
   const owner = claim ? memberName(claim.ownerId) : "";
   const state = claim ? claimState(claim, owner, queued) : null;
+  const sessionId = claim?.agentSessionId;
   return (
     <section
-      aria-label="Agent claim"
+      aria-label={tr("Agent claim")}
       data-rail-section="claim"
       className="scroll-mt-4"
     >
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Agents</SectionLabel>
+        <SectionLabel>{tr("Agents")}</SectionLabel>
         <span className="text-xs text-muted-foreground">
-          {autonomyLevelMeta[policy.level].label}
+          {tr(autonomyLevelMeta[policy.level].label)}
         </span>
         <Link
           href={paths.factoryQueue(organization.slug, project.key)}
           className="ml-auto rounded-sm text-xs text-muted-foreground focus-ring outline-none hover:text-foreground"
         >
-          Queue
+          {tr("Queue")}
         </Link>
       </div>
       {claim && state ? (
@@ -260,33 +281,40 @@ export function ClaimPanel() {
           ) : (
             <ClaimStateLine claim={claim} state={state} />
           )}
-          {claim.sessionWaitingSince && claim.agentSessionId ? (
+          {claim.sessionWaitingSince && sessionId ? (
             <p className="text-xs text-muted-foreground">
-              Waiting on {firstName(owner)}&apos;s answer.{" "}
-              <Link
-                href={paths.factorySession(
-                  organization.slug,
-                  claim.agentSessionId,
-                )}
-                className="rounded-sm text-foreground underline underline-offset-2 focus-ring outline-none"
-              >
-                Open the session
-              </Link>
+              {rich(
+                "Waiting on {name}'s answer. <link>Open the session</link>",
+                {
+                  name: firstName(owner),
+                  link: (text) => (
+                    <Link
+                      href={paths.factorySession(organization.slug, sessionId)}
+                      className="rounded-sm text-foreground underline underline-offset-2 focus-ring outline-none"
+                    >
+                      {text}
+                    </Link>
+                  ),
+                },
+              )}
             </p>
           ) : claim.state === "waiting" || claim.waitingThreadIds.length ? (
             <p className="text-xs text-muted-foreground">
-              Asked{" "}
-              {claim.waitingThreadIds.length === 1
-                ? "a question"
-                : `${claim.waitingThreadIds.length} questions`}{" "}
-              about the specification; resumes once resolved.
+              {tr(
+                {
+                  one: "Asked a question about the specification; resumes once resolved.",
+                  other:
+                    "Asked {count} questions about the specification; resumes once resolved.",
+                },
+                { count: claim.waitingThreadIds.length },
+              )}
             </p>
           ) : claim.state === "starting" ? (
             <p className="text-xs text-muted-foreground">
               {claim.agentSessionId ? (
                 <StartingSession sessionId={claim.agentSessionId} />
               ) : (
-                "Session starting"
+                tr("Session starting")
               )}
             </p>
           ) : claim.agentSessionId ? null : (
@@ -294,7 +322,7 @@ export function ClaimPanel() {
           )}
           {claim.lastProgress && (
             <blockquote className="border-l-2 pl-2 text-xs text-foreground/80">
-              {claim.lastProgress}
+              {trServer(claim.lastProgress)}
               {claim.lastProgressAt && (
                 <span className="block text-muted-foreground">
                   {relativeTime(claim.lastProgressAt)}
@@ -308,7 +336,7 @@ export function ClaimPanel() {
               variant="outline"
               onClick={() => setReleasing(true)}
             >
-              Release claim…
+              {tr("Release claim…")}
             </Button>
           )}
         </div>
@@ -320,11 +348,13 @@ export function ClaimPanel() {
               className="mt-0.5 size-4 shrink-0 text-success"
             />
             <span>
-              Agents can claim this now.
+              {tr("Agents can claim this now.")}
               {policy.level !== "assist" && (
                 <span className="text-muted-foreground">
                   {" "}
-                  {autonomyLevelMeta[policy.level].label} dispatches it.
+                  {tr("{level} dispatches it.", {
+                    level: tr(autonomyLevelMeta[policy.level].label),
+                  })}
                 </span>
               )}
             </span>
@@ -354,7 +384,7 @@ export function ClaimPanel() {
                       href={paths.itemByKey(organization.slug, key)}
                       className="ml-1 text-xs underline underline-offset-2 hover:text-foreground"
                     >
-                      Open {key}
+                      {tr("Open {key}", { key })}
                     </Link>
                   ) : null;
                 })}
@@ -396,7 +426,7 @@ function StartAgentAction({
       onClick={() => openStartSession(itemId)}
     >
       <Bot className="size-3.5" aria-hidden />
-      Start agent
+      {tr("Start agent")}
     </Button>
   );
 }
@@ -446,36 +476,39 @@ export function ReleaseDialog({
       });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The claim was not released.");
+      setError(errorText(e, tr("The claim was not released.")));
       setPending(false);
     }
   };
   return (
     <Dialog
-      title="Release this claim?"
-      description={`The item returns to its earlier status and waits for a retry; ${agent}'s session keeps running.`}
+      title={tr("Release this claim?")}
+      description={tr(
+        "The item returns to its earlier status and waits for a retry; {agent}'s session keeps running.",
+        { agent },
+      )}
       onClose={onClose}
       onSubmit={() => void release()}
       footer={
         <>
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={pending}>
-            {pending ? "Releasing…" : "Release claim"}
+            {pending ? tr("Releasing…") : tr("Release claim")}
           </Button>
         </>
       }
     >
       <label className="block text-[13px]">
-        <span className="font-medium">Note (optional)</span>
+        <span className="font-medium">{tr("Note (optional)")}</span>
         <Textarea
           data-autofocus
           rows={3}
           maxLength={2000}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Why it is released"
+          placeholder={tr("Why it is released")}
           className={cn("mt-1", textareaClass)}
         />
       </label>
@@ -488,11 +521,15 @@ export function ReleaseDialog({
   );
 }
 
-const pullRequestStateLabel: Record<"open" | "merged" | "closed", string> = {
-  open: "Open",
-  merged: "Merged",
-  closed: "Closed",
+const pullRequestStateLabel: Record<"open" | "merged" | "closed", Message> = {
+  open: msg("Open", "pull request"),
+  merged: msg("Merged", "pull request"),
+  closed: msg("Closed", "pull request"),
 };
+
+// A sign-off's name is a person's; the other checks are named by Lictory.
+const checkName = (check: Pick<DoneCheckResult, "kind" | "label">) =>
+  check.kind === "acceptance_verified" ? check.label : trServer(check.label);
 
 // The delivery twin of readiness: what must be true before the item is
 // Done, from evidence. Shown while work is in progress or claimed, and on a
@@ -508,16 +545,20 @@ export function DefinitionOfDonePanel() {
   useAnnounceChange(
     item.id,
     evaluation?.checks
-      .map((c) => `${c.passed ? "+" : "-"}${c.label}`)
+      .map((c) => `${c.passed ? "+" : "-"}${checkName(c)}`)
       .join("\u0000"),
     (previous, next) => {
       const before = new Set(previous.split("\u0000"));
       const changed = next
         .split("\u0000")
         .filter((c) => c && !before.has(c))
-        .map((c) => `${c.slice(1)}: ${c.startsWith("+") ? "met" : "not met"}`);
+        .map((c) =>
+          c.startsWith("+")
+            ? tr("{check}: met", { check: c.slice(1) })
+            : tr("{check}: not met", { check: c.slice(1) }),
+        );
       return changed.length
-        ? `Definition of Done: ${changed.join("; ")}`
+        ? tr("Definition of Done: {checks}", { checks: changed.join("; ") })
         : null;
     },
   );
@@ -530,12 +571,12 @@ export function DefinitionOfDonePanel() {
   const passed = checks.filter((c) => c.passed).length;
   return (
     <section
-      aria-label="Definition of Done"
+      aria-label={tr("Definition of Done")}
       data-rail-section="done"
       className="scroll-mt-4"
     >
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Definition of Done</SectionLabel>
+        <SectionLabel>{tr("Definition of Done")}</SectionLabel>
         {checks.length > 0 && (
           <span
             className={cn(
@@ -545,7 +586,7 @@ export function DefinitionOfDonePanel() {
                 : "text-muted-foreground",
             )}
           >
-            {passed} / {checks.length} checks
+            {tr("{passed} / {total} checks", { passed, total: checks.length })}
           </span>
         )}
       </div>
@@ -564,7 +605,7 @@ export function DefinitionOfDonePanel() {
       )}
       {checks.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
-          No checks: people move work to Done by hand.
+          {tr("No checks: people move work to Done by hand.")}
         </p>
       ) : (
         <ul className="space-y-1.5">
@@ -579,7 +620,7 @@ export function DefinitionOfDonePanel() {
       )}
       {!evaluation.code.connected && evaluation.code.explanation && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {evaluation.code.explanation}
+          {trServer(evaluation.code.explanation)}
         </p>
       )}
       {evaluation.code.pullRequests.length > 0 && (
@@ -613,7 +654,7 @@ export function DefinitionOfDonePanel() {
                 }
                 className="ml-auto"
               >
-                {pullRequestStateLabel[pr.state]}
+                {trc("pull request", pullRequestStateLabel[pr.state])}
               </StatusChip>
             </li>
           ))}
@@ -625,18 +666,18 @@ export function DefinitionOfDonePanel() {
             aria-hidden
             className="mt-px size-3.5 shrink-0 text-warning"
           />
-          {evaluation.held}
+          {trServer(evaluation.held)}
         </p>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
         {evaluation.passed
-          ? "Every check passes."
-          : "Moves to Done when every check passes."}{" "}
+          ? tr("Every check passes.")
+          : tr("Moves to Done when every check passes.")}{" "}
         <Link
           href={paths.projectSettings(organization.slug, project.key, "done")}
           className="underline underline-offset-2 hover:text-foreground"
         >
-          Definition of Done
+          {tr("Definition of Done")}
         </Link>
       </p>
     </section>
@@ -648,14 +689,17 @@ export function DefinitionOfDonePanel() {
 function DeliveredPanel({ evidence }: { evidence: DeliveredEvidence }) {
   return (
     <section
-      aria-label="Definition of Done"
+      aria-label={tr("Definition of Done")}
       data-rail-section="done"
       className="scroll-mt-4"
     >
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Definition of Done</SectionLabel>
+        <SectionLabel>{tr("Definition of Done")}</SectionLabel>
         <span className="text-xs text-success tabular-nums">
-          {evidence.checks.length} / {evidence.checks.length} checks
+          {tr("{passed} / {total} checks", {
+            passed: evidence.checks.length,
+            total: evidence.checks.length,
+          })}
         </span>
       </div>
       <ul className="space-y-1.5">
@@ -667,14 +711,16 @@ function DeliveredPanel({ evidence }: { evidence: DeliveredEvidence }) {
           >
             <CircleCheck
               role="img"
-              aria-label="Passed"
+              aria-label={tr("Passed")}
               className="mt-0.5 size-4 shrink-0 text-success"
             />
             <div className="min-w-0 flex-1">
-              <p>{check.label}</p>
+              <p>{trServer(check.label)}</p>
               {(check.overridden || check.detail) && (
                 <p className="text-xs text-muted-foreground">
-                  {check.overridden ? "Passed by hand." : check.detail}
+                  {check.overridden
+                    ? tr("Passed by hand.")
+                    : trServer(check.detail ?? "")}
                 </p>
               )}
             </div>
@@ -706,14 +752,14 @@ function DeliveredPanel({ evidence }: { evidence: DeliveredEvidence }) {
                 tone={pr.state === "merged" ? "merged" : "neutral"}
                 className="ml-auto"
               >
-                {pullRequestStateLabel[pr.state]}
+                {trc("pull request", pullRequestStateLabel[pr.state])}
               </StatusChip>
             </li>
           ))}
         </ul>
       )}
       <p className="mt-2 text-xs text-muted-foreground">
-        Every check passed {relativeTime(evidence.at)}.
+        {tr("Every check passed {time}.", { time: relativeTime(evidence.at) })}
       </p>
     </section>
   );
@@ -758,7 +804,7 @@ function DoneCheckRow({
         ...input,
       });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The change was not saved.");
+      setError(errorText(e, tr("The change was not saved.")));
     } finally {
       setPending(false);
     }
@@ -777,51 +823,64 @@ function DoneCheckRow({
       {check.passed ? (
         <CircleCheck
           role="img"
-          aria-label="Passed"
+          aria-label={tr("Passed")}
           className="mt-0.5 size-4 shrink-0 text-success"
         />
       ) : (
         <CircleDashed
           role="img"
-          aria-label="Not passed yet"
+          aria-label={tr("Not passed yet")}
           className="mt-0.5 size-4 shrink-0 text-muted-foreground"
         />
       )}
       <div className="min-w-0 flex-1">
-        <p className={cn(!check.passed && "text-foreground")}>{check.label}</p>
+        <p className={cn(!check.passed && "text-foreground")}>
+          {checkName(check)}
+        </p>
         {/* The evidence behind the state, passed or not ("The code host
             has reported no checks for …"), unless it only repeats the
             label; a check passed by hand says who did instead. */}
         {detail &&
           !check.override &&
           detail.replace(/\.$/, "") !== check.label && (
-            <p className="text-xs text-muted-foreground">{detail}</p>
+            <p className="text-xs text-muted-foreground">{trServer(detail)}</p>
           )}
         {check.override && (
           <p className="text-xs text-muted-foreground">
-            Passed by hand by {memberName(check.override.by)} ·{" "}
-            {relativeTime(check.override.at)}: “{check.override.reason}”
+            {tr("Passed by hand by {name} · {time}: “{reason}”", {
+              name: memberName(check.override.by),
+              time: relativeTime(check.override.at),
+              reason: trServer(check.override.reason),
+            })}
           </p>
         )}
         {signOff?.signedOffBy && (
           <p className="text-xs text-muted-foreground">
-            Signed off by {memberName(signOff.signedOffBy)}
+            {tr("Signed off by {name}", {
+              name: memberName(signOff.signedOffBy),
+            })}
             {signOff.signedOffAt && ` · ${relativeTime(signOff.signedOffAt)}`}
           </p>
         )}
         {signOff && !signOff.signedOffBy && !eligible && (
           <p className="text-xs text-muted-foreground">
             {organization.parts.work
-              ? "Signed off by " +
-                (signOff.disciplineIds.length
-                  ? signOff.disciplineIds.map(disciplineName).join(" or ")
-                  : "anyone with a discipline in this project") +
-                "."
+              ? signOff.disciplineIds.length
+                ? tr("Signed off by {names}.", {
+                    names: signOff.disciplineIds
+                      .map(disciplineName)
+                      .join(` ${tr("or")} `),
+                  })
+                : tr("Signed off by anyone with a discipline in this project.")
               : reviewers.size
-                ? "Waiting for " +
-                  [...reviewers].map((id) => memberName(id)).join(" or ") +
-                  "."
-                : "No reviewer is available. Ask a project administrator to review this check."}
+                ? tr("Waiting for {names}.", {
+                    names: [...reviewers]
+                      .map((id) => memberName(id))
+                      .join(` ${tr("or")} `),
+                  })
+                : tr(
+                    "No reviewer is available. Ask a project administrator to review this check.",
+                  )}
           </p>
         )}
         {!readOnly && (
@@ -837,7 +896,7 @@ function DoneCheckRow({
                   })
                 }
               >
-                {signOff.signedOffBy ? "Withdraw sign-off" : "Sign off"}
+                {signOff.signedOffBy ? tr("Withdraw sign-off") : tr("Sign off")}
               </Button>
             )}
             {canOverrideDoneCheck(capabilities) &&
@@ -850,7 +909,7 @@ function DoneCheckRow({
                     void call("overrideDoneCheck", { overridden: false })
                   }
                 >
-                  Withdraw override
+                  {tr("Withdraw override")}
                 </Button>
               ) : (
                 !check.passed && (
@@ -860,7 +919,7 @@ function DoneCheckRow({
                     disabled={pending}
                     onClick={() => setOverriding(true)}
                   >
-                    Pass by hand…
+                    {tr("Pass by hand…")}
                   </Button>
                 )
               ))}
@@ -900,8 +959,10 @@ function OverrideDialog({
   const [reason, setReason] = useState("");
   return (
     <Dialog
-      title={`Pass “${check.label}” by hand?`}
-      description="Counts as passed for this revision. Your name and reason are recorded."
+      title={tr("Pass “{check}” by hand?", { check: checkName(check) })}
+      description={tr(
+        "Counts as passed for this revision. Your name and reason are recorded.",
+      )}
       onClose={onClose}
       onSubmit={() => {
         if (reason.trim()) void onConfirm(reason.trim());
@@ -909,16 +970,16 @@ function OverrideDialog({
       footer={
         <>
           <Button type="button" variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!reason.trim()}>
-            Pass by hand
+            {tr("Pass by hand")}
           </Button>
         </>
       }
     >
       <label className="block text-[13px]">
-        <span className="font-medium">Reason</span>
+        <span className="font-medium">{tr("Reason")}</span>
         <Textarea
           data-autofocus
           rows={3}
@@ -926,7 +987,7 @@ function OverrideDialog({
           required
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="Why this check cannot pass from evidence"
+          placeholder={tr("Why this check cannot pass from evidence")}
           className={cn("mt-1", textareaClass)}
         />
       </label>

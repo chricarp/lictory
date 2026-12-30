@@ -22,10 +22,14 @@ import {
 } from "@lictory/core/factory/ports";
 import { harnessOf, own, toolOf } from "@lictory/core/factory/machines/base";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 const sampleId = "sample/daylight";
 const missing = () =>
-  new DomainError("not_found", "This sample project is no longer available.");
+  new DomainError(
+    "not_found",
+    tr("This sample project is no longer available."),
+  );
 const sampleAgent = (projectId: string, userId: string) =>
   derivedId(projectId, "sample-" + userId);
 const helperOf = (projectId: string, userId: string) =>
@@ -195,7 +199,7 @@ export async function startSampleTask(
     if (!agent || !codingTool || agent.access === "read")
       throw new DomainError(
         "validation",
-        "Choose a coding agent with a model and write access.",
+        tr("Choose a coding agent with a model and write access."),
       );
     // A coding plan may choose its own model. Guest profiles require a named
     // model, so give the second seat the same plan when there is no name.
@@ -299,7 +303,9 @@ export function removeSampleProject(
     if (tasks.some((t) => !items.includes(t.id)))
       throw new DomainError(
         "conflict",
-        "This project has other work. Archive the project to keep that work.",
+        tr(
+          "This project has other work. Archive the project to keep that work.",
+        ),
       );
     const q = s.agentSession;
     const sessions = await tx
@@ -311,7 +317,7 @@ export function removeSampleProject(
     if (sessions.some((a) => !a.completedAt || a.pendingPublication))
       throw new DomainError(
         "conflict",
-        "Finish or stop the running tasks before removing the sample.",
+        tr("Finish or stop the running tasks before removing the sample."),
       );
     const prs = tx
       .select({ id: s.codePullRequest.id })

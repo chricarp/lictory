@@ -22,6 +22,7 @@ import {
   type CodeHostProviders,
 } from "@lictory/core/code/registry";
 import { writeCodeProjections } from "@lictory/core/code/projections";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Stored connections: their encrypted credential and webhook secret, the
 // adapter for their host, and what happens when a host rejects the
@@ -33,6 +34,17 @@ export const productName: Record<CodeHostProviderKind, string> = {
   github: "GitHub",
   gitlab: "GitLab",
   bitbucket: "Bitbucket",
+};
+
+const fieldNames: Record<string, Message> = {
+  appId: msg("the app id"),
+  privateKey: msg("the private key"),
+  installationId: msg("the installation id"),
+  key: msg("the key"),
+  secret: msg("the secret"),
+  email: msg("the email"),
+  apiToken: msg("the api token"),
+  token: msg("the token"),
 };
 
 // The credential shapes each host and authentication kind accepts.
@@ -48,7 +60,10 @@ export function credentialFor(
       if (!v)
         throw new DomainError(
           "validation",
-          `Enter the ${key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)} for this ${productName[provider]} connection.`,
+          tr("Enter {field} for this {product} connection.", {
+            field: tr(fieldNames[key]!),
+            product: productName[provider],
+          }),
         );
       value[key] = key === "privateKey" ? (raw[key] ?? "").trim() : v;
     }
@@ -61,7 +76,10 @@ export function credentialFor(
   if (authKind !== "token")
     throw new DomainError(
       "validation",
-      `${productName[provider]} does not connect with ${authKind.replace("_", " ")}.`,
+      tr("{product} does not connect with {method}.", {
+        product: productName[provider],
+        method: authKind.replace("_", " "),
+      }),
     );
   if (provider === "bitbucket" && raw.email?.trim())
     return need("email", "apiToken");
@@ -117,7 +135,7 @@ export function createConnections(
     if (!found)
       throw new DomainError(
         "not_found",
-        "The code host connection is unavailable.",
+        tr("The code host connection is unavailable."),
       );
     return found;
   };
@@ -157,7 +175,9 @@ export function createConnections(
     if (!code)
       throw new DomainError(
         "unavailable",
-        "Code hosts cannot be connected: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+        tr(
+          "Code hosts cannot be connected: DELIVERY_CREDENTIALS_KEY is not set. An operator must set it and restart Lictory (see docs/operations/configuration.md).",
+        ),
       );
   };
 

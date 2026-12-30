@@ -6,6 +6,7 @@ import {
   type PageNode,
 } from "./canonical";
 import { pageSchema } from "./schema";
+import { tr } from "@lictory/core/i18n/text";
 export function documentToDraftState(json: unknown): Uint8Array {
   const doc = prosemirrorJSONToYDoc(
     pageSchema,
@@ -25,7 +26,7 @@ export function draftStateToDocument(state: Uint8Array): PageNode {
     return canonicalizeDocument(yDocToProsemirrorJSON(doc, "default"));
   } catch {
     throw new PageDocumentError(
-      "The page draft could not be read. Recover a valid saved draft.",
+      tr("The page draft could not be read. Recover a valid saved draft."),
     );
   } finally {
     doc.destroy();

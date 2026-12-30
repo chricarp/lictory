@@ -18,19 +18,20 @@ import {
 } from "@lictory/platform/components/workspace/settings-section";
 import { Field } from "@lictory/platform/components/settings/project-shared";
 import { useDefinitionOfDone } from "@lictory/platform/components/claims/claims";
+import { errorText, msg, tr } from "@lictory/core/i18n/text";
 
 const codeChecks = [
   {
     kind: "pull_request_merged",
-    hint: "Linked when they name the item's key",
+    hint: msg("Linked when they name the item's key"),
   },
   {
     kind: "checks_passed",
-    hint: "The checks the code host marks required",
+    hint: msg("The checks the code host marks required"),
   },
   {
     kind: "code_review_approved",
-    hint: "The reviewer agent when set, otherwise any reviewer",
+    hint: msg("The reviewer agent when set, otherwise any reviewer"),
   },
 ] as const;
 
@@ -95,14 +96,18 @@ export function ProjectDefinitionOfDone({
       );
       setNotice(
         result.completed
-          ? `Saved. ${result.completed} item${result.completed === 1 ? " now passes and moved" : "s now pass and moved"} to Done.`
-          : "Saved.",
+          ? tr(
+              {
+                one: "Saved. {count} item now passes and moved to Done.",
+                other: "Saved. {count} items now pass and moved to Done.",
+              },
+              { count: result.completed },
+            )
+          : tr("Saved."),
       );
       setEdited(null);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The definition was not saved.",
-      );
+      setError(errorText(e, tr("The definition was not saved.")));
     } finally {
       setSaving(false);
     }
@@ -111,16 +116,20 @@ export function ProjectDefinitionOfDone({
     <SettingsSection
       id="done"
       icon={<ListChecks />}
-      title="Definition of Done"
-      description="Passing every check moves the item to Done."
+      title={tr("Definition of Done")}
+      description={tr("Passing every check moves the item to Done.")}
       footer={
         stored
-          ? `Version ${stored.version}, set by ${memberName(stored.updatedById)} ${relativeTime(stored.updatedAt)}`
-          : "Lictory's defaults: a merged pull request with passing checks."
+          ? tr("Version {version}, set by {name} {time}", {
+              version: stored.version,
+              name: memberName(stored.updatedById),
+              time: relativeTime(stored.updatedAt),
+            })
+          : tr("Lictory's defaults: a merged pull request with passing checks.")
       }
     >
       <SettingsBody className="space-y-5">
-        <Field label="From the code host">
+        <Field label={tr("From the code host")}>
           <ul className="space-y-2">
             {codeChecks.map(({ kind, hint }) => (
               <li key={kind} className="flex items-start gap-3">
@@ -136,7 +145,7 @@ export function ProjectDefinitionOfDone({
                   <p className="font-medium">
                     {doneCheckLabel({ id: kind, kind })}
                   </p>
-                  <p className="text-xs text-muted-foreground">{hint}</p>
+                  <p className="text-xs text-muted-foreground">{tr(hint)}</p>
                 </div>
               </li>
             ))}
@@ -144,11 +153,15 @@ export function ProjectDefinitionOfDone({
         </Field>
         {(organization.parts.work || acceptance.length > 0) && (
           <Field
-            label="Confirmed by people"
+            label={tr("Confirmed by people")}
             hint={
               organization.parts.work
-                ? "Signed off by the chosen disciplines (any, when none is chosen), per accepted revision"
-                : "Existing sign-offs still apply. Only the original reviewers can sign off."
+                ? tr(
+                    "Signed off by the chosen disciplines (any, when none is chosen), per accepted revision",
+                  )
+                : tr(
+                    "Existing sign-offs still apply. Only the original reviewers can sign off.",
+                  )
             }
           >
             <ul className="space-y-3">
@@ -159,7 +172,7 @@ export function ProjectDefinitionOfDone({
                 >
                   <div className="flex items-center gap-2">
                     <Input
-                      aria-label="Sign-off name"
+                      aria-label={tr("Sign-off name")}
                       disabled={!canEdit}
                       value={check.label}
                       maxLength={120}
@@ -172,7 +185,9 @@ export function ProjectDefinitionOfDone({
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Remove “${check.label}”`}
+                        aria-label={tr("Remove “{name}”", {
+                          name: check.label,
+                        })}
                         onClick={() =>
                           setDraft((d) => d.filter((c) => c.id !== check.id))
                         }
@@ -228,24 +243,24 @@ export function ProjectDefinitionOfDone({
                 }
               >
                 <Plus className="size-3.5" aria-hidden />
-                Add sign-off
+                {tr("Add sign-off")}
               </Button>
             )}
           </Field>
         )}
         {draft.length === 0 && (
           <p className="text-[13px] text-muted-foreground">
-            No checks: people move work to Done by hand.
+            {tr("No checks: people move work to Done by hand.")}
           </p>
         )}
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
             <Button disabled={!changed || saving} onClick={() => void save()}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? tr("Saving…") : tr("Save")}
             </Button>
             {changed && (
               <Button variant="ghost" onClick={() => setEdited(null)}>
-                Discard changes
+                {tr("Discard changes")}
               </Button>
             )}
             {notice && (

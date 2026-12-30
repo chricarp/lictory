@@ -47,6 +47,7 @@ import { popupContainer } from "@lictory/ui/popup";
 import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Drawer, DrawerBackdrop, DrawerContent } from "@ui-sdk/react/drawer";
 import { newChatKeys } from "@lictory/platform/lib/shortcuts";
+import { tr } from "@lictory/core/i18n/text";
 
 const ease = [0.23, 1, 0.32, 1] as const;
 
@@ -110,7 +111,7 @@ function IntelligenceShell() {
       >
         <DrawerBackdrop className={cn("fixed inset-0 z-50", scrimClass)} />
         <DrawerContent
-          aria-label="Conversations"
+          aria-label={tr("Conversations")}
           className="h-full max-h-none w-[280px] max-w-[85vw] gap-0 border-0 border-r bg-background p-0 text-foreground shadow-xl"
         >
           <ChatList onNavigate={() => setListOpen(false)} />
@@ -165,7 +166,7 @@ function ListToggles({
       <button
         type="button"
         onClick={onOpenMobile}
-        aria-label="Show conversations"
+        aria-label={tr("Show conversations")}
         className={cn(cls, "md:hidden")}
       >
         <PanelLeft className="size-4" />
@@ -173,8 +174,10 @@ function ListToggles({
       <button
         type="button"
         onClick={onToggle}
-        aria-label={hidden ? "Show conversations" : "Hide conversations"}
-        title={hidden ? "Show conversations" : "Hide conversations"}
+        aria-label={
+          hidden ? tr("Show conversations") : tr("Hide conversations")
+        }
+        title={hidden ? tr("Show conversations") : tr("Hide conversations")}
         className={cn(cls, "hidden md:grid")}
       >
         <PanelLeft className="size-4" />
@@ -198,9 +201,9 @@ function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
             variant="ghost"
             size="sm"
             onClick={newChat}
-            title={`New conversation (${newChatKeys})`}
+            title={tr("New conversation ({keys})", { keys: newChatKeys })}
           >
-            <SquarePen className="size-3.5" /> New conversation
+            <SquarePen className="size-3.5" /> {tr("New conversation")}
           </Button>
         </>
       }
@@ -210,16 +213,18 @@ function Header({ title, toolbar }: { title: ReactNode; toolbar: ReactNode }) {
 
 function greeting(name: string) {
   const hour = new Date().getHours();
-  const part =
-    hour < 5
-      ? "evening"
-      : hour < 12
-        ? "morning"
-        : hour < 18
-          ? "afternoon"
-          : "evening";
   const first = name.split(" ")[0];
-  return `Good ${part}${first ? `, ${first}` : ""}`;
+  if (hour >= 5 && hour < 12)
+    return first
+      ? tr("Good morning, {name}", { name: first })
+      : tr("Good morning");
+  if (hour >= 12 && hour < 18)
+    return first
+      ? tr("Good afternoon, {name}", { name: first })
+      : tr("Good afternoon");
+  return first
+    ? tr("Good evening, {name}", { name: first })
+    : tr("Good evening");
 }
 
 function NewConversation({ toolbar }: { toolbar: ReactNode }) {
@@ -246,57 +251,66 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
   const blocked = [...items]
     .filter((i) => !i.archivedAt && i.blockingThreads > 0)
     .sort((a, b) => b.blockingThreads - a.blockingThreads)[0];
-  const blockedKey =
-    blocked &&
-    `${projects.find((p) => p.id === blocked.projectId)?.key ?? ""}-${blocked.number}`;
+  const blockedKey = blocked
+    ? `${projects.find((p) => p.id === blocked.projectId)?.key ?? ""}-${blocked.number}`
+    : null;
   const suggestions = [
-    ...(blocked
+    ...(blockedKey
       ? [
           {
             icon: <CircleAlert className="size-4" />,
-            title: `What's blocking ${blockedKey}?`,
-            prompt: `What is blocking ${blockedKey} from being ready, and what should we do next?`,
+            title: tr("What's blocking {key}?", { key: blockedKey }),
+            prompt: tr(
+              "What is blocking {key} from being ready, and what should we do next?",
+              { key: blockedKey },
+            ),
             send: true,
           },
         ]
       : []),
     {
       icon: <FileText className="size-4" />,
-      title: "Draft a proposal",
+      title: tr("Draft a proposal"),
       prompt: project
-        ? `Draft a proposal in ${project.key} for `
-        : "Draft a proposal for ",
+        ? tr("Draft a proposal in {project} for ", { project: project.key })
+        : tr("Draft a proposal for "),
       send: false,
     },
     {
       icon: <ListChecks className="size-4" />,
-      title: "What needs my review?",
-      prompt: "What is waiting for my review, and what is blocking it?",
+      title: tr("What needs my review?"),
+      prompt: tr("What is waiting for my review, and what is blocking it?"),
       send: true,
     },
     ...(organization.parts.factory
       ? [
           {
             icon: <Bot className="size-4" />,
-            title: "What are agents working on?",
-            prompt:
+            title: tr("What are agents working on?"),
+            prompt: tr(
               "What are the agents working on, and which of them wait on a person?",
+            ),
             send: true,
           },
         ]
       : []),
     {
       icon: <Search className="size-4" />,
-      title: "Find gaps in a specification",
-      prompt: "Find missing acceptance criteria and failure behavior in ",
+      title: tr("Find gaps in a specification"),
+      prompt: tr("Find missing acceptance criteria and failure behavior in "),
       send: false,
     },
     {
       icon: <Zap className="size-4" />,
-      title: team ? `How is ${team.name} doing?` : "Sprint status",
+      title: team
+        ? tr("How is {team} doing?", { team: team.name })
+        : tr("Sprint status"),
       prompt: team
-        ? `Summarize the active sprint for ${team.name}: progress, risks and blocked items.`
-        : "Summarize the active sprint: progress, risks and blocked items.",
+        ? tr(
+            "Summarize the active sprint for {team}: progress, risks and blocked items.",
+            { team: team.name },
+          )
+        : tr("Summarize the active sprint: progress, risks and blocked items."),
       send: true,
     },
   ].slice(0, 4);
@@ -311,7 +325,7 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
 
   return (
     <>
-      <Header title="Litto" toolbar={toolbar} />
+      <Header title={tr("Litto")} toolbar={toolbar} />
       <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 pb-16">
         <div className="relative w-full max-w-2xl">
           <motion.div
@@ -341,7 +355,7 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
               autoFocus
               onSend={start}
               organizationId={organization.id}
-              context="Acts as you · you approve changes"
+              context={tr("Acts as you · you approve changes")}
             />
           </motion.div>
           <motion.div {...stagger(1)} className="mt-4">
@@ -393,7 +407,7 @@ function Conversation({ id, toolbar }: { id: string; toolbar: ReactNode }) {
                 !summary?.title && "font-medium text-muted-foreground",
               )}
             >
-              {summary ? chatLabel(summary) : "Conversation"}
+              {summary ? chatLabel(summary) : tr("Conversation")}
             </motion.span>
           </AnimatePresence>
         }
@@ -454,7 +468,9 @@ function ChatThread({ chat }: { chat: LittoChat }) {
             busy={busy}
             disabled={pendingQuestion}
             placeholder={
-              pendingQuestion ? "Answer above to continue" : "Reply to Litto…"
+              pendingQuestion
+                ? tr("Answer above to continue")
+                : tr("Reply to Litto…")
             }
             onSend={(text) => void sendMessage({ text })}
             onStop={() => {
@@ -466,10 +482,10 @@ function ChatThread({ chat }: { chat: LittoChat }) {
                 : undefined
             }
             organizationId={organization.id}
-            context="Acts as you · you approve changes"
+            context={tr("Acts as you · you approve changes")}
           />
           <p className="mt-2 text-center text-[11px] text-muted-foreground/80">
-            Litto can be wrong; people decide.
+            {tr("Litto can be wrong; people decide.")}
           </p>
         </motion.div>
       </div>

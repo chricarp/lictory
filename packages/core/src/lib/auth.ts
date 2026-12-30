@@ -33,6 +33,13 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "@lictory/core/lib/password-policy";
+import { loadMessages } from "@lictory/core/i18n/messages";
+import {
+  inLocale,
+  isLocale,
+  localeFromHeader,
+  tr,
+} from "@lictory/core/i18n/text";
 import { deliverAuthEmail } from "@lictory/core/lib/email";
 import { seedOrganization } from "@lictory/core/domain/organization";
 import { deletionDay } from "@lictory/core/domain/organization-access";
@@ -135,9 +142,19 @@ async function refuseWhileDeletionScheduled(organizationId: unknown) {
   if (row)
     throw new APIError("BAD_REQUEST", {
       code: "ORGANIZATION_DELETION_SCHEDULED",
-      message: `${row.name} is scheduled for deletion on ${deletionDay(row.deleteAfter)}. An owner can cancel the deletion to make changes again.`,
+      message: tr(
+        "{organizationName} is scheduled for deletion on {day}. An owner can cancel the deletion to make changes again.",
+        { organizationName: row.name, day: deletionDay(row.deleteAfter) },
+      ),
     });
 }
+
+// Email is written in the person's language: the one on their account, or the
+// language of the browser asking before they have one.
+const readerLocale = (person: object, request?: Request) =>
+  "locale" in person && isLocale(person.locale)
+    ? person.locale
+    : localeFromHeader(request?.headers.get("accept-language"));
 
 export const auth = betterAuth({
   ...authSchemaOptions,
@@ -154,26 +171,32 @@ export const auth = betterAuth({
     minPasswordLength: MIN_PASSWORD_LENGTH,
     maxPasswordLength: MAX_PASSWORD_LENGTH,
     revokeSessionsOnPasswordReset: true,
-    sendResetPassword: async ({ user, url }) => {
-      await deliverAuthEmail({
-        type: "password-reset",
-        to: user.email,
-        name: user.name,
-        actionUrl: url,
-      });
+    sendResetPassword: async ({ user, url }, request) => {
+      await deliverAuthEmail(
+        {
+          type: "password-reset",
+          to: user.email,
+          name: user.name,
+          actionUrl: url,
+        },
+        readerLocale(user, request),
+      );
     },
   },
   emailVerification: {
     sendOnSignUp: true,
     sendOnSignIn: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
-      await deliverAuthEmail({
-        type: "verification",
-        to: user.email,
-        name: user.name,
-        actionUrl: url,
-      });
+    sendVerificationEmail: async ({ user, url }, request) => {
+      await deliverAuthEmail(
+        {
+          type: "verification",
+          to: user.email,
+          name: user.name,
+          actionUrl: url,
+        },
+        readerLocale(user, request),
+      );
     },
   },
   user: {
@@ -421,7 +444,7 @@ export const auth = betterAuth({
         Object.hasOwn(ctx.body as object, "image")
       ) {
         throw new APIError("BAD_REQUEST", {
-          message: "Change your photo from Account settings.",
+          message: tr("Change your photo from Account settings."),
         });
       }
       const field = NEW_PASSWORD_FIELD[ctx.path];
@@ -430,7 +453,7 @@ export const auth = betterAuth({
       if (typeof value === "string" && containsWhitespace(value)) {
         throw new APIError("BAD_REQUEST", {
           code: "PASSWORD_CONTAINS_WHITESPACE",
-          message: "Password can't contain spaces.",
+          message: tr("Password can't contain spaces."),
         });
       }
     }),
@@ -488,7 +511,7 @@ export const auth = betterAuth({
       }) => {
         await storeInvitationPlacement(db, id);
         const [existing] = await db
-          .select({ id: schema.user.id })
+          .select({ id: schema.user.id, locale: schema.user.locale })
           .from(schema.user)
           .where(eq(schema.user.email, email))
           .limit(1);
@@ -503,20 +526,28 @@ export const auth = betterAuth({
         actionUrl.searchParams.set("email", email);
         const { createInvitationEmail } =
           await import("@lictory/core/emails/invitation-email");
-        const rendered = createInvitationEmail({
-          brand: await emailBrand(
-            db,
-            organization.id,
-            organization.name,
-            platformUrl(),
-          ),
-          to: email,
-          inviterName: inviter.user.name,
-          organizationName: organization.name,
-          existingUser: Boolean(existing),
-          actionUrl: actionUrl.toString(),
-          expiresAt: invitation.expiresAt,
-        });
+        const brand = await emailBrand(
+          db,
+          organization.id,
+          organization.name,
+          platformUrl(),
+        );
+        // Someone who has not chosen a language yet, or has no account, is
+        // written to in the inviter's.
+        const messages = await loadMessages(
+          readerLocale(existing?.locale ? existing : inviter.user),
+        );
+        const rendered = inLocale(messages, () =>
+          createInvitationEmail({
+            brand,
+            to: email,
+            inviterName: inviter.user.name,
+            organizationName: organization.name,
+            existingUser: Boolean(existing),
+            actionUrl: actionUrl.toString(),
+            expiresAt: invitation.expiresAt,
+          }),
+        );
         await sendEmail({
           to: email,
           ...rendered,

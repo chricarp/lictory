@@ -24,6 +24,7 @@ import {
   type CodeWebhookEvent,
 } from "@lictory/core/code/provider";
 import { verifyGitLabWebhook } from "@lictory/core/code/signatures";
+import { tr } from "@lictory/core/i18n/text";
 
 // GitLab (gitlab.com and self-managed) through REST API v4 with a personal,
 // group or project access token (scope `api`; `read_api` is enough for a
@@ -49,7 +50,7 @@ function token(connection: CodeConnection) {
   if (!value)
     throw new CodeHostError(
       "authentication",
-      "The GitLab connection has no usable access token. Reconnect GitLab.",
+      tr("The GitLab connection has no usable access token. Reconnect GitLab."),
     );
   return value;
 }
@@ -274,7 +275,7 @@ export function createGitLabProvider(
       if (!username)
         throw new CodeHostError(
           "authentication",
-          "GitLab did not say who the token belongs to.",
+          tr("GitLab did not say who the token belongs to."),
         );
       return { accountLabel: `@${username}` };
     },
@@ -495,7 +496,10 @@ export function createGitLabProvider(
           if (existing)
             throw new CodeHostError(
               "conflict",
-              `A branch named ${name} already exists on GitLab at another commit.`,
+              tr(
+                "A branch named {name} already exists on GitLab at another commit.",
+                { name },
+              ),
             );
         }
         throw error;
@@ -557,7 +561,7 @@ export function createGitLabProvider(
         if (!id)
           throw new CodeHostError(
             "not_found",
-            `GitLab has no user named ${login}.`,
+            tr("GitLab has no user named {login}.", { login }),
           );
         ids.push(id);
       }
@@ -577,7 +581,9 @@ export function createGitLabProvider(
       if (input.method === "rebase")
         throw new CodeHostError(
           "validation",
-          "GitLab chooses fast-forward and rebase merges in the project's merge settings. Choose Merge or Squash.",
+          tr(
+            "GitLab chooses fast-forward and rebase merges in the project's merge settings. Choose Merge or Squash.",
+          ),
         );
       try {
         const { data } = await api<Json>(

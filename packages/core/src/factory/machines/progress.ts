@@ -79,6 +79,7 @@ import {
   type JobInput,
   type startRequest,
 } from "@lictory/machine-protocol/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // What a machine says while it works on a session, and what people say to
 // the agent meanwhile.
@@ -420,7 +421,7 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
         );
         const refused = {
           on: "sign_in" as const,
-          text: "Somebody has to sign in again on this machine.",
+          text: tr("Somebody has to sign in again on this machine."),
           since: new Date().toISOString(),
           connectionId: plan,
         };
@@ -461,7 +462,7 @@ async function follow(on: Held, events: NodeEvent[]): Promise<void> {
         .set({
           status: "expired",
           decidedAt: new Date(),
-          note: "The agent withdrew it.",
+          note: tr("The agent withdrew it."),
         })
         .where(
           and(

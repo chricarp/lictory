@@ -1,5 +1,6 @@
 import type { PageBranch } from "@lictory/platform/data/spaces";
 import type { PageThread } from "@lictory/platform/components/spaces/comments/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // Which discussions belong to the line on screen, and how many are open on
 // the page's other lines. Threads belong to the line they were written on
@@ -67,6 +68,9 @@ export function lineDiscussionCounts(
 }
 
 export const discussionsLabel = (n: number) =>
-  n === 1 ? "1 discussion" : `${n} discussions`;
+  tr({ one: "{count} discussion", other: "{count} discussions" }, { count: n });
 export const openDiscussionsLabel = (n: number) =>
-  n === 1 ? "1 open discussion" : `${n} open discussions`;
+  tr(
+    { one: "{count} open discussion", other: "{count} open discussions" },
+    { count: n },
+  );

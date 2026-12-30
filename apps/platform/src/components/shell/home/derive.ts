@@ -4,6 +4,7 @@ import {
   type Delivery,
   type Project,
 } from "@lictory/core/lib/work-items";
+import { tr, msg, type Message } from "@lictory/core/i18n/text";
 
 // What Home shows, derived from synchronized state. Each list says how many
 // rows exist in all, so Home can show the first few and link to the rest.
@@ -366,10 +367,10 @@ const groupOrder: Record<WaitingGroup, number> = {
   yours: 2,
 };
 // Waiting on you's headings, in the queue's order.
-export const waitingGroupLabels: Record<WaitingGroup, string> = {
-  agents: "Agents waiting on you",
-  reviews: "Reviews",
-  yours: "Your work",
+export const waitingGroupLabels: Record<WaitingGroup, Message> = {
+  agents: msg("Agents waiting on you"),
+  reviews: msg("Reviews"),
+  yours: msg("Your work"),
 };
 
 export function waitingGroup(
@@ -388,25 +389,85 @@ export function waitingGroup(
       : "yours";
   if (row.kind === "pullRequest")
     return row.entry.reason === "review_requested" ? "reviews" : "yours";
-  return reviewReasons.has(row.entry.reason) ? "reviews" : "yours";
+  return row.entry.reason === "review_requested" ? "reviews" : "yours";
 }
 
 // What a list of waiting rows holds, by kind, for rows Home does not show
 // ("2 blocked items · 1 failed session"): the count above the card and the
 // rows in it reconcile without opening the Inbox. Kinds in the queue's
 // order; each named once with its count.
-const reviewReasons = new Set([
-  "Review requested",
-  "Pull request to review",
-  "Review again",
-]);
-const itemKinds: Record<string, readonly [string, string]> = {
-  Blocked: ["blocked item", "blocked items"],
-  "Changes requested": [
-    "item with changes requested",
-    "items with changes requested",
-  ],
-  "Ready for delivery": ["item ready for delivery", "items ready for delivery"],
+const kindCounts = {
+  failed: (count: number) =>
+    tr(
+      {
+        one: "{count} failed agent session",
+        other: "{count} failed agent sessions",
+      },
+      { count },
+    ),
+  request: (count: number) =>
+    tr(
+      {
+        one: "{count} request from an agent",
+        other: "{count} requests from agents",
+      },
+      { count },
+    ),
+  page: (count: number) =>
+    tr(
+      { one: "{count} page change", other: "{count} page changes" },
+      { count },
+    ),
+  pullRequestReview: (count: number) =>
+    tr(
+      {
+        one: "{count} pull request to review",
+        other: "{count} pull requests to review",
+      },
+      { count },
+    ),
+  pullRequestReady: (count: number) =>
+    tr(
+      {
+        one: "{count} pull request ready to merge",
+        other: "{count} pull requests ready to merge",
+      },
+      { count },
+    ),
+  review: (count: number) =>
+    tr({ one: "{count} review", other: "{count} reviews" }, { count }),
+  blocked: (count: number) =>
+    tr(
+      { one: "{count} blocked item", other: "{count} blocked items" },
+      { count },
+    ),
+  changesRequested: (count: number) =>
+    tr(
+      {
+        one: "{count} item with changes requested",
+        other: "{count} items with changes requested",
+      },
+      { count },
+    ),
+  ready: (count: number) =>
+    tr(
+      {
+        one: "{count} item ready for delivery",
+        other: "{count} items ready for delivery",
+      },
+      { count },
+    ),
+  other: (count: number) =>
+    tr(
+      { one: "{count} item to check", other: "{count} items to check" },
+      { count },
+    ),
+};
+const itemKinds: Record<string, keyof typeof kindCounts> = {
+  review_requested: "review",
+  blocked: "blocked",
+  changes_requested: "changesRequested",
+  ready: "ready",
 };
 
 export function waitingKinds(
@@ -417,31 +478,21 @@ export function waitingKinds(
     WaitingPullRequest
   >[],
 ): string {
-  const counts = new Map<string, { n: number; one: string; many: string }>();
-  const add = ([one, many]: readonly [string, string]) => {
-    const entry = counts.get(one) ?? { n: 0, one, many };
-    entry.n += 1;
-    counts.set(one, entry);
-  };
+  const counts = new Map<keyof typeof kindCounts, number>();
+  const add = (kind: keyof typeof kindCounts) =>
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
   for (const row of rows) {
-    if (row.kind === "agent")
-      add(
-        row.request.failed
-          ? ["failed agent session", "failed agent sessions"]
-          : ["request from an agent", "requests from agents"],
-      );
-    else if (row.kind === "page") add(["page change", "page changes"]);
+    if (row.kind === "agent") add(row.request.failed ? "failed" : "request");
+    else if (row.kind === "page") add("page");
     else if (row.kind === "pullRequest")
       add(
         row.entry.reason === "review_requested"
-          ? ["pull request to review", "pull requests to review"]
-          : ["pull request ready to merge", "pull requests ready to merge"],
+          ? "pullRequestReview"
+          : "pullRequestReady",
       );
-    else if (reviewReasons.has(row.entry.reason)) add(["review", "reviews"]);
-    else
-      add(itemKinds[row.entry.reason] ?? ["item to check", "items to check"]);
+    else add(itemKinds[row.entry.reason] ?? "other");
   }
-  return [...counts.values()]
-    .map(({ n, one, many }) => `${n} ${n === 1 ? one : many}`)
+  return [...counts]
+    .map(([kind, count]) => kindCounts[kind](count))
     .join(" · ");
 }

@@ -3,6 +3,7 @@ import type {
   ReadinessPolicy,
   StatusCategory,
 } from "@lictory/core/contracts/protocol";
+import { msg, tr, trc, type Message } from "@lictory/core/i18n/text";
 
 // Whether an agent may claim a work item, computed in one place: the claim
 // transaction enforces it, `listClaimableItems` and the Factory queue show
@@ -131,6 +132,19 @@ const agreementCodes: ClaimRefusalCode[] = [
 
 const startable: StatusCategory[] = ["backlog", "unstarted"];
 
+const categoryWords: Record<StatusCategory, Message> = {
+  backlog: msg("backlog", "status category"),
+  unstarted: msg("unstarted", "status category"),
+  started: msg("started", "status category"),
+  done: msg("done", "status category"),
+  canceled: msg("canceled", "status category"),
+};
+const policyWords: Record<ReadinessPolicy, Message> = {
+  off: msg("off", "readiness policy"),
+  warn: msg("warn", "readiness policy"),
+  block: msg("block", "readiness policy"),
+};
+
 // An accepted agreement keeps covering its work while an amendment is
 // refined (delivery.md, "Agreed and delivered scope"); otherwise readiness
 // must hold unless the project's readiness policy is off. Agents never take
@@ -153,6 +167,12 @@ export function claimability(
   const reasons: ClaimRefusal[] = [];
   const own = facts.key(item);
   const { project } = facts;
+  const categoryWord = (word: StatusCategory) =>
+    trc("status category", categoryWords[word]);
+  const readinessPolicy = trc(
+    "readiness policy",
+    policyWords[project.readinessPolicy],
+  );
   const refuse = (
     code: ClaimRefusalCode,
     message: string,
@@ -167,18 +187,38 @@ export function claimability(
     });
 
   if (project.archivedAt)
-    refuse("project_archived", `${project.key} is archived.`);
-  if (item.archivedAt) refuse("archived", `${own} is archived.`);
+    refuse(
+      "project_archived",
+      tr("{name} is archived.", { name: project.key }),
+    );
+  if (item.archivedAt)
+    refuse("archived", tr("{name} is archived.", { name: own }));
   const category = facts.category(item.statusId);
+  const status = facts.statusName(item.statusId);
   if (!category || !startable.includes(category))
     refuse(
       "status_not_claimable",
-      `${own} is ${facts.statusName(item.statusId) ?? "in an unknown status"}${category ? ` (${category})` : ""}. Only work that has not started can be claimed.`,
+      status
+        ? category
+          ? tr(
+              "{item} is {status} ({category}). Only work that has not started can be claimed.",
+              { item: own, status, category: categoryWord(category) },
+            )
+          : tr(
+              "{item} is {status}. Only work that has not started can be claimed.",
+              { item: own, status },
+            )
+        : tr(
+            "{item} is in an unknown status. Only work that has not started can be claimed.",
+            { item: own },
+          ),
     );
   if (facts.container(item.typeId))
     refuse(
       "container",
-      `${own} groups implementation work. Agents claim the work under it.`,
+      tr("{item} groups implementation work. Agents claim the work under it.", {
+        item: own,
+      }),
     );
   const claim = facts.liveClaim(item.id);
   // A waiting claim holds the item without a lease; others until it ends.
@@ -189,8 +229,15 @@ export function claimability(
     refuse(
       "claimed",
       claim.state === "waiting"
-        ? `${own} is claimed by ${claim.agentName}, which is waiting on a question to people.`
-        : `${own} is claimed by ${claim.agentName} until ${claim.leaseExpiresAt}.`,
+        ? tr(
+            "{item} is claimed by {agent}, which is waiting on a question to people.",
+            { item: own, agent: claim.agentName },
+          )
+        : tr("{item} is claimed by {agent} until {time}.", {
+            item: own,
+            agent: claim.agentName,
+            time: claim.leaseExpiresAt,
+          }),
     );
 
   const blocking = facts
@@ -204,14 +251,19 @@ export function claimability(
   if (blocking.length)
     refuse(
       "blocked_by",
-      `Blocked by ${blocking
-        .map((b) => {
-          const state = facts.category(b.statusId);
-          return state === "canceled"
-            ? `${facts.key(b)} (canceled: remove the relation if it no longer applies)`
-            : `${facts.key(b)} (${facts.statusName(b.statusId) ?? state ?? "unknown"})`;
-        })
-        .join(", ")}. Every item that blocks it must be done first.`,
+      tr("Blocked by {items}. Every item that blocks it must be done first.", {
+        items: blocking
+          .map((b) => {
+            const state = facts.category(b.statusId);
+            return state === "canceled"
+              ? tr(
+                  "{item} (canceled: remove the relation if it no longer applies)",
+                  { item: facts.key(b) },
+                )
+              : `${facts.key(b)} (${facts.statusName(b.statusId) ?? (state ? categoryWord(state) : trc("status category", "unknown"))})`;
+          })
+          .join(", "),
+      }),
       blocking.map((b) => b.id),
     );
 
@@ -219,14 +271,26 @@ export function claimability(
     if (!item.committedRevisionId)
       refuse(
         "scope_not_accepted",
-        `Agents start ${own} once a person accepts revision ${item.revisionNumber} for delivery.`,
+        tr(
+          "Agents start {item} once a person accepts revision {revision} for delivery.",
+          { item: own, revision: item.revisionNumber },
+        ),
         undefined,
         "acceptDeliveryScope",
       );
     else if (!readinessHolds(item, project.readinessPolicy))
       refuse(
         "not_ready",
-        `${own} is not ready (${item.readinessPassed}/${item.readinessTotal} readiness checks pass) and ${project.key}'s readiness policy (${project.readinessPolicy}) gates starting work.`,
+        tr(
+          "{item} is not ready ({passed}/{total} readiness checks pass) and {project}'s readiness policy ({policy}) gates starting work.",
+          {
+            item: own,
+            passed: item.readinessPassed,
+            total: item.readinessTotal,
+            project: project.key,
+            policy: readinessPolicy,
+          },
+        ),
       );
   } else {
     // Plain work is covered by its nearest specification ancestor's
@@ -248,11 +312,15 @@ export function claimability(
       if (category === "backlog")
         refuse(
           "not_selected",
-          `${own} has no specification and sits in the backlog. Move it to an unstarted status (such as Todo) to make it available to agents.`,
+          tr(
+            "{item} has no specification and sits in the backlog. Move it to an unstarted status (such as Todo) to make it available to agents.",
+            { item: own },
+          ),
         );
     } else {
       const parentKey = facts.key(ancestor);
       const parentCategory = facts.category(ancestor.statusId);
+      const values = { parent: parentKey, item: own };
       if (
         ancestor.archivedAt ||
         parentCategory === "done" ||
@@ -260,19 +328,44 @@ export function claimability(
       )
         refuse(
           "parent_closed",
-          `Its specification ${parentKey} is ${ancestor.archivedAt ? "archived" : parentCategory}. Reopen it or move ${own} before agents work on it.`,
+          ancestor.archivedAt
+            ? tr(
+                "Its specification {parent} is archived. Reopen it or move {item} before agents work on it.",
+                values,
+              )
+            : parentCategory === "done"
+              ? tr(
+                  "Its specification {parent} is done. Reopen it or move {item} before agents work on it.",
+                  values,
+                )
+              : tr(
+                  "Its specification {parent} is canceled. Reopen it or move {item} before agents work on it.",
+                  values,
+                ),
           [ancestor.id],
         );
       else if (!ancestor.committedRevisionId)
         refuse(
           "parent_scope_not_accepted",
-          `Agents start ${own} once a person accepts its specification ${parentKey} for delivery.`,
+          tr(
+            "Agents start {item} once a person accepts its specification {parent} for delivery.",
+            values,
+          ),
           [ancestor.id],
         );
       else if (!readinessHolds(ancestor, project.readinessPolicy))
         refuse(
           "parent_not_ready",
-          `Its specification ${parentKey} is not ready (${ancestor.readinessPassed}/${ancestor.readinessTotal} readiness checks pass) and ${project.key}'s readiness policy (${project.readinessPolicy}) gates starting work.`,
+          tr(
+            "Its specification {parent} is not ready ({passed}/{total} readiness checks pass) and {project}'s readiness policy ({policy}) gates starting work.",
+            {
+              parent: parentKey,
+              passed: ancestor.readinessPassed,
+              total: ancestor.readinessTotal,
+              project: project.key,
+              policy: readinessPolicy,
+            },
+          ),
           [ancestor.id],
         );
     }
@@ -287,19 +380,53 @@ export function claimability(
     // Said as facts the board shows too (the pull request and the item's
     // status), never "someone is doing this work" beside a card still in a
     // not-started column: the status is a person's to move.
-    const status = facts.statusName(item.statusId);
     const unstarted = ["backlog", "unstarted"].includes(
       facts.category(item.statusId) ?? "",
     );
+    const number =
+      human.number === null ? trc("pull request", "one") : `#${human.number}`;
+    const values = {
+      pullRequest: human.author
+        ? tr("{pullRequest} by {author}", {
+            pullRequest: number,
+            author: human.author,
+          })
+        : number,
+    };
     refuse(
       "pull_request_linked",
-      `A person's pull request is linked: ${human.number === null ? "one" : `#${human.number}`}${human.author ? ` by ${human.author}` : ""} (${human.state}), so agents leave it to people.${human.unlinkedLogin ? ` ${human.author} is a code host login no member has linked.` : ""}${status && unstarted ? ` It is still in ${status}: move it when that work starts.` : ""}`,
+      [
+        human.state === "merged"
+          ? tr(
+              "A person's pull request is linked: {pullRequest} (merged), so agents leave it to people.",
+              values,
+            )
+          : tr(
+              "A person's pull request is linked: {pullRequest} (open), so agents leave it to people.",
+              values,
+            ),
+        human.unlinkedLogin && human.author
+          ? tr("{author} is a code host login no member has linked.", {
+              author: human.author,
+            })
+          : null,
+        status && unstarted
+          ? tr("It is still in {status}: move it when that work starts.", {
+              status,
+            })
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
   }
   if (!facts.hasStartedStatus)
     refuse(
       "no_started_status",
-      `${project.key}'s workflow has no active started status to move claimed work into. A project administrator adds one under Workflow.`,
+      tr(
+        "{project}'s workflow has no active started status to move claimed work into. A project administrator adds one under Workflow.",
+        { project: project.key },
+      ),
     );
 
   const codes = new Set(reasons.map((r) => r.code));

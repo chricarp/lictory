@@ -3,12 +3,13 @@ import * as s from "@lictory/core/db/schema";
 import type { CodeTouch } from "@lictory/core/code/projections";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { membersOnlyProjects } from "@lictory/core/domain/shared-scopes";
+import { msg, sourceText } from "@lictory/core/i18n/text";
 
 // Agents and sessions that exist only for the members of a project
 // (docs/internals/project-access.md#shared-rows). What they did on code that
 // others read too is told without saying who.
 
-export const AN_AGENT = "An agent";
+export const AN_AGENT = sourceText(msg("An agent"));
 
 type By = { agentId?: string | null; agentSessionId?: string | null };
 

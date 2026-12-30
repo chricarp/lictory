@@ -7,6 +7,7 @@ import { relativeTime } from "@lictory/core/lib/work-items";
 import { Link } from "@lictory/platform/lib/navigation";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useDecision } from "@lictory/platform/components/spaces/blocks/decisions";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 // A recorded Work decision in a page (`decisionRef`) standing alone in its
 // paragraph is a card (inside a sentence it is the shared decision chip). The decision's
@@ -69,7 +70,7 @@ export function isDecisionCard({ decorations }: ReactNodeViewProps) {
 export function DecisionCardView({ node }: ReactNodeViewProps) {
   const { organization, userId } = useWorkspace();
   const decisionId = node.attrs.decisionId as string | null;
-  const label = (node.attrs.label as string | null) ?? "Decision";
+  const label = (node.attrs.label as string | null) ?? tr("Decision");
   const entry = useDecision(userId, organization.id, decisionId);
   const decision = entry.state === "ready" ? entry.decision : null;
   const title = decision?.title ?? label;
@@ -94,8 +95,12 @@ export function DecisionCardView({ node }: ReactNodeViewProps) {
     >
       <span className="decision-card-label">
         <BookOpen className="size-3.5" aria-hidden />
-        Decision
-        {archived && <span className="decision-card-archived">Archived</span>}
+        {tr("Decision")}
+        {archived && (
+          <span className="decision-card-archived">
+            {trc("feminine", "Archived")}
+          </span>
+        )}
       </span>
       <span className="decision-card-title">
         {decision?.href ? <Link href={decision.href}>{title}</Link> : title}
@@ -111,26 +116,32 @@ export function DecisionCardView({ node }: ReactNodeViewProps) {
             )}
             {decision.itemTitle && <span>{decision.itemTitle}</span>}
             {decision.revisionNumber !== null && (
-              <span>Recorded on revision {decision.revisionNumber}</span>
+              <span>
+                {tr("Recorded on revision {number}", {
+                  number: decision.revisionNumber,
+                })}
+              </span>
             )}
             {archived && (
               <span>
-                Archived: withdrawn from active product knowledge, kept for
-                history
+                {tr(
+                  "Archived: withdrawn from active product knowledge, kept for history",
+                )}
               </span>
             )}
             {entry.state === "ready" && entry.stale && (
               // Said in text (not only on hover), so touch and screen
               // readers learn when it was last checked too.
               <span>
-                Couldn’t refresh · last checked{" "}
-                {relativeTime(new Date(entry.checkedAt).toISOString())}
+                {tr("Couldn’t refresh · last checked {time}", {
+                  time: relativeTime(new Date(entry.checkedAt).toISOString()),
+                })}
                 <button
                   type="button"
                   className="decision-card-retry"
                   onClick={entry.retry}
                 >
-                  Retry
+                  {tr("Retry")}
                 </button>
               </span>
             )}
@@ -139,16 +150,16 @@ export function DecisionCardView({ node }: ReactNodeViewProps) {
       ) : (
         <span className="decision-card-meta">
           {entry.state === "loading" ? (
-            "Loading the decision…"
+            tr("Loading the decision…")
           ) : (
             <>
-              The decision could not be loaded right now.
+              {tr("The decision could not be loaded right now.")}
               <button
                 type="button"
                 className="decision-card-retry"
                 onClick={entry.retry}
               >
-                Retry
+                {tr("Retry")}
               </button>
             </>
           )}

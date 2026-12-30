@@ -11,6 +11,7 @@ import {
   SettingsBody,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // Organization settings → Security → Agent event webhooks: whether the
 // organization's events (identifiers and short titles) may be sent to
@@ -36,7 +37,9 @@ export function OrganizationWebhookPolicy() {
   useEffect(() => {
     callCapability<AgentEventPolicy>("getAgentEventPolicy", {
       organizationId: organization.id,
-    }).then(show, (e: Error) => setError(e.message));
+    }).then(show, (e: unknown) =>
+      setError(errorText(e, tr("Could not load."))),
+    );
   }, [organization.id]);
 
   async function save(event: React.FormEvent) {
@@ -60,7 +63,7 @@ export function OrganizationWebhookPolicy() {
       );
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Not saved.");
+      setError(errorText(e, tr("Not saved.")));
     } finally {
       setPending(false);
     }
@@ -70,14 +73,16 @@ export function OrganizationWebhookPolicy() {
     <SettingsSection
       id="webhooks"
       icon={<Webhook />}
-      title="Event webhooks"
-      footer="Events include identifiers and short titles. Changes apply to existing destinations at once."
+      title={tr("Event webhooks")}
+      footer={tr(
+        "Events include identifiers and short titles. Changes apply to existing destinations at once.",
+      )}
     >
       <SettingsBody>
         <form
           onSubmit={save}
           className="space-y-3 text-[13px]"
-          aria-label="Webhook policy"
+          aria-label={tr("Webhook policy")}
         >
           <label className="flex items-center gap-2 font-medium">
             <Switch
@@ -85,7 +90,7 @@ export function OrganizationWebhookPolicy() {
               disabled={!policy}
               onCheckedChange={setAllowed}
             />
-            Allow webhook destinations
+            {tr("Allow webhook destinations")}
           </label>
           {allowed && (
             <>
@@ -95,19 +100,21 @@ export function OrganizationWebhookPolicy() {
                   disabled={!policy}
                   onCheckedChange={setRestricted}
                 />
-                Only to these hosts
+                {tr("Only to these hosts")}
               </label>
               {restricted && (
                 <label className="block font-medium">
-                  Hosts
+                  {tr("Hosts")}
                   <Input
                     value={hosts}
                     onChange={(e) => setHosts(e.target.value)}
-                    placeholder="e.g. hooks.example.com, *.agents.example.com"
+                    placeholder={tr(
+                      "e.g. hooks.example.com, *.agents.example.com",
+                    )}
                     className="mt-1.5 h-8 rounded-md font-mono text-xs"
                   />
                   <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                    Exact names, or *.example.com for subdomains
+                    {tr("Exact names, or *.example.com for subdomains")}
                   </span>
                 </label>
               )}
@@ -115,11 +122,11 @@ export function OrganizationWebhookPolicy() {
           )}
           <div className="flex items-center gap-3">
             <Button type="submit" size="sm" disabled={!policy || pending}>
-              {pending ? "Saving…" : "Save"}
+              {pending ? tr("Saving…") : tr("Save")}
             </Button>
             {saved && (
               <span role="status" className="text-xs text-success">
-                Saved.
+                {tr("Saved.")}
               </span>
             )}
           </div>

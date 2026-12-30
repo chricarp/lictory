@@ -39,6 +39,7 @@ import { ownName } from "@lictory/ui/named";
 import { popupContainer } from "@lictory/ui/popup";
 import { Check, Loader2, Search } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // Shared surface for searchable dropdowns and contextual panels.
 type PopoverContextValue = { close: () => void; labelId: string };
@@ -293,8 +294,8 @@ type ListProps<T extends string> = PickerProps<T> & {
 
 function SearchList<T extends string>({
   options,
-  placeholder = "Filter…",
-  emptyText = "No matches.",
+  placeholder = tr("Filter…"),
+  emptyText = tr("No matches."),
   title,
   loading = false,
   hasMore = false,
@@ -359,7 +360,7 @@ function SearchList<T extends string>({
         className={listClass}
       >
         <CommandEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
-          {loading ? "Searching…" : emptyText}
+          {loading ? tr("Searching…") : emptyText}
         </CommandEmpty>
         {grouped(options).map((group) =>
           group.name === undefined ? (
@@ -394,8 +395,8 @@ function SearchList<T extends string>({
 
 function PlainList<T extends string>({
   options,
-  placeholder = "Filter…",
-  emptyText = "No matches.",
+  placeholder = tr("Filter…"),
+  emptyText = tr("No matches."),
   multiple = false,
   title,
   loading = false,
@@ -431,7 +432,7 @@ function PlainList<T extends string>({
     <>
       {options.length === 0 && (
         <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-          {loading ? "Searching…" : emptyText}
+          {loading ? tr("Searching…") : emptyText}
         </p>
       )}
       <Listbox<string, boolean>

@@ -11,6 +11,7 @@ import { Button } from "@lictory/ui/button";
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { formValue } from "@lictory/core/lib/utils";
 import { identifyUser, track } from "@lictory/core/lib/analytics/client";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export function SignUpForm({
   callbackURL = "/",
@@ -45,7 +46,9 @@ export function SignUpForm({
         method: "email",
         status_code: result.error.status ?? 0,
       });
-      setError(result.error.message ?? "We could not create your account.");
+      setError(
+        errorText(result.error, tr("We could not create your account.")),
+      );
       setPending(false);
       return;
     }
@@ -62,17 +65,17 @@ export function SignUpForm({
       <FormField
         id="name"
         name="name"
-        label="Full name"
+        label={tr("Full name")}
         autoComplete="name"
         required
       />
       <FormField
         id="email"
         name="email"
-        label="Work email"
+        label={tr("Work email")}
         type="email"
         autoComplete="email"
-        placeholder="e.g. you@company.com"
+        placeholder={tr("e.g. you@company.com")}
         defaultValue={defaultEmail}
         required
       />
@@ -84,7 +87,7 @@ export function SignUpForm({
         className="mt-1 w-full"
         disabled={pending}
       >
-        {pending ? "Creating account…" : "Create account"}
+        {pending ? tr("Creating account…") : tr("Create account")}
       </Button>
     </ValidatedForm>
   );

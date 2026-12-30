@@ -9,10 +9,11 @@ import {
   frameGroundClass,
   frameMarkClass,
 } from "@lictory/platform/components/auth/auth-layout";
+import { tr, msg, type Message } from "@lictory/core/i18n/text";
 
 // The steps of setting up a new organization, counted from its first form
 // (the workspace and its project) to the last, wherever setup starts.
-export const setupLabels = ["Organization", "Uses", "People"];
+export const setupLabels = [msg("Organization"), msg("Uses"), msg("People")];
 
 // One easing for the whole flow: a quick start that settles softly.
 export const ease = [0.23, 1, 0.32, 1] as const;
@@ -26,7 +27,7 @@ export function OnboardingFrame({
 }: {
   children: ReactNode;
   stage?: number;
-  labels?: string[];
+  labels?: Message[];
   title?: string;
   // Account settings need a handle, so the handle step has none.
   accountLink?: boolean;
@@ -42,7 +43,7 @@ export function OnboardingFrame({
             href="/account"
             className="absolute top-5 right-6 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:right-8"
           >
-            Account
+            {tr("Account")}
           </Link>
         )}
         <span aria-hidden className={frameMarkClass}>
@@ -59,17 +60,17 @@ export function OnboardingFrame({
   );
 }
 
-function Progress({ labels, stage }: { labels: string[]; stage: number }) {
+function Progress({ labels, stage }: { labels: Message[]; stage: number }) {
   return (
     <div className="mb-8">
-      <ol aria-label="Setup progress" className="flex gap-1.5">
+      <ol aria-label={tr("Setup progress")} className="flex gap-1.5">
         {labels.map((label, i) => (
           <li
-            key={label}
+            key={tr(label)}
             aria-current={i === stage ? "step" : undefined}
             className="relative h-1 flex-1 overflow-hidden rounded-full bg-border"
           >
-            <span className="sr-only">{label}</span>
+            <span className="sr-only">{tr(label)}</span>
             <motion.span
               aria-hidden
               className="absolute inset-0 origin-left rounded-full bg-foreground"
@@ -81,9 +82,11 @@ function Progress({ labels, stage }: { labels: string[]; stage: number }) {
         ))}
       </ol>
       <p className="mt-3 text-xs text-muted-foreground tabular-nums">
-        <span className="font-medium text-foreground">{labels[stage]}</span>
+        <span className="font-medium text-foreground">
+          {labels[stage] && tr(labels[stage])}
+        </span>
         <span className="mx-1.5 text-muted-foreground/50">·</span>
-        {stage + 1} of {labels.length}
+        {tr("{step} of {count}", { step: stage + 1, count: labels.length })}
       </p>
     </div>
   );

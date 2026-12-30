@@ -27,6 +27,8 @@ import {
   SettingsBody,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Organization settings → Slack. Each organization installs
 // its own Slack app (an internal app of its workspace) created from the
@@ -52,18 +54,18 @@ type Reading = {
 };
 
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "The request failed. Try again.";
+  errorText(e, tr("The request failed. Try again."));
 
 function Status({ connection }: { connection: Connection }) {
   switch (connection.status) {
     case "connected":
-      return <Badge tone="good">Connected</Badge>;
+      return <Badge tone="good">{tr("Connected")}</Badge>;
     case "invalid":
-      return <Badge tone="danger">Needs attention</Badge>;
+      return <Badge tone="danger">{tr("Needs attention")}</Badge>;
     case "pending":
-      return <Badge tone="info">Not installed yet</Badge>;
+      return <Badge tone="info">{tr("Not installed yet")}</Badge>;
     default:
-      return <Badge>Not connected</Badge>;
+      return <Badge>{tr("Not connected")}</Badge>;
   }
 }
 
@@ -76,7 +78,7 @@ export function SlackConnection() {
   const outcome = search.get("slack");
   const [error, setError] = useState<string | undefined>(() =>
     outcome === "error"
-      ? (search.get("message") ?? "Slack was not connected.")
+      ? trServer(search.get("message") ?? "") || tr("Slack was not connected.")
       : undefined,
   );
   const [busy, setBusy] = useState<string>();
@@ -99,7 +101,7 @@ export function SlackConnection() {
   useEffect(() => {
     if (!outcome) return;
     if (outcome === "connected")
-      toast({ title: "Slack connected", type: "success", duration: 5000 });
+      toast({ title: tr("Slack connected"), type: "success", duration: 5000 });
     const params = new URLSearchParams(search);
     params.delete("slack");
     params.delete("message");
@@ -141,14 +143,14 @@ export function SlackConnection() {
     <SettingsSection
       id="slack"
       icon={<SlackMark />}
-      title="Slack"
-      description="Link Lictory channels to Slack channels."
+      title={tr("Slack")}
+      description={tr("Link Lictory channels to Slack channels.")}
       learnMore="slack"
     >
       <SettingsBody className="space-y-3 text-[13px]">
         {!connection ? (
           <p className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" /> Loading…
+            <Loader2 className="size-3.5 animate-spin" /> {tr("Loading…")}
           </p>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
@@ -171,10 +173,13 @@ export function SlackConnection() {
             )}
             {status === "connected" && (
               <span className="text-muted-foreground">
-                {connection.linkedChannels}{" "}
-                {connection.linkedChannels === 1
-                  ? "linked channel"
-                  : "linked channels"}
+                {tr(
+                  {
+                    one: "{count} linked channel",
+                    other: "{count} linked channels",
+                  },
+                  { count: connection.linkedChannels },
+                )}
               </span>
             )}
             {isAdmin && unconnected && !showSetup && (
@@ -183,7 +188,7 @@ export function SlackConnection() {
                 className="ml-auto"
                 onClick={() => setEditing(true)}
               >
-                Set up Slack
+                {tr("Set up Slack")}
               </Button>
             )}
             {isAdmin && !unconnected && !showSetup && (
@@ -195,7 +200,7 @@ export function SlackConnection() {
                       variant="ghost"
                       onClick={() => setConfirming(false)}
                     >
-                      Cancel
+                      {tr("Cancel")}
                     </Button>
                     <Button
                       size="sm"
@@ -210,7 +215,7 @@ export function SlackConnection() {
                         })
                       }
                     >
-                      Disconnect
+                      {tr("Disconnect")}
                     </Button>
                   </>
                 ) : (
@@ -225,8 +230,8 @@ export function SlackConnection() {
                         <Loader2 className="size-3.5 animate-spin" />
                       )}
                       {status === "connected"
-                        ? "Reinstall"
-                        : "Install in Slack"}
+                        ? tr("Reinstall")
+                        : tr("Install in Slack")}
                     </Button>
                     {/* On phones the less frequent actions share one
                         labelled menu, so none is cut off. */}
@@ -236,7 +241,7 @@ export function SlackConnection() {
                         variant="secondary"
                         onClick={() => setEditing(true)}
                       >
-                        Replace app
+                        {tr("Replace app")}
                       </Button>
                       {mayDisconnect && (
                         <Button
@@ -244,7 +249,7 @@ export function SlackConnection() {
                           variant="secondary"
                           onClick={() => setConfirming(true)}
                         >
-                          Disconnect…
+                          {tr("Disconnect…")}
                         </Button>
                       )}
                     </span>
@@ -254,7 +259,7 @@ export function SlackConnection() {
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label="More Slack actions"
+                            aria-label={tr("More Slack actions")}
                             className="sm:hidden"
                           >
                             <MoreHorizontal className="size-4" aria-hidden />
@@ -263,11 +268,11 @@ export function SlackConnection() {
                       />
                       <MenuContent align="end">
                         <MenuItem onSelect={() => setEditing(true)}>
-                          Replace app
+                          {tr("Replace app")}
                         </MenuItem>
                         {mayDisconnect && (
                           <MenuItem onSelect={() => setConfirming(true)}>
-                            Disconnect…
+                            {tr("Disconnect…")}
                           </MenuItem>
                         )}
                       </MenuContent>
@@ -280,12 +285,15 @@ export function SlackConnection() {
         )}
         {confirming && (
           <p className="text-xs text-muted-foreground">
-            Revokes Lictory&apos;s token and unlinks every channel. Messages
-            stay on both sides.
+            {tr(
+              "Revokes Lictory's token and unlinks every channel. Messages stay on both sides.",
+            )}
           </p>
         )}
         {connection?.lastError && (
-          <p className="text-xs text-destructive">{connection.lastError}</p>
+          <p className="text-xs text-destructive">
+            {trServer(connection.lastError)}
+          </p>
         )}
         {status === "connected" && isAdmin && connection && (
           <label className="flex items-start gap-3 rounded-lg bg-muted/40 px-3 py-2">
@@ -300,22 +308,25 @@ export function SlackConnection() {
                   }),
                 )
               }
-              aria-label="Let Lictory Intelligence read Slack messages"
+              aria-label={tr("Let Lictory Intelligence read Slack messages")}
             />
             <span>
               <span className="block font-medium">
-                Let Lictory Intelligence read Slack messages
+                {tr("Let Lictory Intelligence read Slack messages")}
               </span>
               <span className="text-xs text-muted-foreground">
-                Off: Slack messages never reach Litto or the AI provider.
+                {tr(
+                  "Off: Slack messages never reach Litto or the AI provider.",
+                )}
               </span>
             </span>
           </label>
         )}
         {status === "connected" && (
           <p className="text-xs text-muted-foreground">
-            Run /invite @Lictory in Slack, then link from the channel&apos;s
-            menu (⋯ → Link to Slack channel).
+            {tr(
+              "Run /invite @Lictory in Slack, then link from the channel's menu (⋯ → Link to Slack channel).",
+            )}
           </p>
         )}
         <InlineError>{error}</InlineError>
@@ -338,7 +349,7 @@ export function SlackConnection() {
       )}
       {!isAdmin && status !== "connected" && (
         <SettingsBody className="text-xs text-muted-foreground">
-          Organization administrators connect Slack.
+          {tr("Organization administrators connect Slack.")}
         </SettingsBody>
       )}
     </SettingsSection>
@@ -374,36 +385,45 @@ function AppSetup({
     <SettingsBody className="space-y-4 border-t bg-muted/40 text-[13px]">
       <ol className="list-decimal space-y-1 pl-5">
         <li>
-          Open{" "}
-          <a
-            href="https://api.slack.com/apps?new_app=1"
-            target="_blank"
-            rel="noreferrer"
-            className="underline underline-offset-2"
-          >
-            api.slack.com/apps
-          </a>
-          , choose <em>From a manifest</em>, pick your workspace and paste
-          Lictory&apos;s manifest.{" "}
+          {rich(
+            "Open <link>api.slack.com/apps</link>, choose <em>From a manifest</em>, pick your workspace and paste Lictory's manifest.",
+            {
+              link: (text) => (
+                <a
+                  href="https://api.slack.com/apps?new_app=1"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-2"
+                >
+                  {text}
+                </a>
+              ),
+              em: (text) => <em>{text}</em>,
+            },
+          )}{" "}
           <CopyButton
             text={manifest}
-            label="Copy the manifest"
+            label={tr("Copy the manifest")}
             className="ml-1 align-middle"
           />
         </li>
         <li>
-          Paste the App ID, Client ID, Client Secret and Signing Secret from its{" "}
-          <em>Basic Information</em> page below, and save.
+          {rich(
+            "Paste the App ID, Client ID, Client Secret and Signing Secret from its <em>Basic Information</em> page below, and save.",
+            { em: (text) => <em>{text}</em> },
+          )}
         </li>
         <li>
-          Install the app. If Slack says the events URL is not verified, open{" "}
-          <em>Event Subscriptions</em> and choose Retry.
+          {rich(
+            "Install the app. If Slack says the events URL is not verified, open <em>Event Subscriptions</em> and choose Retry.",
+            { em: (text) => <em>{text}</em> },
+          )}
         </li>
       </ol>
       {unreachable && (
         <div
           role="note"
-          aria-label="Slack cannot reach this server"
+          aria-label={tr("Slack cannot reach this server")}
           className="flex gap-2 rounded-lg border border-warning/25 bg-warning/5 p-3"
         >
           <TriangleAlert
@@ -411,10 +431,13 @@ function AppSetup({
             className="mt-0.5 size-4 shrink-0 text-warning"
           />
           <div className="flex flex-col gap-1 text-xs leading-5">
-            <p className="font-medium">Slack cannot reach {unreachable}</p>
+            <p className="font-medium">
+              {tr("Slack cannot reach {unreachable}", { unreachable })}
+            </p>
             <p className="text-muted-foreground">
-              Slack needs a public HTTPS address; the server&apos;s operator
-              sets one first. A laptop trial cannot sync with Slack.
+              {tr(
+                "Slack needs a public HTTPS address; the server's operator sets one first. A laptop trial cannot sync with Slack.",
+              )}
             </p>
           </div>
         </div>
@@ -427,11 +450,11 @@ function AppSetup({
             aria-hidden
             className="size-3.5 transition-transform group-open:rotate-90 motion-reduce:transition-none"
           />
-          Show the manifest
+          {tr("Show the manifest")}
         </summary>
         <CommandBlock
-          label="Slack app manifest"
-          copyLabel="Copy the manifest from the block"
+          label={tr("Slack app manifest")}
+          copyLabel={tr("Copy the manifest from the block")}
           maxHeight="md"
           className="mt-2"
         >
@@ -463,23 +486,23 @@ function AppSetup({
       >
         <CredentialField
           name="appId"
-          label="App ID"
+          label={tr("App ID")}
           value={appId}
           onChange={setAppId}
-          placeholder="e.g. A0123ABCDEF"
+          placeholder={tr("e.g. A0123ABCDEF")}
           problem={problems.appId}
         />
         <CredentialField
           name="clientId"
-          label="Client ID"
+          label={tr("Client ID")}
           value={clientId}
           onChange={setClientId}
-          placeholder="e.g. 1234567890.1234567890"
+          placeholder={tr("e.g. 1234567890.1234567890")}
           problem={problems.clientId}
         />
         <CredentialField
           name="clientSecret"
-          label="Client Secret"
+          label={tr("Client Secret")}
           secret
           value={clientSecret}
           onChange={setClientSecret}
@@ -487,7 +510,7 @@ function AppSetup({
         />
         <CredentialField
           name="signingSecret"
-          label="Signing Secret"
+          label={tr("Signing Secret")}
           secret
           value={signingSecret}
           onChange={setSigningSecret}
@@ -496,10 +519,10 @@ function AppSetup({
         <div className="flex gap-2 sm:col-span-2">
           <Button type="submit" disabled={busy !== undefined}>
             {busy === "save" && <Loader2 className="size-3.5 animate-spin" />}
-            Save app
+            {tr("Save app")}
           </Button>
           <Button type="button" variant="ghost" onClick={onCancel}>
-            Cancel
+            {tr("Cancel")}
           </Button>
         </div>
       </form>

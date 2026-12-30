@@ -17,6 +17,8 @@ import { buttonClass } from "@lictory/ui/button";
 import { dialogBackdropClass, dialogPanelClass } from "@lictory/ui/dialog";
 import { popupContainer } from "@lictory/ui/popup";
 import { useItem } from "@lictory/platform/components/items/item-context";
+import { errorText, tr } from "@lictory/core/i18n/text";
+import { revisionSummary } from "@lictory/platform/lib/revision-summary";
 
 export type Branch = EntityOf<"specBranch">;
 export type Commit = EntityOf<"specCommit">;
@@ -50,9 +52,7 @@ export function useAction() {
       await mutate(c);
       done?.();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "The change could not be saved.",
-      );
+      setError(errorText(e, tr("The change could not be saved.")));
     } finally {
       setPending(false);
     }
@@ -78,9 +78,9 @@ export const isMain = (b: Branch | undefined) => b?.name === "main";
 // and a merge applies it (the lictory-product skill). Agent
 // tools keep the Git names.
 export const lineName = (b: Branch | undefined) =>
-  !b ? "a deleted change" : isMain(b) ? "the specification" : b.name;
+  !b ? tr("a deleted change") : isMain(b) ? tr("the specification") : b.name;
 export const lineLabel = (b: Branch | undefined) =>
-  !b ? "Deleted change" : isMain(b) ? "Current specification" : b.name;
+  !b ? tr("Deleted change") : isMain(b) ? tr("Current specification") : b.name;
 // The pull request currently carrying a branch's work, if any.
 export const activePrFor = (prs: PullRequest[], branchId: string) =>
   prs
@@ -126,7 +126,7 @@ export function CommitHistory({
   if (!commits.length)
     return (
       <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-        No versions.
+        {tr("No versions.")}
       </p>
     );
   return (
@@ -141,10 +141,10 @@ export function CommitHistory({
               <GitMerge className="size-2 text-muted-foreground" />
             )}
           </span>
-          <p className="text-sm font-medium">{c.message}</p>
+          <p className="text-sm font-medium">{revisionSummary(c.message)}</p>
           <p className="text-xs text-muted-foreground">
             {memberName(c.authorId)} · {relativeTime(c.createdAt)}
-            {c.parentIds.length > 1 ? " · Brought in newer text" : ""}
+            {c.parentIds.length > 1 && ` · ${tr("Brought in newer text")}`}
           </p>
         </li>
       ))}
@@ -155,16 +155,17 @@ export function CommitHistory({
 // Asks before deleting. Confirming keeps the question open until the server
 // has answered; a refusal is reported by the screen behind it.
 export function DeletePrompt({
-  name,
+  title,
   detail,
-  verb = "Delete",
+  withdraw,
   onDelete,
   trigger,
 }: {
-  name: string;
+  // The question, without its question mark.
+  title: string;
   detail?: string;
-  // "Withdraw" for a review: the change itself stays.
-  verb?: "Delete" | "Withdraw";
+  // For a review: the change itself stays.
+  withdraw?: boolean;
   onDelete: () => Promise<void>;
   // The button that asks.
   trigger: ReactElement<Record<string, unknown>>;
@@ -177,25 +178,27 @@ export function DeletePrompt({
         className={cn(dialogPanelClass, "max-w-md gap-0 p-5")}
       >
         <AlertDialogTitle className="m-0 text-sm font-semibold">
-          {verb} {name}
+          {title}
           <span aria-hidden>?</span>
         </AlertDialogTitle>
         <AlertDialogDescription className="mt-1 mb-0 text-[13px] leading-5 text-muted-foreground">
-          {verb === "Withdraw"
-            ? "Reviewers are no longer asked and its open discussions are resolved."
-            : "Saved versions and activity stay in history."}
+          {withdraw
+            ? tr(
+                "Reviewers are no longer asked and its open discussions are resolved.",
+              )
+            : tr("Saved versions and activity stay in history.")}
           {detail && ` ${detail}`}
         </AlertDialogDescription>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
           <AlertDialogClose className={buttonClass({ variant: "ghost" })}>
-            Cancel
+            {tr("Cancel")}
           </AlertDialogClose>
           <AlertDialogClose
             value="confirm"
             action={onDelete}
             className={buttonClass({ variant: "danger" })}
           >
-            {verb}
+            {withdraw ? tr("Withdraw") : tr("Delete")}
           </AlertDialogClose>
         </div>
       </AlertDialogContent>

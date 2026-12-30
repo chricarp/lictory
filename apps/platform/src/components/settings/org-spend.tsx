@@ -23,39 +23,61 @@ import {
   SettingsDialog,
   useSettingsQuery,
 } from "./factory-fields";
+import {
+  intlLocale,
+  msg,
+  tr,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
 
-const purposes: Record<string, string> = {
-  machine: "Agents on machines",
-  hosted: "Agents in Lictory",
-  litto: "Litto",
-  analysis: "Reviews and proposals",
-  summary: "Summaries",
-  legacy: "Earlier session reports",
+type Group =
+  "purpose" | "task" | "person" | "agent" | "model" | "project" | "day";
+const groups: Record<Group, Message> = {
+  purpose: msg("Purpose"),
+  task: msg("Task"),
+  person: msg("Person"),
+  agent: msg("Agent"),
+  model: msg("Model"),
+  project: msg("Project"),
+  day: msg("Day"),
 };
-const usd = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "USD",
-});
-const dollars = (n: number) => (n > 0 && n < 0.01 ? "< $0.01" : usd.format(n));
-const tokens = (r: SpendSums) =>
-  (r.inputTokens + r.outputTokens).toLocaleString("en");
+const purposes: Record<string, Message> = {
+  machine: msg("Agents on machines"),
+  hosted: msg("Agents in Lictory"),
+  litto: msg("Litto"),
+  analysis: msg("Reviews and proposals"),
+  summary: msg("Summaries"),
+  legacy: msg("Earlier session reports"),
+};
+let usdFormat: Intl.NumberFormat | undefined;
+const usd = (n: number) =>
+  (usdFormat ??= new Intl.NumberFormat(intlLocale(), {
+    style: "currency",
+    currency: "USD",
+    currencyDisplay: "narrowSymbol",
+  })).format(n);
+const dollars = (n: number) => (n > 0 && n < 0.01 ? "< " + usd(0.01) : usd(n));
+const amount = (n: number) => n.toLocaleString(intlLocale());
+const tokens = (r: SpendSums) => amount(r.inputTokens + r.outputTokens);
 const cost = (r: SpendSums) =>
-  r.costUsd === null ? "Price unknown" : dollars(r.costUsd);
+  r.costUsd === null ? tr("Price unknown") : dollars(r.costUsd);
 const dayName = (key: string) =>
-  new Intl.DateTimeFormat("en", {
+  new Intl.DateTimeFormat(intlLocale(), {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
   }).format(new Date(key));
 const unpriced = (n: number) =>
-  n.toLocaleString("en") + " unpriced " + (n === 1 ? "call" : "calls");
+  tr(
+    { one: "{calls} unpriced call", other: "{calls} unpriced calls" },
+    { count: n, calls: amount(n) },
+  );
 
 export function OrganizationSpend() {
   const { isAdmin, organization } = useWorkspace();
   const { factory } = organization.parts;
-  const [group, setGroup] = useState<
-    "purpose" | "task" | "person" | "agent" | "model" | "project" | "day"
-  >("purpose");
+  const [group, setGroup] = useState<Group>("purpose");
   const to = new Date().toISOString().slice(0, 10);
   const range = { from: to.slice(0, 8) + "01", to };
   const daily = useSettingsQuery<Spend>("getSpend", { ...range, group: "day" });
@@ -77,19 +99,19 @@ export function OrganizationSpend() {
     <>
       <SettingsSection
         id="spend"
-        title="Spend this month"
+        title={tr("Spend this month")}
         icon={<ChartColumn />}
         description={
           isAdmin
-            ? "All model use · UTC"
+            ? tr("All model use · UTC")
             : factory
-              ? "Your requests and your agents · UTC"
-              : "Your requests · UTC"
+              ? tr("Your requests and your agents · UTC")
+              : tr("Your requests · UTC")
         }
         action={
           <Button variant="ghost" size="sm" onClick={reload}>
             <RefreshCw aria-hidden className="size-3" />
-            Refresh
+            {tr("Refresh")}
           </Button>
         }
       >
@@ -97,8 +119,9 @@ export function OrganizationSpend() {
           <QueryState query={daily} />
         ) : !totals.calls ? (
           <SettingsBody className="text-[13px] text-muted-foreground">
-            No usage yet this month. Spend appears after the first model
-            request.
+            {tr(
+              "No usage yet this month. Spend appears after the first model request.",
+            )}
           </SettingsBody>
         ) : (
           <>
@@ -108,20 +131,41 @@ export function OrganizationSpend() {
                   {cost(totals)}
                 </span>
                 <span className="text-[13px] text-muted-foreground">
-                  {tokens(totals)} tokens · {totals.calls.toLocaleString("en")}{" "}
-                  {totals.calls === 1 ? "call" : "calls"}
+                  {tr(
+                    {
+                      one: "{tokens} tokens · {calls} call",
+                      other: "{tokens} tokens · {calls} calls",
+                    },
+                    {
+                      tokens: tokens(totals),
+                      calls: amount(totals.calls),
+                      count: totals.calls,
+                    },
+                  )}
                 </span>
               </div>
               {!!totals.unpriced && (
                 <p className="text-xs text-warning">
-                  {unpriced(totals.unpriced)}. Only known prices count toward
-                  spend.
+                  {tr(
+                    {
+                      one: "{calls} unpriced call. Only known prices count toward spend.",
+                      other:
+                        "{calls} unpriced calls. Only known prices count toward spend.",
+                    },
+                    { count: totals.unpriced, calls: amount(totals.unpriced) },
+                  )}
                 </p>
               )}
               {!!totals.estimated && (
                 <p className="text-xs text-muted-foreground">
-                  Includes estimates for {totals.estimated} interrupted{" "}
-                  {totals.estimated === 1 ? "call" : "calls"}.
+                  {tr(
+                    {
+                      one: "Includes estimates for {count} interrupted call.",
+                      other:
+                        "Includes estimates for {count} interrupted calls.",
+                    },
+                    { count: totals.estimated },
+                  )}
                 </p>
               )}
               <DailyChart key={to} spend={daily.data} />
@@ -129,32 +173,47 @@ export function OrganizationSpend() {
             <SettingsBody className="border-t">
               <Segmented
                 className="grid grid-cols-3 sm:inline-flex sm:flex-wrap"
-                aria-label="Group spend by"
+                aria-label={tr("Group spend by")}
                 value={group}
                 onValueChange={setGroup}
               >
-                <SegmentedItem value="purpose">Purpose</SegmentedItem>
-                <SegmentedItem value="task">Task</SegmentedItem>
-                <SegmentedItem value="person">Person</SegmentedItem>
-                {factory && <SegmentedItem value="agent">Agent</SegmentedItem>}
-                <SegmentedItem value="model">Model</SegmentedItem>
-                <SegmentedItem value="project">Project</SegmentedItem>
-                <SegmentedItem value="day">Day</SegmentedItem>
+                <SegmentedItem value="purpose">
+                  {tr(groups.purpose)}
+                </SegmentedItem>
+                <SegmentedItem value="task">{tr(groups.task)}</SegmentedItem>
+                <SegmentedItem value="person">
+                  {tr(groups.person)}
+                </SegmentedItem>
+                {factory && (
+                  <SegmentedItem value="agent">
+                    {tr(groups.agent)}
+                  </SegmentedItem>
+                )}
+                <SegmentedItem value="model">{tr(groups.model)}</SegmentedItem>
+                <SegmentedItem value="project">
+                  {tr(groups.project)}
+                </SegmentedItem>
+                <SegmentedItem value="day">{tr(groups.day)}</SegmentedItem>
               </Segmented>
               {group === "purpose" &&
                 table.data?.rows.some((r) => r.key === "legacy") && (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Earlier reports count once per run on the day the session
-                    started. Individual call dates are unknown.
+                    {tr(
+                      "Earlier reports count once per run on the day the session started. Individual call dates are unknown.",
+                    )}
                   </p>
                 )}
               {table.data ? (
                 <table className="mt-3 w-full table-fixed text-left text-xs tabular-nums">
                   <thead className="text-muted-foreground">
                     <tr>
-                      <th className="py-2 font-medium capitalize">{group}</th>
-                      <th className="w-1/4 text-right font-medium">Tokens</th>
-                      <th className="w-1/3 text-right font-medium">Spend</th>
+                      <th className="py-2 font-medium">{tr(groups[group])}</th>
+                      <th className="w-1/4 text-right font-medium">
+                        {tr("Tokens")}
+                      </th>
+                      <th className="w-1/3 text-right font-medium">
+                        {tr("Spend")}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="wrap-anywhere">
@@ -162,25 +221,27 @@ export function OrganizationSpend() {
                       <tr key={r.key ?? "none"} className="border-t">
                         <td className="py-2 pr-2">
                           {group === "purpose"
-                            ? (purposes[r.key ?? ""] ?? "Purpose unknown")
+                            ? tr(
+                                purposes[r.key ?? ""] ?? msg("Purpose unknown"),
+                              )
                             : group === "day" && r.key
                               ? dayName(r.key)
                               : group === "task"
                                 ? r.key
-                                  ? sessionTitle(r.label ?? "Removed task")
-                                  : "Not part of a task"
+                                  ? sessionTitle(r.label ?? tr("Removed task"))
+                                  : tr("Not part of a task")
                                 : (r.label ??
                                   (group === "project"
-                                    ? "No project"
+                                    ? tr("No project")
                                     : group === "model"
-                                      ? "Model not reported"
+                                      ? tr("Model not reported")
                                       : group === "person"
                                         ? r.key
-                                          ? "Former member"
-                                          : "No person recorded"
+                                          ? tr("Former member")
+                                          : tr("No person recorded")
                                         : r.key
-                                          ? "Former agent"
-                                          : "No agent recorded"))}
+                                          ? tr("Former agent")
+                                          : tr("No agent recorded")))}
                         </td>
                         <td className="text-right">{tokens(r)}</td>
                         <td className="py-2 pl-2 text-right">
@@ -200,7 +261,7 @@ export function OrganizationSpend() {
               )}
               {group === "task" && (table.data?.rows.length ?? 0) >= 200 && (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  The 200 tasks that cost most.
+                  {tr("The 200 tasks that cost most.")}
                 </p>
               )}
             </SettingsBody>
@@ -209,21 +270,23 @@ export function OrganizationSpend() {
       </SettingsSection>
       <SettingsSection
         id="budgets"
-        title="Budgets"
+        title={tr("Budgets")}
         icon={<Gauge />}
         description={
           isAdmin
-            ? "Limits apply to all model use. At a limit, requests pause until it resets or you raise it. People can keep working."
+            ? tr(
+                "Limits apply to all model use. At a limit, requests pause until it resets or you raise it. People can keep working.",
+              )
             : factory
-              ? "Budgets for your agents. Administrators set the limits."
-              : "Administrators set the limits."
+              ? tr("Budgets for your agents. Administrators set the limits.")
+              : tr("Administrators set the limits.")
         }
         action={
           isAdmin &&
           budgets.data && (
             <Button onClick={() => setEditing("add")}>
               <Plus aria-hidden className="size-3.5" />
-              Set budget
+              {tr("Set budget")}
             </Button>
           )
         }
@@ -233,10 +296,10 @@ export function OrganizationSpend() {
             isEmpty={!budgets.data.budgets.length}
             empty={
               isAdmin
-                ? "No spending limits set."
+                ? tr("No spending limits set.")
                 : factory
-                  ? "No budgets set for your agents."
-                  : "No budgets set."
+                  ? tr("No budgets set for your agents.")
+                  : tr("No budgets set.")
             }
           >
             {budgets.data.budgets.map((b) => (
@@ -283,7 +346,7 @@ function DailyChart({ spend }: { spend: Spend }) {
       <div
         className="flex h-24 items-end gap-px border-b sm:gap-1"
         role="group"
-        aria-label="Daily spend"
+        aria-label={tr("Daily spend")}
       >
         {Array.from({ length: days }, (_, index) => {
           const key =
@@ -321,7 +384,7 @@ function DailyChart({ spend }: { spend: Spend }) {
       <div className="mt-2 flex items-baseline justify-between gap-2 text-xs text-muted-foreground tabular-nums">
         <span>1</span>
         <span className="text-center">
-          {dayName(selected)} · {row ? summary(row) : "No usage"}
+          {dayName(selected)} · {row ? summary(row) : tr("No usage")}
         </span>
         <span>{days}</span>
       </div>
@@ -331,10 +394,10 @@ function DailyChart({ spend }: { spend: Spend }) {
 
 const scopeOf = (b: BudgetView) =>
   b.agent
-    ? "Agent · " + b.agent.name
+    ? tr("Agent") + " · " + b.agent.name
     : b.project
-      ? "Project · " + b.project.name
-      : "Organization";
+      ? tr("Project") + " · " + b.project.name
+      : tr("Organization");
 function Budget({
   budget: b,
   edit,
@@ -346,7 +409,7 @@ function Budget({
 }) {
   const { organization, isAdmin } = useWorkspace();
   const [removing, setRemoving] = useState(false);
-  const period = b.period === "day" ? "Daily" : "Monthly";
+  const period = b.period === "day" ? tr("Daily") : tr("Monthly");
   return (
     <SettingsBody className="space-y-2 text-[13px] wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -354,20 +417,20 @@ function Budget({
           <div className="flex flex-wrap items-center gap-2 font-medium">
             {scopeOf(b)}
             {b.reached && (
-              <StatusChip tone="attention">Limit reached</StatusChip>
+              <StatusChip tone="attention">{tr("Limit reached")}</StatusChip>
             )}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
-            {period} · Resets {absoluteTime(b.resetsAt)}
+            {period} · {tr("Resets {time}", { time: absoluteTime(b.resetsAt) })}
           </p>
         </div>
         {isAdmin && (
           <div>
             <Button variant="secondary" size="sm" onClick={edit}>
-              Change
+              {tr("Change")}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setRemoving(true)}>
-              Remove
+              {tr("Remove")}
             </Button>
           </div>
         )}
@@ -375,26 +438,34 @@ function Budget({
       <div className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
         {b.limitUsd !== null && (
           <span>
-            {dollars(b.spentUsd)} of {dollars(b.limitUsd)}
+            {tr("{spentUsd} of {limitUsd}", {
+              spentUsd: dollars(b.spentUsd),
+              limitUsd: dollars(b.limitUsd),
+            })}
           </span>
         )}
         {b.limitTokens !== null && (
           <span>
-            {b.spentTokens.toLocaleString("en")} of{" "}
-            {b.limitTokens.toLocaleString("en")} tokens
+            {tr("{spentTokens} of {limitTokens} tokens", {
+              spentTokens: amount(b.spentTokens),
+              limitTokens: amount(b.limitTokens),
+            })}
           </span>
         )}
       </div>
       {b.unpricedAgents.map((a) => (
         <p key={a.id} className="text-xs text-warning">
-          {a.name} waits. {a.reason}
+          {tr("{name} waits. {reason}", {
+            name: a.name,
+            reason: trServer(a.reason),
+          })}
         </p>
       ))}
       {removing && isAdmin && (
         <SettingsDialog
           danger
-          title="Remove budget?"
-          action="Remove"
+          title={tr("Remove budget?")}
+          action={tr("Remove")}
           onClose={() => setRemoving(false)}
           save={async () => {
             await callCapability("removeBudget", {
@@ -405,8 +476,15 @@ function Budget({
             reload();
           }}
         >
-          {scopeOf(b)} will lose this {period.toLowerCase()} limit. Tasks
-          waiting on it can continue. Other limits still apply.
+          {b.period === "day"
+            ? tr(
+                "{scope} will lose this daily limit. Tasks waiting on it can continue. Other limits still apply.",
+                { scope: scopeOf(b) },
+              )
+            : tr(
+                "{scope} will lose this monthly limit. Tasks waiting on it can continue. Other limits still apply.",
+                { scope: scopeOf(b) },
+              )}
         </SettingsDialog>
       )}
     </SettingsBody>
@@ -434,7 +512,7 @@ function BudgetForm({
     budget?.period ?? "month",
   );
   const [money, setMoney] = useState(String(budget?.limitUsd ?? ""));
-  const [amount, setAmount] = useState(String(budget?.limitTokens ?? ""));
+  const [limit, setLimit] = useState(String(budget?.limitTokens ?? ""));
   const agentId = scope === "agent" ? id : null;
   const projectId = scope === "project" ? id : null;
   const duplicate =
@@ -447,10 +525,10 @@ function BudgetForm({
     );
   return (
     <SettingsDialog
-      title={budget ? "Change budget" : "Set budget"}
-      action={budget ? "Save changes" : "Set budget"}
+      title={budget ? tr("Change budget") : tr("Set budget")}
+      action={budget ? tr("Save changes") : tr("Set budget")}
       onClose={close}
-      disabled={duplicate || (!amount && !money) || (scope !== "org" && !id)}
+      disabled={duplicate || (!limit && !money) || (scope !== "org" && !id)}
       save={async () => {
         await callCapability("setBudget", {
           organizationId: organization.id,
@@ -458,50 +536,52 @@ function BudgetForm({
           agentId,
           period,
           limitUsd: money ? Number(money) : null,
-          limitTokens: amount ? Number(amount) : null,
+          limitTokens: limit ? Number(limit) : null,
         });
         saved();
       }}
     >
       {budget ? (
         <p>
-          {scopeOf(budget)} · {period === "day" ? "Daily" : "Monthly"}
+          {scopeOf(budget)} · {period === "day" ? tr("Daily") : tr("Monthly")}
         </p>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3">
             <Choice
-              label="Limit for"
+              label={tr("Limit for")}
               value={scope}
               onChange={(v) => {
                 setScope(v);
                 setId("");
               }}
               options={[
-                { value: "org", label: "Organization" },
-                { value: "project", label: "Project" },
+                { value: "org", label: tr("Organization") },
+                { value: "project", label: tr("Project") },
                 ...(organization.parts.factory
-                  ? [{ value: "agent", label: "Agent" }]
+                  ? [{ value: "agent", label: tr("Agent") }]
                   : []),
               ]}
             />
             <Choice
-              label="Resets"
+              label={tr("Resets")}
               value={period}
               onChange={setPeriod}
               options={[
-                { value: "day", label: "Daily" },
-                { value: "month", label: "Monthly" },
+                { value: "day", label: tr("Daily") },
+                { value: "month", label: tr("Monthly") },
               ]}
             />
           </div>
           {scope !== "org" && (
             <Choice
-              label={scope === "agent" ? "Agent" : "Project"}
+              label={scope === "agent" ? tr("Agent") : tr("Project")}
               value={id}
               onChange={setId}
               placeholder={
-                "Choose " + (scope === "agent" ? "an agent" : "a project")
+                scope === "agent"
+                  ? tr("Choose an agent")
+                  : tr("Choose a project")
               }
               options={(scope === "agent"
                 ? agents.filter(
@@ -517,35 +597,35 @@ function BudgetForm({
       )}
       {duplicate && (
         <p role="alert" className="text-warning">
-          A budget already covers this period. Change it in the list.
+          {tr("A budget already covers this period. Change it in the list.")}
         </p>
       )}
       <div className="grid grid-cols-2 gap-3">
         <Field
-          label="US dollars"
+          label={tr("US dollars")}
           type="number"
           step="0.000001"
           min="0.000001"
           max="1000000000"
-          placeholder="e.g. 50"
+          placeholder={tr("e.g. 50")}
           value={money}
           onChange={(e) => setMoney(e.target.value)}
         />
         <Field
-          label="Tokens"
+          label={tr("Tokens")}
           type="number"
           min={1}
           max={1e15}
           step={1}
-          placeholder="e.g. 100000"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          placeholder={tr("e.g. 100000")}
+          value={limit}
+          onChange={(e) => setLimit(e.target.value)}
         />
       </div>
       <p className="text-muted-foreground">
-        Set either limit or both. When one is reached, tasks wait until the
-        limit resets or an administrator raises it. A dollar limit also holds
-        tasks whose model price is unknown.
+        {tr(
+          "Set either limit or both. When one is reached, tasks wait until the limit resets or an administrator raises it. A dollar limit also holds tasks whose model price is unknown.",
+        )}
       </p>
     </SettingsDialog>
   );

@@ -29,6 +29,7 @@ import {
 import { Place } from "@lictory/platform/components/workspace/place";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // A task in one step (the `startTask` capability): what should be done, by
 // which agent, in which repository. The same field on Home and in the New
@@ -175,7 +176,7 @@ export function TaskComposer({
       if (takesFiles) files.clear();
       setStarted(task);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e, tr("The request failed. Try again.")));
       setPending(false);
     }
   };
@@ -218,7 +219,7 @@ export function TaskComposer({
                 <Kbd>↵</Kbd>
               </span>
               <Button type="submit" disabled={!canStart}>
-                {pending ? "Starting…" : "Start"}
+                {pending ? tr("Starting…") : tr("Start")}
               </Button>
             </>
           }
@@ -236,7 +237,7 @@ export function TaskComposer({
             <>
               {agent && (
                 <Chip
-                  label="Agent"
+                  label={tr("Agent")}
                   value={agent.id}
                   onChange={(agentId) => setPicked({ ...picked, agentId })}
                   options={choices.agents.map((a) => ({
@@ -249,7 +250,7 @@ export function TaskComposer({
               {setup.row}
               {repository && (
                 <Chip
-                  label="Repository"
+                  label={tr("Repository")}
                   value={repository.id}
                   onChange={(repositoryId) =>
                     setPicked({ ...picked, repositoryId, projectId: null })
@@ -263,7 +264,7 @@ export function TaskComposer({
               )}
               {project && choices.projects.length > 1 && (
                 <Chip
-                  label="Project"
+                  label={tr("Project")}
                   value={project.id}
                   onChange={(projectId) => setPicked({ ...picked, projectId })}
                   options={choices.projects.map((p) => ({
@@ -294,8 +295,10 @@ export function TaskComposer({
         ) : (
           waits && (
             <p className="mt-2 px-1 text-xs text-muted-foreground">
-              No machine that runs {agent!.name} is online. It starts when one
-              is.
+              {tr(
+                "No machine that runs {agent} is online. It starts when one is.",
+                { agent: agent!.name },
+              )}
             </p>
           )
         ))
@@ -320,24 +323,24 @@ function MissingLine({
     { text: string; action: string; href: string; admin?: boolean }
   > = {
     machine: {
-      text: "Agents work on a machine of yours.",
-      action: "Connect a machine",
+      text: tr("Agents work on a machine of yours."),
+      action: tr("Connect a machine"),
       href: factoryPaths.addMachine(org),
     },
     repository: {
-      text: "Agents need a repository to work in.",
-      action: "Connect a repository",
+      text: tr("Agents need a repository to work in."),
+      action: tr("Connect a repository"),
       href: paths.settings(org, "code"),
       admin: true,
     },
     agent: {
-      text: "No agent works here yet.",
-      action: "Add an agent",
+      text: tr("No agent works here yet."),
+      action: tr("Add an agent"),
       href: factoryPaths.newAgent(org),
     },
     project: {
-      text: "A task belongs to a project.",
-      action: "Create a project",
+      text: tr("A task belongs to a project."),
+      action: tr("Create a project"),
       href: paths.settings(org, "projects"),
       admin: true,
     },
@@ -350,7 +353,7 @@ function MissingLine({
     >
       {step.text}
       {step.admin && !isAdmin ? (
-        " Ask an administrator to connect one."
+        <> {tr("Ask an administrator to connect one.")}</>
       ) : (
         <Button
           size="sm"

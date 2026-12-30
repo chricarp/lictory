@@ -35,6 +35,7 @@ import { getChat, updateChat } from "@lictory/core/intelligence/chat/store";
 import { aiProvider } from "@lictory/core/ai/provider-settings";
 import { generateTitle } from "@lictory/core/intelligence/chat/assistant";
 import type { ChatMessage } from "@lictory/core/intelligence/chat/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 const MAX_STEPS = 24;
 // One attempt may span several model steps and tools; a slow (for example
@@ -110,16 +111,22 @@ export async function processChatRuns(
           }),
         );
         const message = deadline.aborted
-          ? "Litto took too long to finish this step. Your completed steps are saved; retry to continue."
+          ? tr(
+              "Litto took too long to finish this step. Your completed steps are saved; retry to continue.",
+            )
           : error instanceof UnsafeToolRecovery
             ? error.message
             : isProviderError(error)
               ? // Say what failed (credentials, model, rate limit, network)
                 // instead of a generic failure.
-                `${describeProviderError(error, "Retry")} Your completed steps are saved.`
+                tr("{problem} Your completed steps are saved.", {
+                  problem: describeProviderError(error, tr("Try again")),
+                })
               : problem.category !== "server"
                 ? problem.message
-                : "Litto could not finish this turn. Your completed steps are saved; retry to continue.";
+                : tr(
+                    "Litto could not finish this turn. Your completed steps are saved; retry to continue.",
+                  );
         await checkpointChatRun(db, run, checkpoint, {
           status: "failed",
           error: message,
@@ -170,7 +177,9 @@ export async function processChatRuns(
       if (steps >= MAX_STEPS)
         throw new CapabilityError(
           "validation",
-          "Litto reached the step limit for this turn. Review the saved progress and start a new message.",
+          tr(
+            "Litto reached the step limit for this turn. Review the saved progress and start a new message.",
+          ),
         );
       const modelRoster = await directory(db, run.userId, run.organizationId);
       const found = await getChat(db, run, run.chatId);
@@ -281,7 +290,10 @@ async function executeTool(
     if (existing) {
       if (!existing.completed && !existing.replayable)
         throw new UnsafeToolRecovery(
-          `Litto was interrupted while executing ${name}. Its outcome is uncertain. Inspect the affected work before requesting another action; Litto will not repeat it automatically.`,
+          tr(
+            "Litto was interrupted while executing {tool}. Its outcome is uncertain. Inspect the affected work before requesting another action; Litto will not repeat it automatically.",
+            { tool: name },
+          ),
         );
       return existing;
     }

@@ -3,6 +3,7 @@ import * as s from "@lictory/core/db/schema";
 import { DomainError } from "@lictory/core/domain/errors";
 import { assertTwoFactorSatisfied } from "@lictory/core/domain/two-factor-policy";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Whether a member may open an organization's data right now. Two things
 // hold a member who otherwise belongs:
@@ -35,13 +36,21 @@ export function deletionScheduledError(
   deleteAfter: Date,
   owner: boolean,
 ) {
+  const values = {
+    organization: organizationName,
+    date: deletionDay(deleteAfter),
+  };
   return new DomainError(
     "forbidden",
-    `${organizationName} is scheduled for deletion on ${deletionDay(deleteAfter)} and is locked until then. ${
-      owner
-        ? "Cancel the deletion to open it again."
-        : "If this is a mistake, ask an owner to cancel the deletion."
-    }`,
+    owner
+      ? tr(
+          "{organization} is scheduled for deletion on {date} and is locked until then. Cancel the deletion to open it again.",
+          values,
+        )
+      : tr(
+          "{organization} is scheduled for deletion on {date} and is locked until then. If this is a mistake, ask an owner to cancel the deletion.",
+          values,
+        ),
     undefined,
     DELETION_SCHEDULED,
   );

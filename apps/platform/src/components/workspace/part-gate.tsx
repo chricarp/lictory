@@ -10,6 +10,7 @@ import {
   useParts,
   useWorkspace,
 } from "@lictory/platform/components/workspace/provider";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 // A page of one part of Lictory (docs/internals/parts.md). Nothing links to
 // it while that part is off, so only an old address arrives here.
@@ -24,7 +25,7 @@ export function PartGate({
     children
   ) : (
     <div className="flex h-full flex-col">
-      <PageHeader title={partNames[part]} />
+      <PageHeader title={tr(partNames[part])} />
       <div className="min-h-0 flex-1 overflow-y-auto">
         <PartOff part={part} />
       </div>
@@ -51,30 +52,37 @@ export function PartOff({ part }: { part: Part }) {
       if (needsModel && part === "work")
         router.push(paths.settings(organization.slug, "models"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e, tr("The change was not saved.")));
     }
   };
   return (
     <MissingState
       illustration="planning"
       headingLevel={2}
-      title={`${partNames[part]} is off`}
+      title={tr("{part} is off", { part: tr(partNames[part]) })}
       action={
         isAdmin ? (
-          <Button onClick={turnOn}>Turn on {partNames[part]}</Button>
+          <Button onClick={turnOn}>
+            {tr("Turn on {part}", { part: tr(partNames[part]) })}
+          </Button>
         ) : (
           <Button
             variant="secondary"
             render={<Link href={paths.org(organization.slug)} />}
           >
-            Go to Home
+            {tr("Go to Home")}
           </Button>
         )
       }
     >
       {isAdmin
-        ? `${organization.name} does not use it. Everything in it is kept.`
-        : `${organization.name} does not use it. An administrator can turn it on.`}
+        ? tr("{organization} does not use it. Everything in it is kept.", {
+            organization: organization.name,
+          })
+        : tr(
+            "{organization} does not use it. An administrator can turn it on.",
+            { organization: organization.name },
+          )}
       {error && (
         <span role="alert" className="mt-2 block text-destructive">
           {error}

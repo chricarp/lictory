@@ -18,6 +18,7 @@ import {
   capabilities,
   listCapabilities,
 } from "@lictory/core/capabilities/registry";
+import { sourceText } from "@lictory/core/i18n/text";
 import { inputSchemaOf } from "@lictory/core/mcp/server";
 import { exampleArguments } from "@lictory/core/mcp/examples";
 import { spaceCapabilities } from "@lictory/core/capabilities/spaces";
@@ -576,7 +577,8 @@ function eventsPage() {
     "| Type | When |",
     "| --- | --- |",
     ...agentEventTypeList.map(
-      (type) => `| \`${type}\` | ${cell(agentEventTypes[type].description)} |`,
+      (type) =>
+        `| \`${type}\` | ${cell(sourceText(agentEventTypes[type].description))} |`,
     ),
     "",
     "Choose **Test** to send `lictory.test` to a webhook.",

@@ -31,6 +31,7 @@ import type {
   CreatedItem,
   CreateFromPageRequest,
 } from "@lictory/platform/components/spaces/work/create-from-page";
+import { tr } from "@lictory/core/i18n/text";
 
 const CreateFromPageDialog = lazy(() =>
   import("@lictory/platform/components/spaces/work/create-from-page").then(
@@ -134,12 +135,14 @@ export function PageWorkProvider({
         toast({
           title:
             placed === "placed"
-              ? `Mentioned ${keys} on the page`
-              : `Added ${keys} at the end of the page`,
+              ? tr("Mentioned {keys} on the page", { keys })
+              : tr("Added {keys} at the end of the page", { keys }),
           description:
             placed === "placed"
               ? undefined
-              : "The original text is no longer in the draft. Move the mention where it belongs.",
+              : tr(
+                  "The original text is no longer in the draft. Move the mention where it belongs.",
+                ),
           duration: 8000,
         });
         setPending(null);
@@ -147,9 +150,10 @@ export function PageWorkProvider({
       }
       if (Date.now() - started > WAIT_FOR_EDITOR_MS) {
         toast({
-          title: "The page was not changed",
-          description:
+          title: tr("The page was not changed"),
+          description: tr(
             "The editor did not open in time. Mention the new work with # in the editor.",
+          ),
           type: "error",
           duration: 8000,
         });

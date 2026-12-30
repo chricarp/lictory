@@ -26,23 +26,26 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { colorNames } from "./project-shared";
+import { errorText, msg, tr, type Message } from "@lictory/core/i18n/text";
 
-const icons: WorkItemType["icon"][] = [
-  "epic",
-  "story",
-  "task",
-  "bug",
-  "subtask",
-  "spike",
-  "chore",
-];
+const icons: Record<WorkItemType["icon"], Message> = {
+  epic: msg("epic"),
+  story: msg("story"),
+  task: msg("task"),
+  bug: msg("bug"),
+  subtask: msg("subtask"),
+  spike: msg("spike"),
+  chore: msg("chore"),
+};
+const iconIds = Object.keys(icons) as WorkItemType["icon"][];
 // Indexed by level (`typeLevels`): a parent sits strictly above its children.
 const levelLabel = [
-  "Subtask level",
-  "Task level",
-  "Story level",
-  "Epic level",
-  "Initiative level",
+  msg("Subtask level"),
+  msg("Task level"),
+  msg("Story level"),
+  msg("Epic level"),
+  msg("Initiative level"),
 ];
 
 // The organization's type registry. Each project chooses which of these
@@ -65,7 +68,7 @@ export function OrganizationTypes() {
     try {
       await mutate(command);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The change was not saved.");
+      setError(errorText(e, tr("The change was not saved.")));
     }
   };
   const types = [...delivery.types.values()].sort(
@@ -83,8 +86,8 @@ export function OrganizationTypes() {
       <SettingsSection
         id="types"
         icon={<Shapes />}
-        title="Work item types"
-        description="Types with a specification are refined and reviewed."
+        title={tr("Work item types")}
+        description={tr("Types with a specification are refined and reviewed.")}
         action={
           isAdmin && !creating ? (
             <Button
@@ -92,12 +95,12 @@ export function OrganizationTypes() {
               variant="secondary"
               onClick={() => setCreating(true)}
             >
-              <Plus className="size-3.5" /> Add type
+              <Plus className="size-3.5" /> {tr("Add type")}
             </Button>
           ) : undefined
         }
       >
-        <SettingsList isEmpty={types.length === 0} empty="No types">
+        <SettingsList isEmpty={types.length === 0} empty={tr("No types")}>
           {types.map((t) => {
             const projects = usedBy(t.id);
             return (
@@ -116,11 +119,14 @@ export function OrganizationTypes() {
                 </span>
                 <span className="text-xs text-muted-foreground tabular-nums">
                   {projects === 0
-                    ? "No projects"
-                    : `${projects} project${projects === 1 ? "" : "s"}`}
+                    ? tr("No projects")
+                    : tr(
+                        { one: "{count} project", other: "{count} projects" },
+                        { count: projects },
+                      )}
                 </span>
                 <span className="w-24 text-xs text-muted-foreground">
-                  {levelLabel[t.level]}
+                  {tr(levelLabel[t.level] ?? msg("Unknown"))}
                 </span>
                 <label
                   htmlFor={`type-specification-${t.id}`}
@@ -138,17 +144,17 @@ export function OrganizationTypes() {
                       })
                     }
                   />
-                  Specification
+                  {tr("Specification")}
                 </label>
                 {isAdmin && (
-                  <Tooltip label={t.archivedAt ? "Restore" : "Archive"}>
+                  <Tooltip label={t.archivedAt ? tr("Restore") : tr("Archive")}>
                     <Button
                       size="icon"
                       variant="ghost"
                       aria-label={
                         t.archivedAt
-                          ? `Restore type ${t.name}`
-                          : `Archive type ${t.name}`
+                          ? tr("Restore type {name}", { name: t.name })
+                          : tr("Archive type {name}", { name: t.name })
                       }
                       onClick={() =>
                         void run({
@@ -192,37 +198,43 @@ export function OrganizationTypes() {
                 <button
                   {...props}
                   type="button"
-                  aria-label="Icon and color"
+                  aria-label={tr("Icon and color")}
                   className="grid size-8 place-items-center rounded-md hover:bg-muted"
                 >
-                  <TypeIcon type={{ ...draft, name: draft.name || "Type" }} />
+                  <TypeIcon
+                    type={{ ...draft, name: draft.name || tr("Type") }}
+                  />
                 </button>
               )}
             >
               <div className="space-y-1 p-2">
                 <RadioGroup<WorkItemType["icon"]>
-                  aria-label="Icon"
+                  aria-label={tr("Icon")}
                   value={draft.icon}
                   onValueChange={(icon) => {
                     if (icon) setDraft({ ...draft, icon });
                   }}
                   className="grid grid-cols-7 gap-1"
                 >
-                  {icons.map((icon) => (
+                  {iconIds.map((icon) => (
                     <Radio
                       key={icon}
                       value={icon}
-                      aria-label={icon}
+                      aria-label={tr(icons[icon])}
                       className="grid size-7 cursor-default place-items-center rounded hover:bg-muted data-checked:bg-muted"
                     >
                       <TypeIcon
-                        type={{ icon, color: draft.color, name: icon }}
+                        type={{
+                          icon,
+                          color: draft.color,
+                          name: tr(icons[icon]),
+                        }}
                       />
                     </Radio>
                   ))}
                 </RadioGroup>
                 <RadioGroup<LabelColor>
-                  aria-label="Color"
+                  aria-label={tr("Color")}
                   value={draft.color}
                   onValueChange={(color) => {
                     if (color) setDraft({ ...draft, color });
@@ -233,7 +245,7 @@ export function OrganizationTypes() {
                     <Radio
                       key={color}
                       value={color}
-                      aria-label={color}
+                      aria-label={tr(colorNames[color])}
                       className="grid size-7 cursor-default place-items-center rounded hover:bg-muted data-checked:bg-muted"
                     >
                       <span
@@ -250,10 +262,10 @@ export function OrganizationTypes() {
             <Input
               autoFocus
               className="h-8 w-44 text-sm"
-              placeholder="Type name, e.g. Spike"
+              placeholder={tr("Type name, e.g. Spike")}
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              aria-label="Type name"
+              aria-label={tr("Type name")}
             />
             <DropdownSelect
               className="w-36"
@@ -261,11 +273,11 @@ export function OrganizationTypes() {
               onValueChange={(value) =>
                 setDraft({ ...draft, level: Number(value) })
               }
-              aria-label="Level"
+              aria-label={tr("Level")}
             >
               {levelLabel.map((l, i) => (
-                <DropdownSelectOption key={l} value={i}>
-                  {l}
+                <DropdownSelectOption key={i} value={i}>
+                  {tr(l)}
                 </DropdownSelectOption>
               ))}
             </DropdownSelect>
@@ -280,10 +292,10 @@ export function OrganizationTypes() {
                   setDraft({ ...draft, hasSpecification: checked === true })
                 }
               />
-              Specification
+              {tr("Specification")}
             </label>
             <Button size="sm" type="submit" disabled={!draft.name.trim()}>
-              Create
+              {tr("Create")}
             </Button>
             <Button
               size="sm"
@@ -291,7 +303,7 @@ export function OrganizationTypes() {
               type="button"
               onClick={() => setCreating(false)}
             >
-              Cancel
+              {tr("Cancel")}
             </Button>
           </form>
         )}
@@ -303,7 +315,7 @@ export function OrganizationTypes() {
       </SettingsSection>
       {!isAdmin && (
         <ReadOnlyNotice>
-          Only organization administrators can change types.
+          {tr("Only organization administrators can change types.")}
         </ReadOnlyNotice>
       )}
     </>

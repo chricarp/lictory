@@ -12,6 +12,7 @@ import { notifyIteration } from "@lictory/core/notifications/server";
 import { writeEntities } from "@lictory/core/domain/projections";
 import { serialize } from "@lictory/core/domain/service";
 import { typeLevels } from "@lictory/core/lib/work-items";
+import { tr } from "@lictory/core/i18n/text";
 
 type Database = PostgresJsDatabase<typeof s>;
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -195,7 +196,7 @@ export async function completeIteration(
         eq(s.iteration.id, iterationId),
       ),
     );
-  if (!it) fail("The sprint is unavailable.");
+  if (!it) fail(tr("The sprint is unavailable."));
   requireStep(iterationMachine, it!.state, "complete", "validation");
   if (carryOverTo) {
     const [target] = await tx
@@ -210,7 +211,9 @@ export async function completeIteration(
       );
     if (target?.state !== "planned")
       fail(
-        "Unfinished work can only move to a planned sprint of this project.",
+        tr(
+          "Unfinished work can only move to a planned sprint of this project.",
+        ),
       );
   }
   const category = new Map(project.statuses.map((x) => [x.id, x.category]));

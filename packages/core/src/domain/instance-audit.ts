@@ -4,6 +4,7 @@
 // load Better Auth and build its instance.
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as s from "@lictory/core/db/schema";
+import { msg } from "@lictory/core/i18n/text";
 
 type Database = PostgresJsDatabase<typeof s>;
 
@@ -24,21 +25,25 @@ export class InstanceAdminError extends Error {
 }
 
 export const instanceAuditActions = {
-  "instance.set_up": "Set up the installation's first administrator",
-  "user.created": "Created an account",
-  "user.deactivated": "Deactivated an account",
-  "user.reactivated": "Reactivated an account",
-  "user.deleted": "Deleted their account",
-  "user.password_set": "Set an account's password",
-  "user.password_reset_sent": "Sent a password reset link",
-  "instance_admin.granted": "Made an instance administrator",
-  "instance_admin.revoked": "Removed an instance administrator",
-  "organization.created": "Created an organization",
-  "organization.member_added": "Added someone to an organization",
-  "organization.deletion_scheduled": "Scheduled an organization's deletion",
-  "organization.deletion_cancelled": "Cancelled an organization's deletion",
-  "organization.deleted": "Deleted an organization",
-  "ai.configured": "Changed the AI provider settings",
+  "instance.set_up": msg("Set up the installation's first administrator"),
+  "user.created": msg("Created an account"),
+  "user.deactivated": msg("Deactivated an account"),
+  "user.reactivated": msg("Reactivated an account"),
+  "user.deleted": msg("Deleted their account"),
+  "user.password_set": msg("Set an account's password"),
+  "user.password_reset_sent": msg("Sent a password reset link"),
+  "instance_admin.granted": msg("Made an instance administrator"),
+  "instance_admin.revoked": msg("Removed an instance administrator"),
+  "organization.created": msg("Created an organization"),
+  "organization.member_added": msg("Added someone to an organization"),
+  "organization.deletion_scheduled": msg(
+    "Scheduled an organization's deletion",
+  ),
+  "organization.deletion_cancelled": msg(
+    "Cancelled an organization's deletion",
+  ),
+  "organization.deleted": msg("Deleted an organization"),
+  "ai.configured": msg("Changed the AI provider settings"),
 } as const;
 export type InstanceAuditAction = keyof typeof instanceAuditActions;
 

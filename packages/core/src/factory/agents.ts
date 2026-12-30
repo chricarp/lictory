@@ -41,6 +41,7 @@ import {
 } from "@lictory/core/factory/store";
 import { handleProblem, normalizeHandle } from "@lictory/core/lib/handles";
 import { ensureHostedRunnerIn } from "@lictory/core/factory/runners";
+import { tr } from "@lictory/core/i18n/text";
 
 // Agents: named, non-human members of an organization with an accountable
 // owner and a scope (docs/internals/factory.md#agents). Creating, changing
@@ -83,7 +84,8 @@ export type AgentInput = {
 };
 
 function requireAgent<T>(row: T | undefined): T {
-  if (!row) throw new DomainError("not_found", "This agent does not exist.");
+  if (!row)
+    throw new DomainError("not_found", tr("This agent does not exist."));
   return row;
 }
 
@@ -145,7 +147,7 @@ function checkProfile(
     )
       throw new DomainError(
         "validation",
-        "Choose an option supported by this coding tool.",
+        tr("Choose an option supported by this coding tool."),
       );
   }
 }
@@ -206,15 +208,17 @@ async function validate(
   if (kind === "hosted" && input.defaultRunnerId)
     throw new DomainError(
       "validation",
-      "An agent that works in Lictory runs on no machine. Choose “On a machine” to pick one.",
+      tr(
+        "An agent that works in Lictory runs on no machine. Choose “On a machine” to pick one.",
+      ),
     );
   if (kind === "runner" && !harness)
     throw new DomainError(
       "validation",
-      "Choose the harness that runs this agent on a machine.",
+      tr("Choose the harness that runs this agent on a machine."),
     );
   if (harness && !(harnessIds as readonly string[]).includes(harness))
-    throw new DomainError("validation", "Unknown harness.");
+    throw new DomainError("validation", tr("Unknown harness."));
   if (input.handle !== undefined) {
     const handle = normalizeHandle(input.handle);
     const problem = handleProblem(handle);
@@ -236,8 +240,12 @@ async function validate(
       throw new DomainError(
         "validation",
         taken.readable
-          ? `Another agent is already @${handle}. Choose another handle.`
-          : `The handle @${handle} can't be used. Choose another handle.`,
+          ? tr("Another agent is already @{handle}. Choose another handle.", {
+              handle,
+            })
+          : tr("The handle @{handle} can't be used. Choose another handle.", {
+              handle,
+            }),
       );
     // Mentions must not be ambiguous with a member of the organization.
     const [person] = await tx
@@ -253,7 +261,10 @@ async function validate(
     if (person)
       throw new DomainError(
         "validation",
-        `A member of this organization is @${handle}. Choose another handle.`,
+        tr(
+          "A member of this organization is @{handle}. Choose another handle.",
+          { handle },
+        ),
       );
   }
   if (input.projectIds?.length) {
@@ -270,11 +281,14 @@ async function validate(
     if (found.length !== new Set(input.projectIds).size)
       throw new DomainError(
         "validation",
-        "One of the chosen projects is unavailable.",
+        tr("One of the chosen projects is unavailable."),
       );
   }
   if (input.role !== undefined && input.role.trim().length > 60)
-    throw new DomainError("validation", "Keep the role under 60 characters.");
+    throw new DomainError(
+      "validation",
+      tr("Keep the role under 60 characters."),
+    );
   if (input.defaultRunnerId) {
     const [found] = await tx
       .select({ id: s.runner.id })
@@ -289,7 +303,7 @@ async function validate(
         ),
       );
     if (!found)
-      throw new DomainError("validation", "That machine is unavailable.");
+      throw new DomainError("validation", tr("That machine is unavailable."));
   }
   return resolveHome(tx, userId, organizationId, input, current);
 }
@@ -325,11 +339,13 @@ async function resolveHome(
         ),
       );
     if (!team || team.archivedAt)
-      throw new DomainError("validation", "That team is unavailable.");
+      throw new DomainError("validation", tr("That team is unavailable."));
     if (projectId && projectId !== team.projectId)
       throw new DomainError(
         "validation",
-        "That team belongs to another project. Choose the team alone; its project comes with it.",
+        tr(
+          "That team belongs to another project. Choose the team alone; its project comes with it.",
+        ),
       );
     projectId = team.projectId;
   }
@@ -348,7 +364,7 @@ async function resolveHome(
         ),
       );
     if (!project || (given && project.archivedAt))
-      throw new DomainError("validation", "That project is unavailable.");
+      throw new DomainError("validation", tr("That project is unavailable."));
     projectName = project.name;
   }
   const scope = current
@@ -359,7 +375,10 @@ async function resolveHome(
   if (scope && projectId && !scope.includes(projectId))
     throw new DomainError(
       "validation",
-      `${projectName ?? "That project"} is outside the agent's projects. Its home must lie inside its scope: add the project to its scope or choose another home.`,
+      tr(
+        "{project} is outside the agent's projects. Its home must lie inside its scope: add the project to its scope or choose another home.",
+        { project: projectName ?? tr("That project") },
+      ),
     );
   return { homeProjectId: projectId, homeTeamId: teamId };
 }
@@ -406,7 +425,7 @@ export async function insertAgent(
     );
   if (existing) {
     if (existing.ownerId !== userId)
-      throw new DomainError("conflict", "This agent id is already used.");
+      throw new DomainError("conflict", tr("This agent id is already used."));
     return { agent: await known(tx, userId, existing), created: false };
   }
   const home = await validate(tx, userId, organizationId, input);
@@ -438,7 +457,9 @@ export async function insertAgent(
   if (steering.length > MAX_STEERING)
     throw new DomainError(
       "validation",
-      `Keep the steering under ${MAX_STEERING.toLocaleString("en")} characters.`,
+      tr("Keep the steering under {limit} characters.", {
+        limit: MAX_STEERING.toLocaleString("en"),
+      }),
     );
   const [row] = await tx
     .insert(s.agent)
@@ -556,19 +577,22 @@ export async function updateAgent(
     if (current.ownerId !== userId)
       throw new DomainError(
         "forbidden",
-        "Only the agent's owner can change it.",
+        tr("Only the agent's owner can change it."),
       );
     if (current.archivedAt)
       throw new DomainError(
         "conflict",
-        "Restore this agent before changing it.",
+        tr("Restore this agent before changing it."),
       );
     checkProfile(engine, connection, current.name);
     if (moved) {
       if (current.kind !== "runner" && current.kind !== "hosted")
         throw new DomainError(
           "validation",
-          `${current.name} is an external agent; only agents that run sessions move between a machine and Lictory.`,
+          tr(
+            "{agent} is an external agent; only agents that run sessions move between a machine and Lictory.",
+            { agent: current.name },
+          ),
         );
       // Its queued and working sessions were started for where it works now.
       const [active] = await tx
@@ -589,7 +613,10 @@ export async function updateAgent(
       if (active?.count)
         throw new DomainError(
           "conflict",
-          `${current.name} has sessions in progress. Let them finish or cancel them before changing where it works.`,
+          tr(
+            "{agent} has sessions in progress. Let them finish or cancel them before changing where it works.",
+            { agent: current.name },
+          ),
           undefined,
           "invalid_state",
         );
@@ -630,13 +657,19 @@ export async function updateAgent(
       changes.maxWorkMinutes,
       SESSION_LIMITS.workMinutes.min,
       SESSION_LIMITS.workMinutes.max,
-      `Set the work limit between ${SESSION_LIMITS.workMinutes.min} and ${SESSION_LIMITS.workMinutes.max} minutes.`,
+      tr(
+        "Set the work limit between {min} and {max} minutes.",
+        SESSION_LIMITS.workMinutes,
+      ),
     );
     limit(
       changes.maxConcurrentSessions,
       SESSION_LIMITS.concurrent.min,
       SESSION_LIMITS.concurrent.max,
-      `Set the sessions at once between ${SESSION_LIMITS.concurrent.min} and ${SESSION_LIMITS.concurrent.max}.`,
+      tr(
+        "Set the sessions at once between {min} and {max}.",
+        SESSION_LIMITS.concurrent,
+      ),
     );
     const [row] = await tx
       .update(s.agent)
@@ -811,12 +844,12 @@ export async function setAgentSteering(
     if (current.ownerId !== userId)
       throw new DomainError(
         "forbidden",
-        "Only the agent's owner changes its steering.",
+        tr("Only the agent's owner changes its steering."),
       );
     if (current.archivedAt)
       throw new DomainError(
         "conflict",
-        "Restore this agent before changing it.",
+        tr("Restore this agent before changing it."),
       );
     let text: string;
     let restoredFrom: number | null = null;
@@ -834,7 +867,7 @@ export async function setAgentSteering(
       if (!earlier)
         throw new DomainError(
           "not_found",
-          "This version of the steering does not exist.",
+          tr("This version of the steering does not exist."),
         );
       text = earlier.text;
       restoredFrom = earlier.version;
@@ -842,7 +875,9 @@ export async function setAgentSteering(
     if (text.length > MAX_STEERING)
       throw new DomainError(
         "validation",
-        `Keep the steering under ${MAX_STEERING.toLocaleString("en")} characters.`,
+        tr("Keep the steering under {limit} characters.", {
+          limit: MAX_STEERING.toLocaleString("en"),
+        }),
       );
     if (text === current.instructions) return known(tx, userId, current);
     const version = current.steeringVersion + 1;
@@ -945,7 +980,9 @@ export async function setAgentArchived(
     if (current.ownerId !== userId && !isAdmin(membership))
       throw new DomainError(
         "forbidden",
-        "Only the agent's owner or an organization administrator can archive or restore it.",
+        tr(
+          "Only the agent's owner or an organization administrator can archive or restore it.",
+        ),
       );
     if (Boolean(current.archivedAt) === archived)
       return known(tx, userId, current);
@@ -1041,7 +1078,7 @@ async function ownedAgent(
   userId: string,
   organizationId: string,
   agentId: string,
-  refusal = "Only the agent's owner manages its access tokens.",
+  refusal = tr("Only the agent's owner manages its access tokens."),
 ) {
   const [row] = await tx
     .select()
@@ -1070,11 +1107,11 @@ export async function createAgentToken(
     await authorize(tx, userId, organizationId);
     const agent = await ownedAgent(tx, userId, organizationId, input.agentId);
     if (agent.archivedAt)
-      throw new DomainError("conflict", "Restore this agent first.");
+      throw new DomainError("conflict", tr("Restore this agent first."));
     if (agent.kind === "intelligence")
       throw new DomainError(
         "validation",
-        "Lictory Intelligence needs no access token.",
+        tr("Lictory Intelligence needs no access token."),
       );
     const [count] = await tx
       .select({ active: sql<number>`count(*)::int` })
@@ -1090,7 +1127,10 @@ export async function createAgentToken(
     if ((count?.active ?? 0) >= MAX_AGENT_TOKENS)
       throw new DomainError(
         "validation",
-        `An agent can have at most ${MAX_AGENT_TOKENS} active tokens. Revoke one first.`,
+        tr(
+          "An agent can have at most {limit} active tokens. Revoke one first.",
+          { limit: MAX_AGENT_TOKENS },
+        ),
       );
     const secret = TOKEN_PREFIX + randomBytes(32).toString("base64url");
     const [row] = await tx
@@ -1162,7 +1202,9 @@ export async function listAgentActivity(
     userId,
     organizationId,
     input.agentId,
-    "Only the agent's owner sees its activity here; organization administrators see every agent's calls in the audit log.",
+    tr(
+      "Only the agent's owner sees its activity here; organization administrators see every agent's calls in the audit log.",
+    ),
   );
   const rows = await db
     .select({
@@ -1238,7 +1280,8 @@ export async function revokeAgentToken(
           eq(s.accessToken.agentId, agent.id),
         ),
       );
-    if (!row) throw new DomainError("not_found", "This token does not exist.");
+    if (!row)
+      throw new DomainError("not_found", tr("This token does not exist."));
     return tokenSummary(row);
   });
 }

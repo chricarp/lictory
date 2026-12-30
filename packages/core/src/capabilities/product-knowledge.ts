@@ -28,6 +28,7 @@ import {
   organizationId,
   CapabilityError,
 } from "@lictory/core/capabilities/core";
+import { tr } from "@lictory/core/i18n/text";
 
 const readOnly = {
   isolationLevel: "repeatable read",
@@ -63,7 +64,7 @@ async function requireProject(
       ),
     );
   if (!project)
-    throw new CapabilityError("not_found", "This project is unavailable.");
+    throw new CapabilityError("not_found", tr("This project is unavailable."));
 }
 
 // The address of a published page, and of one exact version of it.
@@ -150,7 +151,10 @@ export const searchProductKnowledge = defineCapability({
         q.organizationId,
       );
       if (q.projectId && !roster.projects.some((p) => p.id === q.projectId))
-        throw new CapabilityError("not_found", "This project is unavailable.");
+        throw new CapabilityError(
+          "not_found",
+          tr("This project is unavailable."),
+        );
       const slug = roster.organizations.find(
         (o) => o.id === q.organizationId,
       )!.slug;
@@ -320,7 +324,7 @@ function decodeCursor(cursor: string): Positions {
   }
   throw new CapabilityError(
     "validation",
-    "This continuation is not valid. Search again from the start.",
+    tr("This continuation is not valid. Search again from the start."),
   );
 }
 

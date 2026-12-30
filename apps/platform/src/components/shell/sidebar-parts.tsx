@@ -20,6 +20,7 @@ import {
 import { usePanelCollapsed } from "@lictory/platform/lib/panel-preference";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import type { NavBadge } from "@lictory/platform/components/shell/nav-registry";
+import { tr } from "@lictory/core/i18n/text";
 
 // The building blocks every sidebar section is made of. They draw both the
 // full sidebar and the compact one (icons only), so a module writes its
@@ -297,7 +298,7 @@ export function SidebarLink({
       )}
       <span className={compact ? "sr-only" : "min-w-0 flex-1 truncate"}>
         {children}
-        {unread && <span className="sr-only">, unread</span>}
+        {unread && <span className="sr-only">{tr(", unread")}</span>}
       </span>
       {!compact && trailing}
       {shown && (

@@ -96,6 +96,8 @@ import {
   TeamFilterPicker,
   useTeamFilter,
 } from "@lictory/platform/components/delivery/board";
+import { tr, errorText } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 const DAY = 86_400_000;
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
@@ -115,8 +117,7 @@ export function useIterationReport(
       .then((r) => !cancelled && setReport(r))
       .catch(
         (e: unknown) =>
-          !cancelled &&
-          setError(e instanceof Error ? e.message : "Report unavailable."),
+          !cancelled && setError(errorText(e, tr("Report unavailable."))),
       );
     return () => {
       cancelled = true;
@@ -235,13 +236,13 @@ function ProjectBacklog({ project }: { project: Project }) {
       .sort((a, b) => a.number - b.number);
     if (!planned.length) return undefined;
     return {
-      label: project.iterationMode === "automatic" ? "Cycle" : "Sprint",
+      label: project.iterationMode === "automatic" ? tr("Cycle") : tr("Sprint"),
       list: [
         ...planned.map((i) => ({
           id: i.id,
           name: iterationLabel(i, project.iterationMode),
         })),
-        { id: "backlog", name: "Backlog" },
+        { id: "backlog", name: tr("Backlog") },
       ],
     };
   }, [delivery.iterations, project.id, project.iterationMode]);
@@ -277,7 +278,7 @@ function ProjectBacklog({ project }: { project: Project }) {
       id === "backlog" ? undefined : delivery.iterations.get(id);
     return iteration
       ? iterationLabel(iteration, project.iterationMode)
-      : "Backlog";
+      : tr("Backlog");
   };
   const createSprint = () => {
     const last = open.at(-1) ?? iterations.at(-1);
@@ -311,7 +312,7 @@ function ProjectBacklog({ project }: { project: Project }) {
     return (
       <section
         key={id}
-        aria-label={id === "backlog" ? "Backlog" : "Sprint"}
+        aria-label={id === "backlog" ? tr("Backlog") : tr("Sprint")}
         className={cn(
           "rounded-xl bg-card shadow-(--shadow-border)",
           over?.section === id && "ring-1 ring-primary/40",
@@ -403,7 +404,7 @@ function ProjectBacklog({ project }: { project: Project }) {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Backlog"
+        title={tr("Backlog")}
         icon={<ListOrdered />}
         breadcrumbs={[
           {
@@ -415,9 +416,9 @@ function ProjectBacklog({ project }: { project: Project }) {
           averageVelocity !== undefined && project.estimateScale !== "none" ? (
             <span
               className="tabular-nums"
-              title="Average completed points of recent sprints"
+              title={tr("Average completed points of recent sprints")}
             >
-              Velocity {averageVelocity} pts
+              {tr("Velocity {points} pts", { points: averageVelocity })}
             </span>
           ) : undefined
         }
@@ -434,7 +435,7 @@ function ProjectBacklog({ project }: { project: Project }) {
                         {
                           label:
                             delivery.teams.get(teamFilter.value)?.name ??
-                            "Team",
+                            tr("Team"),
                           teamId: teamFilter.value,
                         },
                       ]
@@ -450,7 +451,7 @@ function ProjectBacklog({ project }: { project: Project }) {
                   />
                 }
               >
-                Choose ready work
+                {tr("Choose ready work")}
               </Button>
             </div>
             {canPlan && project.iterationMode === "manual" && (
@@ -458,17 +459,17 @@ function ProjectBacklog({ project }: { project: Project }) {
                 variant="secondary"
                 size="sm"
                 onClick={createSprint}
-                aria-label="New sprint"
+                aria-label={tr("New sprint")}
               >
                 <Plus className="size-3.5 max-sm:hidden" />
                 <CalendarPlus className="size-3.5 sm:hidden" />
-                <span className="max-sm:hidden">New sprint</span>
+                <span className="max-sm:hidden">{tr("New sprint")}</span>
               </Button>
             )}
             {canCreate && (
               <Button
                 size="sm"
-                aria-label="New item"
+                aria-label={tr("New item")}
                 // Phones create from the bar's own button.
                 className="max-sm:hidden"
                 onClick={() =>
@@ -484,7 +485,7 @@ function ProjectBacklog({ project }: { project: Project }) {
                 }
               >
                 <Plus className="size-3.5" />
-                <span className="max-sm:hidden">New item</span>
+                <span className="max-sm:hidden">{tr("New item")}</span>
               </Button>
             )}
           </>
@@ -497,28 +498,35 @@ function ProjectBacklog({ project }: { project: Project }) {
         >
           {project.iterationMode === "off" && (
             <p className="text-[13px] text-muted-foreground">
-              {project.name} works without iterations
-              {canManage(project.id) ? (
-                <>
-                  ; enable sprints or cycles in{" "}
-                  <Link
-                    className="underline"
-                    href={paths.projectSettings(
-                      organization.slug,
-                      project.key,
-                      "planning",
-                    )}
-                  >
-                    project settings
-                  </Link>
-                </>
-              ) : null}
-              .
+              {canManage(project.id)
+                ? rich(
+                    "{project} works without iterations; enable sprints or cycles in <link>project settings</link>.",
+                    {
+                      project: project.name,
+                      link: (text) => (
+                        <Link
+                          className="underline"
+                          href={paths.projectSettings(
+                            organization.slug,
+                            project.key,
+                            "planning",
+                          )}
+                        >
+                          {text}
+                        </Link>
+                      ),
+                    },
+                  )
+                : tr("{project} works without iterations.", {
+                    project: project.name,
+                  })}
             </p>
           )}
           {project.iterationMode === "automatic" && (
             <p className="text-[13px] text-muted-foreground">
-              {project.iterationWeeks}-week cycles; unfinished work rolls over.
+              {tr("{count}-week cycles; unfinished work rolls over.", {
+                count: project.iterationWeeks,
+              })}
               {canManage(project.id) && (
                 <>
                   {" "}
@@ -530,14 +538,14 @@ function ProjectBacklog({ project }: { project: Project }) {
                       "planning",
                     )}
                   >
-                    Planning settings
+                    {tr("Planning settings")}
                   </Link>
                 </>
               )}
             </p>
           )}
           {view.status === "hydrating" && teamItems.length === 0 ? (
-            <LoadingState label="Opening backlog" />
+            <LoadingState label={tr("Opening backlog")} />
           ) : (
             <>
               {open.map((it) => {
@@ -585,9 +593,11 @@ function ProjectBacklog({ project }: { project: Project }) {
                         carryOverTo,
                       });
                       toast(
-                        `${iterationLabel(it, project?.iterationMode)} completed`,
+                        tr("{name} completed", {
+                          name: iterationLabel(it, project?.iterationMode),
+                        }),
                         {
-                          label: "View report",
+                          label: tr("View report"),
                           href: paths.iteration(
                             organization.slug,
                             project.key,
@@ -606,7 +616,7 @@ function ProjectBacklog({ project }: { project: Project }) {
                       })
                     }
                   />,
-                  "Drag items here",
+                  tr("Drag items here"),
                 );
               })}
               {/* With no work at all, the empty state below says so once;
@@ -616,18 +626,23 @@ function ProjectBacklog({ project }: { project: Project }) {
                   "backlog",
                   backlog,
                   <div className="flex items-center gap-2 px-4 py-3">
-                    <h2 className="text-sm font-semibold">Backlog</h2>
+                    <h2 className="text-sm font-semibold">{tr("Backlog")}</h2>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {backlog.length} {backlog.length === 1 ? "item" : "items"}
+                      {tr(
+                        { one: "{count} item", other: "{count} items" },
+                        { count: backlog.length },
+                      )}
                       {project.estimateScale !== "none" &&
-                        ` · ${points(backlog)} pts`}
+                        ` · ${tr("{points} pts", { points: points(backlog) })}`}
                     </span>
                   </div>,
-                  "The backlog is empty.",
+                  tr("The backlog is empty."),
                 )}
               {iterations.some((i) => i.state === "completed") && (
                 <div>
-                  <SectionCaption className="px-1">Completed</SectionCaption>
+                  <SectionCaption className="px-1">
+                    {tr("Completed")}
+                  </SectionCaption>
                   <ul className="space-y-1">
                     {iterations
                       .filter((i) => i.state === "completed")
@@ -660,12 +675,12 @@ function ProjectBacklog({ project }: { project: Project }) {
               illustration={teamFilter.value ? "search" : "planning"}
               title={
                 teamFilter.value
-                  ? "No work for this team"
-                  : "Nothing planned yet"
+                  ? tr("No work for this team")
+                  : tr("Nothing planned yet")
               }
             >
               {teamFilter.value === "none" &&
-                "Every item of this project belongs to a team."}
+                tr("Every item of this project belongs to a team.")}
             </EmptyState>
           )}
         </div>
@@ -722,25 +737,31 @@ function IterationHeader({
         </h2>
         {iteration.state === "active" && (
           <StatusChip tone="success" icon={<StatusDot />}>
-            Active
+            {tr("Active")}
           </StatusChip>
         )}
         <MetaLine className="min-w-0">
           <span className="tabular-nums">{shortRange(iteration)}</span>
           <span className="tabular-nums">
-            {rows.length} {rows.length === 1 ? "item" : "items"}
+            {tr(
+              { one: "{count} item", other: "{count} items" },
+              { count: rows.length },
+            )}
           </span>
           {showPoints && (
             <span
               className={cn("tabular-nums", over && "text-warning")}
               title={
                 capacity !== undefined
-                  ? `Recent average velocity: ${capacity} pts`
+                  ? tr("Recent average velocity: {points} pts", {
+                      points: capacity,
+                    })
                   : undefined
               }
             >
-              {points}
-              {capacity !== undefined ? ` / ~${capacity}` : ""} pts
+              {capacity === undefined
+                ? tr("{points} pts", { points })
+                : tr("{points} / ~{capacity} pts", { points, capacity })}
             </span>
           )}
         </MetaLine>
@@ -762,12 +783,12 @@ function IterationHeader({
               size="sm"
               render={<Link href={reportHref} />}
             >
-              <BarChart3 className="size-3.5" /> Report
+              <BarChart3 className="size-3.5" /> {tr("Report")}
             </Button>
           )}
           {canPlan && !editing && (
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-              Edit
+              {tr("Edit")}
             </Button>
           )}
           {canPlan && iteration.state === "planned" && (
@@ -777,12 +798,12 @@ function IterationHeader({
               disabled={hasActive}
               title={
                 hasActive
-                  ? "Complete the active sprint before starting another."
+                  ? tr("Complete the active sprint before starting another.")
                   : undefined
               }
               onClick={onStart}
             >
-              <CirclePlay className="size-3.5" /> Start
+              <CirclePlay className="size-3.5" /> {tr("Start")}
             </Button>
           )}
           {canPlan && iteration.state === "active" && (
@@ -791,14 +812,14 @@ function IterationHeader({
               align="end"
               trigger={(props) => (
                 <Button {...props} variant="secondary" size="sm">
-                  <Flag className="size-3.5" /> Complete
+                  <Flag className="size-3.5" /> {tr("Complete")}
                 </Button>
               )}
             >
               {(close) =>
                 unfinished === 0 ? (
                   <div className="space-y-2 p-3 text-[13px]">
-                    <p>All work in this sprint is done.</p>
+                    <p>{tr("All work in this sprint is done.")}</p>
                     <Button
                       size="sm"
                       onClick={() => {
@@ -806,12 +827,18 @@ function IterationHeader({
                         close();
                       }}
                     >
-                      Complete sprint
+                      {tr("Complete sprint")}
                     </Button>
                   </div>
                 ) : (
                   <Picker
-                    title={`Move ${unfinished} unfinished item${unfinished > 1 ? "s" : ""} to`}
+                    title={tr(
+                      {
+                        one: "Move {count} unfinished item to",
+                        other: "Move {count} unfinished items to",
+                      },
+                      { count: unfinished },
+                    )}
                     hideSearch
                     options={[
                       ...(nextPlanned
@@ -823,7 +850,7 @@ function IterationHeader({
                             },
                           ]
                         : []),
-                      { value: "backlog", label: "Backlog" },
+                      { value: "backlog", label: tr("Backlog") },
                     ]}
                     onSelect={(v) => {
                       onComplete(v === "backlog" ? null : v);
@@ -853,17 +880,17 @@ function IterationHeader({
             )}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            aria-label="Sprint name"
+            aria-label={tr("Sprint name")}
           />
           <Input
             className="h-8 min-w-60 flex-1 text-sm"
-            placeholder="Sprint goal"
+            placeholder={tr("Sprint goal")}
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
-            aria-label="Sprint goal"
+            aria-label={tr("Sprint goal")}
           />
           <Button size="sm" type="submit">
-            Save
+            {tr("Save")}
           </Button>
           <Button
             size="sm"
@@ -871,13 +898,13 @@ function IterationHeader({
             type="button"
             onClick={() => setEditing(false)}
           >
-            Cancel
+            {tr("Cancel")}
           </Button>
         </form>
       ) : (
         iteration.goal && (
           <p className="mt-1 text-[13px] text-muted-foreground">
-            Goal: {iteration.goal}
+            {tr("Goal: {goal}", { goal: iteration.goal })}
           </p>
         )
       )}
@@ -901,14 +928,16 @@ export function BacklogColumns({
       aria-hidden
       className="hidden h-7 items-center gap-2 border-t border-b bg-muted/30 px-4 text-xs font-medium text-muted-foreground sm:flex"
     >
-      <span className="min-w-0 flex-1">Item</span>
-      {specification && <span className="w-36 shrink-0">Specification</span>}
+      <span className="min-w-0 flex-1">{tr("Item")}</span>
+      {specification && (
+        <span className="w-36 shrink-0">{tr("Specification")}</span>
+      )}
       <span className="size-3.5 shrink-0 @min-[65rem]/frame:hidden" />
       <span className="hidden w-24 shrink-0 @min-[65rem]/frame:inline">
-        Delivery
+        {tr("Delivery")}
       </span>
-      <span className="w-7 shrink-0 text-center" title="Estimate">
-        Est.
+      <span className="w-7 shrink-0 text-center" title={tr("Estimate")}>
+        {tr("Est.")}
       </span>
       <span className="size-5 shrink-0" />
       {movable && <span className="size-6 shrink-0" />}
@@ -1045,10 +1074,13 @@ const BacklogRowView = memo(function BacklogRowView({
       </Link>
       {parent && project && (
         <span
-          title={`Part of ${identifier(project, parent.number)} ${parent.title}`}
+          title={tr("Part of {key} {title}", {
+            key: identifier(project, parent.number),
+            title: parent.title,
+          })}
           className="relative z-[1] inline-flex max-w-48 min-w-0 shrink-[4] items-center gap-1 overflow-hidden text-xs text-muted-foreground max-sm:order-last"
         >
-          <span className="sr-only">Part of </span>
+          <span className="sr-only">{tr("Part of")} </span>
           <CornerLeftUp aria-hidden className="size-3 shrink-0" />
           <span className="shrink-0 font-mono">
             {identifier(project, parent.number)}
@@ -1081,17 +1113,17 @@ const BacklogRowView = memo(function BacklogRowView({
           <span
             title={
               item.refinementState === "ready"
-                ? "Specification ready"
-                : "Specification not ready"
+                ? tr("Specification ready")
+                : tr("Specification not ready")
             }
             className="inline-flex items-center gap-1"
           >
             <RefinementIcon state={item.refinementState} />
-            {refinementMeta[item.refinementState].label}
+            {tr(refinementMeta[item.refinementState].label)}
           </span>
         ) : (
           <span
-            title="Plain work, without a specification"
+            title={tr("Plain work, without a specification")}
             className="hidden text-muted-foreground/60 sm:inline"
           >
             —
@@ -1099,12 +1131,20 @@ const BacklogRowView = memo(function BacklogRowView({
         )}
         {item.blockingThreads > 0 && (
           <span
-            title={`${item.blockingThreads} blocking discussion${item.blockingThreads === 1 ? "" : "s"}`}
+            title={tr(
+              {
+                one: "{count} blocking discussion",
+                other: "{count} blocking discussions",
+              },
+              { count: item.blockingThreads },
+            )}
             className="inline-flex items-center gap-1 font-medium text-destructive"
           >
             <CircleAlert aria-hidden className="size-3.5" />
-            {item.blockingThreads} blocker
-            {item.blockingThreads === 1 ? "" : "s"}
+            {tr(
+              { one: "{count} blocker", other: "{count} blockers" },
+              { count: item.blockingThreads },
+            )}
           </span>
         )}
       </span>
@@ -1112,7 +1152,11 @@ const BacklogRowView = memo(function BacklogRowView({
           for the specification's refinement state. */}
       <span
         className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground @min-[65rem]/frame:w-24"
-        title={status ? `Delivery status: ${status.name}` : undefined}
+        title={
+          status
+            ? tr("Delivery status: {status}", { status: status.name })
+            : undefined
+        }
       >
         <StatusIcon category={status?.category} color={status?.color} />
         <span className="hidden truncate max-sm:inline @min-[65rem]/frame:inline">

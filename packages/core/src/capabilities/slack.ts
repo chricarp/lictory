@@ -22,6 +22,7 @@ import {
 } from "@lictory/core/channels/slack/links";
 import { retryChannelMirror } from "@lictory/core/channels/slack/outbound";
 import { setSlackIntelligenceReads } from "@lictory/core/channels/slack/ai-access";
+import { tr } from "@lictory/core/i18n/text";
 
 // Slack, the first chat system Lictory Channels sync with
 // (docs/internals/channels.md#slack). The app's credentials and the install
@@ -133,7 +134,9 @@ const linkSlackChannelCapability = defineCapability({
     channelId: id,
     slackChannelId: z
       .string()
-      .regex(/^[CG][A-Z0-9]{2,20}$/, "A Slack channel id starts with C or G.")
+      .regex(/^[CG][A-Z0-9]{2,20}$/, {
+        error: () => tr("A Slack channel id starts with C or G."),
+      })
       .describe(
         "The Slack channel's id (listSlackChannels), such as C0123ABCD.",
       ),

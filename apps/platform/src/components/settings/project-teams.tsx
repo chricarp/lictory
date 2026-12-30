@@ -29,9 +29,9 @@ import {
 } from "@lictory/platform/components/workspace/settings-section";
 import {
   SectionError,
-  plural,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export function ProjectTeams({
   project,
@@ -53,7 +53,7 @@ export function ProjectTeams({
     <SettingsSection
       id="teams"
       icon={<UsersRound />}
-      title="Teams"
+      title={tr("Teams")}
       action={
         canEdit && !creating ? (
           <Button
@@ -61,11 +61,11 @@ export function ProjectTeams({
             variant="secondary"
             onClick={() => setCreating(true)}
           >
-            <Plus className="size-3.5" /> Add team
+            <Plus className="size-3.5" /> {tr("Add team")}
           </Button>
         ) : undefined
       }
-      footer="Archiving a team keeps its items and history."
+      footer={tr("Archiving a team keeps its items and history.")}
     >
       {creating && (
         <NewTeam
@@ -81,7 +81,7 @@ export function ProjectTeams({
           }}
         />
       )}
-      <SettingsList isEmpty={shown.length === 0} empty="No teams">
+      <SettingsList isEmpty={shown.length === 0} empty={tr("No teams")}>
         {shown.map((t) => (
           <TeamRow
             key={t.id}
@@ -99,7 +99,9 @@ export function ProjectTeams({
             variant="ghost"
             onClick={() => setShowArchived((v) => !v)}
           >
-            {showArchived ? "Hide" : "Show"} archived ({archived.length})
+            {showArchived
+              ? tr("Hide archived ({count})", { count: archived.length })
+              : tr("Show archived ({count})", { count: archived.length })}
           </Button>
         </div>
       )}
@@ -145,7 +147,7 @@ function TeamRow({
               defaultValue={t.name}
               disabled={!editable}
               maxLength={60}
-              aria-label={`Team name ${t.name}`}
+              aria-label={tr("Team name {name}", { name: t.name })}
               className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 text-[13px] font-semibold outline-none focus:bg-muted enabled:hover:bg-muted touch:text-base"
               onBlur={(e) => {
                 const name = e.currentTarget.value.trim();
@@ -154,7 +156,7 @@ function TeamRow({
               }}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             />
-            {t.archivedAt && <Badge>Archived</Badge>}
+            {t.archivedAt && <Badge>{tr("Archived")}</Badge>}
           </div>
           <InputPrimitive
             key={t.description ?? ""}
@@ -162,9 +164,9 @@ function TeamRow({
             disabled={!editable}
             maxLength={500}
             placeholder={
-              editable ? "What this team works on" : "No description"
+              editable ? tr("What this team works on") : tr("No description")
             }
-            aria-label={`Description of ${t.name}`}
+            aria-label={tr("Description of {name}", { name: t.name })}
             className="h-7 w-full rounded-md bg-transparent px-1 text-xs text-muted-foreground outline-none placeholder:text-placeholder focus:bg-muted enabled:hover:bg-muted touch:text-base"
             onBlur={(e) => {
               const description = e.currentTarget.value.trim() || null;
@@ -175,14 +177,14 @@ function TeamRow({
           />
         </div>
         {canEdit && (
-          <Tooltip label={t.archivedAt ? "Restore" : "Archive"}>
+          <Tooltip label={t.archivedAt ? tr("Restore") : tr("Archive")}>
             <Button
               size="icon"
               variant="ghost"
               aria-label={
                 t.archivedAt
-                  ? `Restore team ${t.name}`
-                  : `Archive team ${t.name}`
+                  ? tr("Restore team {name}", { name: t.name })
+                  : tr("Archive team {name}", { name: t.name })
               }
               onClick={() => update({ archived: !t.archivedAt })}
             >
@@ -210,8 +212,11 @@ function TeamRow({
           </div>
           <span className="text-xs text-muted-foreground">
             {t.memberIds.length
-              ? plural(t.memberIds.length, "member")
-              : "No members"}
+              ? tr(
+                  { one: "{count} member", other: "{count} members" },
+                  { count: t.memberIds.length },
+                )
+              : tr("No members")}
           </span>
           <TeamAgents projectId={project.id} teamId={t.id} />
           {editable && (
@@ -222,15 +227,15 @@ function TeamRow({
                   {...props}
                   size="sm"
                   variant="ghost"
-                  aria-label={`Manage members of ${t.name}`}
+                  aria-label={tr("Manage members of {name}", { name: t.name })}
                 >
-                  <UserPlus className="size-3.5" /> Members
+                  <UserPlus className="size-3.5" /> {tr("Members")}
                 </Button>
               )}
             >
               <PeoplePicker
                 multiple
-                title={`${t.name} members`}
+                title={tr("{name} members", { name: t.name })}
                 value={t.memberIds}
                 onSelect={(userId) =>
                   void run({
@@ -250,13 +255,13 @@ function TeamRow({
             href={paths.board(organization.slug, project.key, t.id)}
             className={linkClass}
           >
-            Board <ArrowUpRight className="size-3" />
+            {tr("Board")} <ArrowUpRight className="size-3" />
           </Link>
           <Link
             href={paths.backlog(organization.slug, project.key, t.id)}
             className={linkClass}
           >
-            Backlog <ArrowUpRight className="size-3" />
+            {tr("Backlog")} <ArrowUpRight className="size-3" />
           </Link>
           <Link
             href={paths.items(
@@ -266,7 +271,8 @@ function TeamRow({
             )}
             className={linkClass}
           >
-            {plural(count, "item")} <ArrowUpRight className="size-3" />
+            {tr({ one: "{count} item", other: "{count} items" }, { count })}{" "}
+            <ArrowUpRight className="size-3" />
           </Link>
         </div>
       </div>
@@ -298,25 +304,25 @@ function NewTeam({
       <Input
         autoFocus
         className="h-8 w-44 text-sm"
-        placeholder="Team name, e.g. Checkout"
+        placeholder={tr("Team name, e.g. Checkout")}
         maxLength={60}
         value={name}
         onChange={(e) => setName(e.target.value)}
-        aria-label="Team name"
+        aria-label={tr("Team name")}
       />
       <Input
         className="h-8 min-w-0 flex-1 text-sm"
-        placeholder="What it works on (optional)"
+        placeholder={tr("What it works on (optional)")}
         maxLength={500}
         value={description}
         onChange={(e) => setDescription(e.target.value)}
-        aria-label="Team description"
+        aria-label={tr("Team description")}
       />
       <Button size="sm" type="submit" disabled={!name.trim()}>
-        Create
+        {tr("Create")}
       </Button>
       <Button size="sm" variant="ghost" type="button" onClick={onCancel}>
-        Cancel
+        {tr("Cancel")}
       </Button>
     </form>
   );
@@ -349,7 +355,10 @@ function TeamAgents({
         ))}
       </span>
       <span className="text-xs text-muted-foreground">
-        {plural(agents.length, "agent")}
+        {tr(
+          { one: "{count} agent", other: "{count} agents" },
+          { count: agents.length },
+        )}
       </span>
     </span>
   );

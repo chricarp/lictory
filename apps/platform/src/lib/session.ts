@@ -2,10 +2,12 @@ import { useSyncExternalStore } from "react";
 // zod's tree-shakable API: every page, the sign-in page included, waits
 // for this parse, and the full library would ship with it.
 import { z } from "zod/mini";
+import { followAccountLocale } from "@lictory/platform/lib/locale";
 import {
   sessionRequest,
   takeEarlySession,
 } from "@lictory/platform/lib/early-session";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 // The signed-in person, read once at boot from GET /api/session and again
 // after anything changes the account (sign-in, handle, profile, sign-out).
@@ -22,6 +24,8 @@ const userSchema = z.object({
   theme: z.optional(z.nullable(z.string())),
   // Single-character shortcuts (?, C, /, [, G chords, J/K/O/X) on or off.
   singleKeyShortcuts: z._default(z.boolean(), true),
+  // The language chosen for this account; null until the first visit.
+  locale: z.optional(z.nullable(z.string())),
   twoFactorEnabled: z.optional(z.boolean()),
   // Instance policy (the server enforces it either way): instance
   // administrators open the admin console; organization creation may be
@@ -106,8 +110,21 @@ const sessionTimeoutMs = 15_000;
 // the check timed out. A retry may succeed.
 export class ServerUnreachableError extends Error {
   constructor() {
-    super("Couldn’t reach the server. Check your connection and retry.");
+    super(tr("Couldn’t reach the server. Check your connection and retry."));
     this.name = "ServerUnreachableError";
+  }
+}
+
+// The server answered the session check with an error.
+export class SessionCheckError extends Error {
+  constructor(status: number) {
+    super(
+      tr(
+        "Your session could not be checked (HTTP {status}). Reload to try again.",
+        { status },
+      ),
+    );
+    this.name = "SessionCheckError";
   }
 }
 
@@ -133,10 +150,7 @@ async function fetchSession(): Promise<Session> {
           early.catch(request).then(resolve, reject);
         })
       : request());
-    if (!response.ok)
-      throw new Error(
-        `Your session could not be checked (HTTP ${response.status}). Reload to try again.`,
-      );
+    if (!response.ok) throw new SessionCheckError(response.status);
     body = await response.json();
   } catch (error) {
     // fetch rejects with a TypeError when the network fails.
@@ -155,15 +169,20 @@ export function loadSession(force = false): Promise<Session> {
   if (!force && state.status === "ready") return Promise.resolve(state.session);
   if (inflight) return inflight;
   inflight = fetchSession()
-    .then((session) => {
+    .then(async (session) => {
+      if (session.user)
+        await followAccountLocale(
+          session.user.locale,
+          Boolean(state.session?.user),
+        );
       set({ status: "ready", session });
       return session;
     })
     .catch((error: unknown) => {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Your session could not be checked.";
+      const message = errorText(
+        error,
+        tr("Your session could not be checked."),
+      );
       set({ status: "error", session: state.session, error: message });
       throw error;
     })

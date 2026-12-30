@@ -48,6 +48,7 @@ import {
   IterationPicker,
 } from "@lictory/platform/components/items/delivery-properties";
 import { estimateLabel } from "@lictory/platform/components/delivery/card";
+import { tr } from "@lictory/core/i18n/text";
 
 const PARAM = "item";
 
@@ -175,7 +176,9 @@ export function ItemPeek({
   return (
     <aside
       ref={ref}
-      aria-label={`Preview of ${item ? identifier(project, item.number) : peeked}`}
+      aria-label={tr("Preview of {key}", {
+        key: item ? identifier(project, item.number) : peeked,
+      })}
       data-item-peek
       className={cn(
         "item-peek-in fixed z-30 flex flex-col overflow-hidden border bg-popover text-popover-foreground shadow-(--shadow-panel)",
@@ -205,8 +208,11 @@ export function ItemPeek({
           </PeekHeader>
           <p className="px-4 py-6 text-[13px] text-muted-foreground">
             {view.status === "hydrating"
-              ? "Opening…"
-              : `${peeked} not found in ${project.name}`}
+              ? tr("Opening…")
+              : tr("{key} not found in {project}", {
+                  key: peeked,
+                  project: project.name,
+                })}
           </p>
         </>
       )}
@@ -230,8 +236,8 @@ function PeekHeader({
       <Button
         variant="ghost"
         size="icon"
-        aria-label="Close preview"
-        title="Close (Esc)"
+        aria-label={tr("Close preview")}
+        title={tr("Close (Esc)")}
         onClick={onClose}
       >
         <X className="size-4" />
@@ -306,8 +312,8 @@ function PeekContent({
     project.readinessPolicy !== "off";
   const startHint = notReady
     ? project.readinessPolicy === "block"
-      ? "Blocked until the specification is ready"
-      : "Specification not ready yet"
+      ? tr("Blocked until the specification is ready")
+      : tr("Specification not ready yet")
     : undefined;
   const required = item.reviews.filter((r) => r.required);
   return (
@@ -323,16 +329,16 @@ function PeekContent({
                 onClick={() => openStartSession(item.id)}
               >
                 <Bot className="size-3.5" aria-hidden />
-                Start agent
+                {tr("Start agent")}
               </Button>
             )}
             <Button
               variant="ghost"
               size="sm"
-              title="Open the full item page"
+              title={tr("Open the full item page")}
               render={<Link href={href} />}
             >
-              Open
+              {tr("Open")}
               <ArrowUpRight className="size-3.5" />
             </Button>
           </>
@@ -367,7 +373,7 @@ function PeekContent({
           </div>
 
           <dl className="space-y-0.5">
-            <Row label="Status">
+            <Row label={tr("Status")}>
               <IssueStatus
                 projectId={item.projectId}
                 statusId={item.statusId}
@@ -379,7 +385,7 @@ function PeekContent({
                 hint={startHint}
               />
             </Row>
-            <Row label="Assignee">
+            <Row label={tr("Assignee")}>
               <OwnerField
                 itemId={item.id}
                 projectId={item.projectId}
@@ -391,7 +397,7 @@ function PeekContent({
                 }
               />
             </Row>
-            <Row label="Priority">
+            <Row label={tr("Priority")}>
               <IssuePriority
                 priority={item.priority}
                 onChange={
@@ -400,21 +406,23 @@ function PeekContent({
               />
             </Row>
             {organization.parts.work && project.estimateScale !== "none" && (
-              <Row label="Estimate">
+              <Row label={tr("Estimate")}>
                 {editable ? (
                   <EstimatePicker
                     item={item}
                     onChange={(value) => update({ estimate: value })}
                   />
                 ) : (
-                  <Value muted={!estimate}>{estimate ?? "None"}</Value>
+                  <Value muted={!estimate}>{estimate ?? tr("None")}</Value>
                 )}
               </Row>
             )}
             {organization.parts.work && project.iterationMode !== "off" && (
               <Row
                 label={
-                  project.iterationMode === "automatic" ? "Cycle" : "Sprint"
+                  project.iterationMode === "automatic"
+                    ? tr("Cycle")
+                    : tr("Sprint")
                 }
               >
                 {editable && iteration?.state !== "completed" ? (
@@ -426,7 +434,7 @@ function PeekContent({
                   <Value muted={!iteration}>
                     {iteration
                       ? iterationLabel(iteration, project?.iterationMode)
-                      : "Backlog"}
+                      : tr("Backlog")}
                   </Value>
                 )}
                 {iteration?.state === "active" && (
@@ -435,13 +443,13 @@ function PeekContent({
                       aria-hidden
                       className="size-1.5 rounded-full bg-success"
                     />
-                    Active
+                    {tr("Active")}
                   </span>
                 )}
               </Row>
             )}
             {team && (
-              <Row label="Team">
+              <Row label={tr("Team")}>
                 <Value>{team.name}</Value>
               </Row>
             )}
@@ -456,26 +464,28 @@ function PeekContent({
 
           {type.hasSpecification && item.refinementState && (
             <section
-              aria-label="Specification"
+              aria-label={tr("Specification")}
               className="space-y-2 rounded-lg bg-muted/50 p-3 text-[13px]"
             >
               <div className="flex items-center gap-1.5">
                 <RefinementIcon state={item.refinementState} />
                 <span className="font-medium">
-                  {refinementMeta[item.refinementState].label}
+                  {tr(refinementMeta[item.refinementState].label)}
                 </span>
                 <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                  Revision {item.revisionNumber}
+                  {tr("Revision {revisionNumber}", {
+                    revisionNumber: item.revisionNumber,
+                  })}
                 </span>
               </div>
               <Meter
-                label="Readiness checks"
+                label={tr("Readiness checks")}
                 done={item.readinessPassed}
                 total={item.readinessTotal}
               />
               {required.length > 0 && (
                 <Meter
-                  label="Required approvals"
+                  label={tr("Required approvals")}
                   done={required.filter((r) => r.approved).length}
                   total={required.length}
                 />
@@ -485,14 +495,21 @@ function PeekContent({
                   {item.blockingThreads > 0 && (
                     <span className="inline-flex items-center gap-1 text-destructive">
                       <CircleAlert className="size-3" />
-                      {item.blockingThreads} blocking
+                      {tr("{count} blocking", {
+                        count: item.blockingThreads,
+                      })}
                     </span>
                   )}
                   {item.openThreads > 0 && (
                     <span className="inline-flex items-center gap-1 text-muted-foreground">
                       <MessageSquare className="size-3" />
-                      {item.openThreads} open discussion
-                      {item.openThreads > 1 ? "s" : ""}
+                      {tr(
+                        {
+                          one: "{count} open discussion",
+                          other: "{count} open discussions",
+                        },
+                        { count: item.openThreads },
+                      )}
                     </span>
                   )}
                 </div>
@@ -502,15 +519,17 @@ function PeekContent({
 
           {item.childCount > 0 && (
             <Meter
-              label="Subtasks done"
+              label={tr("Subtasks done")}
               done={item.childDoneCount}
               total={item.childCount}
             />
           )}
 
           {blockers.length > 0 && (
-            <section aria-label="Blocked by">
-              <h3 className="mb-1 text-xs text-muted-foreground">Blocked by</h3>
+            <section aria-label={tr("Blocked by")}>
+              <h3 className="mb-1 text-xs text-muted-foreground">
+                {tr("Blocked by")}
+              </h3>
               <ul className="overflow-hidden rounded-md border">
                 {blockers.map((b) => {
                   const status = delivery.statuses.get(b.statusId);

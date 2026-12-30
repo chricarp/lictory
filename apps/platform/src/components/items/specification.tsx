@@ -44,6 +44,7 @@ import {
   keyboardSelectionHint,
 } from "@lictory/platform/lib/keyboard-selection";
 import { sendKeys } from "@lictory/platform/lib/shortcuts";
+import { tr, errorText, trServer } from "@lictory/core/i18n/text";
 
 type Mode = "read" | "edit";
 
@@ -92,7 +93,9 @@ export function Specification({
           straight to the text (or its editor). */}
       {shown && (
         <PageSkipLink
-          label={reviewable ? "Skip to specification" : "Skip to description"}
+          label={
+            reviewable ? tr("Skip to specification") : tr("Skip to description")
+          }
           target={() => {
             const section = sectionRef.current;
             // The reader, else the editor, else the empty text's "start
@@ -112,12 +115,22 @@ export function Specification({
       )}
       <div className="mb-2 flex items-center gap-2">
         <SectionLabel>
-          {reviewable ? "Specification" : "Description"}
+          {reviewable ? tr("Specification") : tr("Description")}
         </SectionLabel>
         <span className="min-w-0 truncate text-xs text-muted-foreground">
-          {work && <>Revision {current.number} · </>}
+          {work && (
+            <>
+              {tr("Revision {revisionNumber}", {
+                revisionNumber: current.number,
+              })}{" "}
+              ·{" "}
+            </>
+          )}
           {mergedFrom && mergedFrom.authorId !== current.authorId
-            ? `${memberName(mergedFrom.authorId)}'s proposed change, applied by ${memberName(current.authorId)}`
+            ? tr("{author}'s proposed change, applied by {name}", {
+                author: memberName(mergedFrom.authorId),
+                name: memberName(current.authorId),
+              })
             : memberName(current.authorId)}{" "}
           · {relativeTime(current.createdAt)}
         </span>
@@ -129,19 +142,19 @@ export function Specification({
               <button
                 type="button"
                 onClick={() => setMode("edit")}
-                title="Open the editor to save them as a revision"
+                title={tr("Open the editor to save them as a revision")}
                 className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning focus-ring outline-none hover:bg-warning/15"
               >
                 <span
                   aria-hidden
                   className="size-1.5 rounded-full bg-warning"
                 />
-                Draft not saved as a revision
+                {tr("Draft not saved as a revision")}
               </button>
             )}
             {canEdit && (
               <Button variant="ghost" size="sm" onClick={() => setMode("edit")}>
-                <Pencil className="size-3.5" /> Edit
+                <Pencil className="size-3.5" /> {tr("Edit")}
               </Button>
             )}
           </div>
@@ -334,10 +347,11 @@ function Reader({
         return;
       }
       discussions?.setPanelOpen(true);
+      const composer = `[aria-label="${CSS.escape(tr("Start a discussion"))}"]`;
       requestAnimationFrame(() =>
         document
           .querySelector<HTMLElement>(
-            '[data-discussions] [role="textbox"][aria-label="Start a discussion"], [data-discussions] textarea[aria-label="Start a discussion"]',
+            `[data-discussions] [role="textbox"]${composer}, [data-discussions] textarea${composer}`,
           )
           ?.focus(),
       );
@@ -427,7 +441,7 @@ function Reader({
           className="flex items-center gap-2 rounded-sm py-1 text-left text-sm text-muted-foreground focus-ring outline-none hover:text-foreground disabled:pointer-events-none"
         >
           <PenLine className="size-3.5" aria-hidden />
-          {readOnly ? "No description" : "Add a description"}
+          {readOnly ? tr("No description") : tr("Add a description")}
         </button>
       ) : isEmpty ? (
         <button
@@ -439,8 +453,10 @@ function Reader({
         >
           <PenLine className="mb-2 size-4" />
           {canEdit
-            ? "Describe the intent, expected behavior and what is out of scope"
-            : "Nothing written yet. Propose a first draft"}
+            ? tr(
+                "Describe the intent, expected behavior and what is out of scope",
+              )
+            : tr("Nothing written yet. Propose a first draft")}
         </button>
       ) : (
         // The text is one tab stop: arrow keys select words in it (Shift
@@ -452,7 +468,9 @@ function Reader({
           ref={rootRef}
           data-spec-root
           role="document"
-          aria-label={reviewable ? "Specification text" : "Description text"}
+          aria-label={
+            reviewable ? tr("Specification text") : tr("Description text")
+          }
           aria-describedby={hintId}
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a document the arrow keys select text in (onKeyDown below).
           tabIndex={0}
@@ -526,14 +544,14 @@ function Reader({
           {selection && (canComment || canAsk || onSuggest) && (
             <Toolbar
               ref={toolbarRef}
-              aria-label="Selection actions"
+              aria-label={tr("Selection actions")}
               data-selection-skip
               style={{ left: selection.x, top: selection.y }}
               className="absolute z-10 flex max-w-none -translate-x-1/2 flex-nowrap items-center gap-0.5 rounded-md border bg-popover p-0.5 shadow-(--shadow-panel)"
             >
               {canComment && (
                 <ToolbarButton
-                  aria-label="Comment on selection"
+                  aria-label={tr("Comment on selection")}
                   className={selectionAction}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
@@ -544,12 +562,12 @@ function Reader({
                   }}
                 >
                   <MessageSquarePlus aria-hidden className="size-3.5" />
-                  Comment
+                  {tr("Comment")}
                 </ToolbarButton>
               )}
               {onSuggest && (
                 <ToolbarButton
-                  aria-label="Suggest a change"
+                  aria-label={tr("Suggest a change")}
                   className={selectionAction}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
@@ -559,7 +577,7 @@ function Reader({
                     window.getSelection()?.removeAllRanges();
                   }}
                 >
-                  <PenLine aria-hidden className="size-3.5" /> Suggest
+                  <PenLine aria-hidden className="size-3.5" /> {tr("Suggest")}
                 </ToolbarButton>
               )}
               {/* The mark alone, as in the page header on phones: with
@@ -567,8 +585,8 @@ function Reader({
                   selected line and drops onto the next line's words. */}
               {canAsk && (
                 <ToolbarButton
-                  aria-label="Ask Litto"
-                  title="Ask Litto"
+                  aria-label={tr("Ask Litto")}
+                  title={tr("Ask Litto")}
                   className={selectionAskAction}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => dock.open()}
@@ -584,9 +602,13 @@ function Reader({
             data-selection-skip
             className="mt-3 hidden text-xs leading-4 text-muted-foreground group-focus-visible/reader:block"
           >
-            {keyboardSelectionHint} Tab reaches the selection actions,{" "}
-            {commentShortcut} comments on the selection, Enter on a marked
-            passage opens its discussion.
+            {tr(
+              "{hint} Tab reaches the selection actions, {shortcut} comments on the selection, Enter on a marked passage opens its discussion.",
+              {
+                hint: tr(keyboardSelectionHint),
+                shortcut: commentShortcut,
+              },
+            )}
           </p>
         </div>
       )}
@@ -611,11 +633,13 @@ function LiveEditor({ onDone }: { onDone: () => void }) {
       >
         <p>
           {item.mainProtected
-            ? "This specification is ready: changes go through Proposed changes."
-            : SPECIFICATION_CLOSE_REASONS.revoked}
+            ? tr(
+                "This specification is ready: changes go through Proposed changes.",
+              )
+            : trServer(SPECIFICATION_CLOSE_REASONS.revoked)}
         </p>
         <Button size="sm" variant="secondary" onClick={onDone}>
-          Back to the specification
+          {tr("Back to the specification")}
         </Button>
       </div>
     );
@@ -624,11 +648,13 @@ function LiveEditor({ onDone }: { onDone: () => void }) {
       line={{
         headTitle: current?.title ?? item.title,
         headMarkdown: current?.content ?? "",
-        basedOn: `revision ${current?.number ?? 1}`,
+        revision: current?.number ?? 1,
         isMain: true,
       }}
-      label="Specification"
-      placeholder="Intent, expected behavior, failure behavior, acceptance criteria. Type / for blocks"
+      label={tr("Specification")}
+      placeholder={tr(
+        "Intent, expected behavior, failure behavior, acceptance criteria. Type / for blocks",
+      )}
       fileContext={{ organizationId: item.organizationId, workItemId: item.id }}
       onClose={onDone}
       onSubmit={() => submitRef.current?.()}
@@ -684,7 +710,7 @@ function SaveRevision({
       // Someone who went elsewhere meanwhile stays there.
       if (mounted.current) onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save.");
+      setError(errorText(e, tr("Could not save.")));
     } finally {
       setPending(null);
     }
@@ -703,8 +729,8 @@ function SaveRevision({
         onKeyDown={(e) => {
           if ((e.metaKey || e.ctrlKey) && e.key === "Enter") void save();
         }}
-        placeholder="What changed? (optional)"
-        aria-label="Change summary"
+        placeholder={tr("What changed? (optional)")}
+        aria-label={tr("Change summary")}
         maxLength={500}
         className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary/60 touch:text-base"
       />
@@ -712,7 +738,7 @@ function SaveRevision({
         {controls.uncommitted &&
           (confirmDiscard ? (
             <span className="mr-auto inline-flex flex-wrap items-center gap-2 text-xs">
-              Discard unsaved changes for everyone editing?
+              {tr("Discard unsaved changes for everyone editing?")}
               <Button
                 variant="ghost"
                 size="sm"
@@ -723,9 +749,7 @@ function SaveRevision({
                   void controls
                     .discard()
                     .catch((e: unknown) =>
-                      setError(
-                        e instanceof Error ? e.message : "Could not discard.",
-                      ),
+                      setError(errorText(e, tr("Could not discard."))),
                     )
                     .finally(() => {
                       setPending(null);
@@ -733,14 +757,14 @@ function SaveRevision({
                     });
                 }}
               >
-                Discard changes
+                {tr("Discard changes")}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setConfirmDiscard(false)}
               >
-                Keep them
+                {tr("Keep them")}
               </Button>
             </span>
           ) : (
@@ -750,16 +774,16 @@ function SaveRevision({
               className="mr-auto"
               onClick={() => setConfirmDiscard(true)}
             >
-              Discard changes…
+              {tr("Discard changes…")}
             </Button>
           ))}
         <Button
           variant="ghost"
           size="md"
-          title="The shared draft stays saved"
+          title={tr("The shared draft stays saved")}
           onClick={controls.close}
         >
-          Close editor
+          {tr("Close editor")}
         </Button>
         <Button
           size="md"
@@ -767,8 +791,8 @@ function SaveRevision({
           disabled={pending !== null || !controls.editable || !draft}
         >
           {pending === "saving"
-            ? `Saving revision ${next}…`
-            : `Save revision ${next}`}
+            ? tr("Saving revision {number}…", { number: next })
+            : tr("Save revision {number}", { number: next })}
           <Kbd>{sendKeys}</Kbd>
         </Button>
       </div>
@@ -778,8 +802,10 @@ function SaveRevision({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Saving revision {next} marks existing approvals outdated and re-requests
-        reviews.
+        {tr(
+          "Saving revision {number} marks existing approvals outdated and re-requests reviews.",
+          { number: next },
+        )}
       </p>
     </div>
   );
@@ -813,7 +839,7 @@ function Editor({ onDone }: { onDone: () => void }) {
       });
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save.");
+      setError(errorText(e, tr("Could not save.")));
     } finally {
       setPending(false);
     }
@@ -824,9 +850,13 @@ function Editor({ onDone }: { onDone: () => void }) {
         <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-[13px]">
           <p>
             {work
-              ? `Revision ${current.number} was saved while you edited revision ${baseRevision.number}.`
-              : "Someone else saved this while you were writing."}{" "}
-            Your text is kept.
+              ? tr(
+                  "Revision {number} was saved while you edited revision {base}. Your text is kept.",
+                  { number: current.number, base: baseRevision.number },
+                )
+              : tr(
+                  "Someone else saved this while you were writing. Your text is kept.",
+                )}
           </p>
           <RevisionDiff before={content} after={current.content} />
           <Button
@@ -838,8 +868,10 @@ function Editor({ onDone }: { onDone: () => void }) {
             }}
           >
             {work
-              ? `Discard my edits and load revision ${current.number}`
-              : "Discard my edits and load theirs"}
+              ? tr("Discard my edits and load revision {number}", {
+                  number: current.number,
+                })
+              : tr("Discard my edits and load theirs")}
           </Button>
         </div>
       )}
@@ -853,29 +885,35 @@ function Editor({ onDone }: { onDone: () => void }) {
         onValueChange={setContent}
         onSubmit={() => void submit()}
         onEscape={onDone}
-        aria-label="Description"
-        placeholder="What should happen, and how to tell that it does. Type / for blocks"
+        aria-label={tr("Description")}
+        placeholder={tr(
+          "What should happen, and how to tell that it does. Type / for blocks",
+        )}
         minHeight="20rem"
       />
       {work && (
         <Input
           value={summary}
           onValueChange={setSummary}
-          placeholder="What changed? (optional)"
-          aria-label="Change summary"
+          placeholder={tr("What changed? (optional)")}
+          aria-label={tr("Change summary")}
           className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary/60 touch:text-base"
         />
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="ghost" size="md" onClick={onDone}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button
           size="md"
           onClick={() => void submit()}
           disabled={pending || conflicted}
         >
-          {work ? `Save revision ${(revisions[0]?.number ?? 0) + 1}` : "Save"}
+          {work
+            ? tr("Save revision {number}", {
+                number: (revisions[0]?.number ?? 0) + 1,
+              })
+            : tr("Save")}
           <Kbd>{sendKeys}</Kbd>
         </Button>
       </div>

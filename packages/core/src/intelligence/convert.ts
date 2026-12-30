@@ -6,6 +6,7 @@ import {
   contextDocumentExtensions,
 } from "@lictory/core/intelligence/shared";
 import { loadNativePackage } from "@lictory/core/lib/native-package";
+import { tr } from "@lictory/core/i18n/text";
 
 export class ConversionError extends Error {}
 
@@ -27,17 +28,21 @@ export async function convertDocument(
 ): Promise<ConvertedDocument> {
   if (!filename || filename.length > 255 || /[\\/\x00-\x1f\x7f]/.test(filename))
     throw new ConversionError(
-      "Use a filename without paths or control characters.",
+      tr("Use a filename without paths or control characters."),
     );
-  if (bytes.byteLength < 1) throw new ConversionError("The file is empty.");
+  if (bytes.byteLength < 1) throw new ConversionError(tr("The file is empty."));
   if (bytes.byteLength > MAX_CONTEXT_DOCUMENT_SIZE)
     throw new ConversionError(
-      `Documents can be at most ${MAX_CONTEXT_DOCUMENT_SIZE / 1024 / 1024} MB.`,
+      tr("Documents can be at most {limit} MB.", {
+        limit: MAX_CONTEXT_DOCUMENT_SIZE / 1024 / 1024,
+      }),
     );
   const extension = extensionOf(filename);
   if (!(contextDocumentExtensions as readonly string[]).includes(extension))
     throw new ConversionError(
-      "This file type is not supported. Upload PDF, Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, CSV, Markdown or text.",
+      tr(
+        "This file type is not supported. Upload PDF, Word, PowerPoint, Excel, OpenDocument, RTF, EPUB, CSV, Markdown or text.",
+      ),
     );
   const sha256 = createHash("sha256").update(bytes).digest("hex");
   let markdown: string;
@@ -45,7 +50,7 @@ export async function convertDocument(
   if (["md", "markdown", "txt"].includes(extension)) {
     markdown = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
     if (markdown.includes("\u0000"))
-      throw new ConversionError("The file is not readable text.");
+      throw new ConversionError(tr("The file is not readable text."));
     format = extension === "txt" ? "text" : "markdown";
   } else {
     // The converter's native library loads with the first document, not
@@ -53,7 +58,7 @@ export async function convertDocument(
     const { formatFromBytes, formatFromExtension, toMarkdownBytes } =
       await loadNativePackage(
         "@firecrawl/anydoc",
-        "Converting documents",
+        tr("Converting documents"),
         () => import("@firecrawl/anydoc"),
       );
     // Content decides the format; the extension only names signature-less
@@ -61,7 +66,9 @@ export async function convertDocument(
     const detected: Format | null =
       formatFromBytes(bytes) ?? formatFromExtension(extension);
     if (!detected)
-      throw new ConversionError("The file content is not a supported format.");
+      throw new ConversionError(
+        tr("The file content is not a supported format."),
+      );
     format = detected;
     try {
       markdown = await toMarkdownBytes(bytes, detected, { ocr: "reject" });
@@ -71,10 +78,18 @@ export async function convertDocument(
   }
   markdown = markdown.replace(/\r\n?/g, "\n").trim();
   if (!markdown)
-    throw new ConversionError("No text could be extracted from this document.");
+    throw new ConversionError(
+      tr("No text could be extracted from this document."),
+    );
   if (markdown.length > MAX_CONTEXT_CONTENT)
     throw new ConversionError(
-      `The converted document has ${markdown.length.toLocaleString("en-US")} characters; the limit is ${MAX_CONTEXT_CONTENT.toLocaleString("en-US")}. Upload the relevant part only.`,
+      tr(
+        "The converted document has {count} characters; the limit is {limit}. Upload the relevant part only.",
+        {
+          count: markdown.length.toLocaleString("en-US"),
+          limit: MAX_CONTEXT_CONTENT.toLocaleString("en-US"),
+        },
+      ),
     );
   return { markdown, format, size: bytes.byteLength, sha256 };
 }

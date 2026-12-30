@@ -45,6 +45,14 @@ import {
   Choice,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import {
+  errorText,
+  msg,
+  tr,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The Definition of Ready reads as a sentence per type ("A Story is ready
 // when…"). Editing happens in place on a draft; publishing goes through a
@@ -53,7 +61,9 @@ import {
 type Draft = { base: ReadinessRevision; rules: ReadinessRules };
 
 const versionName = (number: number) =>
-  number === 0 ? "Lictory defaults" : `Version ${number}`;
+  number === 0
+    ? tr("Lictory defaults")
+    : tr("Version {version}", { version: number });
 
 // Storage order follows the reading order: by group, built-in checks first.
 const order = (check: ReadinessCheckDefinition) => {
@@ -161,8 +171,9 @@ function DefinitionOfReady({
       const parsed = readinessChecksSchema.safeParse(checksFor(rules, t.id));
       if (!parsed.success) {
         setSelected(t.id);
+        const problem = parsed.error.issues[0]?.message;
         setError(
-          `${t.name}: ${parsed.error.issues[0]?.message ?? "check the rules."}`,
+          `${t.name}: ${problem ? trServer(problem) : tr("check the rules.")}`,
         );
         return;
       }
@@ -173,10 +184,10 @@ function DefinitionOfReady({
     <SettingsSection
       id="definition"
       icon={<ListChecks />}
-      title="Definition of Ready"
+      title={tr("Definition of Ready")}
       description={
         latest.number === 0
-          ? "Lictory’s defaults · not edited yet"
+          ? tr("Lictory’s defaults · not edited yet")
           : `${versionName(latest.number)} · ${latest.authorId ? memberName(latest.authorId) : "Lictory"}${latest.createdAt ? ` · ${relativeTime(latest.createdAt)}` : ""}`
       }
       action={
@@ -184,14 +195,14 @@ function DefinitionOfReady({
           href="#history"
           className="text-xs text-muted-foreground hover:text-foreground"
         >
-          History
+          {tr("History")}
         </a>
       }
     >
       {types.length === 0 ? (
         <SettingsBody>
           <p className="text-[13px] text-muted-foreground">
-            No work item type here has a specification.
+            {tr("No work item type here has a specification.")}
           </p>
         </SettingsBody>
       ) : reviewing && dirty ? (
@@ -215,7 +226,7 @@ function DefinitionOfReady({
             className="block"
           >
             <TabsList
-              aria-label="Work item types"
+              aria-label={tr("Work item types")}
               className="flex flex-wrap gap-1 px-5 pt-3"
             >
               {types.map((t) => (
@@ -228,7 +239,7 @@ function DefinitionOfReady({
                   {changes.some((c) => c.type.id === t.id) && (
                     <span
                       role="img"
-                      aria-label="changed"
+                      aria-label={tr("changed")}
                       className="ml-1.5 inline-block size-1.5 rounded-full bg-warning align-middle"
                     />
                   )}
@@ -271,20 +282,30 @@ function DefinitionOfReady({
             <div className="space-y-2 border-t px-5 py-3">
               {outdated && (
                 <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
-                  {versionName(latest.number)} was published meanwhile. Discard
-                  to start from it.
+                  {tr(
+                    "{version} was published meanwhile. Discard to start from it.",
+                    { version: versionName(latest.number) },
+                  )}
                 </p>
               )}
               <div className="flex items-center gap-2">
                 <p className="flex-1 text-xs text-muted-foreground">
-                  {changes.reduce((n, c) => n + c.changes.length, 0)} changes to{" "}
-                  {changes.map((c) => c.type.name).join(", ")}
+                  {tr(
+                    {
+                      one: "{count} change to {types}",
+                      other: "{count} changes to {types}",
+                    },
+                    {
+                      count: changes.reduce((n, c) => n + c.changes.length, 0),
+                      types: changes.map((c) => c.type.name).join(", "),
+                    },
+                  )}
                 </p>
                 <Button variant="ghost" size="md" onClick={discard}>
-                  Discard
+                  {tr("Discard")}
                 </Button>
                 <Button size="md" disabled={outdated} onClick={review}>
-                  Review changes…
+                  {tr("Review changes…")}
                 </Button>
               </div>
               <InlineError>{error}</InlineError>
@@ -321,7 +342,7 @@ function TypeRules({
   onCopy: (typeId: string) => void;
   onReset: () => void;
 }) {
-  const { directory } = useWorkspace();
+  const { directory, disciplineName } = useWorkspace();
   const change = (id: string) =>
     diffReadinessChecks(base, checks).find((c) => c.check.id === id)?.change;
   const removed = base.filter(
@@ -341,27 +362,33 @@ function TypeRules({
     <div className="pb-2">
       <div className="flex items-center gap-2 px-5 pt-3 pb-1">
         <p className="flex-1 text-sm">
-          {/^[aeiou]/i.test(type.name) ? "An" : "A"} <b>{type.name}</b> is ready
-          when…
+          {rich(
+            /^[aeiou]/i.test(type.name)
+              ? "An {type} is ready when…"
+              : "A {type} is ready when…",
+            { type: <b>{type.name}</b> },
+          )}
           {usesDefaults && (
             <span className="ml-2 text-xs text-muted-foreground">
-              Lictory’s defaults
+              {tr("Lictory’s defaults")}
             </span>
           )}
         </p>
         {canEdit && (others.length > 0 || !usesDefaults) && (
           <Menu>
             <MenuTrigger render={<Button size="sm" variant="ghost" />}>
-              Start from… <ChevronDown className="size-3" />
+              {tr("Start from…")} <ChevronDown className="size-3" />
             </MenuTrigger>
             <MenuContent align="end" width={240}>
               {others.map((t) => (
                 <MenuItem key={t.id} onSelect={() => onCopy(t.id)}>
-                  The {t.name} rules
+                  {tr("The {name} rules", { name: t.name })}
                 </MenuItem>
               ))}
               {!usesDefaults && (
-                <MenuItem onSelect={onReset}>Lictory’s defaults</MenuItem>
+                <MenuItem onSelect={onReset}>
+                  {tr("Lictory’s defaults")}
+                </MenuItem>
               )}
             </MenuContent>
           </Menu>
@@ -378,7 +405,7 @@ function TypeRules({
         return (
           <div key={group.id} className="px-5 pt-2">
             <p className="mb-0.5 text-xs font-semibold text-muted-foreground">
-              {group.title}
+              {tr(group.title)}
             </p>
             {sortedKinds(builtIns, group.kinds).map((kind) => {
               const on = checks.some((c) => c.kind === kind);
@@ -407,7 +434,7 @@ function TypeRules({
               <Rule
                 key={check.id}
                 on
-                label={check.kind === "manual" ? check.label : check.kind}
+                label={checkLabel(check, disciplineName)}
                 canEdit={canEdit}
                 change={change(check.id)}
                 onToggle={() => remove(check.id)}
@@ -499,10 +526,10 @@ function RuleSwitch({
   );
 }
 
-const changeTags: Record<ReadinessChange["change"], [string, string]> = {
-  added: ["New", "bg-success/15 text-success"],
-  changed: ["Changed", "bg-warning/15 text-warning"],
-  removed: ["Removed", "bg-red-500/15 text-red-700 dark:text-red-400"],
+const changeTags: Record<ReadinessChange["change"], [Message, string]> = {
+  added: [msg("New"), "bg-success/15 text-success"],
+  changed: [msg("Changed"), "bg-warning/15 text-warning"],
+  removed: [msg("Removed"), "bg-red-500/15 text-red-700 dark:text-red-400"],
 };
 
 function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
@@ -514,7 +541,7 @@ function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
         className,
       )}
     >
-      {text}
+      {tr(text)}
     </span>
   );
 }
@@ -577,7 +604,7 @@ function RemovedRule({
           onClick={onUndo}
           className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
-          <Undo2 className="size-3" /> Undo
+          <Undo2 className="size-3" /> {tr("Undo")}
         </button>
       )}
       <ChangeTag change="removed" />
@@ -633,91 +660,115 @@ function CustomSentence({
     case "section":
       return (
         <span className="leading-7">
-          It has a non-empty{" "}
-          <ChipInput
-            value={check.heading}
-            label="Required section"
-            placeholder="Section heading"
-            canEdit={canEdit}
-            onChange={(heading) => onChange({ ...check, heading })}
-          />{" "}
-          section
+          {rich("It has a non-empty {heading} section", {
+            heading: (
+              <ChipInput
+                value={check.heading}
+                label={tr("Required section")}
+                placeholder={tr("Section heading")}
+                canEdit={canEdit}
+                onChange={(heading) => onChange({ ...check, heading })}
+              />
+            ),
+          })}
         </span>
       );
     case "discipline_approval":
       return (
         <span className="leading-7">
-          <DisciplineChip
-            project={project}
-            value={check.disciplineIds}
-            reviewing
-            canEdit={canEdit}
-            empty="Choose disciplines"
-            onChange={(disciplineIds) => onChange({ ...check, disciplineIds })}
-          />{" "}
-          approved the current revision
+          {rich("{disciplines} approved the current revision", {
+            disciplines: (
+              <DisciplineChip
+                project={project}
+                value={check.disciplineIds}
+                reviewing
+                canEdit={canEdit}
+                empty={tr("Choose disciplines")}
+                onChange={(disciplineIds) =>
+                  onChange({ ...check, disciplineIds })
+                }
+              />
+            ),
+          })}
         </span>
       );
     case "intelligence_review":
       return (
         <span className="block leading-7">
-          Lictory Intelligence found no{" "}
-          {canEdit ? (
-            <DropdownSelect
-              value={check.severity}
-              aria-label="Findings that fail the check"
-              onValueChange={(value) =>
-                onChange({
-                  ...check,
-                  severity: value === "major" ? "major" : "blocker",
-                })
-              }
-              size="sm"
-              variant="secondary"
-            >
-              <DropdownSelectOption value="blocker">
-                blocker
-              </DropdownSelectOption>
-              <DropdownSelectOption value="major">
-                blocker or major finding
-              </DropdownSelectOption>
-            </DropdownSelect>
-          ) : (
-            <span className={chip}>
-              {check.severity === "major"
-                ? "blocker or major finding"
-                : "blocker"}
-            </span>
-          )}{" "}
-          in the current revision
+          {rich(
+            "Lictory Intelligence found no {severity} in the current revision",
+            {
+              severity: canEdit ? (
+                <DropdownSelect
+                  value={check.severity}
+                  aria-label={tr("Findings that fail the check")}
+                  onValueChange={(value) =>
+                    onChange({
+                      ...check,
+                      severity: value === "major" ? "major" : "blocker",
+                    })
+                  }
+                  size="sm"
+                  variant="secondary"
+                >
+                  <DropdownSelectOption value="blocker">
+                    {tr("blocker")}
+                  </DropdownSelectOption>
+                  <DropdownSelectOption value="major">
+                    {tr("blocker or major finding")}
+                  </DropdownSelectOption>
+                </DropdownSelect>
+              ) : (
+                <span className={chip}>
+                  {check.severity === "major"
+                    ? tr("blocker or major finding")
+                    : tr("blocker")}
+                </span>
+              ),
+            },
+          )}
           <span className="block text-xs text-muted-foreground">
-            Anyone with a discipline can override it for one revision.
+            {tr("Anyone with a discipline can override it for one revision.")}
           </span>
         </span>
       );
     case "manual":
       return (
         <span className="block leading-7">
-          <DisciplineChip
-            project={project}
-            value={check.disciplineIds}
-            canEdit={canEdit}
-            empty="Anyone with a discipline"
-            onChange={(disciplineIds) => onChange({ ...check, disciplineIds })}
-          />{" "}
-          {check.disciplineIds.length > 1 ? "confirm" : "confirms"}{" "}
-          <ChipInput
-            value={check.label}
-            label="Sign-off name"
-            placeholder="e.g. Designs attached"
-            canEdit={canEdit}
-            onChange={(label) => onChange({ ...check, label })}
-          />
+          {rich(
+            {
+              one: "{disciplines} confirms {name}",
+              other: "{disciplines} confirm {name}",
+            },
+            {
+              count: Math.max(1, check.disciplineIds.length),
+              disciplines: (
+                <DisciplineChip
+                  project={project}
+                  value={check.disciplineIds}
+                  canEdit={canEdit}
+                  empty={tr("Anyone with a discipline")}
+                  onChange={(disciplineIds) =>
+                    onChange({ ...check, disciplineIds })
+                  }
+                />
+              ),
+              name: (
+                <ChipInput
+                  value={check.label}
+                  label={tr("Sign-off name")}
+                  placeholder={tr("e.g. Designs attached")}
+                  canEdit={canEdit}
+                  onChange={(label) => onChange({ ...check, label })}
+                />
+              ),
+            },
+          )}
           {canEdit ? (
             <Input
               value={check.description ?? ""}
-              aria-label={`Guidance for ${check.label}`}
-              placeholder="Guidance shown on the item (optional)"
+              aria-label={tr("Guidance for {name}", { name: check.label })}
+              placeholder={tr("Guidance shown on the item (optional)")}
               maxLength={500}
               onChange={(e) =>
                 onChange({ ...check, description: e.target.value || null })
@@ -778,18 +829,18 @@ function DisciplineChip({
       )}
     >
       <Picker
-        title="Disciplines"
+        title={tr("Disciplines")}
         multiple
         hideSearch
         emptyText={
           reviewing
-            ? "No discipline of this project can review."
-            : "This project has no disciplines."
+            ? tr("No discipline of this project can review.")
+            : tr("This project has no disciplines.")
         }
         options={options.map((d) => ({
           value: d.id,
           label: d.name,
-          hint: d.archivedAt ? "Archived" : undefined,
+          hint: d.archivedAt ? tr("Archived") : undefined,
         }))}
         value={value}
         onSelect={(id) =>
@@ -802,13 +853,13 @@ function DisciplineChip({
   );
 }
 
-const addLabels: Record<string, [ReadinessCheckKind, string][]> = {
-  written: [["section", "Require a section"]],
-  reviewed: [["discipline_approval", "Require a discipline’s approval"]],
+const addLabels: Record<string, [ReadinessCheckKind, Message][]> = {
+  written: [["section", msg("Require a section")]],
+  reviewed: [["discipline_approval", msg("Require a discipline’s approval")]],
   intelligence: [
-    ["intelligence_review", "Require a Lictory Intelligence review"],
+    ["intelligence_review", msg("Require a Lictory Intelligence review")],
   ],
-  confirmed: [["manual", "Add a sign-off"]],
+  confirmed: [["manual", msg("Add a sign-off")]],
 };
 
 function AddRule({
@@ -827,7 +878,7 @@ function AddRule({
           onClick={() => onAdd(kind)}
           className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
         >
-          <Plus className="size-3" /> {text}
+          <Plus className="size-3" /> {tr(text)}
         </button>
       ))}
     </div>
@@ -845,10 +896,10 @@ function StartingPolicy({
   return (
     <div className="space-y-2 border-t px-5 py-3">
       <p className="text-[13px] font-medium">
-        When work starts before it’s ready
+        {tr("When work starts before it’s ready")}
       </p>
       <Choice
-        label="Readiness policy"
+        label={tr("Readiness policy")}
         value={project.readinessPolicy}
         disabled={!canEdit}
         onChange={(readinessPolicy) =>
@@ -861,18 +912,18 @@ function StartingPolicy({
         options={[
           {
             value: "off",
-            label: "Allow",
-            description: "Readiness is informative only.",
+            label: tr("Allow"),
+            description: tr("Readiness is informative only."),
           },
           {
             value: "warn",
-            label: "Warn",
-            description: "Allowed, and recorded in activity.",
+            label: tr("Warn"),
+            description: tr("Allowed, and recorded in activity."),
           },
           {
             value: "block",
-            label: "Block",
-            description: "Only ready specifications can start.",
+            label: tr("Block"),
+            description: tr("Only ready specifications can start."),
           },
         ]}
       />
@@ -922,18 +973,21 @@ function Review({
     })
       .then(async (r) => {
         const body: unknown = await r.json();
-        if (!r.ok)
+        if (!r.ok) {
+          const { error: refused } = body as { error?: { message?: string } };
           throw new Error(
-            (body as { error?: { message?: string } }).error?.message ??
-              "The impact could not be computed.",
+            refused?.message
+              ? trServer(refused.message)
+              : tr("The impact could not be computed."),
           );
+        }
         return readinessImpactSchema.parse(body);
       })
       .then((value) => !cancelled && setImpact(value))
       .catch(
         (e: unknown) =>
           !cancelled &&
-          setError(e instanceof Error ? e.message : "Impact unavailable."),
+          setError(e instanceof Error ? e.message : tr("Impact unavailable.")),
       );
     return () => {
       cancelled = true;
@@ -952,7 +1006,7 @@ function Review({
       });
       onPublished();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Not published.");
+      setError(errorText(e, tr("Not published.")));
     } finally {
       setPending(false);
     }
@@ -970,13 +1024,15 @@ function Review({
           </Link>
         </span>
       ))}
-      {items.length > 8 && ` and ${items.length - 8} more`}
+      {items.length > 8 && tr(" and {count} more", { count: items.length - 8 })}
     </span>
   );
   return (
     <div>
       <div className="space-y-3 px-5 py-4">
-        <p className="text-sm font-semibold">Publish version {next}?</p>
+        <p className="text-sm font-semibold">
+          {tr("Publish version {next}?", { next })}
+        </p>
         <ul className="space-y-1.5 text-[13px]">
           {changes.map(({ type, changes: list }) =>
             list.map(({ check, change }) => (
@@ -994,47 +1050,76 @@ function Review({
       <div className="border-t px-5 py-2">
         {!impact && !error && (
           <p className="py-2 text-[13px] text-muted-foreground">
-            Checking the project’s items…
+            {tr("Checking the project’s items…")}
           </p>
         )}
         {impact && (
           <>
             <Impact
               count={impact.kept}
-              title={`ready or done ${impact.kept === 1 ? "item keeps" : "items keep"} version ${current}`}
+              title={rich(
+                {
+                  one: "ready or done item keeps version {current}",
+                  other: "ready or done items keep version {current}",
+                },
+                { count: impact.kept, current },
+              )}
             />
             <Impact
               count={impact.becomeReady.length}
               tone="text-success"
-              title="become Ready when you publish"
+              title={rich(
+                {
+                  one: "become Ready when you publish",
+                  other: "become Ready when you publish",
+                },
+                { count: impact.becomeReady.length },
+              )}
             >
               {impact.becomeReady.length > 0 && itemLinks(impact.becomeReady)}
             </Impact>
             <Impact
               count={impact.needMoreWork.length}
               tone="text-warning"
-              title="will need more work"
+              title={rich(
+                { one: "will need more work", other: "will need more work" },
+                { count: impact.needMoreWork.length },
+              )}
             >
               {impact.reasons.length > 0 && (
                 <ul className="list-disc pl-4 text-xs text-muted-foreground">
                   {impact.reasons.map((r) => (
                     <li key={r.label}>
-                      {r.count} fail “{r.label}”
+                      {tr(
+                        {
+                          one: "{count} fail “{label}”",
+                          other: "{count} fail “{label}”",
+                        },
+                        { count: r.count, label: trServer(r.label) },
+                      )}
                     </li>
                   ))}
                 </ul>
               )}
               {impact.needMoreWork.length > 0 && itemLinks(impact.needMoreWork)}
             </Impact>
-            <Impact count={impact.unaffected} title="are unaffected" />
+            <Impact
+              count={impact.unaffected}
+              title={rich(
+                { one: "are unaffected", other: "are unaffected" },
+                { count: impact.unaffected },
+              )}
+            />
           </>
         )}
       </div>
       <div className="space-y-2 border-t px-5 py-3">
         {outdated && (
           <p className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
-            {versionName(latest.number)} was published meanwhile. Go back and
-            discard to start from it.
+            {tr(
+              "{version} was published meanwhile. Go back and discard to start from it.",
+              { version: versionName(latest.number) },
+            )}
           </p>
         )}
         <div className="flex items-center gap-2">
@@ -1042,19 +1127,19 @@ function Review({
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
             maxLength={500}
-            placeholder="Why is this changing?"
-            aria-label="Change summary"
+            placeholder={tr("Why is this changing?")}
+            aria-label={tr("Change summary")}
             className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-primary/60 touch:text-base"
           />
           <Button variant="ghost" size="md" onClick={onBack}>
-            Back
+            {tr("Back")}
           </Button>
           <Button
             size="md"
             disabled={pending || outdated}
             onClick={() => void publish()}
           >
-            Publish version {next}
+            {tr("Publish version {next}", { next })}
           </Button>
         </div>
         <InlineError>{error}</InlineError>
@@ -1070,7 +1155,7 @@ function Impact({
   children,
 }: {
   count: number;
-  title: string;
+  title: ReactNode;
   tone?: string;
   children?: ReactNode;
 }) {
@@ -1113,24 +1198,23 @@ function VersionHistory({
       .then((list) => !cancelled && setRevisions(list))
       .catch(
         (e: unknown) =>
-          !cancelled &&
-          setError(e instanceof Error ? e.message : "History unavailable."),
+          !cancelled && setError(errorText(e, tr("History unavailable."))),
       );
     return () => {
       cancelled = true;
     };
   }, [organization.id, project.id, latest.number]);
   const typeName = (id: string) =>
-    types.find((t) => t.id === id)?.name ?? "A former type";
+    types.find((t) => t.id === id)?.name ?? tr("A former type");
   return (
-    <SettingsSection id="history" icon={<History />} title="History">
+    <SettingsSection id="history" icon={<History />} title={tr("History")}>
       {error ? (
         <SettingsBody>
           <InlineError>{error}</InlineError>
         </SettingsBody>
       ) : !revisions ? (
         <SettingsBody>
-          <p className="text-[13px] text-muted-foreground">Loading…</p>
+          <p className="text-[13px] text-muted-foreground">{tr("Loading…")}</p>
         </SettingsBody>
       ) : (
         <SettingsList isEmpty={false} empty={null}>
@@ -1166,7 +1250,7 @@ function VersionHistory({
                   </span>
                   {revision.number === latest.number ? (
                     <span className="text-xs text-muted-foreground">
-                      Current
+                      {tr("Current")}
                     </span>
                   ) : (
                     onLoad && (
@@ -1175,7 +1259,7 @@ function VersionHistory({
                         variant="ghost"
                         onClick={() => onLoad(revision)}
                       >
-                        Restore
+                        {tr("Restore")}
                       </Button>
                     )
                   )}

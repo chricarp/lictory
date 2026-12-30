@@ -40,6 +40,7 @@ import {
   type InstanceActor,
   type InstanceAuditAction,
 } from "@lictory/core/domain/instance-audit";
+import { tr } from "@lictory/core/i18n/text";
 
 // Instance administration: the accounts, instance administrators and
 // organizations of one installation, for the admin console and the server
@@ -68,14 +69,14 @@ export async function requireInstanceAdmin(headers: Headers) {
   if (!session)
     throw new InstanceAdminError(
       "unauthorized",
-      "Sign in again to continue.",
+      tr("Sign in again to continue."),
       401,
     );
   const user = session.user;
   if (!isInstanceAdmin(user))
     throw new InstanceAdminError(
       "forbidden",
-      "Only instance administrators can open the admin console.",
+      tr("Only instance administrators can open the admin console."),
       403,
     );
   return { id: user.id, name: user.name, email: user.email };
@@ -105,13 +106,13 @@ async function userById(db: Database, id: string) {
   if (!user)
     throw new InstanceAdminError(
       "not_found",
-      "That account no longer exists.",
+      tr("That account no longer exists."),
       404,
     );
   if (user.deletedAt)
     throw new InstanceAdminError(
       "deleted",
-      "This account was deleted by its owner and can't be changed.",
+      tr("This account was deleted by its owner and can't be changed."),
       409,
     );
   return user;
@@ -125,7 +126,7 @@ export async function userByEmail(db: Database, email: string) {
   if (!user)
     throw new InstanceAdminError(
       "not_found",
-      `No account uses ${email.trim()}.`,
+      tr("No account uses {email}.", { email: email.trim() }),
       404,
     );
   return user;
@@ -363,7 +364,7 @@ export async function addOrganizationMember(
   if (!organization)
     throw new InstanceAdminError(
       "not_found",
-      "That organization no longer exists.",
+      tr("That organization no longer exists."),
       404,
     );
   const [existing] = await db
@@ -378,7 +379,10 @@ export async function addOrganizationMember(
   if (existing)
     throw new InstanceAdminError(
       "already_member",
-      `${user.name || user.email} is already a member of ${organization.name}.`,
+      tr("{name} is already a member of {organization}.", {
+        name: user.name || user.email,
+        organization: organization.name,
+      }),
       409,
     );
   // Server-side Better Auth call: its hook refreshes the directory. Server
@@ -475,14 +479,16 @@ export async function setInstanceAdmin(
     if (!remaining.length)
       throw new InstanceAdminError(
         "last_administrator",
-        "This is the installation's only active administrator. Make someone else an administrator first.",
+        tr(
+          "This is the installation's only active administrator. Make someone else an administrator first.",
+        ),
         409,
       );
   }
   if (instanceAdmin && user.deactivatedAt)
     throw new InstanceAdminError(
       "deactivated",
-      "Reactivate the account before making it an administrator.",
+      tr("Reactivate the account before making it an administrator."),
       409,
     );
   await db
@@ -509,7 +515,7 @@ export async function setDeactivated(
   if (deactivated && actor.user?.id === user.id)
     throw new InstanceAdminError(
       "self",
-      "You can't deactivate your own account.",
+      tr("You can't deactivate your own account."),
       409,
     );
   if (deactivated && user.instanceAdmin) {
@@ -519,7 +525,9 @@ export async function setDeactivated(
     if (!remaining.length)
       throw new InstanceAdminError(
         "last_administrator",
-        "This is the installation's only active administrator. Make someone else an administrator first.",
+        tr(
+          "This is the installation's only active administrator. Make someone else an administrator first.",
+        ),
         409,
       );
   }
@@ -573,13 +581,17 @@ export async function sendPasswordReset(
   if (!signInOptions.password)
     throw new InstanceAdminError(
       "password_login_disabled",
-      "Password sign-in is turned off on this installation; people sign in with your company account.",
+      tr(
+        "Password sign-in is turned off on this installation; people sign in with your company account.",
+      ),
       409,
     );
   if (!emailConfigured())
     throw new InstanceAdminError(
       "email_not_configured",
-      "This installation sends no email. Set a password for them instead, or configure outbound email (sudo lictory install --email smtp).",
+      tr(
+        "This installation sends no email. Set a password for them instead, or configure outbound email (sudo lictory install --email smtp).",
+      ),
       409,
     );
   await auth.api
@@ -604,7 +616,7 @@ export async function createOrganization(
   if (!name || name.length > 80)
     throw new InstanceAdminError(
       "invalid_name",
-      "Enter an organization name of at most 80 characters.",
+      tr("Enter an organization name of at most 80 characters."),
     );
   const slug = normalizeOrganizationHandle(
     input.slug?.trim() ? input.slug : suggestOrganizationHandle(name),
@@ -615,7 +627,7 @@ export async function createOrganization(
   if (owner.deactivatedAt)
     throw new InstanceAdminError(
       "deactivated",
-      "Reactivate the owner's account first.",
+      tr("Reactivate the owner's account first."),
       409,
     );
   const [taken] = await db
@@ -625,7 +637,9 @@ export async function createOrganization(
   if (taken)
     throw new InstanceAdminError(
       "handle_taken",
-      `The handle ${slug} is already used by another organization.`,
+      tr("The handle {handle} is already used by another organization.", {
+        handle: slug,
+      }),
       409,
     );
   // A server call on the owner's behalf: Better Auth makes them the owner and
@@ -636,7 +650,7 @@ export async function createOrganization(
   if (!organization)
     throw new InstanceAdminError(
       "not_created",
-      "The organization could not be created.",
+      tr("The organization could not be created."),
     );
   await recordInstanceAudit(
     db,
@@ -672,13 +686,15 @@ export async function setUpInstance(
   if (existing)
     throw new InstanceAdminError(
       "already_set_up",
-      "This installation already has an instance administrator. Add another with `lictory admin grant <email>` on the server (`bun run admin grant <email>` in a checkout).",
+      tr(
+        "This installation already has an instance administrator. Add another with `lictory admin grant <email>` on the server (`bun run admin grant <email>` in a checkout).",
+      ),
       409,
     );
   if (signInOptions.password && input.administrator.password === undefined)
     throw new InstanceAdminError(
       "password_required",
-      "Choose a password for the administrator.",
+      tr("Choose a password for the administrator."),
     );
   const { user } = await createAccount(db, cli, {
     ...input.administrator,
@@ -731,7 +747,9 @@ export async function listInstanceAudit(
       id: row.id,
       action: row.action,
       label:
-        instanceAuditActions[row.action as InstanceAuditAction] ?? row.action,
+        row.action in instanceAuditActions
+          ? tr(instanceAuditActions[row.action as InstanceAuditAction])
+          : row.action,
       via: row.via,
       actor: row.actorId
         ? { id: row.actorId, name: row.actorName, email: row.actorEmail }

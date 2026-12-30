@@ -2,6 +2,8 @@
 // shows them. Pure, so the settings form marks the field at fault before
 // saving and the server refuses the same values with the same words.
 
+import { tr } from "@lictory/core/i18n/text";
+
 export type SlackAppCredentials = {
   appId: string;
   clientId: string;
@@ -22,26 +24,30 @@ export function slackCredentialProblems(
   if (!appIdPattern.test(input.appId.trim()))
     problems.push({
       field: "appId",
-      message:
+      message: tr(
         "The App ID starts with A, as shown on the app's Basic Information page.",
+      ),
     });
   if (!clientIdPattern.test(input.clientId.trim()))
     problems.push({
       field: "clientId",
-      message:
+      message: tr(
         "The Client ID looks like 1234567890.1234567890 (Basic Information → App Credentials).",
+      ),
     });
   if (!secretPattern.test(input.clientSecret.trim()))
     problems.push({
       field: "clientSecret",
-      message:
+      message: tr(
         "The Client Secret is not in Slack's format. Copy it again from Basic Information → App Credentials (Show, then copy).",
+      ),
     });
   if (!secretPattern.test(input.signingSecret.trim()))
     problems.push({
       field: "signingSecret",
-      message:
+      message: tr(
         "The Signing Secret is not in Slack's format. Copy it again from Basic Information → App Credentials (Show, then copy).",
+      ),
     });
   return problems;
 }

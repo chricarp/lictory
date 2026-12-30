@@ -7,19 +7,23 @@ import {
   type Part,
 } from "@lictory/core/contracts/parts";
 import { Checkbox } from "@lictory/ui/checkbox";
+import { tr, msg, type Message } from "@lictory/core/i18n/text";
 
 // What each part of Lictory is for, in one sentence, wherever a person
 // chooses (setup, Organization settings → General).
-export const partDetails: Record<Part, { icon: ReactNode; sentence: string }> =
+export const partDetails: Record<Part, { icon: ReactNode; sentence: Message }> =
   {
     work: {
       icon: <FileText />,
-      sentence:
+      sentence: msg(
         "Agree on proposals, review specifications and share pages and messages.",
+      ),
     },
     factory: {
       icon: <Bot />,
-      sentence: "Give agents tasks on your machines and review their changes.",
+      sentence: msg(
+        "Give agents tasks on your machines and review their changes.",
+      ),
     },
   };
 
@@ -49,17 +53,19 @@ export function PartChoice({
             {partDetails[part].icon}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">{partNames[part]}</span>
+            <span className="block text-sm font-medium">
+              {tr(partNames[part])}
+            </span>
             <span
               id={`part-${part}-sentence`}
               className="mt-0.5 block text-[13px] leading-5 text-pretty text-muted-foreground"
             >
-              {partDetails[part].sentence}
+              {tr(partDetails[part].sentence)}
             </span>
           </span>
           <Checkbox
             className="mt-1 size-4"
-            aria-label={partNames[part]}
+            aria-label={tr(partNames[part])}
             aria-describedby={`part-${part}-sentence`}
             checked={value[part]}
             // The last one stays: an organization uses something.

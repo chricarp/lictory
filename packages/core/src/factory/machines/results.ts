@@ -7,6 +7,7 @@ import { mayPublish } from "@lictory/core/factory/store";
 import { openFile } from "@lictory/core/factory/machines/work";
 import { readable, type SessionActor } from "@lictory/core/factory/sessions";
 import { filePath } from "@lictory/machine-protocol/files";
+import { tr } from "@lictory/core/i18n/text";
 
 // What a session on a machine made, for whoever can read the session.
 
@@ -81,7 +82,7 @@ export async function readSessionFile(
   actor: SessionActor,
   { sessionId, fileId }: { sessionId: string; fileId: string },
 ) {
-  const missing = new DomainError("not_found", "This file does not exist.");
+  const missing = new DomainError("not_found", tr("This file does not exist."));
   const [file] = await db
     .select()
     .from(s.sessionFile)

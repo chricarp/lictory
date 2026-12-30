@@ -68,6 +68,8 @@ import {
   useSessionHref,
   useSessionStateOf,
 } from "@lictory/platform/components/factory/parts";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 const SHOWN = 6;
 // Home summarizes the queue; the Inbox's Waiting on you is the whole list. What it
@@ -261,10 +263,10 @@ function Home() {
   );
   const waitingPanel = (
     <Panel
-      title="Waiting on you"
+      title={tr("Waiting on you")}
       icon={<Inbox />}
       count={waiting.length}
-      more={{ label: "Open Inbox", href: paths.inbox(org, "waiting") }}
+      more={{ label: tr("Open Inbox"), href: paths.inbox(org, "waiting") }}
     >
       {waiting.slice(0, WAITING_SHOWN).map((row) => (
         <WaitingRowView key={row.key} row={row} />
@@ -273,7 +275,9 @@ function Home() {
         <ListRow
           href={paths.inbox(org, "waiting")}
           leading={<Inbox aria-hidden className="text-muted-foreground" />}
-          title={`${waiting.length - WAITING_SHOWN} more in your Inbox`}
+          title={tr("{count} more in your Inbox", {
+            count: waiting.length - WAITING_SHOWN,
+          })}
           meta={waitingKinds(waiting.slice(WAITING_SHOWN))}
         />
       )}
@@ -281,7 +285,7 @@ function Home() {
   );
   const movingPanel = (
     <Panel
-      title={work ? "In progress" : "Running now"}
+      title={work ? tr("In progress") : tr("Running now")}
       icon={<CircleDot />}
       count={moving.total}
     >
@@ -300,12 +304,12 @@ function Home() {
   );
   const outcomesPanel = (
     <Panel
-      title="Recent outcomes"
+      title={tr("Recent outcomes")}
       icon={<History />}
       count={outcomes.total}
       actions={
         <span className="text-xs text-muted-foreground">
-          Last {OUTCOME_DAYS} days
+          {tr("Last {count} days", { count: OUTCOME_DAYS })}
         </span>
       }
     >
@@ -327,18 +331,20 @@ function Home() {
     </Panel>
   );
   const health = (
-    <HomeCardBoundary name="Needs an administrator">
+    <HomeCardBoundary name={tr("Needs an administrator")}>
       <AdminHealthCard />
     </HomeCardBoundary>
   );
   const outside = outsideProjects && (
     <Panel
-      title="You’re not in a project yet"
+      title={tr("You’re not in a project yet")}
       icon={<FolderKanban />}
       empty={
         work
-          ? "An administrator adds you to one. Channels and spaces are open meanwhile."
-          : "An administrator adds you to one."
+          ? tr(
+              "An administrator adds you to one. Channels and spaces are open meanwhile.",
+            )
+          : tr("An administrator adds you to one.")
       }
     />
   );
@@ -356,11 +362,11 @@ function Home() {
                   id={TASK_HEADING}
                   className="mb-4 text-center text-xl font-semibold tracking-[-0.015em]"
                 >
-                  What should we build?
+                  {tr("What should we build?")}
                 </h2>
                 <TaskComposer
                   labelledBy={TASK_HEADING}
-                  placeholder="Describe the change in your own words"
+                  placeholder={tr("Describe the change in your own words")}
                   // The checklist below already holds the next thing to do.
                   quiet={showSetup}
                 />
@@ -398,27 +404,39 @@ function Home() {
             <Panel
               title={
                 withoutDiscipline.length === 1
-                  ? `You have no discipline in ${withoutDiscipline[0]!.name} yet`
-                  : `You have no discipline in ${withoutDiscipline.length} projects yet`
+                  ? tr("You have no discipline in {name} yet", {
+                      name: withoutDiscipline[0]!.name,
+                    })
+                  : tr("You have no discipline in {count} projects yet", {
+                      count: withoutDiscipline.length,
+                    })
               }
               icon={<FolderKanban />}
               empty={
                 canManage(withoutDiscipline[0]!.id) ? (
                   <>
-                    Reviews can’t be requested from you without one.{" "}
-                    <Link
-                      href={paths.projectSettings(
-                        org,
-                        withoutDiscipline[0]!.key,
-                        "members",
-                      )}
-                      className="font-medium text-foreground underline underline-offset-2"
-                    >
-                      Choose yours in Members
-                    </Link>
+                    {rich(
+                      "Reviews can’t be requested from you without one. <link>Choose yours in Members</link>",
+                      {
+                        link: (text) => (
+                          <Link
+                            href={paths.projectSettings(
+                              org,
+                              withoutDiscipline[0]!.key,
+                              "members",
+                            )}
+                            className="font-medium text-foreground underline underline-offset-2"
+                          >
+                            {text}
+                          </Link>
+                        ),
+                      },
+                    )}
                   </>
                 ) : (
-                  `Reviews can’t be requested from you without one. A project administrator sets it in Settings → Members.`
+                  tr(
+                    "Reviews can’t be requested from you without one. A project administrator sets it in Settings → Members.",
+                  )
                 )
               }
             />
@@ -428,7 +446,9 @@ function Home() {
           <div className="flex min-w-0 flex-col gap-4">
             {places.length > 0 && (
               <Panel
-                title={`Your place in ${organization.name}`}
+                title={tr("Your place in {organization}", {
+                  organization: organization.name,
+                })}
                 icon={<Compass />}
               >
                 {places.map(({ project: p, place }) => (
@@ -445,14 +465,19 @@ function Home() {
                   </li>
                 ))}
                 <li className="px-3.5 py-3 text-[13px] leading-5 text-muted-foreground">
-                  Meanwhile, join a conversation in{" "}
-                  <Link
-                    href={paths.channels(org)}
-                    className="font-medium text-foreground underline underline-offset-2"
-                  >
-                    Channels
-                  </Link>
-                  .
+                  {rich(
+                    "Meanwhile, join a conversation in <link>Channels</link>.",
+                    {
+                      link: (text) => (
+                        <Link
+                          href={paths.channels(org)}
+                          className="font-medium text-foreground underline underline-offset-2"
+                        >
+                          {text}
+                        </Link>
+                      ),
+                    },
+                  )}
                 </li>
               </Panel>
             )}
@@ -460,13 +485,13 @@ function Home() {
             {waiting.length > 0 && checklist}
             {movingPanel}
             <Panel
-              title="Ready to start"
+              title={tr("Ready to start")}
               icon={<CircleCheckBig />}
               count={ready.total}
               more={
                 project
                   ? {
-                      label: "Open board",
+                      label: tr("Open board"),
                       href: paths.board(org, project.key),
                     }
                   : undefined
@@ -479,8 +504,8 @@ function Home() {
                   project={projectById.get(item.projectId)}
                   reason={
                     item.assigneeId === userId
-                      ? "Assigned to you"
-                      : "Unassigned"
+                      ? tr("Assigned to you")
+                      : tr("Unassigned")
                   }
                 />
               ))}
@@ -490,10 +515,10 @@ function Home() {
           <div className="flex min-w-0 flex-col gap-4">
             {health}
             <Panel
-              title="Recently edited pages"
+              title={tr("Recently edited pages")}
               icon={<FileText />}
               count={recent.total}
-              more={{ label: "All spaces", href: paths.spaces(org) }}
+              more={{ label: tr("All spaces"), href: paths.spaces(org) }}
             >
               {recent.rows.map((page) => {
                 const space = index.spaceById.get(page.spaceId);
@@ -505,7 +530,7 @@ function Home() {
                     leading={
                       <FileText className="size-4 text-muted-foreground" />
                     }
-                    title={page.title || "Untitled"}
+                    title={page.title || tr("Untitled")}
                     meta={space.name}
                     time={page.updatedAt}
                   />
@@ -525,7 +550,7 @@ const noSessions: readonly SessionEntity[] = [];
 function HomePage({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-full flex-col">
-      <PageHeader title="Home" icon={<House />} />
+      <PageHeader title={tr("Home")} icon={<House />} />
       <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
     </div>
   );
@@ -540,10 +565,16 @@ function summary(
   unread: number,
 ) {
   const parts = [
-    waiting ? `${waiting} waiting on you` : "Nothing waits on you",
-    moving && `${moving} in progress`,
-    ready && `${ready} ready to start`,
-    unread && `${unread} unread ${unread === 1 ? "update" : "updates"}`,
+    waiting
+      ? tr("{count} waiting on you", { count: waiting })
+      : tr("Nothing waits on you"),
+    moving && tr("{count} in progress", { count: moving }),
+    ready && tr("{count} ready to start", { count: ready }),
+    unread &&
+      tr(
+        { one: "{count} unread update", other: "{count} unread updates" },
+        { count: unread },
+      ),
   ].filter(Boolean);
   return parts.join(" · ");
 }
@@ -564,9 +595,11 @@ function SessionRow({ session }: { session: SessionEntity }) {
       meta={
         <>
           {session.agentCount > 1 && <CrewFaces session={session} />}
-          <span className="shrink-0">{agent?.name ?? "An agent"}</span>
+          <span className="shrink-0">{agent?.name ?? tr("An agent")}</span>
           {session.waitingFor && (
-            <span className="min-w-0 truncate">{session.waitingFor.text}</span>
+            <span className="min-w-0 truncate">
+              {trServer(session.waitingFor.text)}
+            </span>
           )}
         </>
       }
@@ -579,7 +612,7 @@ function SessionRow({ session }: { session: SessionEntity }) {
 function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
   const { agentById } = useFactory();
   const agent = agentById.get(session.agentId);
-  const name = agent?.name ?? "The agent";
+  const name = agent?.name ?? tr("The agent");
   const key = useItemKey()(session.workItemId);
   const href = useSessionHref()(session);
   const failed = session.status === "failed";
@@ -596,7 +629,10 @@ function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
       identifier={key}
       title={
         <>
-          <span className="sr-only">{failed ? "Failed" : "Finished"} · </span>
+          <span className="sr-only">
+            {failed ? trc("session", "Failed") : trc("session", "Finished")}{" "}
+            ·{" "}
+          </span>
           {titleBeside(session.title, key)}
         </>
       }
@@ -610,14 +646,19 @@ function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
                 : "shrink-0 font-medium text-foreground/80"
             }
           >
-            {failed ? "Failed" : "Finished"}
+            {failed ? trc("session", "Failed") : trc("session", "Finished")}
           </span>
           <span className="truncate">
             {failed
-              ? `${name} stopped${session.error ? `: ${asSentence(sessionOutcome(session))}` : "."} Open it to retry.`
+              ? session.error
+                ? tr("{name} stopped: {reason} Open it to retry.", {
+                    name,
+                    reason: asSentence(sessionOutcome(session)),
+                  })
+                : tr("{name} stopped. Open it to retry.", { name })
               : session.pullRequestId
-                ? `${name} opened a pull request`
-                : `${name} reported its result`}
+                ? tr("{name} opened a pull request", { name })
+                : tr("{name} reported its result", { name })}
           </span>
         </>
       }
@@ -650,7 +691,7 @@ function ItemRow({
           <>
             <span className="flex shrink-0 items-center gap-1.5">
               <StatusIcon category={status?.category} color={status?.color} />
-              {status?.name ?? "Started"}
+              {status?.name ?? tr("Started")}
             </span>
             <span className="truncate">{project.name}</span>
           </>
@@ -673,10 +714,10 @@ function Greeting() {
     () => 12,
   );
   return hour < 5
-    ? "Good evening"
+    ? tr("Good evening")
     : hour < 12
-      ? "Good morning"
+      ? tr("Good morning")
       : hour < 18
-        ? "Good afternoon"
-        : "Good evening";
+        ? tr("Good afternoon")
+        : tr("Good evening");
 }

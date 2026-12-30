@@ -97,6 +97,7 @@ import {
   PhoneChromeContext,
   type PhoneChrome,
 } from "@lictory/platform/components/shell/page-header";
+import { tr, msg } from "@lictory/core/i18n/text";
 
 // Overlays open on demand. They carry the Markdown editor and search, so they
 // load after the workspace is interactive instead of with every page.
@@ -290,7 +291,7 @@ function ShellFrame({
   const resize = usePaneResize<HTMLElement>(
     {
       pane: "sidebar",
-      label: "sidebar",
+      label: msg("sidebar"),
       edge: "end",
       min: 200,
       max: 360,
@@ -389,7 +390,9 @@ function ShellFrame({
       const projectId = options?.projectId ?? project?.id;
       if (!canCreateIn(projectId))
         return toast(
-          "Your disciplines here can’t create work items. Ask a project administrator for one that can.",
+          tr(
+            "Your disciplines here can’t create work items. Ask a project administrator for one that can.",
+          ),
         );
       track("work_item_create_opened", {
         organization_id: organization.id,
@@ -607,8 +610,8 @@ function ShellFrame({
         ? [
             {
               id: "task",
-              label: "New task",
-              description: "An agent starts on it now",
+              label: tr("New task"),
+              description: tr("An agent starts on it now"),
               icon: <Bot />,
               shortcut: "N",
               run: openNewTask,
@@ -619,8 +622,8 @@ function ShellFrame({
         ? [
             {
               id: "proposal",
-              label: "New proposal",
-              description: "Agree on a specification",
+              label: tr("New proposal"),
+              description: tr("Agree on a specification"),
               icon: <Lightbulb />,
               run: () =>
                 openCreate({ projectId: creatableId, intent: "proposal" }),
@@ -631,8 +634,8 @@ function ShellFrame({
         ? [
             {
               id: "item",
-              label: "New item",
-              description: "Add work for people",
+              label: tr("New item"),
+              description: tr("Add work for people"),
               icon: <SquarePen />,
               shortcut: "C",
               run: () =>
@@ -698,7 +701,7 @@ function ShellFrame({
             }}
             className={skipLinkClass}
           >
-            Skip to content
+            {tr("Skip to content")}
           </a>
           <SkipLinkSlot />
           {/* The left column: the organization rail and the sidebar. */}
@@ -716,7 +719,7 @@ function ShellFrame({
             <aside
               id={sidebarId}
               ref={sidebarElement}
-              aria-label="Sidebar"
+              aria-label={tr("Sidebar")}
               style={sidebarCollapsed ? undefined : resize.pane.style}
               data-sidebar={sidebarCollapsed ? "compact" : "full"}
               className={cn(
@@ -747,10 +750,10 @@ function ShellFrame({
               className={cn("fixed inset-0 z-40 lg:hidden", scrimClass)}
             />
             <DrawerContent
-              aria-label="Navigation"
+              aria-label={tr("Navigation")}
               className="z-50 flex h-dvh max-h-none w-[300px] max-w-[88vw] flex-row gap-0 overflow-hidden border-0 border-r bg-sidebar p-0 text-foreground shadow-xl lg:hidden"
             >
-              <DrawerTitle className="sr-only">Navigation</DrawerTitle>
+              <DrawerTitle className="sr-only">{tr("Navigation")}</DrawerTitle>
               <OrganizationRail />
               <div className="flex min-h-0 min-w-0 flex-1 flex-col">
                 {sidebar(false, true)}
@@ -858,23 +861,25 @@ function phonePlace(pathname: string, routeProject: string | undefined) {
   switch (segment) {
     case undefined:
     case "":
-      return "Home";
+      return tr("Home");
     case "inbox":
-      return "Inbox";
+      return tr("Inbox");
     case "spaces":
-      return "Spaces";
+      return tr("Spaces");
     case "channels":
-      return "Channels";
+      return tr("Channels");
     case "factory":
-      return pathname.split("/")[3] === "machines" ? "Machines" : "Agents";
+      return pathname.split("/")[3] === "machines"
+        ? tr("Machines")
+        : tr("Agents");
     case "code":
-      return "Changes";
+      return tr("Changes");
     case "intelligence":
       return "Litto";
     case "search":
-      return "Search";
+      return tr("Search");
     case "settings":
-      return "Settings";
+      return tr("Settings");
     default:
       return undefined;
   }
@@ -916,10 +921,10 @@ function PhoneMenuButton({ onMenu }: { onMenu: () => void }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Open navigation"
+      aria-label={tr("Open navigation")}
       aria-describedby={waiting ? waitingId : undefined}
       // The dot's meaning in words, for a pointer that hovers.
-      title={waiting ? "Something waits on you" : undefined}
+      title={waiting ? tr("Something waits on you") : undefined}
       className="relative size-8 shrink-0"
       onClick={onMenu}
     >
@@ -931,7 +936,7 @@ function PhoneMenuButton({ onMenu }: { onMenu: () => void }) {
           aria-hidden
           className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
         >
-          <span className="sr-only">Something waits on you</span>
+          <span className="sr-only">{tr("Something waits on you")}</span>
         </span>
       )}
     </Button>
@@ -943,7 +948,7 @@ function PhoneSearch({ onSearch }: { onSearch: () => void }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Search"
+      aria-label={tr("Search")}
       className="size-8"
       onClick={onSearch}
     >

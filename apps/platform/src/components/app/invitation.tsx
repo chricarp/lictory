@@ -9,6 +9,8 @@ import {
   OnboardingFrame,
   OnboardingHeading,
 } from "@lictory/platform/components/workspace/onboarding-frame";
+import { errorText, listText, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export function Invitation({ id }: { id?: string }) {
   const router = useRouter();
@@ -28,15 +30,21 @@ export function Invitation({ id }: { id?: string }) {
           if (cancelled) return;
           if (result.error)
             setError(
-              result.error.message ??
-                "This invitation is unavailable. Ask your administrator for a new link.",
+              errorText(
+                result.error,
+                tr(
+                  "This invitation is unavailable. Ask your administrator for a new link.",
+                ),
+              ),
             );
           else setDetails(result.data);
         })
         .catch(() => {
           if (!cancelled)
             setError(
-              "Could not load this invitation. Check your connection and reload.",
+              tr(
+                "Could not load this invitation. Check your connection and reload.",
+              ),
             );
         });
     return () => {
@@ -48,19 +56,21 @@ export function Invitation({ id }: { id?: string }) {
       <OnboardingHeading
         title={
           details
-            ? `Join ${details.organizationName}`
-            : "Join your team’s workspace"
+            ? tr("Join {organizationName}", {
+                organizationName: details.organizationName,
+              })
+            : tr("Join your team’s workspace")
         }
       >
-        {details ? (
-          <>
-            Invited as{" "}
-            <span className="font-medium text-foreground">{details.email}</span>
-            .
-          </>
-        ) : (
-          "Sign in with the email address your teammate invited."
-        )}
+        {details
+          ? rich("Invited as {email}.", {
+              email: (
+                <span className="font-medium text-foreground">
+                  {details.email}
+                </span>
+              ),
+            })
+          : tr("Sign in with the email address your teammate invited.")}
       </OnboardingHeading>
       {error && (
         <p role="alert" className="mt-4 text-sm text-destructive">
@@ -78,28 +88,28 @@ export function Invitation({ id }: { id?: string }) {
               const result = await authClient.organization.acceptInvitation({
                 invitationId: id,
               });
-              if (result.error) throw new Error(result.error.message);
+              if (result.error) throw new Error(errorText(result.error, ""));
               await reportPlacement(id);
               router.push(paths.org(details.organizationSlug));
             } catch (e) {
               setError(
-                e instanceof Error
+                e instanceof Error && e.message
                   ? e.message
-                  : "Could not accept invitation. Try again.",
+                  : tr("Could not accept invitation. Try again."),
               );
             } finally {
               setPending(false);
             }
           }}
         >
-          {pending ? "Joining…" : "Accept invitation"}
+          {pending ? tr("Joining…") : tr("Accept invitation")}
         </Button>
       )}
       <Link
         href="/?intent=join"
         className="mt-6 block text-sm text-muted-foreground hover:text-foreground"
       >
-        Other options
+        {tr("Other options")}
       </Link>
     </OnboardingFrame>
   );
@@ -125,9 +135,18 @@ async function reportPlacement(invitationId: string) {
     duration: 15000,
     title:
       outcome.status === "partial"
-        ? `You joined, but ${outcome.missing.join(" and ")} access could not be added`
-        : "You joined the organization, but not its project",
+        ? tr("You joined, but {disciplines} access could not be added", {
+            // The disciplines' own names, except one that no longer exists.
+            disciplines: listText(
+              outcome.missing.map((name) =>
+                name === "A removed discipline"
+                  ? tr("A removed discipline")
+                  : name,
+              ),
+            ),
+          })
+        : tr("You joined the organization, but not its project"),
     description:
-      `${outcome.reason ?? ""} Ask an organization administrator to add you.`.trim(),
+      `${trServer(outcome.reason ?? "")} ${tr("Ask an organization administrator to add you.")}`.trim(),
   });
 }

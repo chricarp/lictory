@@ -6,6 +6,7 @@ import type {
 } from "@lictory/core/notifications/service";
 import type { PreferenceRule } from "@lictory/core/notifications/catalog";
 import { subscribeNotificationSignals } from "@lictory/platform/data/signals";
+import { tr, errorText } from "@lictory/core/i18n/text";
 
 type Request =
   | { action: "list"; query: NotificationQuery }
@@ -24,7 +25,7 @@ export async function notificationRequest<T>(body: Request): Promise<T> {
     (T & { error?: { message: string } }) | null;
   if (!response.ok)
     throw new Error(
-      json?.error?.message ?? "Notifications are unavailable right now.",
+      errorText(json?.error, tr("Notifications are unavailable right now.")),
     );
   return json as T;
 }

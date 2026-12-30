@@ -73,6 +73,8 @@ import {
   type ResponsibilityDraft,
 } from "@lictory/platform/components/factory/agent-hire";
 import { roleTemplate, type RoleTemplate } from "@lictory/core/factory/roles";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Agents: named members with an accountable owner and a scope. Anyone can
 // create agents they own; the owner changes them; the owner or an
@@ -112,7 +114,7 @@ export function FactoryAgents() {
   const create = (
     <Button onClick={() => setEditing("new")}>
       <Plus className="size-3.5" aria-hidden />
-      New agent
+      {tr("New agent")}
     </Button>
   );
   return (
@@ -120,8 +122,12 @@ export function FactoryAgents() {
       meta={
         agents.length > 0 && (
           <span>
-            {active.length} {active.length === 1 ? "agent" : "agents"}
-            {mine.length > 0 && ` · ${mine.length} yours`}
+            {tr(
+              { one: "{count} agent", other: "{count} agents" },
+              { count: active.length },
+            )}
+            {mine.length > 0 &&
+              ` · ${tr({ one: "{count} yours", other: "{count} yours" }, { count: mine.length })}`}
           </span>
         )
       }
@@ -136,15 +142,15 @@ export function FactoryAgents() {
         />
       ) : (
         <>
-          <Panel title="Yours" count={mine.length}>
+          <Panel title={trc("agents", "Yours")} count={mine.length}>
             {mine.map(row)}
           </Panel>
-          <Panel title="Others" count={others.length}>
+          <Panel title={trc("agents", "Others")} count={others.length}>
             {others.map(row)}
           </Panel>
           {archived.length > 0 && (
             <Panel
-              title="Archived"
+              title={trc("agents", "Archived")}
               count={archived.length}
               actions={
                 <Button
@@ -153,10 +159,20 @@ export function FactoryAgents() {
                   aria-expanded={showArchived}
                   onClick={() => setShowArchived((v) => !v)}
                 >
-                  {showArchived ? "Hide" : "Show"}
+                  {showArchived ? tr("Hide") : tr("Show")}
                 </Button>
               }
-              empty={showArchived ? undefined : `${archived.length} archived.`}
+              empty={
+                showArchived
+                  ? undefined
+                  : tr(
+                      {
+                        one: "{count} archived.",
+                        other: "{count} archived.",
+                      },
+                      { count: archived.length },
+                    )
+              }
             >
               {showArchived && archived.map(row)}
             </Panel>
@@ -225,8 +241,8 @@ export async function toggleArchived(
   } catch (error) {
     toast({
       type: "error",
-      title: "The agent was not changed",
-      description: (error as Error).message,
+      title: tr("The agent was not changed"),
+      description: errorText(error, tr("The request failed. Try again.")),
     });
   }
 }
@@ -237,12 +253,12 @@ export function agentKindLabel(
   runners: readonly RunnerEntity[],
 ) {
   return agent.kind === "runner"
-    ? `On a machine · ${engineLabel(agent, runners)}`
+    ? tr("On a machine · {tool}", { tool: engineLabel(agent, runners) })
     : agent.kind === "hosted"
-      ? WORKS_IN_LICTORY
+      ? tr(WORKS_IN_LICTORY)
       : agent.kind === "intelligence"
-        ? "Lictory Intelligence"
-        : "Own client (MCP)";
+        ? tr("Lictory Intelligence")
+        : tr("Own client (MCP)");
 }
 
 function AgentRow({
@@ -277,18 +293,23 @@ function AgentRow({
     <>
       {canStart && (
         <Button size="md" variant="secondary" onClick={onStart}>
-          <Play className="size-3.5" aria-hidden /> Start
+          <Play className="size-3.5" aria-hidden /> {tr("Start")}
         </Button>
       )}
       {mine && !agent.archivedAt && (
-        <IconAction label={`Edit ${agent.name}`} onClick={onEdit}>
+        <IconAction
+          label={tr("Edit {agent}", { agent: agent.name })}
+          onClick={onEdit}
+        >
           <Pencil className="size-3.5" aria-hidden />
         </IconAction>
       )}
       {canArchive && (
         <IconAction
           label={
-            agent.archivedAt ? `Restore ${agent.name}` : `Archive ${agent.name}`
+            agent.archivedAt
+              ? tr("Restore {agent}", { agent: agent.name })
+              : tr("Archive {agent}", { agent: agent.name })
           }
           onClick={() => void archive()}
         >
@@ -329,12 +350,13 @@ function AgentRow({
             {model && <span className="truncate font-mono">{model}</span>}
           </span>
           <span className="shrink-0">
-            {agent.access === "read" ? "Read only" : "Read and write"}
+            {agent.access === "read" ? tr("Read only") : tr("Read and write")}
           </span>
           <span className="truncate">
-            {projects ? projects.join(", ") : "Every project"}
-            {agent.homeProjectId && ` · Home ${homeLabel(agent, directory)}`}
-            {agent.shared && " · Shared"}
+            {projects ? projects.join(", ") : tr("Every project")}
+            {agent.homeProjectId &&
+              ` · ${tr("Home {name}", { name: homeLabel(agent, directory) })}`}
+            {agent.shared && ` · ${trc("agent", "Shared")}`}
           </span>
         </>
       }
@@ -348,12 +370,14 @@ function AgentRow({
           <span className="relative z-10 flex items-center gap-1 opacity-0 transition-opacity duration-100 group-focus-within/row:opacity-100 group-hover/row:opacity-100 motion-reduce:transition-none max-sm:hidden touch:opacity-100">
             {actions}
           </span>
-          <span className="flex items-center justify-end gap-3 sm:w-60">
+          <span className="flex items-center justify-end gap-3 sm:min-w-60">
             {status}
             <span className="w-24 text-right text-xs text-muted-foreground tabular-nums max-sm:hidden">
               {lastActive && (
                 <time dateTime={lastActive} title={absoluteTime(lastActive)}>
-                  Active {relativeTime(lastActive)}
+                  {trc("agent row", "Active {time}", {
+                    time: relativeTime(lastActive),
+                  })}
                 </time>
               )}
             </span>
@@ -430,9 +454,9 @@ export function AgentDialog({
   const [handleEdited, setHandleEdited] = useState(Boolean(agent));
   const [avatar, setAvatar] = useState(agent?.avatar ?? seed?.avatar ?? "");
   const [description, setDescription] = useState(
-    agent?.description ?? seed?.description ?? "",
+    agent?.description ?? (seed ? tr(seed.description) : ""),
   );
-  const [role, setRole] = useState(agent?.role ?? seed?.title ?? "");
+  const [role, setRole] = useState(agent?.role ?? (seed ? tr(seed.title) : ""));
   const [home, setHome] = useState({
     projectId: agent?.homeProjectId ?? null,
     teamId: agent?.homeTeamId ?? null,
@@ -480,8 +504,8 @@ export function AgentDialog({
     setHandle(chosen ? freeHandle(chosen.handle) : "");
     setHandleEdited(false);
     setAvatar(chosen?.avatar ?? "");
-    setDescription(chosen?.description ?? "");
-    setRole(chosen?.title ?? "");
+    setDescription(chosen ? tr(chosen.description) : "");
+    setRole(chosen ? tr(chosen.title) : "");
     setAccess(chosen?.access ?? "write");
     setInstructions(chosen?.steering ?? "");
     setDrafts(chosen ? draftsFor(chosen) : []);
@@ -568,8 +592,11 @@ export function AgentDialog({
           } catch (e) {
             toast({
               type: "error",
-              title: "The agent has no token yet",
-              description: `${(e as Error).message} Create one in its Connection section.`,
+              title: tr("The agent has no token yet"),
+              description: tr(
+                "{message} Create one in its Connection section.",
+                { message: errorText(e, tr("The request failed. Try again.")) },
+              ),
             });
           }
           router.push(
@@ -594,7 +621,7 @@ export function AgentDialog({
       }
       onClose(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(errorText(e, tr("The change was not saved.")));
       setPending(false);
     }
   };
@@ -606,12 +633,12 @@ export function AgentDialog({
   if (step === "role")
     return (
       <Dialog
-        title="New agent"
+        title={tr("New agent")}
         onClose={() => onClose()}
         width="max-w-xl"
         footer={
           <Button variant="ghost" onClick={() => onClose()}>
-            Cancel
+            {tr("Cancel")}
           </Button>
         }
       >
@@ -623,10 +650,10 @@ export function AgentDialog({
       <Dialog
         title={
           agent
-            ? `Edit ${agent.name}`
+            ? tr("Edit {agent}", { agent: agent.name })
             : template
-              ? `New agent · ${template.title}`
-              : "New agent"
+              ? tr("New agent · {role}", { role: tr(template.title) })
+              : tr("New agent")
         }
         onClose={() => onClose()}
         onSubmit={() => void submit()}
@@ -639,11 +666,11 @@ export function AgentDialog({
                 className="mr-auto"
                 onClick={() => setStep("role")}
               >
-                All roles
+                {tr("All roles")}
               </Button>
             )}
             <Button variant="ghost" onClick={() => onClose()}>
-              Cancel
+              {tr("Cancel")}
             </Button>
             <Button
               type="submit"
@@ -655,7 +682,11 @@ export function AgentDialog({
                 ticked.some(draftMissing)
               }
             >
-              {pending ? "Saving…" : agent ? "Save" : "Create agent"}
+              {pending
+                ? tr("Saving…")
+                : agent
+                  ? tr("Save")
+                  : tr("Create agent")}
             </Button>
           </>
         }
@@ -676,7 +707,7 @@ export function AgentDialog({
           <div className="grid grid-cols-[4rem_1fr] gap-3">
             <div className="space-y-1.5">
               <label htmlFor={ids.avatar} className={label}>
-                Icon
+                {tr("Icon")}
               </label>
               <Input
                 id={ids.avatar}
@@ -689,14 +720,14 @@ export function AgentDialog({
             </div>
             <div className="space-y-1.5">
               <label htmlFor={ids.name} className={label}>
-                Name
+                {tr("Name")}
               </label>
               <Input
                 id={ids.name}
                 data-autofocus
                 value={name}
                 maxLength={60}
-                placeholder="e.g. Forge"
+                placeholder={tr("e.g. Forge")}
                 onChange={(e) => {
                   setName(e.target.value);
                   if (!handleEdited) setHandle(handleOf(e.target.value));
@@ -710,7 +741,7 @@ export function AgentDialog({
                 {kind === "runner" && (
                   <div className="space-y-1.5">
                     <label htmlFor={ids.harness} className={label}>
-                      Coding tool
+                      {tr("Coding tool")}
                     </label>
                     <DropdownSelect
                       id={ids.harness}
@@ -730,20 +761,21 @@ export function AgentDialog({
                 {kind === "runner" && <AgentModel profile={profile} />}
                 {kind === "hosted" && (
                   <p className="text-sm text-muted-foreground">
-                    Uses the model chosen for Litto and Work &amp; Spaces in
-                    Organization settings → Models.
+                    {tr(
+                      "Uses the model chosen for Litto and Work & Spaces in Organization settings → Models.",
+                    )}
                   </p>
                 )}
               </div>
               {kind === "runner" && (
                 <details open={!!agent} className="space-y-3">
                   <summary className="cursor-pointer rounded-sm text-[13px] font-medium focus-ring outline-none">
-                    Tool options and limits
+                    {tr("Tool options and limits")}
                   </summary>
                   <ToolOptions profile={profile} />
                   <div className="space-y-1.5">
                     <label htmlFor={ids.runner} className={label}>
-                      Machine
+                      {tr("Machine")}
                     </label>
                     <DropdownSelect
                       id={ids.runner}
@@ -751,15 +783,16 @@ export function AgentDialog({
                       onValueChange={setDefaultRunnerId}
                       size="lg"
                       className="w-full"
-                      placeholder="Any that can run it"
+                      placeholder={tr("Any that can run it")}
                     >
                       <DropdownSelectOption value="">
-                        Any that can run it
+                        {tr("Any that can run it")}
                       </DropdownSelectOption>
                       {own.map((runner) => (
                         <DropdownSelectOption key={runner.id} value={runner.id}>
-                          {runner.name}
-                          {runner.personal ? " (personal)" : ""}
+                          {runner.personal
+                            ? tr("{name} (personal)", { name: runner.name })
+                            : runner.name}
                         </DropdownSelectOption>
                       ))}
                     </DropdownSelect>
@@ -767,10 +800,13 @@ export function AgentDialog({
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <label htmlFor={ids.workLimit} className={label}>
-                        Time limit{" "}
-                        <span className="font-normal text-muted-foreground">
-                          (minutes)
-                        </span>
+                        {rich("Time limit <span>(minutes)</span>", {
+                          span: (text) => (
+                            <span className="font-normal text-muted-foreground">
+                              {text}
+                            </span>
+                          ),
+                        })}
                       </label>
                       <Input
                         id={ids.workLimit}
@@ -787,7 +823,7 @@ export function AgentDialog({
                     {agent && (
                       <div className="space-y-1.5">
                         <label htmlFor={ids.concurrent} className={label}>
-                          Sessions at once
+                          {tr("Sessions at once")}
                         </label>
                         <Input
                           id={ids.concurrent}
@@ -814,11 +850,11 @@ export function AgentDialog({
             className="space-y-3"
           >
             <summary className="cursor-pointer rounded-sm text-[13px] font-medium focus-ring outline-none">
-              Profile and instructions
+              {tr("Profile and instructions")}
             </summary>
             <div className="space-y-1.5">
               <label htmlFor={ids.handle} className={label}>
-                Handle
+                {tr("Handle")}
               </label>
               <div className="relative">
                 <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-muted-foreground">
@@ -838,38 +874,44 @@ export function AgentDialog({
             </div>
             <div className="space-y-1.5">
               <label htmlFor={ids.description} className={label}>
-                What it is for{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
+                {rich("What it is for <span>(optional)</span>", {
+                  span: (text) => (
+                    <span className="font-normal text-muted-foreground">
+                      {text}
+                    </span>
+                  ),
+                })}
               </label>
               <Input
                 id={ids.description}
                 value={description}
                 maxLength={500}
-                placeholder="e.g. Fixes payment issues"
+                placeholder={tr("e.g. Fixes payment issues")}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label htmlFor={ids.role} className={label}>
-                  Role{" "}
-                  <span className="font-normal text-muted-foreground">
-                    (optional)
-                  </span>
+                  {rich("Role <span>(optional)</span>", {
+                    span: (text) => (
+                      <span className="font-normal text-muted-foreground">
+                        {text}
+                      </span>
+                    ),
+                  })}
                 </label>
                 <Input
                   id={ids.role}
                   value={role}
                   maxLength={60}
-                  placeholder="e.g. Developer"
+                  placeholder={tr("e.g. Developer")}
                   onChange={(e) => setRole(e.target.value)}
                 />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor={ids.home} className={label}>
-                  Home
+                  {trc("agent", "Home")}
                 </label>
                 <HomeSelect
                   id={ids.home}
@@ -885,10 +927,13 @@ export function AgentDialog({
                 {!agent && (
                   <div className="space-y-1.5">
                     <label htmlFor={ids.instructions} className={label}>
-                      Steering{" "}
-                      <span className="font-normal text-muted-foreground">
-                        (optional)
-                      </span>
+                      {rich("Steering <span>(optional)</span>", {
+                        span: (text) => (
+                          <span className="font-normal text-muted-foreground">
+                            {text}
+                          </span>
+                        ),
+                      })}
                     </label>
                     <Textarea
                       id={ids.instructions}
@@ -897,8 +942,12 @@ export function AgentDialog({
                       maxLength={8000}
                       placeholder={
                         kind === "hosted"
-                          ? "e.g. Write acceptance criteria as Given/When/Then. Ask before changing scope."
-                          : "e.g. Run the tests before you commit. Keep pull requests small."
+                          ? tr(
+                              "e.g. Write acceptance criteria as Given/When/Then. Ask before changing scope.",
+                            )
+                          : tr(
+                              "e.g. Run the tests before you commit. Keep pull requests small.",
+                            )
                       }
                       onChange={(e) => setInstructions(e.target.value)}
                       className={cn(
@@ -919,22 +968,24 @@ export function AgentDialog({
             />
           )}
           <fieldset className="space-y-2">
-            <legend className={label}>Scope</legend>
+            <legend className={label}>{tr("Scope")}</legend>
             <Segmented
               value={access}
               onValueChange={(v) => setAccess(v)}
-              aria-label="Access"
+              aria-label={tr("Access")}
             >
-              <SegmentedItem value="write">Read and write</SegmentedItem>
-              <SegmentedItem value="read">Read only</SegmentedItem>
+              <SegmentedItem value="write">
+                {tr("Read and write")}
+              </SegmentedItem>
+              <SegmentedItem value="read">{tr("Read only")}</SegmentedItem>
             </Segmented>
             <div
               className="flex flex-wrap gap-1.5"
               role="group"
-              aria-label="Projects"
+              aria-label={tr("Projects")}
             >
               <ProjectToggle
-                label="Every project"
+                label={tr("Every project")}
                 pressed={!projectIds.length}
                 onToggle={() => setProjectIds([])}
               />
@@ -963,7 +1014,7 @@ export function AgentDialog({
           </fieldset>
           {kind === "runner" && profile.connection?.owner ? (
             <p className="text-xs text-muted-foreground">
-              Only you can start tasks with your personal connection.
+              {tr("Only you can start tasks with your personal connection.")}
             </p>
           ) : (
             <label htmlFor={ids.shared} className="flex items-start gap-3">
@@ -975,10 +1026,10 @@ export function AgentDialog({
               />
               <span className="text-[13px]">
                 <span className="font-medium">
-                  Others may start sessions with it
+                  {tr("Others may start sessions with it")}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  It still acts as you
+                  {tr("It still acts as you")}
                 </span>
               </span>
             </label>

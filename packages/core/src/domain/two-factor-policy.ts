@@ -4,6 +4,7 @@ import { applicationRoleOf } from "@lictory/core/contracts/protocol";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Database, Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // Organization policy "require two-factor for members".
 //
@@ -23,7 +24,14 @@ const TWO_FACTOR_REQUIRED = "two_factor_required";
 export function twoFactorRequiredError(organizationName?: string) {
   return new DomainError(
     "forbidden",
-    `${organizationName ?? "This organization"} requires two-factor authentication. Turn it on in Account settings → Security to continue.`,
+    organizationName
+      ? tr(
+          "{organization} requires two-factor authentication. Turn it on in Account settings → Security to continue.",
+          { organization: organizationName },
+        )
+      : tr(
+          "This organization requires two-factor authentication. Turn it on in Account settings → Security to continue.",
+        ),
     undefined,
     TWO_FACTOR_REQUIRED,
   );
@@ -113,12 +121,12 @@ async function administrator(
   if (!row)
     throw new DomainError(
       "forbidden",
-      "You are not a member of this organization.",
+      tr("You are not a member of this organization."),
     );
   if (applicationRoleOf(row.role) !== "admin")
     throw new DomainError(
       "forbidden",
-      "Only organization administrators can change security settings.",
+      tr("Only organization administrators can change security settings."),
     );
   return { role: row.role, twoFactorEnabled: Boolean(row.twoFactorEnabled) };
 }
@@ -187,7 +195,9 @@ export async function setTwoFactorRequirement(
     if (required && !actor.twoFactorEnabled)
       throw new DomainError(
         "validation",
-        "Turn on two-factor authentication for your own account (Account settings → Security) before requiring it for members.",
+        tr(
+          "Turn on two-factor authentication for your own account (Account settings → Security) before requiring it for members.",
+        ),
       );
     const previous = await requireTwoFactorOf(tx, organizationId);
     if (previous !== required) {
@@ -251,12 +261,16 @@ export async function resetMemberTwoFactor(
     if (memberUserId === userId)
       throw new DomainError(
         "validation",
-        "Manage your own two-factor authentication in Account settings → Security.",
+        tr(
+          "Manage your own two-factor authentication in Account settings → Security.",
+        ),
       );
     if (!actor.twoFactorEnabled)
       throw new DomainError(
         "validation",
-        "Turn on two-factor authentication for your own account (Account settings → Security) before resetting a member's.",
+        tr(
+          "Turn on two-factor authentication for your own account (Account settings → Security) before resetting a member's.",
+        ),
       );
     const [target] = await tx
       .select({
@@ -276,17 +290,21 @@ export async function resetMemberTwoFactor(
     if (!target)
       throw new DomainError(
         "not_found",
-        "That person is not a member of this organization.",
+        tr("That person is not a member of this organization."),
       );
     if (target.role === "owner" && actor.role !== "owner")
       throw new DomainError(
         "forbidden",
-        "Only an organization owner can reset an owner's two-factor authentication.",
+        tr(
+          "Only an organization owner can reset an owner's two-factor authentication.",
+        ),
       );
     if (!target.twoFactorEnabled)
       throw new DomainError(
         "validation",
-        `${target.name} does not have two-factor authentication turned on.`,
+        tr("{name} does not have two-factor authentication turned on.", {
+          name: target.name,
+        }),
       );
     await tx.delete(s.twoFactor).where(eq(s.twoFactor.userId, memberUserId));
     await tx

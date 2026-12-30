@@ -45,6 +45,7 @@ import {
   scopeLabel,
   type IntelligenceContextUse,
 } from "@lictory/core/intelligence/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 type Run = typeof s.aiRun.$inferSelect;
 const MAX_ATTEMPTS = 3;
@@ -119,7 +120,7 @@ export async function processAiRuns(
         error instanceof AnalyzerError || error instanceof DomainError;
       const message = explained
         ? error.message
-        : "Lictory Intelligence could not finish this run. Run it again.";
+        : tr("Lictory Intelligence could not finish this run. Run it again.");
       if (!explained)
         console.error(
           JSON.stringify({
@@ -158,7 +159,9 @@ function bounded<T>(
         stop?.aborted
           ? new Interrupted()
           : new AnalyzerError(
-              "The AI provider did not answer in time. Run the review again.",
+              tr(
+                "The AI provider did not answer in time. Run the review again.",
+              ),
             ),
       );
     if (signal.aborted) return abort();
@@ -214,7 +217,9 @@ async function claim(db: Database, now: Date): Promise<Run | undefined> {
           exhausted
             ? {
                 status: "failed",
-                error: "The analysis was interrupted repeatedly. Run it again.",
+                error: tr(
+                  "The analysis was interrupted repeatedly. Run it again.",
+                ),
                 completedAt: now,
               }
             : { status: "running", startedAt: now, attempts: row.attempts + 1 },
@@ -512,7 +517,7 @@ async function execute(
           ...(changed
             ? {
                 staleAt: new Date(),
-                staleReason: "Content changed while the review ran",
+                staleReason: tr("Content changed while the review ran"),
               }
             : {}),
         })
@@ -535,8 +540,10 @@ async function execute(
           status: "superseded",
           completedAt: new Date(),
           error: prepared
-            ? "A newer commit replaced the reviewed head."
-            : `The pull request closed before the ${INTELLIGENCE_REVIEW_ACTION} ran.`,
+            ? tr("A newer commit replaced the reviewed head.")
+            : tr(
+                "The pull request closed before the Lictory Intelligence review ran.",
+              ),
         })
         .where(eq(s.aiRun.id, run.id));
     });
@@ -584,7 +591,9 @@ async function execute(
         .set({
           status: "superseded",
           completedAt: new Date(),
-          error: `The pull request changed while the ${INTELLIGENCE_REVIEW_ACTION} ran.`,
+          error: tr(
+            "The pull request changed while the Lictory Intelligence review ran.",
+          ),
         })
         .where(eq(s.aiRun.id, run.id));
       result = "superseded";
@@ -736,7 +745,9 @@ function renderFinding(f: AiFinding) {
       ? [
           "",
           `**Based on Lictory Intelligence Context:** ${f.context
-            .map((c) => `${scopeLabel[c.scope]} › ${c.scopeName} › ${c.title}`)
+            .map(
+              (c) => `${tr(scopeLabel[c.scope])} › ${c.scopeName} › ${c.title}`,
+            )
             .join("; ")}`,
         ]
       : []),

@@ -21,6 +21,7 @@ import {
 
 import { buttonClass } from "@lictory/ui/button";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 function ToastIcon({ type }: { type: string }) {
   let icon: ReactNode = null;
@@ -64,7 +65,7 @@ function Toaster() {
               )}
             />
             <ToastClose
-              aria-label="Close toast"
+              aria-label={tr("Close toast")}
               className={cn(
                 buttonClass({ variant: "ghost", size: "icon" }),
                 "relative shrink-0 after:absolute after:-inset-2 after:content-[''] [&_svg]:size-4",

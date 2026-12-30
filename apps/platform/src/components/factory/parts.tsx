@@ -34,6 +34,8 @@ import {
   formatDuration,
   sessionDuration,
 } from "@lictory/platform/components/factory/overview-blocks";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Pieces shared by the pages about agents: the page frame, who started a
 // session, its state and its row.
@@ -124,14 +126,14 @@ export function AgentsPage(
   const org = organization.slug;
   return (
     <FactoryPage
-      title="Agents"
+      title={tr("Agents")}
       icon={<Bot />}
       tabs={
         <PageLinkTabs
-          label="Agents"
+          label={tr("Agents")}
           tabs={[
-            { href: factoryPaths.agents(org), label: "All", exact: true },
-            { href: factoryPaths.sessions(org), label: "Activity" },
+            { href: factoryPaths.agents(org), label: tr("All"), exact: true },
+            { href: factoryPaths.sessions(org), label: tr("Activity") },
           ]}
         />
       }
@@ -206,9 +208,9 @@ export function ResponsibilityActor({
       <span className="min-w-0 truncate font-medium text-foreground">
         {title}
       </span>
-      <Tooltip label={`Responsibility set by ${name}`}>
+      <Tooltip label={tr("Responsibility set by {name}", { name })}>
         <span className="shrink-0 text-muted-foreground">
-          (set by {name.split(" ")[0]})
+          {tr("(set by {name})", { name: name.split(" ")[0]! })}
         </span>
       </Tooltip>
     </span>
@@ -222,7 +224,7 @@ export function useDecider() {
   return useCallback(
     (session: SessionEntity, agent: AgentEntity | undefined) =>
       session.requestedById === userId || agent?.ownerId === userId
-        ? "you"
+        ? trc("waiting on", "you")
         : memberName(session.requestedById),
     [userId, memberName],
   );
@@ -308,16 +310,21 @@ export function sessionOutcome(
   const firstLine = (text: string | null) =>
     text?.split("\n").find((line) => line.trim()) ?? null;
   if (session.status === "failed")
-    return firstLine(session.error) ?? "It failed without saying why.";
-  if (session.status === "canceled") return "Canceled before it finished.";
-  return firstLine(session.resultSummary) ?? "No summary from the agent.";
+    return (
+      firstLine(trServer(session.error ?? "")) ??
+      tr("It failed without saying why.")
+    );
+  if (session.status === "canceled") return tr("Canceled before it finished.");
+  return firstLine(session.resultSummary) ?? tr("No summary from the agent.");
 }
 
 // Why a session does not start or go on now, on its row.
 // A function and not a component: the row gives every part a dot, also an empty one.
 const waitPart = (session: SessionEntity) =>
   session.waitingFor && (
-    <span className="min-w-0 truncate">{session.waitingFor.text}</span>
+    <span className="min-w-0 truncate">
+      {trServer(session.waitingFor.text)}
+    </span>
   );
 
 // One session in a list: the agent, the item key and title, who started it
@@ -361,17 +368,22 @@ export function SessionRow({
               className="shrink-0"
             />
             <span className="flex shrink-0 items-center gap-1">
-              by <SessionStarter session={session} />
+              {rich("by {person}", {
+                person: <SessionStarter session={session} />,
+              })}
             </span>
             {ran !== null && (
               <span className="shrink-0 tabular-nums">
                 {/* A session waiting on a person is open, not running. */}
                 {finished
-                  ? "ran "
+                  ? tr("ran {duration}", { duration: formatDuration(ran) })
                   : session.status === "waiting"
-                    ? "open for "
-                    : "running "}
-                {formatDuration(ran)}
+                    ? tr("open for {duration}", {
+                        duration: formatDuration(ran),
+                      })
+                    : tr("running {duration}", {
+                        duration: formatDuration(ran),
+                      })}
               </span>
             )}
             {waitPart(session)}
@@ -383,7 +395,7 @@ export function SessionRow({
             {pullRequest && (
               <span className="flex shrink-0 items-center gap-1">
                 <GitPullRequest aria-hidden className="size-3" />
-                Pull request
+                {tr("Pull request")}
               </span>
             )}
           </>
@@ -391,7 +403,9 @@ export function SessionRow({
         chips={<SessionStateChip state={stateOf(session, agent)} />}
         time={{
           iso: session.createdAt,
-          label: `Started ${relativeTime(session.createdAt)}`,
+          label: tr("Started {time}", {
+            time: relativeTime(session.createdAt),
+          }),
         }}
       />
     );
@@ -411,7 +425,7 @@ export function SessionRow({
             {pullRequest && (
               <span className="flex shrink-0 items-center gap-1">
                 <GitPullRequest aria-hidden className="size-3" />
-                Pull request
+                {tr("Pull request")}
               </span>
             )}
           </>
@@ -425,7 +439,9 @@ export function SessionRow({
               className="shrink-0"
             />
             <span className="flex shrink-0 items-center gap-1">
-              started by <SessionStarter session={session} />
+              {rich("started by {person}", {
+                person: <SessionStarter session={session} />,
+              })}
             </span>
             {waitPart(session)}
           </>

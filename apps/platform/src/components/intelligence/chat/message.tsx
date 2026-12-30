@@ -27,6 +27,8 @@ import { Trace } from "@lictory/ui/ai/trace";
 import {
   ASK_QUESTIONS,
   RECOMMEND_ACTION,
+  withheldAnswer,
+  withheldPage,
   type AskQuestionsInput,
   type AskQuestionsOutput,
   type ChatContext,
@@ -64,6 +66,7 @@ import {
   type Activity,
 } from "@lictory/platform/components/intelligence/chat/steps";
 import { useLookup } from "@lictory/platform/components/intelligence/chat/use-lookup";
+import { sourceText, tr, type Message as Text } from "@lictory/core/i18n/text";
 
 type Part = ChatMessage["parts"][number];
 // Tools answered by the person in the chat rather than run on the server.
@@ -172,7 +175,7 @@ function UserMessage({
           </Bubble>
           <button
             type="button"
-            aria-label="Message actions"
+            aria-label={tr("Message actions")}
             aria-expanded={actions}
             onClick={() => setActions((open) => !open)}
             className="absolute top-1/2 right-full mr-1 hidden size-11 -translate-y-1/2 place-items-center rounded-md text-muted-foreground focus-ring outline-none touch:grid"
@@ -187,7 +190,10 @@ function UserMessage({
           >
             <CopyAction text={text} />
             {onEdit && (
-              <Action label="Edit in the composer" onClick={() => onEdit(text)}>
+              <Action
+                label={tr("Edit in the composer")}
+                onClick={() => onEdit(text)}
+              >
                 <PenLine className="size-3.5" />
               </Action>
             )}
@@ -391,7 +397,7 @@ function AssistantMessage({
                 className={cn(inFold && "text-muted-foreground")}
               >
                 <Response
-                  text={part.text}
+                  text={shownAs(withheldAnswer, part.text)}
                   streaming={
                     live && i === lastText && part.state === "streaming"
                   }
@@ -422,7 +428,9 @@ function AssistantMessage({
             {
               line: true,
               key: `q${i}`,
-              node: <ThinkingLine key={`q${i}`} label="Preparing questions" />,
+              node: (
+                <ThinkingLine key={`q${i}`} label={tr("Preparing questions")} />
+              ),
             },
           ];
         if (part.state === "output-available")
@@ -466,7 +474,7 @@ function AssistantMessage({
               node: (
                 <ThinkingLine
                   key={`c${i}`}
-                  label="Preparing a recommendation"
+                  label={tr("Preparing a recommendation")}
                 />
               ),
             },
@@ -560,7 +568,7 @@ function AssistantMessage({
                 className="size-3 shrink-0 text-warning"
                 aria-hidden
               />
-              Written by Litto after a step failed
+              {tr("Written by Litto after a step failed")}
             </p>
             {group(shownNodes)}
           </div>
@@ -570,7 +578,7 @@ function AssistantMessage({
         {lost && (
           <div className="rounded-xl border border-dashed px-3.5 py-2.5">
             <p className="mb-1 text-[11.5px] font-medium text-muted-foreground">
-              Incomplete · not saved
+              {tr("Incomplete · not saved")}
             </p>
             <div className="text-muted-foreground">
               <Response text={lost} streaming={false} />
@@ -598,15 +606,21 @@ function AssistantMessage({
             <CopyAction
               text={
                 unverified
-                  ? `[Written by Litto after a step failed: ${activities
-                      .filter((a) => a.failed)
-                      .map((a) => a.step.action)
-                      .join(", ")}. It may not match what happened.]\n\n${text}`
+                  ? tr(
+                      "[Written by Litto after a step failed: {steps}. It may not match what happened.]\n\n{text}",
+                      {
+                        steps: activities
+                          .filter((a) => a.failed)
+                          .map((a) => a.step.action)
+                          .join(", "),
+                        text,
+                      },
+                    )
                   : text
               }
             />
             {isLast && handlers.onRegenerate && (
-              <Action label="Retry" onClick={handlers.onRegenerate}>
+              <Action label={tr("Retry")} onClick={handlers.onRegenerate}>
                 <RotateCcw className="size-3.5" />
               </Action>
             )}
@@ -685,7 +699,7 @@ function CopyAction({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Action
-      label={copied ? "Copied" : "Copy"}
+      label={copied ? tr("Copied") : tr("Copy")}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
@@ -712,6 +726,10 @@ function CopyAction({ text }: { text: string }) {
   );
 }
 
+// The text itself, unless it is the one Lictory puts in place of a withheld one.
+const shownAs = (standIn: Text, text: string) =>
+  text === sourceText(standIn) ? tr(standIn) : text;
+
 // What the person was looking at when they asked, so later readers know what
 // "this" meant.
 function SentContext({ context }: { context: ChatContext }) {
@@ -727,7 +745,7 @@ function SentContext({ context }: { context: ChatContext }) {
         <span className="truncate">
           {context.item
             ? `${context.item.key} · ${context.item.title}`
-            : context.page.label}
+            : shownAs(withheldPage, context.page.label)}
         </span>
       </Link>
       {quote && <SentQuote quote={quote} />}

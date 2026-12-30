@@ -9,6 +9,7 @@ import {
 import type { RepositoryRow } from "@lictory/core/code/store";
 import type { Performed } from "@lictory/core/code/outbox";
 import { mergeBlockers } from "@lictory/core/code/merge-rules";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 export const versionOf = (
   organizationId: string,
@@ -30,7 +31,10 @@ export async function heldFiles(
     .from(s.codeBundle)
     .where(versionOf(repository.organizationId, repository.id, headSha));
   if (!change)
-    throw new DomainError("not_found", "This change is no longer available.");
+    throw new DomainError(
+      "not_found",
+      tr("This change is no longer available."),
+    );
   return {
     headSha,
     files: change.files.map((f) => ({
@@ -42,8 +46,9 @@ export async function heldFiles(
   };
 }
 const refused = (message: string) => new CodeHostError("validation", message);
-const changedBase =
-  "Another change reached main. Send this back to the agent to merge origin/main and run the tests again.";
+const changedBase = msg(
+  "Another change reached main. Send this back to the agent to merge origin/main and run the tests again.",
+);
 
 // A local write and its recorded result commit together under the same lock.
 // Only a fast-forward can preserve both the checked tree and the person's decision.
@@ -62,7 +67,7 @@ export async function performHeld(
         isNull(s.codeRepository.connectionId),
       ),
     );
-  if (!repository) throw refused("This repository is no longer available.");
+  if (!repository) throw refused(tr("This repository is no longer available."));
   const p = s.codePullRequest;
   const scope = and(
     eq(p.organizationId, organizationId),
@@ -106,7 +111,7 @@ export async function performHeld(
       session.item !== write.workItemId ||
       payload.base !== repository.defaultBranch
     )
-      throw refused("Finish the task before opening a change.");
+      throw refused(tr("Finish the task before opening a change."));
     const [last] = await tx
       .select({ number: p.number })
       .from(p)
@@ -138,7 +143,7 @@ export async function performHeld(
     };
   } else {
     if (!pr || !(kind === "merge" || kind === "close" || kind === "reopen"))
-      throw refused("This action requires a code host.");
+      throw refused(tr("This action requires a code host."));
     info = {
       ...pr,
       body: pr.bodyExcerpt,
@@ -146,14 +151,14 @@ export async function performHeld(
       updatedAt: now,
     };
     if (kind === "merge" && pr.state !== "open")
-      throw refused("Only open changes can merge.");
+      throw refused(tr("Only open changes can merge."));
     if (kind === "merge" && payload.expectedHeadSha !== info.headSha)
       throw refused(
-        "The change has new commits. Review the current change again.",
+        tr("The change has new commits. Review the current change again."),
       );
     if (kind !== "merge") {
       if (pr.state === "merged")
-        throw refused("This change has already merged.");
+        throw refused(tr("This change has already merged."));
       info.state = kind === "close" ? "closed" : "open";
       info.closedAt = kind === "close" ? now : null;
     }
@@ -163,7 +168,7 @@ export async function performHeld(
     .from(s.codeBundle)
     .where(versionOf(organizationId, repositoryId, info.headSha));
   if (!version)
-    throw refused("The machine did not save this commit. Retry the task.");
+    throw refused(tr("The machine did not save this commit. Retry the task."));
   const state = version.passed ? ("success" as const) : ("failure" as const);
   const checks = {
     state,
@@ -173,7 +178,7 @@ export async function performHeld(
     !repository.defaultBranchHeadSha ||
     repository.defaultBranchHeadSha === version.base;
   if (kind === "merge") {
-    if (!info.mergeable) throw refused(changedBase);
+    if (!info.mergeable) throw refused(tr(changedBase));
     const reviews = await tx
       .select()
       .from(s.codeReview)

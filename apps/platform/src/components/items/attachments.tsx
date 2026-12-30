@@ -35,6 +35,7 @@ import {
 } from "@lictory/platform/components/items/file-upload";
 import { ATTACHMENTS_UNAVAILABLE } from "@lictory/core/storage/errors";
 import { useAttachmentsAvailable } from "@lictory/platform/lib/session";
+import { tr, errorText, trServer } from "@lictory/core/i18n/text";
 
 // Last known list per item: a revisit renders it at once and refreshes after.
 const known = new Map<string, FileEntry[]>();
@@ -65,9 +66,7 @@ export function Attachments({
     void listFiles(context)
       .then(setFiles)
       .catch((e: unknown) =>
-        setError(
-          e instanceof Error ? e.message : "Attachments could not be loaded.",
-        ),
+        setError(errorText(e, tr("Attachments could not be loaded."))),
       );
   });
   const { organizationId, workItemId } = context;
@@ -86,7 +85,7 @@ export function Attachments({
       for (const file of Array.from(incoming)) await uploadFile(file, context);
       setFiles(await listFiles(context));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed.");
+      setError(errorText(e, tr("Upload failed.")));
     } finally {
       setBusy(false);
       if (input.current) input.current.value = "";
@@ -103,7 +102,7 @@ export function Attachments({
     >
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <SectionLabel className="flex items-center gap-1.5">
-          <Paperclip aria-hidden className="size-3.5" /> Attachments
+          <Paperclip aria-hidden className="size-3.5" /> {tr("Attachments")}
           {files.length > 0 && (
             <span className="tabular-nums">· {files.length}</span>
           )}
@@ -115,7 +114,8 @@ export function Attachments({
             disabled={busy}
             onClick={() => input.current?.click()}
           >
-            <Upload className="size-3.5" /> {busy ? "Uploading…" : "Add files"}
+            <Upload className="size-3.5" />{" "}
+            {busy ? tr("Uploading…") : tr("Add files")}
           </Button>
         )}
       </div>
@@ -136,7 +136,7 @@ export function Attachments({
       )}
       {!available && (
         <p className="mb-2 text-xs text-muted-foreground">
-          {ATTACHMENTS_UNAVAILABLE}
+          {trServer(ATTACHMENTS_UNAVAILABLE)}
         </p>
       )}
       {files.length ? (
@@ -159,13 +159,15 @@ export function Attachments({
                   {file.filename}
                 </a>
                 <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                  {Math.ceil(file.size / 1024)} KB
+                  {tr("{count} KB", { count: Math.ceil(file.size / 1024) })}
                 </span>
                 {file.createdById === userId && (
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={`Remove ${file.filename}`}
+                    aria-label={tr("Remove {name}", {
+                      name: file.filename,
+                    })}
                     onClick={async () => {
                       try {
                         await removeFile(file.id, context.organizationId);
@@ -173,11 +175,7 @@ export function Attachments({
                           current.filter((x) => x.id !== file.id),
                         );
                       } catch (e) {
-                        setError(
-                          e instanceof Error
-                            ? e.message
-                            : "Could not remove file.",
-                        );
+                        setError(errorText(e, tr("Could not remove file.")));
                       }
                     }}
                   >
@@ -195,8 +193,8 @@ export function Attachments({
             onClick={() => input.current?.click()}
             className="flex w-full items-center justify-center gap-2 rounded-[1.25rem] border border-dashed px-4 py-5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
           >
-            <Upload aria-hidden className="size-3.5" /> Drop files here, or
-            choose files
+            <Upload aria-hidden className="size-3.5" />{" "}
+            {tr("Drop files here, or choose files")}
           </button>
         )
       )}

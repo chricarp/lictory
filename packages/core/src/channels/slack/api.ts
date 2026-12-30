@@ -13,6 +13,8 @@
 // Tests and the browser suite substitute `fetch` (scripts/e2e-fakes/slack.ts);
 // the base URL never changes, so the transport, not the code, is swapped.
 
+import { tr } from "@lictory/core/i18n/text";
+
 export const SLACK_API = "https://slack.com/api";
 export const SLACK_AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
 
@@ -68,30 +70,44 @@ function describe(method: string, code: string): string {
     case "token_revoked":
     case "token_expired":
     case "account_inactive":
-      return "Slack no longer accepts Lictory's token. An organization administrator must install the Slack app again.";
+      return tr(
+        "Slack no longer accepts Lictory's token. An organization administrator must install the Slack app again.",
+      );
     case "missing_scope":
-      return "The Slack app lacks a permission Lictory needs. Update the app from the manifest in Lictory's Slack settings and reinstall it.";
+      return tr(
+        "The Slack app lacks a permission Lictory needs. Update the app from the manifest in Lictory's Slack settings and reinstall it.",
+      );
     case "invalid_client_id":
     case "bad_client_secret":
-      return "Slack refused the app's client ID or secret. Copy them again from the app's Basic Information page.";
+      return tr(
+        "Slack refused the app's client ID or secret. Copy them again from the app's Basic Information page.",
+      );
     case "invalid_code":
     case "code_already_used":
-      return "The Slack authorization expired. Start the installation again.";
+      return tr(
+        "The Slack authorization expired. Start the installation again.",
+      );
     case "bad_redirect_uri":
     case "oauth_authorization_url_mismatch":
-      return "The Slack app's redirect URL does not match this installation. Update the app from Lictory's manifest.";
+      return tr(
+        "The Slack app's redirect URL does not match this installation. Update the app from Lictory's manifest.",
+      );
     case "channel_not_found":
-      return "The Slack channel no longer exists or the Lictory app cannot see it.";
+      return tr(
+        "The Slack channel no longer exists or the Lictory app cannot see it.",
+      );
     case "not_in_channel":
-      return "The Lictory app is not in the Slack channel. Add it with /invite @Lictory.";
+      return tr(
+        "The Lictory app is not in the Slack channel. Add it with /invite @Lictory.",
+      );
     case "is_archived":
-      return "The Slack channel is archived.";
+      return tr("The Slack channel is archived.");
     case "msg_too_long":
-      return "The message is too long for Slack.";
+      return tr("The message is too long for Slack.");
     case "message_not_found":
-      return "The message no longer exists in Slack.";
+      return tr("The message no longer exists in Slack.");
     default:
-      return `Slack refused ${method} (${code}).`;
+      return tr("Slack refused {method} ({code}).", { method, code });
   }
 }
 
@@ -190,7 +206,7 @@ export function slackClient(options: SlackApiOptions = {}) {
       if (options.signal?.aborted) throw error;
       throw new SlackError(
         "transient",
-        "Slack could not be reached. Lictory retries shortly.",
+        tr("Slack could not be reached. Lictory retries shortly."),
         "network",
       );
     }
@@ -198,7 +214,7 @@ export function slackClient(options: SlackApiOptions = {}) {
       const retry = Number(response.headers.get("retry-after"));
       throw new SlackError(
         "rate_limited",
-        "Slack is limiting requests. Lictory retries when Slack allows it.",
+        tr("Slack is limiting requests. Lictory retries when Slack allows it."),
         "ratelimited",
         Number.isFinite(retry) && retry > 0 ? Math.min(retry, 3600) : 30,
       );
@@ -206,7 +222,9 @@ export function slackClient(options: SlackApiOptions = {}) {
     if (response.status >= 500)
       throw new SlackError(
         "transient",
-        `Slack answered ${response.status}. Lictory retries shortly.`,
+        tr("Slack answered {status}. Lictory retries shortly.", {
+          status: response.status,
+        }),
         `http_${response.status}`,
       );
     let data: SlackResponse;
@@ -215,7 +233,7 @@ export function slackClient(options: SlackApiOptions = {}) {
     } catch {
       throw new SlackError(
         "transient",
-        "Slack sent an unreadable answer. Lictory retries shortly.",
+        tr("Slack sent an unreadable answer. Lictory retries shortly."),
         "invalid_response",
       );
     }
@@ -262,7 +280,9 @@ export function slackClient(options: SlackApiOptions = {}) {
       if (!accessToken.startsWith("xoxb-") || !str(team.id))
         throw new SlackError(
           "rejected",
-          "Slack did not return a bot token. Check the app's bot scopes in the manifest.",
+          tr(
+            "Slack did not return a bot token. Check the app's bot scopes in the manifest.",
+          ),
           "no_bot_token",
         );
       return {

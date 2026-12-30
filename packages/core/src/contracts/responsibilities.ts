@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Part } from "@lictory/core/contracts/parts";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Responsibilities (docs/internals/agents-at-work.md#responsibilities): a
 // standing task an agent performs without being asked, on a schedule or
@@ -26,35 +27,35 @@ export type ResponsibilityEvent = (typeof responsibilityEvents)[number];
 export const responsibilityEventMeta: Record<
   ResponsibilityEvent,
   {
-    label: string;
+    label: Message;
     filter: "repository" | "channel" | "project" | "none";
     part?: Part;
   }
 > = {
-  "issue.opened": { label: "An issue is opened", filter: "repository" },
+  "issue.opened": { label: msg("An issue is opened"), filter: "repository" },
   "pull_request.opened": {
-    label: "A pull request is opened",
+    label: msg("A pull request is opened"),
     filter: "repository",
   },
-  "checks.failed": { label: "Checks fail", filter: "repository" },
-  "item.created": { label: "A work item is created", filter: "project" },
+  "checks.failed": { label: msg("Checks fail"), filter: "repository" },
+  "item.created": { label: msg("A work item is created"), filter: "project" },
   "item.ready": {
-    label: "A specification becomes Ready",
+    label: msg("A specification becomes Ready"),
     filter: "project",
     part: "work",
   },
   "specification.approved": {
-    label: "A specification is accepted for delivery",
+    label: msg("A specification is accepted for delivery"),
     filter: "project",
     part: "work",
   },
   "message.posted": {
-    label: "Someone posts in a channel",
+    label: msg("Someone posts in a channel"),
     filter: "channel",
     part: "work",
   },
   "session.failed": {
-    label: "Another agent's session fails",
+    label: msg("Another agent's session fails"),
     filter: "project",
   },
 };
@@ -69,14 +70,23 @@ export type ScheduleCadence = (typeof scheduleCadences)[number];
 
 // ISO weekday: 1 is Monday, 7 is Sunday.
 export const weekdayNames = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
+  msg("Monday"),
+  msg("Tuesday"),
+  msg("Wednesday"),
+  msg("Thursday"),
+  msg("Friday"),
+  msg("Saturday"),
+  msg("Sunday"),
 ] as const;
+const weeklyAt: ((when: { at: string; zone: string }) => string)[] = [
+  (when) => tr("Mondays at {at} {zone}", when),
+  (when) => tr("Tuesdays at {at} {zone}", when),
+  (when) => tr("Wednesdays at {at} {zone}", when),
+  (when) => tr("Thursdays at {at} {zone}", when),
+  (when) => tr("Fridays at {at} {zone}", when),
+  (when) => tr("Saturdays at {at} {zone}", when),
+  (when) => tr("Sundays at {at} {zone}", when),
+];
 
 export function validTimeZone(zone: string) {
   try {
@@ -87,9 +97,9 @@ export function validTimeZone(zone: string) {
   }
 }
 
-const time = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time such as 09:00.");
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, {
+  error: () => tr("Use a 24-hour time such as 09:00."),
+});
 
 export const scheduleTriggerSchema = z
   .object({
@@ -102,10 +112,12 @@ export const scheduleTriggerSchema = z
       .string()
       .min(1)
       .max(64)
-      .refine(validTimeZone, "Choose a time zone such as Europe/Rome."),
+      .refine(validTimeZone, {
+        error: () => tr("Choose a time zone such as Europe/Rome."),
+      }),
   })
   .refine((t) => t.cadence !== "weekly" || t.dayOfWeek !== undefined, {
-    message: "Choose the day of the week.",
+    error: () => tr("Choose the day of the week."),
     path: ["dayOfWeek"],
   });
 
@@ -117,7 +129,7 @@ export const eventTriggerSchema = z
     channelId: z.string().min(1).max(64).nullable().optional(),
   })
   .refine((t) => t.event !== "message.posted" || !!t.channelId, {
-    message: "Choose the channel to listen to.",
+    error: () => tr("Choose the channel to listen to."),
     path: ["channelId"],
   })
   .refine(
@@ -125,14 +137,14 @@ export const eventTriggerSchema = z
       responsibilityEventMeta[t.event].filter === "repository" ||
       !t.repositoryId,
     {
-      message: "Only code host events take a repository.",
+      error: () => tr("Only code host events take a repository."),
       path: ["repositoryId"],
     },
   )
   .refine(
     (t) =>
       responsibilityEventMeta[t.event].filter === "channel" || !t.channelId,
-    { message: "Only messages take a channel.", path: ["channelId"] },
+    { error: () => tr("Only messages take a channel."), path: ["channelId"] },
   );
 
 export const responsibilityTriggerSchema = z.union([
@@ -158,7 +170,10 @@ export function responsibilityStarter(
   started: Pick<StartedByResponsibility, "title">,
   setByName: string,
 ) {
-  return `${started.title} · set by ${setByName}`;
+  return tr("{title} · set by {name}", {
+    title: started.title,
+    name: setByName,
+  });
 }
 
 // "Weekdays at 09:00 Europe/Rome", "When an issue is opened in
@@ -176,33 +191,56 @@ export function describeTrigger(
     const zone = trigger.timezone;
     switch (trigger.cadence) {
       case "hourly":
-        return `Every hour at :${trigger.at.slice(3)} ${zone}`;
+        return tr("Every hour at :{minutes} {zone}", {
+          minutes: trigger.at.slice(3),
+          zone,
+        });
       case "daily":
-        return `Every day at ${trigger.at} ${zone}`;
+        return tr("Every day at {at} {zone}", { at: trigger.at, zone });
       case "weekdays":
-        return `Weekdays at ${trigger.at} ${zone}`;
+        return tr("Weekdays at {at} {zone}", { at: trigger.at, zone });
       case "weekly":
-        return `${weekdayNames[(trigger.dayOfWeek ?? 1) - 1]}s at ${trigger.at} ${zone}`;
+        return weeklyAt[(trigger.dayOfWeek ?? 1) - 1]!({
+          at: trigger.at,
+          zone,
+        });
     }
   }
-  const where = (noun: string | null | undefined, fallback: string) =>
-    noun ? ` in ${noun}` : fallback;
+  const { repository, channel, project } = names;
   switch (trigger.event) {
     case "issue.opened":
-      return `When an issue is opened${where(names.repository, " in any repository")}`;
+      return repository
+        ? tr("When an issue is opened in {repository}", { repository })
+        : tr("When an issue is opened in any repository");
     case "pull_request.opened":
-      return `When a pull request is opened${where(names.repository, " in any repository")}`;
+      return repository
+        ? tr("When a pull request is opened in {repository}", { repository })
+        : tr("When a pull request is opened in any repository");
     case "checks.failed":
-      return `When checks fail${where(names.repository, " in any repository")}`;
+      return repository
+        ? tr("When checks fail in {repository}", { repository })
+        : tr("When checks fail in any repository");
     case "item.created":
-      return `When a work item is created${where(names.project, "")}`;
+      return project
+        ? tr("When a work item is created in {project}", { project })
+        : tr("When a work item is created");
     case "item.ready":
-      return `When a specification becomes Ready${where(names.project, "")}`;
+      return project
+        ? tr("When a specification becomes Ready in {project}", { project })
+        : tr("When a specification becomes Ready");
     case "specification.approved":
-      return `When a specification is accepted for delivery${where(names.project, "")}`;
+      return project
+        ? tr("When a specification is accepted for delivery in {project}", {
+            project,
+          })
+        : tr("When a specification is accepted for delivery");
     case "message.posted":
-      return `When someone posts${where(names.channel, " in a channel")}`;
+      return channel
+        ? tr("When someone posts in {channel}", { channel })
+        : tr("When someone posts in a channel");
     case "session.failed":
-      return `When another agent's session fails${where(names.project, "")}`;
+      return project
+        ? tr("When another agent's session fails in {project}", { project })
+        : tr("When another agent's session fails");
   }
 }

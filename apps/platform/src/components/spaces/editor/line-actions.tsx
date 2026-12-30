@@ -24,9 +24,9 @@ import {
 } from "@lictory/platform/components/spaces/editor/line";
 import {
   discussionsLabel,
-  openDiscussionsLabel,
   type LineDiscussionCounts,
 } from "@lictory/platform/components/spaces/comments/line-threads";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 // Page header controls that do not need the editor bundle: Edit (main in
 // a Direct space), Start a branch (main in a Reviewed space) and the
@@ -52,10 +52,10 @@ export function EditButton({
       className={cn(touchTarget, "max-sm:px-3.5 touch:px-3.5")}
     >
       <Pencil className="size-3.5" aria-hidden />
-      {unpublished ? "Edit unpublished draft" : "Edit"}
+      {unpublished ? tr("Edit unpublished draft") : tr("Edit")}
       {unpublished && (
         <span id={noteId} hidden>
-          The live draft has changes that are not published yet.
+          {tr("The live draft has changes that are not published yet.")}
         </span>
       )}
     </Button>
@@ -88,11 +88,29 @@ export function CommentsToggle({
     : null;
   const elsewhere = counts.others.reduce((n, o) => n + o.open, 0);
   const others = elsewhere
-    ? `${openDiscussionsLabel(elsewhere)} on other branches`
+    ? tr(
+        {
+          one: "{count} open discussion on other branches",
+          other: "{count} open discussions on other branches",
+        },
+        { count: elsewhere },
+      )
     : null;
-  const here = `${count ? discussions : "No open discussions"}${lineName ? ` on ${lineName}` : ""}`;
+  const here = !lineName
+    ? count
+      ? discussions
+      : tr("No open discussions")
+    : count
+      ? tr(
+          {
+            one: "{count} discussion on {branch}",
+            other: "{count} discussions on {branch}",
+          },
+          { count, branch: lineName },
+        )
+      : tr("No open discussions on {branch}", { branch: lineName });
   const parts = [here, blocking, others].filter(Boolean);
-  const label = `Comments: ${parts.join(", ")}`;
+  const label = tr("Comments: {details}", { details: parts.join(", ") });
   return (
     <Tooltip label={parts.join(" · ")}>
       <button
@@ -110,7 +128,7 @@ export function CommentsToggle({
       >
         <MessageSquare className="size-3.5" aria-hidden />
         <span className="tabular-nums">
-          {count === 0 ? "Comments" : discussions}
+          {count === 0 ? tr("Comments") : discussions}
         </span>
         {counts.blocking > 0 && (
           <span
@@ -141,7 +159,7 @@ export function ReviewedNotice({
         aria-hidden
       />
       <p className="min-w-0 flex-1 basis-56">
-        Changes to this page are reviewed.
+        {tr("Changes to this page are reviewed.")}
       </p>
       <StartBranch page={page} branches={branches} />
     </div>
@@ -178,7 +196,7 @@ export function StartBranch({
       align="end"
       trigger={(props) => (
         <Button {...props} size="sm" variant="secondary">
-          <GitBranch className="size-3.5" aria-hidden /> Start a branch
+          <GitBranch className="size-3.5" aria-hidden /> {tr("Start a branch")}
         </Button>
       )}
     >
@@ -217,7 +235,7 @@ function StartBranchForm({
     const problem =
       branchNameProblem(final) ??
       (taken.has(final.toLowerCase())
-        ? "That branch name is already in use on this page."
+        ? tr("That branch name is already in use on this page.")
         : null);
     if (problem) return setError(problem);
     setBusy(true);
@@ -233,7 +251,7 @@ function StartBranchForm({
       onDone();
       selectLine(branchId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The branch was not created.");
+      setError(errorText(e, tr("The branch was not created.")));
       setBusy(false);
     }
   };
@@ -246,10 +264,10 @@ function StartBranchForm({
       }}
     >
       <h2 id={labelId} className="text-sm font-semibold">
-        Start a branch
+        {tr("Start a branch")}
       </h2>
       <label htmlFor={inputId} className="text-xs font-medium">
-        Branch name
+        {tr("Branch name")}
       </label>
       <InputPrimitive
         id={inputId}
@@ -265,7 +283,7 @@ function StartBranchForm({
       )}
       <div className="flex justify-end">
         <Button type="submit" size="sm" disabled={busy}>
-          {busy ? "Starting…" : "Start branch"}
+          {busy ? tr("Starting…") : tr("Start branch")}
         </Button>
       </div>
     </form>

@@ -9,6 +9,7 @@ import {
   Choice,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import { tr, trc } from "@lictory/core/i18n/text";
 
 export function ProjectDelivery({
   project,
@@ -38,11 +39,11 @@ function PullRequestActions({
     <SettingsSection
       id="pull-request-actions"
       icon={<GitPullRequestArrow />}
-      title="When a pull request is ready"
+      title={tr("When a pull request is ready")}
     >
       <SettingsBody>
         <Choice
-          label="Ready to merge notice"
+          label={tr("Ready to merge notice")}
           columns={2}
           value={project.mergeReadyNotice ? "on" : "off"}
           disabled={!canEdit}
@@ -56,12 +57,12 @@ function PullRequestActions({
           options={[
             {
               value: "on",
-              label: "Tell the author and collaborators",
-              description: "Once every merge requirement is met.",
+              label: tr("Tell the author and collaborators"),
+              description: tr("Once every merge requirement is met."),
             },
             {
               value: "off",
-              label: "Do nothing",
+              label: tr("Do nothing"),
             },
           ]}
         />
@@ -83,11 +84,11 @@ function ReviewActions({
     <SettingsSection
       id="review-actions"
       icon={<Sparkles />}
-      title="Lictory Intelligence on pull requests"
+      title={tr("Lictory Intelligence on pull requests")}
     >
       <SettingsBody className="space-y-3">
         <Choice
-          label="When it reviews"
+          label={tr("When it reviews")}
           value={project.aiActionPolicy}
           disabled={!canEdit}
           onChange={(aiActionPolicy) =>
@@ -100,19 +101,20 @@ function ReviewActions({
           options={[
             {
               value: "on_request",
-              label: "On request",
-              description: "Runs when someone asks.",
+              label: tr("On request"),
+              description: tr("Runs when someone asks."),
             },
             {
               value: "advisory",
-              label: "Advisory",
-              description: "Reviews every commit; findings inform.",
+              label: tr("Advisory"),
+              description: tr("Reviews every commit; findings inform."),
             },
             {
               value: "required",
-              label: "Required",
-              description:
+              label: trc("feminine", "Required"),
+              description: tr(
                 "Merge waits for a review of the latest commit; blockers open blocking discussions.",
+              ),
             },
           ]}
         />

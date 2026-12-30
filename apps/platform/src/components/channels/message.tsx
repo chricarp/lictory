@@ -65,6 +65,7 @@ import {
   SlackMark,
   SlackSendFailure,
 } from "@lictory/platform/components/channels/slack";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 // One message of a conversation, Slack-dense: avatar and name on the first
 // of a group, hover (or focus) actions, reactions, the thread summary and
@@ -128,7 +129,7 @@ export const ChannelMessage = memo(function ChannelMessage({
   editing,
   onEditingChange,
   nameOf,
-  agentNameOf = () => "Agent",
+  agentNameOf = () => tr("Agent"),
   agentOf = () => undefined,
   mentions,
   actions,
@@ -168,7 +169,7 @@ export const ChannelMessage = memo(function ChannelMessage({
     message.authorKind === "external"
       ? {
           id: `slack:${message.externalAuthorName ?? "someone"}`,
-          name: message.externalAuthorName ?? "Someone",
+          name: message.externalAuthorName ?? tr("Someone"),
           external: "slack",
         }
       : message.authorKind === "system" && !promotedBy(message)
@@ -197,7 +198,7 @@ export const ChannelMessage = memo(function ChannelMessage({
             {message.authorUserId ? nameOf(message.authorUserId) : "Lictory ·"}
           </span>{" "}
           <MessageMarkdown
-            source={message.body}
+            source={writtenByLictory(message.body)}
             userId={userId}
             className="inline [&>p]:inline"
           />
@@ -260,15 +261,21 @@ export const ChannelMessage = memo(function ChannelMessage({
               </span>
             )}
             {agentAuthor?.ownerId && (
-              <Tooltip label={`Acts for ${nameOf(agentAuthor.ownerId)}`}>
+              <Tooltip
+                label={tr("Acts for {name}", {
+                  name: nameOf(agentAuthor.ownerId),
+                })}
+              >
                 <span className="text-xs text-muted-foreground">
-                  via {firstName(nameOf(agentAuthor.ownerId))}
+                  {tr("via {name}", {
+                    name: firstName(nameOf(agentAuthor.ownerId)),
+                  })}
                 </span>
               </Tooltip>
             )}
             {message.via && (
               <span className="text-xs text-muted-foreground">
-                via {message.via}
+                {tr("via {name}", { name: message.via })}
               </span>
             )}
             <time
@@ -283,14 +290,16 @@ export const ChannelMessage = memo(function ChannelMessage({
                 <FromSlack />
               ) : (
                 <span className="text-xs text-muted-foreground">
-                  from {message.externalSource}
+                  {tr("from {source}", {
+                    source: message.externalSource ?? "",
+                  })}
                 </span>
               ))}
           </div>
         )}
         {deleted ? (
           <p className="text-[14px] text-muted-foreground italic">
-            This message was deleted.
+            {tr("This message was deleted.")}
           </p>
         ) : editing ? (
           <EditMessage
@@ -320,7 +329,9 @@ export const ChannelMessage = memo(function ChannelMessage({
               <ExternalFiles message={message} />
             )}
             {message.editedAt && (
-              <span className="text-xs text-muted-foreground">(edited)</span>
+              <span className="text-xs text-muted-foreground">
+                {tr("(edited)")}
+              </span>
             )}
             {pending && <PendingDelivery />}
           </>
@@ -330,7 +341,13 @@ export const ChannelMessage = memo(function ChannelMessage({
             {reactions.map((r) => (
               <Tooltip
                 key={r.emoji}
-                label={`${[...r.userIds.map((id) => nameOf(id)), ...r.names].join(", ")} reacted with ${r.emoji}`}
+                label={tr("{names} reacted with {emoji}", {
+                  names: [
+                    ...r.userIds.map((id) => nameOf(id)),
+                    ...r.names,
+                  ].join(", "),
+                  emoji: r.emoji,
+                })}
               >
                 <button
                   type="button"
@@ -386,15 +403,20 @@ export const ChannelMessage = memo(function ChannelMessage({
                 )}
                 max={4}
                 size={20}
-                label="Replied"
+                label={tr("Replied")}
               />
             </span>
             <span className="font-medium text-primary">
-              {replies} {replies === 1 ? "reply" : "replies"}
+              {tr(
+                { one: "{count} reply", other: "{count} replies" },
+                { count: replies },
+              )}
             </span>
             {message.lastReplyAt && (
               <span className="text-muted-foreground">
-                Last reply {formatTime(message.lastReplyAt)}
+                {tr("Last reply {time}", {
+                  time: formatTime(message.lastReplyAt),
+                })}
               </span>
             )}
             {/* A dispatched session's card is its own root and shows its
@@ -409,7 +431,7 @@ export const ChannelMessage = memo(function ChannelMessage({
         // One tab stop per message; arrow keys move between its actions.
         // Shown on hover and focus, and while one of its menus is open.
         <Toolbar
-          aria-label="Message actions"
+          aria-label={tr("Message actions")}
           className="pointer-events-none absolute top-0 right-3 z-10 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 opacity-0 shadow-(--shadow-panel) group-hover/message:pointer-events-auto group-hover/message:opacity-100 group-data-touched/message:pointer-events-auto group-data-touched/message:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-open]]:pointer-events-auto has-[[data-open]]:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100"
         >
           {canReact &&
@@ -421,7 +443,7 @@ export const ChannelMessage = memo(function ChannelMessage({
               >
                 {/* Named by what it shows, the emoji, after words that say
                     what it does: voice control users say what they see. */}
-                <span className="sr-only">React with </span>
+                <span className="sr-only">{tr("React with")} </span>
                 <span className="text-[15px]">{emoji}</span>
               </ToolbarButton>
             ))}
@@ -431,7 +453,7 @@ export const ChannelMessage = memo(function ChannelMessage({
               trigger={(props) => (
                 <ToolbarButton
                   {...props}
-                  aria-label="Add reaction"
+                  aria-label={tr("Add reaction")}
                   className={iconButton}
                 >
                   <SmilePlus className="size-4" aria-hidden />
@@ -441,8 +463,8 @@ export const ChannelMessage = memo(function ChannelMessage({
           )}
           {isRoot && !inThread && actions.openThread && (
             <ToolbarButton
-              aria-label="Reply in thread"
-              title="Reply in thread"
+              aria-label={tr("Reply in thread")}
+              title={tr("Reply in thread")}
               className={iconButton}
               onClick={() => actions.openThread?.(message)}
             >
@@ -453,7 +475,7 @@ export const ChannelMessage = memo(function ChannelMessage({
             <MenuTrigger
               render={
                 <ToolbarButton
-                  aria-label="More actions"
+                  aria-label={tr("More actions")}
                   className={iconButton}
                 />
               }
@@ -467,42 +489,43 @@ export const ChannelMessage = memo(function ChannelMessage({
                     onSelect={() => actions.promote(message, "proposal")}
                   >
                     <Lightbulb className="size-3.5 text-muted-foreground" />
-                    Promote to proposal
+                    {tr("Promote to proposal")}
                   </MenuItem>
                   <MenuItem
                     onSelect={() => actions.promote(message, "decision")}
                   >
                     <CircleDot className="size-3.5 text-muted-foreground" />
-                    Record as decision
+                    {tr("Record as decision")}
                   </MenuItem>
                   <MenuItem
                     onSelect={() => actions.promote(message, "discussion")}
                   >
                     <MessageSquareQuote className="size-3.5 text-muted-foreground" />
-                    Discuss on a specification
+                    {tr("Discuss on a specification")}
                   </MenuItem>
                   <MenuSeparator />
                 </>
               )}
               <MenuItem onSelect={() => actions.copyLink(message)}>
-                <Link2 className="size-3.5 text-muted-foreground" /> Copy link
+                <Link2 className="size-3.5 text-muted-foreground" />{" "}
+                {tr("Copy link")}
               </MenuItem>
               {actions.markUnread && (
                 <MenuItem onSelect={() => actions.markUnread?.(message)}>
-                  <EyeOff className="size-3.5 text-muted-foreground" /> Mark
-                  unread
+                  <EyeOff className="size-3.5 text-muted-foreground" />{" "}
+                  {tr("Mark unread")}
                 </MenuItem>
               )}
               {own && canPost && !external && message.kind === "message" && (
                 <MenuItem onSelect={() => onEditingChange(true)}>
-                  <Pencil className="size-3.5 text-muted-foreground" /> Edit
-                  message
+                  <Pencil className="size-3.5 text-muted-foreground" />{" "}
+                  {tr("Edit message")}
                 </MenuItem>
               )}
               {(own || isAdmin) && !external && message.kind === "message" && (
                 <MenuItem onSelect={() => actions.remove(message)}>
-                  <Trash2 className="size-3.5 text-destructive" /> Delete
-                  message
+                  <Trash2 className="size-3.5 text-destructive" />{" "}
+                  {tr("Delete message")}
                 </MenuItem>
               )}
             </MenuContent>
@@ -524,13 +547,21 @@ function authorName(
   message: MessageRow,
   nameOf: (id: string | null | undefined) => string,
 ) {
-  if (message.authorKind === "agent") return "Agent";
+  if (message.authorKind === "agent") return tr("Agent");
   if (promotedBy(message)) return nameOf(message.authorUserId);
   if (message.authorKind === "system") return "Lictory";
   // Someone in a linked Slack channel with no Lictory identity.
   if (message.authorKind === "external")
-    return `${message.externalAuthorName ?? "Someone"} (Slack)`;
+    return `${message.externalAuthorName ?? tr("Someone")} (Slack)`;
   return nameOf(message.authorUserId);
+}
+
+// Lines Lictory wrote in the conversation ("archived the channel") are
+// stored as English sentences and shown in the reader's language.
+function writtenByLictory(body: string) {
+  return body.startsWith("added @[")
+    ? tr("added {names}", { names: body.slice("added ".length) })
+    : trServer(body);
 }
 
 // Files shared in Slack: a link to them there (Slack checks access).
@@ -549,7 +580,7 @@ function ExternalFiles({ message }: { message: MessageRow }) {
           <span className="truncate">{file.name}</span>
           {file.size > 0 && (
             <span className="shrink-0 text-xs text-muted-foreground">
-              {Math.max(1, Math.round(file.size / 1024))} KB
+              {`${Math.max(1, Math.round(file.size / 1024))} KB`}
             </span>
           )}
           <ArrowUpRight
@@ -593,7 +624,7 @@ function Attachments({ message }: { message: MessageRow }) {
             />
             <span className="truncate">{file.filename}</span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {Math.max(1, Math.round(file.size / 1024))} KB
+              {`${Math.max(1, Math.round(file.size / 1024))} KB`}
             </span>
           </a>
         ),
@@ -615,7 +646,10 @@ function PromotionCard({
     <div className="mt-0.5 flex max-w-xl items-start gap-2 rounded-lg border bg-card px-3 py-2">
       <Sparkles className="mt-1 size-3.5 shrink-0 text-primary" aria-hidden />
       <div className="min-w-0 text-[13px]">
-        <MessageMarkdown source={message.body} userId={userId} />
+        <MessageMarkdown
+          source={writtenByLictory(message.body)}
+          userId={userId}
+        />
       </div>
     </div>
   );
@@ -652,16 +686,18 @@ function EditMessage({
         toolbar={false}
         minHeight="1.5rem"
         maxHeight="16rem"
-        aria-label="Edit message"
+        aria-label={tr("Edit message")}
         containerClassName="rounded-none border-0 bg-transparent ring-0 focus-within:ring-0"
       />
       <div className="flex items-center justify-end gap-2 border-t px-2 py-1.5 text-xs text-muted-foreground">
-        <span className="mr-auto">Enter to save · Escape to cancel</span>
+        <span className="mr-auto">
+          {tr("Enter to save · Escape to cancel")}
+        </span>
         <Button variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
         <Button size="sm" onClick={save}>
-          Save
+          {tr("Save")}
         </Button>
       </div>
     </div>
@@ -690,7 +726,7 @@ function PendingDelivery() {
           aria-hidden
         />
       )}
-      {waiting ? "Not sent yet" : "Sending…"}
+      {waiting ? tr("Not sent yet") : tr("Sending…")}
     </p>
   );
 }

@@ -89,6 +89,8 @@ Read these three first:
 - [State machines](./internals/state-machines.md): where the rule for each
   status lives, the declared tables that commands, the browser and agents
   share, and the check that refuses an undeclared status
+- [Languages](./internals/languages.md): how text is written and translated, which
+  language each person gets, what stays English, and the Italian glossary
 - [Lictory Spaces](./internals/spaces.md): spaces and pages, live drafts,
   commits and reviewed publishing, access inherited from projects and teams,
   and the collaboration service

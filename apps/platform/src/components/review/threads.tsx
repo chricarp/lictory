@@ -42,6 +42,7 @@ import type {
   Placement,
 } from "@lictory/platform/components/review/spec-discussions";
 import { sendKeys } from "@lictory/platform/lib/shortcuts";
+import { errorText, msg, tr, trc, trServer } from "@lictory/core/i18n/text";
 
 function useMentionable() {
   return usePlacePeople();
@@ -69,10 +70,13 @@ export function Discussions({
   return (
     <Collapsible open={showResolved} onOpenChange={setShowResolved}>
       <div className="mb-3 flex items-center gap-2">
-        <SectionLabel>Discussions</SectionLabel>
+        <SectionLabel>{tr("Discussions")}</SectionLabel>
         {open.length > 0 && (
           <span className="text-xs text-muted-foreground tabular-nums">
-            {open.length} open
+            {tr(
+              { one: "{count} open", other: "{count} open" },
+              { count: open.length },
+            )}
           </span>
         )}
         {resolved.length > 0 && (
@@ -84,7 +88,7 @@ export function Discussions({
             who can write; a reader is told. */}
         {open.length === 0 && !showResolved && readOnly && (
           <p className="text-[13px] text-muted-foreground">
-            No open discussions.
+            {tr("No open discussions.")}
           </p>
         )}
         {open.map((t) => (
@@ -129,7 +133,18 @@ export function ResolvedToggle({
           ) : (
             <ChevronRight className="size-3.5" aria-hidden />
           )}
-          {open ? "Hide" : "Show"} {count} resolved
+          {tr(
+            open
+              ? {
+                  one: "Hide {count} resolved",
+                  other: "Hide {count} resolved",
+                }
+              : {
+                  one: "Show {count} resolved",
+                  other: "Show {count} resolved",
+                },
+            { count },
+          )}
         </>
       )}
     </CollapsibleTrigger>
@@ -146,6 +161,12 @@ export function ResolvedPanel({
   return <CollapsiblePanel className={className}>{children}</CollapsiblePanel>;
 }
 
+// Sections Lictory names itself, stored in English; every other one is a
+// heading of the document.
+const ownSections = new Map([
+  ["Lictory Intelligence review", msg("Lictory Intelligence review")],
+  ["Proposed result", msg("Proposed result")],
+]);
 const iconAction =
   "grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring data-open:bg-foreground/8 data-open:text-foreground touch:size-11";
 const textAction =
@@ -247,14 +268,18 @@ export function Thread({
       });
       announce(done);
     } catch (failure) {
-      const reason = failure instanceof Error ? ` ${failure.message}` : "";
+      const reason = errorText(failure, "").trim();
       toast({
-        title: `The discussion by ${author} was not changed`,
+        title: tr("The discussion by {author} was not changed", { author }),
         type: "error",
-        description: reason.trim() || "Try again.",
+        description: reason || tr("Try again."),
         duration: 8000,
       });
-      announce(`The discussion was not changed.${reason}`);
+      announce(
+        [tr("The discussion was not changed."), reason]
+          .filter(Boolean)
+          .join(" "),
+      );
     }
   };
   // Resolving folds the card away: focus moves on to the next discussion
@@ -271,7 +296,7 @@ export function Thread({
     // The last open discussion: "Show resolved" (in the panel's list or in
     // a task's section header), which appears once the resolution renders.
     const section = card?.closest("section");
-    void setState({ resolved: true }, "Discussion resolved.");
+    void setState({ resolved: true }, tr("Discussion resolved."));
     if (!hadFocus) return;
     if (next?.isConnected && next !== card) {
       requestAnimationFrame(() => next.focus());
@@ -292,17 +317,21 @@ export function Thread({
   // discussions say which revision (or branch commit) they were written on.
   const versioned = reviewable || Boolean(thread.commitId);
   const writtenOn = thread.commitId
-    ? "a proposed change"
-    : `revision ${revision ?? "?"}`;
+    ? tr("a proposed change")
+    : tr("revision {number}", { number: revision ?? "?" });
   const writtenOnLabel = thread.commitId
-    ? `Written on a version of a proposed change (${thread.commitId.slice(0, 8)})`
-    : `Written on revision ${revision ?? "?"}`;
+    ? tr("Written on a version of a proposed change ({commit})", {
+        commit: thread.commitId.slice(0, 8),
+      })
+    : tr("Written on revision {number}", { number: revision ?? "?" });
   const revisionLink = !versioned ? null : !thread.commitId &&
     revision !== undefined &&
     onShowRevision ? (
     <button
       type="button"
-      title={`${writtenOnLabel}: show it`}
+      title={tr("Written on revision {number}: show it", {
+        number: revision,
+      })}
       onClick={() => onShowRevision(thread.revisionId, thread.id)}
       className="shrink-0 rounded tabular-nums underline decoration-current/30 underline-offset-2 focus-ring outline-none hover:text-foreground touch:-my-3 touch:py-3"
     >
@@ -323,7 +352,7 @@ export function Thread({
           decisionSource(thread.id, conclusion, { resolve: true })
         }
       >
-        Resolve as decision
+        {tr("Resolve as decision")}
       </ActionItem>,
     );
   if (!readOnly && !isOpen && decisionSource && !recorded)
@@ -333,7 +362,7 @@ export function Thread({
         icon={<BookOpen />}
         onSelect={() => decisionSource(thread.id, conclusion)}
       >
-        Record decision
+        {tr("Record decision")}
       </ActionItem>,
     );
   if (!readOnly && isOpen && reviewable)
@@ -345,18 +374,18 @@ export function Thread({
           void setState(
             { blocking: !thread.blocking },
             thread.blocking
-              ? "Discussion no longer blocks."
-              : "Discussion now blocks.",
+              ? tr("Discussion no longer blocks.")
+              : tr("Discussion now blocks."),
           )
         }
       >
-        {thread.blocking ? "Mark non-blocking" : "Mark blocking"}
+        {thread.blocking ? tr("Mark non-blocking") : tr("Mark blocking")}
       </ActionItem>,
     );
   const blockingTitle =
     thread.pullRequestId || thread.suggestionId
-      ? "Must be resolved before this change can apply."
-      : "Must be resolved before the specification is ready.";
+      ? tr("Must be resolved before this change can apply.")
+      : tr("Must be resolved before the specification is ready.");
   const foldable = own.length >= FOLD_FROM;
   const opening = own[0];
   const earlier = foldable ? own.slice(1, -KEEP_LATEST) : [];
@@ -372,6 +401,8 @@ export function Thread({
     </li>
   );
   const section = thread.anchor?.section;
+  const ownSection = section && ownSections.get(section);
+  const sectionName = ownSection ? tr(ownSection) : section;
   // What the discussion is about (state, section) heads the card with its
   // actions; a plain comment puts them beside its opening message.
   const context = !isOpen || thread.blocking || recorded || Boolean(section);
@@ -380,7 +411,8 @@ export function Thread({
       {!isOpen ? (
         <CollapsibleTrigger className="inline-flex shrink-0 items-center gap-1 rounded-full focus-ring outline-none">
           <Badge tone="good">
-            <CircleCheck className="size-3" aria-hidden /> Resolved
+            <CircleCheck className="size-3" aria-hidden />{" "}
+            {trc("feminine", "Resolved")}
           </Badge>
           {expanded ? (
             <ChevronDown className="size-3.5" aria-hidden />
@@ -388,28 +420,30 @@ export function Thread({
             <ChevronRight className="size-3.5" aria-hidden />
           )}
           <span className="sr-only">
-            {expanded ? "Collapse" : "Expand"} resolved discussion
+            {expanded
+              ? tr("Collapse resolved discussion")
+              : tr("Expand resolved discussion")}
           </span>
         </CollapsibleTrigger>
       ) : thread.blocking ? (
         <span title={blockingTitle} className="shrink-0">
           <Badge tone="danger">
-            <CircleAlert className="size-3" aria-hidden /> Blocking
+            <CircleAlert className="size-3" aria-hidden /> {tr("Blocking")}
           </Badge>
         </span>
       ) : null}
       {recorded && (
         <span className="shrink-0">
           <Badge>
-            <BookOpen className="size-3" aria-hidden /> Decision
+            <BookOpen className="size-3" aria-hidden /> {tr("Decision")}
           </Badge>
         </span>
       )}
       <span className="min-w-0 flex-1 truncate">
         {section ? (
           <>
-            <span className="sr-only">On </span>
-            <span title={section}>{section}</span>
+            <span className="sr-only">{trc("preposition", "On")} </span>
+            <span title={sectionName}>{sectionName}</span>
           </>
         ) : null}
       </span>
@@ -420,17 +454,17 @@ export function Thread({
       {!readOnly &&
         (isOpen ? (
           <button type="button" className={textAction} onClick={resolve}>
-            <CircleCheck className="size-3.5" aria-hidden /> Resolve
+            <CircleCheck className="size-3.5" aria-hidden /> {tr("Resolve")}
           </button>
         ) : (
           <button
             type="button"
             className={textAction}
             onClick={() =>
-              void setState({ resolved: false }, "Discussion reopened.")
+              void setState({ resolved: false }, tr("Discussion reopened."))
             }
           >
-            <RotateCcw className="size-3.5" aria-hidden /> Reopen
+            <RotateCcw className="size-3.5" aria-hidden /> {tr("Reopen")}
           </button>
         ))}
       {menuItems.length > 0 && (
@@ -439,8 +473,8 @@ export function Thread({
             render={
               <button
                 type="button"
-                aria-label="Discussion actions"
-                title="Discussion actions"
+                aria-label={tr("Discussion actions")}
+                title={tr("Discussion actions")}
                 className={iconAction}
               />
             }
@@ -450,7 +484,9 @@ export function Thread({
           <MenuContent
             align="end"
             width={220}
-            aria-label={`Actions for the discussion by ${author}`}
+            aria-label={tr("Actions for the discussion by {author}", {
+              author,
+            })}
           >
             {menuItems}
           </MenuContent>
@@ -463,7 +499,12 @@ export function Thread({
       ref={ref}
       data-thread-id={thread.id}
       tabIndex={-1}
-      aria-label={`${isOpen && thread.blocking ? "Blocking discussion" : "Discussion"} by ${author}`}
+      aria-label={tr(
+        isOpen && thread.blocking
+          ? "Blocking discussion by {author}"
+          : "Discussion by {author}",
+        { author },
+      )}
       onMouseEnter={linked ? () => onHover(thread.id) : undefined}
       onMouseLeave={linked ? () => onHover(null) : undefined}
       className={cn(
@@ -482,12 +523,18 @@ export function Thread({
         )}
         {(where === "changed" || where === "removed") && (
           <p className="px-3 pb-1.5 text-xs font-medium text-warning">
-            {where === "removed"
-              ? "Original text removed"
-              : "The quoted text changed"}
             {revision !== undefined &&
-              !thread.commitId &&
-              revision !== current?.number && <> since revision {revision}</>}
+            !thread.commitId &&
+            revision !== current?.number
+              ? tr(
+                  where === "removed"
+                    ? "Original text removed since revision {number}"
+                    : "The quoted text changed since revision {number}",
+                  { number: revision },
+                )
+              : where === "removed"
+                ? tr("Original text removed")
+                : tr("The quoted text changed")}
           </p>
         )}
         {quote && (
@@ -496,7 +543,7 @@ export function Thread({
               quote={quote}
               muted={where !== "here"}
               blocking={isOpen && thread.blocking}
-              title="Show in the specification"
+              title={tr("Show in the specification")}
               onClick={
                 where === "here" && onShowInText
                   ? () => onShowInText(thread.id)
@@ -534,8 +581,18 @@ export function Thread({
               <li>
                 <CollapsibleTrigger className="flex min-h-6 w-full items-center gap-2 rounded-md text-xs text-muted-foreground focus-ring outline-none after:content-none hover:text-foreground touch:min-h-11">
                   <span aria-hidden className="h-px flex-1 bg-border" />
-                  {unfolded ? "Hide" : "Show"} {earlier.length} earlier{" "}
-                  {earlier.length === 1 ? "reply" : "replies"}
+                  {tr(
+                    unfolded
+                      ? {
+                          one: "Hide {count} earlier reply",
+                          other: "Hide {count} earlier replies",
+                        }
+                      : {
+                          one: "Show {count} earlier reply",
+                          other: "Show {count} earlier replies",
+                        },
+                    { count: earlier.length },
+                  )}
                   <span aria-hidden className="h-px flex-1 bg-border" />
                 </CollapsibleTrigger>
               </li>
@@ -568,7 +625,10 @@ export function Thread({
               {plainText(own[0]?.body ?? "")}
             </span>
             <span className="ml-auto shrink-0 tabular-nums">
-              {own.length === 1 ? "1 message" : `${own.length} messages`}
+              {tr(
+                { one: "{count} message", other: "{count} messages" },
+                { count: own.length },
+              )}
             </span>
           </button>
         )}
@@ -724,10 +784,14 @@ function ReplyField({
       });
       setReply("");
       close();
-      announce("Reply posted.");
+      announce(tr("Reply posted."));
     } catch (failure) {
       setError(
-        `Your reply was not sent${failure instanceof Error ? `: ${failure.message}` : "."} Your text is kept.`,
+        failure instanceof Error
+          ? tr("Your reply was not sent: {reason} Your text is kept.", {
+              reason: trServer(failure.message),
+            })
+          : tr("Your reply was not sent. Your text is kept."),
       );
     } finally {
       setSending(false);
@@ -760,7 +824,7 @@ function ReplyField({
         <button
           ref={opener}
           type="button"
-          aria-label="Reply"
+          aria-label={tr("Reply")}
           disabled={sending}
           onClick={() => {
             setDiscarded(undefined);
@@ -771,28 +835,30 @@ function ReplyField({
           <Avatar userId={userId} name={memberName(userId)} size="xs" />
           <span className="min-w-0 flex-1 truncate">
             {sending
-              ? "Sending…"
+              ? tr("Sending…")
               : discarded !== undefined
-                ? "Draft discarded"
+                ? tr("Draft discarded")
                 : reply.trim()
                   ? plainText(reply)
-                  : "Reply…"}
+                  : tr("Reply…")}
           </span>
           {!sending && reply.trim() && (
             <span className="shrink-0 text-[11px] font-medium text-foreground/70">
-              Draft
+              {tr("Draft")}
             </span>
           )}
         </button>
         {!sending && reply.trim() && (
           <button
             type="button"
-            aria-label="Discard draft reply"
-            title="Discard draft reply"
+            aria-label={tr("Discard draft reply")}
+            title={tr("Discard draft reply")}
             onClick={() => {
               setDiscarded(reply);
               setReply("");
-              announce("Draft discarded. Undo is available for a few seconds.");
+              announce(
+                tr("Draft discarded. Undo is available for a few seconds."),
+              );
             }}
             className={iconAction}
           >
@@ -808,7 +874,7 @@ function ReplyField({
             }}
             className={textAction}
           >
-            <RotateCcw className="size-3.5" aria-hidden /> Undo
+            <RotateCcw className="size-3.5" aria-hidden /> {tr("Undo")}
           </button>
         )}
       </div>
@@ -834,8 +900,10 @@ function ReplyField({
         onSubmit={() => form.current?.requestSubmit()}
         onEscape={close}
         compact
-        aria-label="Reply"
-        placeholder={to ? `Reply to ${to}…` : "Reply to the discussion…"}
+        aria-label={tr("Reply")}
+        placeholder={
+          to ? tr("Reply to {to}…", { to }) : tr("Reply to the discussion…")
+        }
         containerClassName="w-full"
         minHeight="4.5rem"
         maxHeight="22rem"
@@ -847,7 +915,7 @@ function ReplyField({
       )}
       <div className="flex items-center gap-1.5">
         <span className="min-w-0 text-xs leading-4 text-muted-foreground touch:hidden">
-          {sendKeys} to send · Close keeps a draft
+          {tr("{sendKeys} to send · Close keeps a draft", { sendKeys })}
         </span>
         {/* Closing keeps what was written (a draft); discarding is
           explicit, on the field at rest. */}
@@ -856,19 +924,19 @@ function ReplyField({
           size="sm"
           variant="ghost"
           className="ml-auto shrink-0 touch:h-11"
-          title="Close (Esc); keeps your draft"
+          title={tr("Close (Esc); keeps your draft")}
           onClick={close}
         >
-          Close
+          {tr("Close")}
         </Button>
         <Button
           type="submit"
           size="sm"
           className="shrink-0 touch:h-11"
-          title={`Reply (${sendKeys})`}
+          title={tr("Reply ({sendKeys})", { sendKeys })}
           disabled={!reply.trim() || sending}
         >
-          Reply
+          {tr("Reply")}
         </Button>
       </div>
     </form>
@@ -983,7 +1051,9 @@ export function ThreadComposer({
         ...(suggestionId ? { suggestionId } : {}),
         ...(pullRequestId ? { pullRequestId, commitId } : {}),
       });
-      announce(blocking ? "Blocking discussion posted." : "Discussion posted.");
+      announce(
+        blocking ? tr("Blocking discussion posted.") : tr("Discussion posted."),
+      );
       setBody("");
       setBlocking(false);
       setAnchorDraft("");
@@ -992,7 +1062,11 @@ export function ThreadComposer({
       if (hadFocus) focusWhenShown(`[data-thread-id="${threadId}"]`);
     } catch (e) {
       setError(
-        `Not posted${e instanceof Error ? `: ${e.message}` : "."} Your text is kept.`,
+        e instanceof Error
+          ? tr("Not posted: {reason} Your text is kept.", {
+              reason: trServer(e.message),
+            })
+          : tr("Not posted. Your text is kept."),
       );
       if (hadFocus) requestAnimationFrame(() => editorRef.current?.focus());
     } finally {
@@ -1015,7 +1089,7 @@ export function ThreadComposer({
   const discard = () => {
     if (body.trim()) {
       setDiscarded({ body, blocking, draft });
-      announce("Draft discarded. Undo is available for a few seconds.");
+      announce(tr("Draft discarded. Undo is available for a few seconds."));
     }
     setBody("");
     setBlocking(false);
@@ -1063,8 +1137,8 @@ export function ThreadComposer({
           </div>
           <button
             type="button"
-            aria-label="Remove quote"
-            title="Remove quote"
+            aria-label={tr("Remove quote")}
+            title={tr("Remove quote")}
             className={iconAction}
             onClick={() => {
               onDraftChange(null);
@@ -1092,14 +1166,14 @@ export function ThreadComposer({
         minHeight={active ? "4.5rem" : "1.5rem"}
         maxHeight="20rem"
         aria-label={
-          draft?.quote ? "Comment on selection" : "Start a discussion"
+          draft?.quote ? tr("Comment on selection") : tr("Start a discussion")
         }
         placeholder={
           draft?.quote
-            ? "What is unclear or wrong about this text?"
+            ? tr("What is unclear or wrong about this text?")
             : reviewable
-              ? "Start a discussion…"
-              : "Add a comment…"
+              ? tr("Start a discussion…")
+              : tr("Add a comment…")
         }
         containerClassName="rounded-none border-0 bg-transparent ring-0 focus-within:border-transparent focus-within:ring-0"
       />
@@ -1112,15 +1186,19 @@ export function ThreadComposer({
               className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground ring-1 ring-foreground/10 focus-ring transition-colors outline-none select-none hover:text-foreground data-checked:bg-destructive/8 data-checked:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] data-checked:ring-destructive/25 touch:h-11 touch:px-3"
             >
               <CircleAlert className="size-3.5" aria-hidden />
-              {change ? "Blocks applying" : "Blocks readiness"}
+              {change ? tr("Blocks applying") : tr("Blocks readiness")}
             </Checkbox>
           )}
           {reviewable && current && !change && (
             <span
               className="text-[11px] text-muted-foreground tabular-nums"
-              title={`Written on revision ${current.number}`}
+              title={tr("Written on revision {number}", {
+                number: current.number,
+              })}
             >
-              revision {current.number}
+              {tr("revision {number}", {
+                number: current.number,
+              })}
             </span>
           )}
           <span className="ml-auto flex items-center gap-1">
@@ -1132,18 +1210,18 @@ export function ThreadComposer({
                 className="touch:h-11"
                 onClick={discard}
               >
-                {body.trim() ? "Discard" : "Cancel"}
+                {body.trim() ? tr("Discard") : tr("Cancel")}
               </Button>
             )}
             <Button
               type="submit"
               size="sm"
               className="touch:h-11"
-              title={`Post (${sendKeys})`}
+              title={tr("Post ({sendKeys})", { sendKeys })}
               variant={blocking ? "danger" : "primary"}
               disabled={!body.trim() || sending}
             >
-              {blocking ? "Post blocking discussion" : "Post"}
+              {blocking ? tr("Post blocking discussion") : tr("Post")}
             </Button>
           </span>
           {error && (
@@ -1155,7 +1233,7 @@ export function ThreadComposer({
       )}
       {discarded && !body.trim() && (
         <div className="flex items-center gap-2 border-t px-3 py-1 text-xs text-muted-foreground">
-          Draft discarded
+          {tr("Draft discarded")}
           <button
             type="button"
             // Focusing would open the composer and move this row away
@@ -1164,7 +1242,7 @@ export function ThreadComposer({
             onClick={undoDiscard}
             className={cn(textAction, "ml-auto")}
           >
-            <RotateCcw className="size-3.5" aria-hidden /> Undo
+            <RotateCcw className="size-3.5" aria-hidden /> {tr("Undo")}
           </button>
         </div>
       )}

@@ -37,6 +37,8 @@ import {
   HoverCard,
   HoverCardAnchor,
 } from "@lictory/platform/components/references/hover-card";
+import { tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Live references to work items, pages and decisions, the same in page
 // content, the specification reader, discussions and every editor. A chip
@@ -166,7 +168,7 @@ export function ItemChip({
   selected,
 }: ChipProps & { id: string }) {
   const item = useReferences().item(id);
-  if (!item) return <Plain kind="item">{stored(label, "Work item")}</Plain>;
+  if (!item) return <Plain kind="item">{stored(label, tr("Work item"))}</Plain>;
   // The name starts with what is shown (WCAG 2.5.3) and ends with the
   // status the icon draws.
   const spoken = `, ${item.status.label}`;
@@ -197,14 +199,14 @@ function ItemCard({ item, mode }: { item: ItemReference; mode: ChipMode }) {
           <span className="font-mono tabular-nums">{item.key}</span>
           <span aria-hidden>·</span>
           <span className="truncate">{item.typeName}</span>
-          {item.archived && <span>· Archived</span>}
+          {item.archived && <span>· {tr("Archived")}</span>}
         </p>
         <p className="line-clamp-3 text-[14px] leading-snug font-semibold break-words">
           {item.title}
         </p>
       </div>
       <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5">
-        <Field label="Status">
+        <Field label={tr("Status")}>
           <StatusIcon
             category={item.status.category}
             color={item.status.color}
@@ -212,25 +214,25 @@ function ItemCard({ item, mode }: { item: ItemReference; mode: ChipMode }) {
           <span className="truncate">{item.status.label}</span>
         </Field>
         {item.refinement && (
-          <Field label="Refinement">
+          <Field label={tr("Refinement")}>
             <RefinementIcon state={item.refinement} />
             <span className="truncate">
-              {refinementMeta[item.refinement].label}
+              {tr(refinementMeta[item.refinement].label)}
             </span>
           </Field>
         )}
         {item.readiness && (
           <ReadinessField id={item.id} readiness={item.readiness} />
         )}
-        <Field label="Assignee">
+        <Field label={tr("Assignee")}>
           <span
             className={cn("truncate", !item.owner && "text-muted-foreground")}
           >
-            {item.owner ?? "Unassigned"}
+            {item.owner ?? tr("Unassigned")}
           </span>
         </Field>
         {item.iteration && (
-          <Field label="Sprint">
+          <Field label={tr("Sprint")}>
             <span className="truncate">{item.iteration}</span>
           </Field>
         )}
@@ -238,7 +240,7 @@ function ItemCard({ item, mode }: { item: ItemReference; mode: ChipMode }) {
       {item.href && (
         <div className="flex justify-end">
           <CardLink href={item.href} mode={mode}>
-            Open {item.key}
+            {tr("Open {key}", { key: item.key })}
           </CardLink>
         </div>
       )}
@@ -280,7 +282,7 @@ function ReadinessField({
   const shown = failing.slice(0, SHOWN_CHECKS);
   return (
     <>
-      <dt className="text-xs text-muted-foreground">Readiness</dt>
+      <dt className="text-xs text-muted-foreground">{tr("Readiness")}</dt>
       <dd className="min-w-0 space-y-1">
         <span className="flex items-center gap-2">
           <span aria-hidden className="flex w-12 shrink-0 gap-0.5">
@@ -295,12 +297,15 @@ function ReadinessField({
             ))}
           </span>
           <span className={cn("tabular-nums", complete && "text-success")}>
-            {readiness.passed} of {readiness.total} checks
+            {tr("{passed} of {total} checks", {
+              passed: readiness.passed,
+              total: readiness.total,
+            })}
           </span>
         </span>
         {shown.length > 0 && (
           <ul
-            aria-label="Still missing"
+            aria-label={tr("Still missing")}
             className="space-y-0.5 text-xs leading-4 text-muted-foreground"
           >
             {shown.map((c) => (
@@ -316,16 +321,15 @@ function ReadinessField({
                 <span
                   className={cn("line-clamp-2", blocks(c) && "text-foreground")}
                 >
-                  {(c.detail?.trim() ? c.detail.trim() : c.label).replace(
-                    /\.$/,
-                    "",
-                  )}
+                  {trServer(
+                    c.detail?.trim() ? c.detail.trim() : c.label,
+                  ).replace(/\.$/, "")}
                 </span>
               </li>
             ))}
             {failing.length > shown.length && (
               <li className="pl-[1.125rem]">
-                {failing.length - shown.length} more
+                {tr("{count} more", { count: failing.length - shown.length })}
               </li>
             )}
           </ul>
@@ -345,7 +349,7 @@ export function PageChip({
   selected,
 }: ChipProps & { id: string; commitId?: string | null }) {
   const page = useReferences().page(id);
-  if (!page) return <Plain kind="page">{stored(label, "Page")}</Plain>;
+  if (!page) return <Plain kind="page">{stored(label, tr("Page"))}</Plain>;
   return commitId ? (
     <PinnedPageChip
       page={page}
@@ -417,10 +421,10 @@ function PageChipView({
   const spoken = [
     version
       ? version.pinned
-        ? `version ${version.pinned}`
-        : "pinned version"
+        ? tr("version {version}", { version: version.pinned })
+        : tr("pinned version")
       : null,
-    version?.newer ? "a newer version is published" : null,
+    version?.newer ? tr("a newer version is published") : null,
   ]
     .filter(Boolean)
     .map((part) => `, ${part}`)
@@ -445,7 +449,7 @@ function PageChipView({
         <span className={titleClass}>{page.title}</span>
         {version && (
           <span className={keyClass}>
-            {version.pinned ? `v${version.pinned}` : "pinned"}
+            {version.pinned ? `v${version.pinned}` : tr("pinned")}
           </span>
         )}
         {version?.newer && (
@@ -470,6 +474,11 @@ function PageCard({
   version: Version | null;
   href: string;
 }) {
+  const time = (
+    <time dateTime={page.publishedAt} title={absoluteTime(page.publishedAt)}>
+      {relativeTime(page.publishedAt)}
+    </time>
+  );
   return (
     <div className="space-y-2.5 p-3">
       <div className="space-y-1">
@@ -490,13 +499,14 @@ function PageCard({
       {version ? (
         <div className="space-y-1 rounded-lg bg-muted/50 p-2 text-xs">
           <p>
-            Cites{" "}
-            <span className="font-medium">
-              {version.pinned
-                ? `version ${version.pinned}`
-                : "an earlier version"}
-            </span>
-            .
+            {version.pinned
+              ? rich("Cites <strong>version {version}</strong>.", {
+                  strong: (text) => <span className="font-medium">{text}</span>,
+                  version: version.pinned,
+                })
+              : rich("Cites <strong>an earlier version</strong>.", {
+                  strong: (text) => <span className="font-medium">{text}</span>,
+                })}
           </p>
           {version.newer && (
             <p className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
@@ -506,8 +516,10 @@ function PageCard({
                   className="size-1.5 rounded-full bg-warning"
                 />
                 {version.latest
-                  ? `Version ${version.latest} is published.`
-                  : "A newer version is published."}
+                  ? tr("Version {version} is published.", {
+                      version: version.latest,
+                    })
+                  : tr("A newer version is published.")}
               </span>
               <Link
                 href={`${page.href}/history`}
@@ -515,26 +527,24 @@ function PageCard({
                 target={mode === "static" ? "_blank" : undefined}
                 className="font-medium text-foreground underline underline-offset-2"
               >
-                Compare in history
+                {tr("Compare in history")}
               </Link>
             </p>
           )}
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        Last published{" "}
-        <time
-          dateTime={page.publishedAt}
-          title={absoluteTime(page.publishedAt)}
-        >
-          {relativeTime(page.publishedAt)}
-        </time>
-        {page.publishedBy ? ` by ${page.publishedBy}` : ""}
-        {page.archived ? " · Archived" : ""}
+        {page.publishedBy
+          ? rich("Last published {time} by {name}", {
+              time,
+              name: page.publishedBy,
+            })
+          : rich("Last published {time}", { time })}
+        {page.archived && ` · ${tr("Archived")}`}
       </p>
       <div className="flex justify-end">
         <CardLink href={href} mode={mode}>
-          {version ? "Open this version" : "Open page"}
+          {version ? tr("Open this version") : tr("Open page")}
         </CardLink>
       </div>
     </div>
@@ -603,7 +613,7 @@ function DecisionChipView({
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="sr-only">Decision: </span>
+        <span className="sr-only">{tr("Decision:")} </span>
         <span className={titleClass}>{decision.title}</span>
       </Anchor>
     </HoverCard>
@@ -620,21 +630,26 @@ function DecisionCard({
   return (
     <div className="space-y-2 p-3">
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Scale className="size-3.5" aria-hidden /> Recorded decision
+        <Scale className="size-3.5" aria-hidden /> {tr("Recorded decision")}
       </p>
       <p className="line-clamp-3 text-[14px] leading-snug font-semibold break-words">
         {decision.title}
       </p>
       <p className="text-xs text-muted-foreground">
-        {decision.itemKey ? `On ${decision.itemKey}` : "On a work item"}
-        {decision.revisionNumber != null
-          ? ` · recorded at revision ${decision.revisionNumber}`
-          : ""}
+        {decision.itemKey
+          ? tr("On {key}", { key: decision.itemKey })
+          : tr("On a work item")}
+        {decision.revisionNumber != null &&
+          ` · ${tr("recorded at revision {number}", {
+            number: decision.revisionNumber,
+          })}`}
       </p>
       {decision.itemHref && (
         <div className="flex justify-end">
           <CardLink href={decision.itemHref} mode={mode}>
-            Open {decision.itemKey ?? "work item"}
+            {decision.itemKey
+              ? tr("Open {key}", { key: decision.itemKey })
+              : tr("Open work item")}
           </CardLink>
         </div>
       )}

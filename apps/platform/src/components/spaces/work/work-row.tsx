@@ -23,6 +23,8 @@ import {
   StatusIcon,
 } from "@lictory/platform/components/items/status";
 import { estimateLabel } from "@lictory/platform/components/delivery/card";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Work items as pages show them (the "Work linked to this page" panel and work list
 // blocks): read-only rows with the facts their delivery owner keeps. Only
@@ -79,8 +81,8 @@ export function useWorkFacts() {
       const key = identifier(project, item.number);
       const current = statusOf(delivery, item);
       const status: WorkFact["status"] = {
-        label: current?.name ?? "No status",
-        description: current?.name ?? "No status",
+        label: current?.name ?? tr("No status"),
+        description: current?.name ?? tr("No status"),
         category: current?.category,
       };
       return {
@@ -202,17 +204,20 @@ export const WorkRow = memo(function WorkRow({
           className="block truncate text-xs text-muted-foreground md:hidden"
         >
           {status.label}
-          {refinement && ` · ${refinementMeta[refinement].label}`}
+          {refinement && ` · ${tr(refinementMeta[refinement].label)}`}
         </span>
         <span className="sr-only">
-          , status {status.label}
-          {refinement && `, ${refinementMeta[refinement].label}`}
-          {estimate && `, estimate ${estimate}`}
-          {owner && (
-            <>
-              , assigned to <OwnerName id={owner} />
-            </>
-          )}
+          {", "}
+          {[
+            tr("status {status}", { status: status.label }),
+            refinement && tr(refinementMeta[refinement].label),
+            estimate && tr("estimate {estimate}", { estimate }),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+          {owner && ", "}
+          {owner &&
+            rich("assigned to {name}", { name: <OwnerName id={owner} /> })}
           {detail && `, ${detail}`}
         </span>
       </span>
@@ -226,19 +231,21 @@ export const WorkRow = memo(function WorkRow({
       {refinement ? (
         <span
           aria-hidden
-          title={`Refinement: ${refinementMeta[refinement].label}`}
+          title={tr("Refinement: {state}", {
+            state: tr(refinementMeta[refinement].label),
+          })}
           className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground md:inline-flex"
         >
           <RefinementIcon state={refinement} />
           <span className="hidden lg:inline">
-            {refinementMeta[refinement].label}
+            {tr(refinementMeta[refinement].label)}
           </span>
         </span>
       ) : null}
       {estimate !== null && (
         <span
           aria-hidden
-          title="Estimate"
+          title={tr("Estimate")}
           className="shrink-0 rounded bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums"
         >
           {estimate}
@@ -278,8 +285,11 @@ export function MoreRows({
           onClick={() => onChange(visible + page)}
           className={className}
         >
-          Show {more} more
-          <span className="sr-only"> of {total - visible} not shown</span>
+          {tr("Show {count} more", { count: more })}
+          <span className="sr-only">
+            {" "}
+            {tr("of {count} not shown", { count: total - visible })}
+          </span>
         </button>
       )}
       {visible > page && (
@@ -288,7 +298,7 @@ export function MoreRows({
           onClick={() => onChange(page)}
           className={className}
         >
-          Show fewer
+          {tr("Show fewer")}
         </button>
       )}
     </div>

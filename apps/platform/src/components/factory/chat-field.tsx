@@ -29,6 +29,7 @@ import {
 } from "@lictory/platform/components/workspace/provider";
 import { canWrite } from "@lictory/platform/data/connection";
 import { DraftFiles, type AgentFiles } from "./agent-files";
+import { intlLocale, tr } from "@lictory/core/i18n/text";
 
 // The one field in which a person writes to an agent: a new task, what to
 // add to an item it gets, and what to say while it works. The words may name
@@ -54,7 +55,7 @@ function useMoreReferences() {
             .map((item) => ({
               ...item,
               alternate: undefined,
-              group: "Pages",
+              group: tr("Pages"),
               icon: <FileText aria-hidden className="size-4" />,
             })),
           ...list
@@ -75,7 +76,7 @@ function useMoreReferences() {
             .map((channel): MenuItem => ({
               id: channel.id,
               label: channel.name!,
-              group: "Channels",
+              group: tr("Channels"),
               icon: <Hash aria-hidden className="size-4" />,
               run: (editor, range) =>
                 editor
@@ -192,11 +193,13 @@ export function ChatField({
   const accepts = !!files && !disabled;
   const note =
     value.length > maxLength
-      ? `At most ${maxLength.toLocaleString()} characters. Put longer text in a file or a page.`
+      ? tr("At most {count} characters. Put longer text in a file or a page.", {
+          count: maxLength.toLocaleString(intlLocale()),
+        })
       : (files?.problem ??
         (canWrite(connection)
           ? undefined
-          : "You’re offline. Your text stays here until you can send it."));
+          : tr("You’re offline. Your text stays here until you can send it.")));
   return (
     <InputGroup
       data-chat-field
@@ -261,13 +264,13 @@ export function ChatField({
       <InputGroupAddon className="flex-wrap pt-1.5">
         {files && (
           <>
-            <Tooltip label="Attach files or pictures">
+            <Tooltip label={tr("Attach files or pictures")}>
               <Button
                 type="button"
                 size="icon"
                 variant="ghost"
                 className="size-7"
-                aria-label="Attach files"
+                aria-label={tr("Attach files")}
                 disabled={disabled}
                 onClick={() => input.current?.click()}
               >
@@ -299,7 +302,7 @@ export function ChatField({
           aria-hidden
           className="pointer-events-none absolute inset-0 grid place-items-center rounded-[1.25rem] border-2 border-dashed border-primary/50 bg-card/90 text-[13px] font-medium"
         >
-          Drop to attach
+          {tr("Drop to attach")}
         </div>
       )}
     </InputGroup>

@@ -31,6 +31,13 @@ import { forgetDecisions } from "@lictory/platform/components/spaces/blocks/deci
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useChannels } from "@lictory/platform/components/channels/store";
 import { useSpaces } from "@lictory/platform/components/spaces/store";
+import {
+  sourceText,
+  tr,
+  msg,
+  trServer,
+  type Message,
+} from "@lictory/core/i18n/text";
 
 // Entries this tab is not waiting for: rejected ones, and those left over from
 // an earlier session whose effect is not visible in synchronized data.
@@ -141,6 +148,11 @@ export function ForgetWatcher() {
 
 const SETTLE_MS = 3000;
 
+// Stored in English like the server's answers; the list translates both.
+const unconfirmed = sourceText(
+  msg("This change was not confirmed before the page closed."),
+);
+
 // After a reload, entries from the previous session are checked against
 // synchronized data once the workspace is connected and complete (Zero sends
 // mutations it still holds first). Confirmed effects are dropped silently.
@@ -185,11 +197,7 @@ export function RecoveryWatcher() {
         if (cancelled) return;
         if (effectPresent(entry.command, entities, spaceEntities))
           recovery.remove(entry.id);
-        else
-          recovery.reject(
-            entry.id,
-            "This change was not confirmed before the page closed.",
-          );
+        else recovery.reject(entry.id, unconfirmed);
       }
     })();
     return () => {
@@ -207,20 +215,20 @@ export function RecoveryWatcher() {
   return null;
 }
 
-const describe: Partial<Record<RecoveryEntry["command"]["type"], string>> = {
-  createProject: "New project",
-  createWorkItem: "New work item",
-  updateSpecification: "Specification edit",
-  createThread: "Comment",
-  replyToThread: "Reply",
-  commitBranch: "Saved version of a proposed change",
-  syncBranch: "Update of a proposed change",
-  createPullRequest: "Review of a proposed change",
-  createSuggestion: "Suggestion",
-  updateSuggestion: "Suggestion edit",
-  createSpace: "New space",
-  updateSpace: "Space details",
-  createPage: "New page",
+const describe: Partial<Record<RecoveryEntry["command"]["type"], Message>> = {
+  createProject: msg("New project"),
+  createWorkItem: msg("New work item"),
+  updateSpecification: msg("Specification edit"),
+  createThread: msg("Comment"),
+  replyToThread: msg("Reply"),
+  commitBranch: msg("Saved version of a proposed change"),
+  syncBranch: msg("Update of a proposed change"),
+  createPullRequest: msg("Review of a proposed change"),
+  createSuggestion: msg("Suggestion"),
+  updateSuggestion: msg("Suggestion edit"),
+  createSpace: msg("New space"),
+  updateSpace: msg("Space details"),
+  createPage: msg("New page"),
 };
 
 export function RecoveryList({ entries }: { entries: RecoveryEntry[] }) {
@@ -229,10 +237,11 @@ export function RecoveryList({ entries }: { entries: RecoveryEntry[] }) {
   if (!entries.length) return null;
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
-      <p className="font-medium">Not saved</p>
+      <p className="font-medium">{tr("Not saved")}</p>
       <p className="text-xs leading-relaxed text-muted-foreground">
-        These changes were not applied. Copy the text to try again, or discard
-        it.
+        {tr(
+          "These changes were not applied. Copy the text to try again, or discard it.",
+        )}
       </p>
       <ul className="flex flex-col gap-2">
         {entries.map((entry) => {
@@ -246,13 +255,13 @@ export function RecoveryList({ entries }: { entries: RecoveryEntry[] }) {
             >
               <div className="flex items-center gap-1">
                 <span className="min-w-0 flex-1 truncate text-xs font-medium">
-                  {describe[entry.command.type] ?? "Change"}
+                  {tr(describe[entry.command.type] ?? msg("Change", "noun"))}
                 </span>
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label="Copy text"
-                  title={copied === entry.id ? "Copied" : "Copy text"}
+                  aria-label={tr("Copy text")}
+                  title={copied === entry.id ? tr("Copied") : tr("Copy text")}
                   onClick={() =>
                     void navigator.clipboard
                       ?.writeText(recoveryText(entry.command))
@@ -264,8 +273,8 @@ export function RecoveryList({ entries }: { entries: RecoveryEntry[] }) {
                 <Button
                   size="icon"
                   variant="ghost"
-                  aria-label="Discard"
-                  title="Discard"
+                  aria-label={tr("Discard")}
+                  title={tr("Discard")}
                   onClick={() => recovery.remove(entry.id)}
                 >
                   <Trash2 className="size-3.5" />
@@ -276,7 +285,7 @@ export function RecoveryList({ entries }: { entries: RecoveryEntry[] }) {
               </p>
               {entry.error && (
                 <p className="text-xs break-words text-destructive">
-                  {entry.error}
+                  {trServer(entry.error)}{" "}
                 </p>
               )}
             </li>

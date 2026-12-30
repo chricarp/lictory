@@ -1,3 +1,5 @@
+import { tr } from "@lictory/core/i18n/text";
+
 // A handle is a person's platform-wide name: `@alex_morgan`. It is unique
 // across every organization, stored lowercase, and used to mention and find
 // people. Mentions still reference the user ID, so changing a handle never
@@ -43,14 +45,16 @@ export function normalizeHandle(input: string) {
 // Returns why a (normalized) handle is unacceptable, or null when it is valid.
 export function handleProblem(handle: string): string | null {
   if (handle.length < HANDLE_MIN)
-    return `Use at least ${HANDLE_MIN} characters.`;
+    return tr("Use at least {limit} characters.", { limit: HANDLE_MIN });
   if (handle.length > HANDLE_MAX)
-    return `Use at most ${HANDLE_MAX} characters.`;
+    return tr("Use at most {limit} characters.", { limit: HANDLE_MAX });
   if (!shape.test(handle))
-    return "Start with a letter and use only letters, numbers and underscores.";
-  if (handle.includes("__")) return "Avoid consecutive underscores.";
-  if (handle.endsWith("_")) return "Handles cannot end with an underscore.";
-  if (reserved.has(handle)) return "That handle is reserved.";
+    return tr(
+      "Start with a letter and use only letters, numbers and underscores.",
+    );
+  if (handle.includes("__")) return tr("Avoid consecutive underscores.");
+  if (handle.endsWith("_")) return tr("Handles cannot end with an underscore.");
+  if (reserved.has(handle)) return tr("That handle is reserved.");
   return null;
 }
 

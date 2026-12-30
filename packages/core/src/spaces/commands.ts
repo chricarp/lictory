@@ -28,6 +28,7 @@ import {
   writeSpaceProjections,
   type SpaceProjectionTarget,
 } from "@lictory/core/spaces/projections";
+import { tr } from "@lictory/core/i18n/text";
 
 // Lictory Spaces commands, applied by `applyMutation`
 // (packages/core/src/domain/service.ts) inside its transaction: after the
@@ -76,7 +77,11 @@ export async function initialPageCommit(title: string, start?: unknown) {
       start === undefined ? emptyDocument() : canonicalizeDocument(start);
   } catch (error) {
     if (error instanceof PageDocumentError)
-      fail(`The page's starting content is invalid: ${error.message}`);
+      fail(
+        tr("The page's starting content is invalid: {message}", {
+          message: error.message,
+        }),
+      );
     throw error;
   }
   return {
@@ -89,9 +94,9 @@ export async function initialPageCommit(title: string, start?: unknown) {
 }
 
 const unavailableSpace = () =>
-  new DomainError("not_found", "This space is unavailable.");
+  new DomainError("not_found", tr("This space is unavailable."));
 const unavailablePage = () =>
-  new DomainError("not_found", "This page is unavailable.");
+  new DomainError("not_found", tr("This page is unavailable."));
 
 // The space as the actor may see it. People without access get not found,
 // so restricted spaces do not reveal that they exist.
@@ -103,7 +108,7 @@ async function readableSpace(tx: Tx, actor: SpaceActor, spaceId: string) {
 
 function requireEdit(level: SpaceAccessLevel, name: string) {
   if (!spaceLevelAtLeast(level, "edit"))
-    fail(`You can view ${name} but not edit it.`, "forbidden");
+    fail(tr("You can view {name} but not edit it.", { name }), "forbidden");
 }
 
 async function requireManager(tx: Tx, actor: SpaceActor, spaceId: string) {
@@ -113,7 +118,10 @@ async function requireManager(tx: Tx, actor: SpaceActor, spaceId: string) {
     // Readers learn why; everyone else cannot tell the space exists.
     if (!row.level) throw unavailableSpace();
     fail(
-      `Only ${row.space.name}'s administrators (its creator, organization administrators and its project's administrators) can change its access, home, publishing or archive state.`,
+      tr(
+        "Only {name}'s administrators (its creator, organization administrators and its project's administrators) can change its access, home, publishing or archive state.",
+        { name: row.space.name },
+      ),
       "forbidden",
     );
   }
@@ -122,7 +130,10 @@ async function requireManager(tx: Tx, actor: SpaceActor, spaceId: string) {
 
 function requireActiveSpace(space: { name: string; archivedAt: Date | null }) {
   if (space.archivedAt)
-    fail(`Restore ${space.name} before changing it.`, "conflict");
+    fail(
+      tr("Restore {space} before changing it.", { space: space.name }),
+      "conflict",
+    );
 }
 
 type Home = { projectId: string | null; teamId: string | null };
@@ -135,9 +146,14 @@ function resolveHome(
   if (!home?.projectId) return { projectId: null, teamId: null };
   const project = roster.projects.find((p) => p.id === home.projectId);
   if (!project)
-    throw new DomainError("not_found", "This project is unavailable.");
+    throw new DomainError("not_found", tr("This project is unavailable."));
   if (project.archivedAt)
-    fail(`Restore ${project.name} before adding spaces to it.`, "conflict");
+    fail(
+      tr("Restore {project} before adding spaces to it.", {
+        project: project.name,
+      }),
+      "conflict",
+    );
   if (!home.teamId) return { projectId: project.id, teamId: null };
   const team = roster.teams.find(
     (t) => t.id === home.teamId && t.projectId === project.id,
@@ -145,11 +161,13 @@ function resolveHome(
   if (!team)
     throw new DomainError(
       "not_found",
-      `This team is unavailable in ${project.name}.`,
+      tr("This team is unavailable in {project}.", { project: project.name }),
     );
   if (team.archivedAt)
     fail(
-      `Restore the ${team.name} team before adding spaces to it.`,
+      tr("Restore the {team} team before adding spaces to it.", {
+        team: team.name,
+      }),
       "conflict",
     );
   return { projectId: project.id, teamId: team.id };
@@ -176,8 +194,13 @@ async function requireFreeSlug(
   if (taken)
     fail(
       (await canReadSpace(tx, actor, taken.id))
-        ? `Another space already uses the handle “${slug}”. Choose a different one.`
-        : `The handle “${slug}” can't be used. Choose a different one.`,
+        ? tr(
+            "Another space already uses the handle “{slug}”. Choose a different one.",
+            { slug },
+          )
+        : tr("The handle “{slug}” can't be used. Choose a different one.", {
+            slug,
+          }),
       "conflict",
     );
 }
@@ -285,13 +308,14 @@ function rankAmong(
   const neighbour = (id: string | null | undefined) => {
     if (!id) return null;
     const sibling = siblings.find((p) => p.id === id);
-    if (!sibling) fail("Place the page next to a page under the same parent.");
+    if (!sibling)
+      fail(tr("Place the page next to a page under the same parent."));
     return sibling!.rank;
   };
   let low = neighbour(afterId);
   const high = neighbour(beforeId);
   if (low !== null && high !== null && low >= high)
-    fail("Place the page between neighbours that are already in order.");
+    fail(tr("Place the page between neighbours that are already in order."));
   if (!afterId && !beforeId)
     low =
       siblings
@@ -326,7 +350,12 @@ async function requireNewId(tx: Tx, table: "page" | "space", id: string) {
           .from(s.space)
           .where(eq(s.space.id, id));
   if (existing)
-    fail(`This ${table} id is already used. Retry with a new id.`, "conflict");
+    fail(
+      table === "page"
+        ? tr("This page id is already used. Retry with a new id.")
+        : tr("This space id is already used. Retry with a new id."),
+      "conflict",
+    );
 }
 
 // Main branches of a space's pages with their drafts.
@@ -381,7 +410,14 @@ async function changePublishing(
     );
     if (unpublished.length)
       fail(
-        `${unpublished.length === 1 ? "One page has" : `${unpublished.length} pages have`} unpublished changes. Publish or discard them before requiring reviews.`,
+        unpublished.length === 1
+          ? tr(
+              "One page has unpublished changes. Publish or discard them before requiring reviews.",
+            )
+          : tr(
+              "{count} pages have unpublished changes. Publish or discard them before requiring reviews.",
+              { count: unpublished.length },
+            ),
         "conflict",
       );
     const open = lines.flatMap((l) =>
@@ -513,7 +549,9 @@ export async function applySpaceCommand(
       requireActiveSpace(space);
       if (!homeChanged && !publishingChanged && !Object.keys(details).length)
         fail(
-          "Nothing to change: the space already has these details and settings.",
+          tr(
+            "Nothing to change: the space already has these details and settings.",
+          ),
         );
       // Only a new home is validated: a space may stay in a project that
       // was archived after it was created.
@@ -525,7 +563,10 @@ export async function applySpaceCommand(
         (await isMembersOnly(tx, organizationId, space.projectId))
       )
         fail(
-          `${space.name} belongs to a members-only project and stays there. Create another space instead.`,
+          tr(
+            "{name} belongs to a members-only project and stays there. Create another space instead.",
+            { name: space.name },
+          ),
           "conflict",
         );
       if (details.slug !== undefined)
@@ -617,7 +658,7 @@ export async function applySpaceCommand(
       if (c.level !== null && !roster.members.some((m) => m.id === c.userId))
         throw new DomainError(
           "not_found",
-          "That person is not a member of this organization.",
+          tr("That person is not a member of this organization."),
         );
       const previous = await grantOf(tx, organizationId, space.id, c.userId);
       if (previous === c.level) return undefined;
@@ -684,10 +725,13 @@ export async function applySpaceCommand(
       if (parentId) {
         const parent = pages.find((p) => p.id === parentId);
         if (!parent)
-          throw new DomainError("not_found", "The parent page is unavailable.");
+          throw new DomainError(
+            "not_found",
+            tr("The parent page is unavailable."),
+          );
         if (parent.archivedAt)
           fail(
-            "Restore the parent page before adding pages under it.",
+            tr("Restore the parent page before adding pages under it."),
             "conflict",
           );
       }
@@ -757,7 +801,7 @@ export async function applySpaceCommand(
     case "movePage": {
       const { page } = await requirePageForEdit(tx, actor, c.pageId);
       if (page.archivedAt)
-        fail("Restore this page before moving it.", "conflict");
+        fail(tr("Restore this page before moving it."), "conflict");
       if (c.parentId) {
         const [parent] = await tx
           .select()
@@ -773,21 +817,25 @@ export async function applySpaceCommand(
         if (parent?.spaceId !== page.spaceId)
           throw new DomainError(
             "not_found",
-            "The new parent page is unavailable in this space. Pages move only within their space.",
+            tr(
+              "The new parent page is unavailable in this space. Pages move only within their space.",
+            ),
           );
         if (parent.archivedAt)
           fail(
-            "Restore the new parent page before moving pages under it.",
+            tr("Restore the new parent page before moving pages under it."),
             "conflict",
           );
         if ((await subtree(tx, organizationId, page.id)).includes(parent.id))
-          fail("A page cannot move under itself or one of its own subpages.");
+          fail(
+            tr("A page cannot move under itself or one of its own subpages."),
+          );
       }
       const siblings = (
         await pagesOfSpace(tx, organizationId, page.spaceId)
       ).filter((p) => p.parentId === c.parentId && p.id !== page.id);
       if (c.afterId === page.id || c.beforeId === page.id)
-        fail("A page cannot be its own neighbour.");
+        fail(tr("A page cannot be its own neighbour."));
       const rank = rankAmong(siblings, c.afterId, c.beforeId);
       await tx
         .update(s.page)
@@ -835,7 +883,9 @@ export async function applySpaceCommand(
           );
         if (parent?.archivedAt)
           fail(
-            "Its parent page is archived. Restore the parent first, or move this page elsewhere after restoring it.",
+            tr(
+              "Its parent page is archived. Restore the parent first, or move this page elsewhere after restoring it.",
+            ),
             "conflict",
           );
       }

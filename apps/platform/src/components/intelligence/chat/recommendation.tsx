@@ -22,6 +22,7 @@ import type {
   RecommendActionOutput,
 } from "@lictory/core/intelligence/chat/shared";
 import { cn } from "@lictory/core/lib/utils";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // A change Litto proposes on its own initiative. Nothing happens until the
 // person accepts it or picks an alternative.
@@ -29,11 +30,15 @@ import { cn } from "@lictory/core/lib/utils";
 type Confidence = RecommendActionInput["confidence"];
 const confidence: Record<
   Confidence,
-  { bars: number; tone: string; label: string }
+  { bars: number; tone: string; label: Message }
 > = {
-  high: { bars: 3, tone: "bg-foreground/70", label: "Litto is fairly sure" },
-  medium: { bars: 2, tone: "bg-foreground/50", label: "Litto is unsure" },
-  low: { bars: 1, tone: "bg-foreground/35", label: "Litto is guessing" },
+  high: {
+    bars: 3,
+    tone: "bg-foreground/70",
+    label: msg("Litto is fairly sure"),
+  },
+  medium: { bars: 2, tone: "bg-foreground/50", label: msg("Litto is unsure") },
+  low: { bars: 1, tone: "bg-foreground/35", label: msg("Litto is guessing") },
 };
 
 function Meter({ level }: { level: Confidence }) {
@@ -82,7 +87,7 @@ export function RecommendationCard({
       tabIndex={-1}
       variant="attention"
       role="group"
-      aria-label="Recommendation"
+      aria-label={tr("Recommendation")}
       className="activity-enter items-start"
     >
       <ItemMedia
@@ -106,7 +111,7 @@ export function RecommendationCard({
         {alternatives.length > 0 && (
           <CollapsiblePanel className="activity-enter -mx-1 min-w-0 basis-full">
             <RadioGroup
-              aria-label="Options"
+              aria-label={tr("Options")}
               value={String(selected)}
               onValueChange={(value) => {
                 if (value !== null) setSelected(Number(value));
@@ -124,11 +129,11 @@ export function RecommendationCard({
                   </span>
                   <span className="min-w-0 flex-1 text-[12.5px] leading-5 break-words">
                     {o.i === -1 && (
-                      <span className="font-medium">Recommended: </span>
+                      <span className="font-medium">{tr("Recommended:")} </span>
                     )}
                     {o.label}
                     <span className="block text-[11.5px] text-muted-foreground">
-                      {confidence[o.confidence].label}
+                      {tr(confidence[o.confidence].label)}
                     </span>
                   </span>
                   <Check
@@ -143,8 +148,8 @@ export function RecommendationCard({
         <ItemFooter className="flex-wrap">
           <span className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
             <Meter level={level} />
-            {confidence[level].label}
-            <span className="font-normal">· estimate</span>
+            {tr(confidence[level].label)}
+            <span className="font-normal">· {tr("estimate")}</span>
           </span>
           <ItemActions className="ml-auto">
             {alternatives.length > 0 && (
@@ -158,7 +163,7 @@ export function RecommendationCard({
                   />
                 }
               >
-                Alternatives
+                {tr("Alternatives")}
                 <ChevronDown
                   className="size-3.5 transition-transform duration-200 group-data-open/alternatives:rotate-180"
                   aria-hidden
@@ -172,7 +177,7 @@ export function RecommendationCard({
               onClick={() => decide({ decision: "declined", choice: null })}
               className="touch:h-11 touch:px-4"
             >
-              Not now
+              {tr("Not now")}
             </Button>
             <Button
               size="sm"
@@ -186,7 +191,7 @@ export function RecommendationCard({
                 )
               }
             >
-              {chosen ? "Use this" : "Accept"}
+              {chosen ? tr("Use this") : tr("Accept")}
             </Button>
           </ItemActions>
         </ItemFooter>
@@ -210,7 +215,9 @@ export function DecidedRecommendation({
         {declined ? <X /> : <Check strokeWidth={3} />}
       </TraceIcon>
       <TraceTitle>
-        {declined ? "Not now" : "You accepted"}: {input.question}
+        {declined
+          ? tr("Not now: {question}", { question: input.question })
+          : tr("You accepted: {question}", { question: input.question })}
         {output.decision === "alternative" && output.choice && (
           <span className="text-foreground"> — {output.choice}</span>
         )}

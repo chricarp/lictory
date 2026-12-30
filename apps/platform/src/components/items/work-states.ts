@@ -44,6 +44,7 @@ import {
 } from "@lictory/platform/components/items/work-state";
 import { canDecide } from "@lictory/platform/components/shell/approval-request";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr } from "@lictory/core/i18n/text";
 
 // Where a piece of work stands, from the synchronized facts: for its page's
 // header, and for every row of a list and card of a board at once.
@@ -120,8 +121,8 @@ export function useWorkStateOf(projectId: string) {
             ? {
                 label:
                   item.refinementState === "ready"
-                    ? "Specification ready"
-                    : refinementMeta[item.refinementState].label,
+                    ? tr("Specification ready")
+                    : tr(refinementMeta[item.refinementState].label),
                 tone: "neutral",
               }
             : null,
@@ -136,7 +137,7 @@ export function useWorkStateOf(projectId: string) {
           organization.parts.work && claim?.waitingThreadIds.length
             ? { from: claim.agentName, on: questionOn }
             : null,
-        agentName: (session) => agentOf(session)?.name ?? "The agent",
+        agentName: (session) => agentOf(session)?.name ?? tr("The agent"),
         mine,
         decider: (session) => decider(session, agentOf(session)),
         noMachine: (session) =>

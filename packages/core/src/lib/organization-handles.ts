@@ -1,3 +1,5 @@
+import { tr, trServer } from "@lictory/core/i18n/text";
+
 // Organization handles are URL names, independent of organization IDs and
 // person handles. Existing generated slugs remain valid until changed.
 export const ORGANIZATION_HANDLE_MAX = 30;
@@ -45,14 +47,19 @@ export function normalizeOrganizationHandle(input: string) {
 }
 
 export function organizationHandleProblem(handle: string): string | null {
-  if (handle.length < 3) return "Use at least 3 characters.";
+  if (handle.length < 3)
+    return tr("Use at least {limit} characters.", { limit: 3 });
   if (handle.length > ORGANIZATION_HANDLE_MAX)
-    return `Use at most ${ORGANIZATION_HANDLE_MAX} characters.`;
+    return tr("Use at most {limit} characters.", {
+      limit: ORGANIZATION_HANDLE_MAX,
+    });
   if (!/^[a-z][a-z0-9_-]*$/.test(handle))
-    return "Start with a letter and use only letters, numbers, hyphens and underscores.";
-  if (/[-_]{2}/.test(handle)) return "Avoid consecutive separators.";
-  if (/[-_]$/.test(handle)) return "Handles cannot end with a separator.";
-  if (reserved.has(handle)) return "That organization handle is reserved.";
+    return tr(
+      "Start with a letter and use only letters, numbers, hyphens and underscores.",
+    );
+  if (/[-_]{2}/.test(handle)) return tr("Avoid consecutive separators.");
+  if (/[-_]$/.test(handle)) return tr("Handles cannot end with a separator.");
+  if (reserved.has(handle)) return tr("That organization handle is reserved.");
   return null;
 }
 
@@ -75,6 +82,8 @@ export function organizationHandleError(error: {
     "ORGANIZATION_ALREADY_EXISTS",
     "ORGANIZATION_SLUG_ALREADY_TAKEN",
   ].includes(error.code ?? "")
-    ? "That organization handle is already taken."
-    : (error.message ?? "Could not save the organization. Try again.");
+    ? tr("That organization handle is already taken.")
+    : error.message
+      ? trServer(error.message)
+      : tr("Could not save the organization. Try again.");
 }

@@ -6,6 +6,7 @@ import {
   usePublishDockItem,
   type DockItem,
 } from "@lictory/platform/components/intelligence/dock/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // Rendered inside an open work item: tells the dock which item the person is
 // looking at and lets it start and follow the item's Lictory Intelligence
@@ -30,9 +31,9 @@ export function DockItemSource({
   const allowed =
     capabilities.requestReviews || capabilities.editSpecifications;
   const blocked = readOnly
-    ? "This item is read-only."
+    ? tr("This item is read-only.")
     : !allowed
-      ? "Your disciplines in this project cannot request reviews."
+      ? tr("Your disciplines in this project cannot request reviews.")
       : null;
   const request = useCallback(
     () =>

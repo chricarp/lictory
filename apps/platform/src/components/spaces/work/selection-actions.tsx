@@ -3,6 +3,7 @@ import type { EditorState } from "@tiptap/pm/state";
 import { ListPlus } from "lucide-react";
 import { usePageWorkActions } from "@lictory/platform/components/spaces/work/page-work-actions";
 import type { CreateFromPageRequest } from "@lictory/platform/components/spaces/work/create-from-page";
+import { tr } from "@lictory/core/i18n/text";
 
 // "Create work item" beside "Comment" on text selected in the published
 // page (the read-only reader), for people who can create work somewhere.
@@ -86,7 +87,7 @@ export function SelectionWorkAction({
       }}
       className={className}
     >
-      <ListPlus className="size-3.5" aria-hidden /> Create work item
+      <ListPlus className="size-3.5" aria-hidden /> {tr("Create work item")}
     </button>
   );
 }

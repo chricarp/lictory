@@ -10,6 +10,8 @@ import { cn } from "@lictory/core/lib/utils";
 import { StatusChip, type StatusTone } from "@lictory/ui/status-chip";
 import { BranchChip } from "@lictory/platform/components/review/flow-ui";
 import { ScrollStrip } from "@lictory/platform/components/shell/scroll-strip";
+import { tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The head of a pull request, the same for code (a code host's pull
 // request) and specifications (a branch of a specification): its title, a
@@ -25,12 +27,24 @@ export type PullRequestState = "draft" | "open" | "merged" | "closed";
 
 const states: Record<
   PullRequestState,
-  { label: string; tone: StatusTone; icon: ReactNode }
+  { label: () => string; tone: StatusTone; icon: ReactNode }
 > = {
-  draft: { label: "Draft", tone: "neutral", icon: <GitPullRequestDraft /> },
-  open: { label: "Open", tone: "success", icon: <GitPullRequest /> },
-  merged: { label: "Merged", tone: "merged", icon: <GitMerge /> },
-  closed: { label: "Closed", tone: "neutral", icon: <GitPullRequestClosed /> },
+  draft: {
+    label: () => tr("Draft"),
+    tone: "neutral",
+    icon: <GitPullRequestDraft />,
+  },
+  open: {
+    label: () => trc("feminine", "Open"),
+    tone: "success",
+    icon: <GitPullRequest />,
+  },
+  merged: { label: () => tr("Merged"), tone: "merged", icon: <GitMerge /> },
+  closed: {
+    label: () => trc("feminine", "Closed"),
+    tone: "neutral",
+    icon: <GitPullRequestClosed />,
+  },
 };
 
 export function PullRequestStateChip({
@@ -43,12 +57,10 @@ export function PullRequestStateChip({
   const s = states[state];
   return (
     <StatusChip tone={s.tone} icon={s.icon}>
-      {label ?? s.label}
+      {label ?? s.label()}
     </StatusChip>
   );
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function PullRequestHeader({
   title,
@@ -123,20 +135,38 @@ export function PullRequestHeader({
         {summary ? (
           <span>{summary}</span>
         ) : (
-          <>
-            <span>
-              {state === "merged" ? "merged" : "wants to merge"}
-              {commits !== undefined && ` ${plural(commits, "commit")}`} into
-            </span>
-            <BranchChip name={base} />
-            <span>from</span>
-            <BranchChip name={head} muted={headGone} onClick={onHeadClick} />
-          </>
+          rich(
+            state === "merged"
+              ? commits === undefined
+                ? "merged into {base} from {head}"
+                : {
+                    one: "merged {count} commit into {base} from {head}",
+                    other: "merged {count} commits into {base} from {head}",
+                  }
+              : commits === undefined
+                ? "wants to merge into {base} from {head}"
+                : {
+                    one: "wants to merge {count} commit into {base} from {head}",
+                    other:
+                      "wants to merge {count} commits into {base} from {head}",
+                  },
+            {
+              count: commits,
+              base: <BranchChip name={base} />,
+              head: (
+                <BranchChip
+                  name={head}
+                  muted={headGone}
+                  onClick={onHeadClick}
+                />
+              ),
+            },
+          )
         )}
         {merger && (
           <>
             <span aria-hidden>·</span>
-            <span>opened by</span>
+            <span>{tr("opened by")}</span>
             <span className="inline-flex min-w-0 items-center font-medium text-foreground">
               {author}
             </span>

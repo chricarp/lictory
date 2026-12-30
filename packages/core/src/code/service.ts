@@ -79,6 +79,7 @@ import {
   touchRepositories,
   Touched,
 } from "@lictory/core/code/store";
+import { tr } from "@lictory/core/i18n/text";
 
 // Commands and reads of the Code module (docs/internals/code-hosts.md).
 // Invariants:
@@ -166,7 +167,7 @@ export function createCodeService(
         ),
       );
     if (!found)
-      throw new DomainError("not_found", "This repository is unavailable.");
+      throw new DomainError("not_found", tr("This repository is unavailable."));
     return found;
   };
 
@@ -185,7 +186,10 @@ export function createCodeService(
         ),
       );
     if (!found)
-      throw new DomainError("not_found", "This pull request is unavailable.");
+      throw new DomainError(
+        "not_found",
+        tr("This pull request is unavailable."),
+      );
     return {
       pullRequest: found,
       ...(await repositoryRow(tx, organizationId, found.repositoryId)),
@@ -213,7 +217,8 @@ export function createCodeService(
           eq(s.workItem.id, workItemId),
         ),
       );
-    if (!found) throw new DomainError("not_found", "This item is unavailable.");
+    if (!found)
+      throw new DomainError("not_found", tr("This item is unavailable."));
     return found;
   };
 
@@ -264,7 +269,7 @@ export function createCodeService(
       )
         throw new DomainError(
           "conflict",
-          "Mutation ID was already used for a different command.",
+          tr("Mutation ID was already used for a different command."),
         );
       return { write: existing, replayed: true };
     }
@@ -431,7 +436,10 @@ export function createCodeService(
       if (!provider.authKinds.includes(input.authKind))
         throw new DomainError(
           "validation",
-          `${productName[input.provider]} connects with ${provider.authKinds.join(" or ").replaceAll("_", " ")}.`,
+          tr("{product} connects with {methods}.", {
+            product: productName[input.provider],
+            methods: provider.authKinds.join(" or ").replaceAll("_", " "),
+          }),
         );
       const credential = credentialFor(
         input.provider,
@@ -451,7 +459,9 @@ export function createCodeService(
       if (replaced && replaced.provider !== input.provider)
         throw new DomainError(
           "validation",
-          "A connection keeps its host. Add a new connection for another host.",
+          tr(
+            "A connection keeps its host. Add a new connection for another host.",
+          ),
         );
       const baseUrl =
         replaced?.baseUrl ?? provider.normalizeBaseUrl(input.baseUrl);
@@ -655,7 +665,9 @@ export function createCodeService(
           .update(s.codeWrite)
           .set({
             status: "canceled",
-            lastError: "The code host was disconnected before this was sent.",
+            lastError: tr(
+              "The code host was disconnected before this was sent.",
+            ),
             finishedAt: now(),
           })
           .where(
@@ -687,7 +699,9 @@ export function createCodeService(
         )
           throw new DomainError(
             "forbidden",
-            "Only organization administrators and project administrators browse a host's repositories.",
+            tr(
+              "Only organization administrators and project administrators browse a host's repositories.",
+            ),
           );
         return {
           row: await connections.row(tx, organizationId, connectionId),
@@ -770,7 +784,14 @@ export function createCodeService(
       if (!info)
         throw new DomainError(
           "not_found",
-          `${productName[row.provider]} has no repository ${input.repository} that ${row.accountLabel} can see.`,
+          tr(
+            "{product} has no repository {repository} that {account} can see.",
+            {
+              product: productName[row.provider],
+              repository: input.repository,
+              account: row.accountLabel,
+            },
+          ),
         );
       return db.transaction(async (tx) => {
         await lock(tx, organizationId);
@@ -873,7 +894,7 @@ export function createCodeService(
         )
           throw new DomainError(
             "validation",
-            "Remove the sample from Home to delete its code.",
+            tr("Remove the sample from Home to delete its code."),
           );
         const deleted = await tx
           .delete(s.codeRepositoryProject)
@@ -888,7 +909,7 @@ export function createCodeService(
         if (!deleted.length)
           throw new DomainError(
             "not_found",
-            "This repository does not serve that project.",
+            tr("This repository does not serve that project."),
           );
         await tx
           .update(s.codeRepository)
@@ -943,7 +964,7 @@ export function createCodeService(
         )
           throw new DomainError(
             "validation",
-            "This repository does not serve the project. Link it first.",
+            tr("This repository does not serve the project. Link it first."),
           );
         const previous = links.find((l) => l.isDefault)?.repositoryId ?? null;
         if (previous === input.repositoryId) return;
@@ -998,14 +1019,15 @@ export function createCodeService(
         if (!(await repositoryRow(tx, organizationId, repositoryId)).connection)
           throw new DomainError(
             "validation",
-            "This repository is kept in Lictory.",
+            tr("This repository is kept in Lictory."),
           );
         const projects = await linkedProjectIds(
           tx,
           organizationId,
           repositoryId,
         );
-        if (!access.admin) requireCodeWorker(access, projects, "refresh code");
+        if (!access.admin)
+          requireCodeWorker(access, projects, tr("refresh code"));
         await tx
           .update(s.codeRepository)
           .set({ syncDueAt: now() })
@@ -1086,7 +1108,10 @@ export function createCodeService(
         1,
       );
       if (!pr)
-        throw new DomainError("not_found", "This pull request is unavailable.");
+        throw new DomainError(
+          "not_found",
+          tr("This pull request is unavailable."),
+        );
       const writes = await readEntities(
         db,
         actor.userId,
@@ -1140,7 +1165,7 @@ export function createCodeService(
         if (!headSha)
           throw new DomainError(
             "not_found",
-            "The code host could not find this pull request.",
+            tr("The code host could not find this pull request."),
           );
         const files = await provider.listPullRequestFiles(
           connection,
@@ -1150,7 +1175,9 @@ export function createCodeService(
         if (headSha !== (await head()))
           throw new DomainError(
             "conflict",
-            "The pull request changed while its files were being read. Read the files again.",
+            tr(
+              "The pull request changed while its files were being read. Read the files again.",
+            ),
             undefined,
             "stale_head",
           );
@@ -1382,7 +1409,11 @@ export function createCodeService(
           organizationId,
           input.workItemId,
         );
-        requireCodeWorker(access, [item.projectId], "link code to this item");
+        requireCodeWorker(
+          access,
+          [item.projectId],
+          tr("link code to this item"),
+        );
         const { repository } = await repositoryRow(
           tx,
           organizationId,
@@ -1396,7 +1427,10 @@ export function createCodeService(
         if (!projects.includes(item.projectId))
           throw new DomainError(
             "validation",
-            `${repository.fullName} does not serve ${project.name}. A project administrator can link it in the project's settings.`,
+            tr(
+              "{repository} does not serve {project}. A project administrator can link it in the project's settings.",
+              { repository: repository.fullName, project: project.name },
+            ),
           );
         const ref = input.ref.trim();
         const target = await findTarget(
@@ -1410,7 +1444,13 @@ export function createCodeService(
         if (!target)
           throw new DomainError(
             "not_found",
-            `Lictory has not seen ${describeTarget(input.target, ref)} in ${repository.fullName} yet. Refresh the repository or wait for its webhook.`,
+            tr(
+              "Lictory has not seen {target} in {repository} yet. Refresh the repository or wait for its webhook.",
+              {
+                target: describeTarget(input.target, ref),
+                repository: repository.fullName,
+              },
+            ),
           );
         const touched = new Touched();
         const { link, created } = await addLink(
@@ -1453,11 +1493,11 @@ export function createCodeService(
             ),
           );
         if (!link)
-          throw new DomainError("not_found", "This link is unavailable.");
+          throw new DomainError("not_found", tr("This link is unavailable."));
         requireCodeWorker(
           access,
           [link.projectId],
-          "unlink code from this item",
+          tr("unlink code from this item"),
         );
         if (link.unlinkedAt) return { linkId, unlinked: false };
         await tx
@@ -1514,11 +1554,11 @@ export function createCodeService(
           input.workItemId,
         );
         if (item.archivedAt)
-          throw new DomainError("validation", "This item is archived.");
+          throw new DomainError("validation", tr("This item is archived."));
         requireCodeWorker(
           access,
           [item.projectId],
-          "create branches for this item",
+          tr("create branches for this item"),
         );
         const repository = await repositoryForItem(
           tx,
@@ -1609,7 +1649,7 @@ export function createCodeService(
           requireCodeWorker(
             access,
             [item.projectId],
-            "open pull requests for this item",
+            tr("open pull requests for this item"),
           );
           repository = await repositoryForItem(
             tx,
@@ -1630,7 +1670,7 @@ export function createCodeService(
           if (!input.repositoryId)
             throw new DomainError(
               "validation",
-              "Choose a repository or a work item.",
+              tr("Choose a repository or a work item."),
             );
           repository = (
             await repositoryRow(tx, organizationId, input.repositoryId)
@@ -1638,22 +1678,25 @@ export function createCodeService(
           requireCodeWorker(
             access,
             await linkedProjectIds(tx, organizationId, repository.id),
-            "open pull requests in this repository",
+            tr("open pull requests in this repository"),
           );
           if (!title)
             throw new DomainError(
               "validation",
-              "Give the pull request a title.",
+              tr("Give the pull request a title."),
             );
         }
         const head = input.head.trim();
         if (!head)
-          throw new DomainError("validation", "Name the branch to merge from.");
+          throw new DomainError(
+            "validation",
+            tr("Name the branch to merge from."),
+          );
         const base = (input.base ?? "").trim() || repository.defaultBranch;
         if (head === base)
           throw new DomainError(
             "validation",
-            "A pull request needs a branch other than its base.",
+            tr("A pull request needs a branch other than its base."),
           );
         const touched = new Touched();
         const { write, replayed } = await enqueue(
@@ -1693,7 +1736,7 @@ export function createCodeService(
       return pullRequestWrite(actor, input, "comment", async (tx, pr) => {
         const text = input.body.trim();
         if (!text)
-          throw new DomainError("validation", "Write a comment first.");
+          throw new DomainError("validation", tr("Write a comment first."));
         return {
           kind: "comment" as const,
           payload: {
@@ -1722,7 +1765,10 @@ export function createCodeService(
           ),
         ];
         if (!reviewers.length)
-          throw new DomainError("validation", "Name at least one reviewer.");
+          throw new DomainError(
+            "validation",
+            tr("Name at least one reviewer."),
+          );
         return Promise.resolve({
           kind: "request_review" as const,
           payload: { number: pr.number, reviewers },
@@ -1807,11 +1853,10 @@ export function createCodeService(
         .select({ name: s.user.name })
         .from(s.user)
         .where(eq(s.user.id, policy.configuredById));
-      const via =
-        `${policy.label ?? "Autopilot"} · policy set by ${admin?.name ?? "a project administrator"}`.slice(
-          0,
-          200,
-        );
+      const via = tr("{policy} · policy set by {name}", {
+        policy: policy.label ?? "Autopilot",
+        name: admin?.name ?? tr("a project administrator"),
+      }).slice(0, 200);
       const actor: Actor = {
         userId: policy.configuredById,
         automation: "autopilot",
@@ -1827,12 +1872,16 @@ export function createCodeService(
         )
           throw new DomainError(
             "forbidden",
-            "The administrator who set this project's autonomy policy no longer administers it; Autopilot does not merge until a current administrator saves the policy again.",
+            tr(
+              "The administrator who set this project's autonomy policy no longer administers it; Autopilot does not merge until a current administrator saves the policy again.",
+            ),
           );
         if (!projects.includes(policy.projectId))
           throw new DomainError(
             "forbidden",
-            "This pull request's repository does not serve the project whose policy would merge it.",
+            tr(
+              "This pull request's repository does not serve the project whose policy would merge it.",
+            ),
           );
       };
       const request = {
@@ -1918,18 +1967,24 @@ export function createCodeService(
           organizationId,
           repository.id,
         );
-        requireCodeWorker(access, projects, "review pull requests");
+        requireCodeWorker(access, projects, tr("review pull requests"));
         requireStep(codePullRequest, pullRequest.state, "review");
         const expected = input.expectedHeadSha?.trim();
         if (!repository.connectionId && !expected)
           throw new DomainError(
             "validation",
-            "Open Changes to review the current commit.",
+            tr("Open Changes to review the current commit."),
           );
         if (expected && expected !== pullRequest.headSha)
           throw new DomainError(
             "conflict",
-            `The pull request has new commits (head ${pullRequest.headSha.slice(0, 7)}) since you read ${expected.slice(0, 7)}. Review the current head.`,
+            tr(
+              "The pull request has new commits (head {head}) since you read {commit}. Review the current head.",
+              {
+                head: pullRequest.headSha.slice(0, 7),
+                commit: expected.slice(0, 7),
+              },
+            ),
             undefined,
             "stale_head",
           );
@@ -2172,7 +2227,7 @@ export function createCodeService(
           !write ||
           !(await readsWrite(tx, actor.userId, organizationId, write))
         )
-          throw new DomainError("not_found", "This write is unavailable.");
+          throw new DomainError("not_found", tr("This write is unavailable."));
         return {
           ...writeView(write),
           attempts: write.attempts,
@@ -2209,7 +2264,7 @@ export function createCodeService(
             ),
           );
         if (!issue)
-          throw new DomainError("not_found", "This issue is unavailable.");
+          throw new DomainError("not_found", tr("This issue is unavailable."));
         const { repository } = await repositoryRow(
           tx,
           organizationId,
@@ -2240,12 +2295,15 @@ export function createCodeService(
         if (!projects.includes(input.projectId))
           throw new DomainError(
             "validation",
-            `${repository.fullName} does not serve that project. A project administrator can link it first.`,
+            tr(
+              "{repository} does not serve that project. A project administrator can link it first.",
+              { repository: repository.fullName },
+            ),
           );
         requireCodeWorker(
           access,
           [input.projectId],
-          "import issues into this project",
+          tr("import issues into this project"),
         );
         const typeId =
           input.typeId ??
@@ -2387,11 +2445,11 @@ export function createCodeService(
         repository.id,
       );
       const verbs = {
-        comment: "comment on pull requests",
-        requestReview: "request reviews",
-        merge: "merge pull requests",
-        close: "close pull requests",
-        reopen: "reopen pull requests",
+        comment: tr("comment on pull requests"),
+        requestReview: tr("request reviews"),
+        merge: tr("merge pull requests"),
+        close: tr("close pull requests"),
+        reopen: tr("reopen pull requests"),
       };
       if (authorize) authorize(access, projects);
       else requireCodeWorker(access, projects, verbs[step]);
@@ -2466,12 +2524,12 @@ export function createCodeService(
         !write ||
         !(await readsWrite(tx, actor.userId, organizationId, write))
       )
-        throw new DomainError("not_found", "This write is unavailable.");
+        throw new DomainError("not_found", tr("This write is unavailable."));
       if (write.requestedById !== actor.userId)
         requireCodeWorker(
           access,
           await linkedProjectIds(tx, organizationId, write.repositoryId),
-          step === "retry" ? "retry writes" : "cancel writes",
+          step === "retry" ? tr("retry writes") : tr("cancel writes"),
         );
       requireStep(codeWriteMachine, write.status, step);
       if (step === "retry") await requireQueuedApproval(tx, write, actor);
@@ -2539,14 +2597,19 @@ export function createCodeService(
     if (!repositories.length)
       throw new DomainError(
         "validation",
-        `${project.name} has no repository yet. A project administrator can link one in the project's settings.`,
+        tr(
+          "{project} has no repository yet. A project administrator can link one in the project's settings.",
+          { project: project.name },
+        ),
       );
     if (repositoryId) {
       const found = repositories.find((r) => r.repository.id === repositoryId);
       if (!found)
         throw new DomainError(
           "validation",
-          `That repository does not serve ${project.name}.`,
+          tr("That repository does not serve {project}.", {
+            project: project.name,
+          }),
         );
       return found.repository;
     }
@@ -2555,7 +2618,15 @@ export function createCodeService(
     if (repositories.length > 1)
       throw new DomainError(
         "validation",
-        `${project.name} uses several repositories (${repositories.map((r) => r.repository.fullName).join(", ")}). Choose one, or a project administrator sets the default in the project's settings.`,
+        tr(
+          "{project} uses several repositories ({repositories}). Choose one, or a project administrator sets the default in the project's settings.",
+          {
+            project: project.name,
+            repositories: repositories
+              .map((r) => r.repository.fullName)
+              .join(", "),
+          },
+        ),
       );
     return repositories[0]!.repository;
   }
@@ -2643,14 +2714,16 @@ function mergeBuild(input: {
     if (blockers.length)
       throw new DomainError(
         "conflict",
-        `Not merged: ${blockers[0]}`,
+        tr("Not merged: {reason}", { reason: blockers[0]! }),
         undefined,
         "merge_blocked",
       );
     if (input.expectedHeadSha.trim() !== pr.headSha)
       throw new DomainError(
         "conflict",
-        "The pull request has new commits since it was checked. Review the current head before merging.",
+        tr(
+          "The pull request has new commits since it was checked. Review the current head before merging.",
+        ),
         undefined,
         "stale_head",
       );
@@ -2713,7 +2786,7 @@ function defaultImportType(
   if (!pick)
     throw new DomainError(
       "validation",
-      "Choose the work item type to import the issue as.",
+      tr("Choose the work item type to import the issue as."),
     );
   return pick.id;
 }
@@ -2841,7 +2914,7 @@ async function targetLabel(
           eq(s.codeBranch.id, link.targetId),
         ),
       );
-    return { label: b?.name ?? "a branch", url: null };
+    return { label: b?.name ?? tr("a branch"), url: null };
   }
   if (link.target === "commit") {
     const [c] = await tx
@@ -2853,7 +2926,10 @@ async function targetLabel(
           eq(s.codeCommit.id, link.targetId),
         ),
       );
-    return { label: c?.sha.slice(0, 12) ?? "a commit", url: c?.webUrl ?? null };
+    return {
+      label: c?.sha.slice(0, 12) ?? tr("a commit"),
+      url: c?.webUrl ?? null,
+    };
   }
   const table = link.target === "issue" ? s.codeIssue : s.codePullRequest;
   const [found] = await tx
@@ -2866,18 +2942,12 @@ async function targetLabel(
       ),
     );
   return {
-    label: found ? `#${found.number}` : "an item",
+    label: found ? `#${found.number}` : tr("an item"),
     url: found?.webUrl ?? null,
   };
 }
 
 export type CodeService = ReturnType<typeof createCodeService>;
-
-const credentialNoun = {
-  github_app: "app's credentials",
-  token: "token",
-  oauth_consumer: "consumer's key and secret",
-} as const;
 
 // What the administrator who is connecting can do about a failed check. The
 // host's runtime wording ("an administrator must reconnect it", "try again
@@ -2887,18 +2957,33 @@ function connectError(
   error: CodeHostError,
   product: string,
   baseUrl: string,
-  input: { authKind: keyof typeof credentialNoun },
+  input: { authKind: CodeHostAuthKind },
 ) {
-  const noun = credentialNoun[input.authKind];
   if (error.kind === "authentication")
     return new DomainError(
       "validation",
-      `${product} rejected this ${noun}. Check that it was copied whole, has not expired or been revoked, and belongs to ${baseUrl}.`,
+      input.authKind === "github_app"
+        ? tr(
+            "{product} rejected this app's credentials. Check that it was copied whole, has not expired or been revoked, and belongs to {baseUrl}.",
+            { product, baseUrl },
+          )
+        : input.authKind === "oauth_consumer"
+          ? tr(
+              "{product} rejected this consumer's key and secret. Check that it was copied whole, has not expired or been revoked, and belongs to {baseUrl}.",
+              { product, baseUrl },
+            )
+          : tr(
+              "{product} rejected this token. Check that it was copied whole, has not expired or been revoked, and belongs to {baseUrl}.",
+              { product, baseUrl },
+            ),
     );
   if (error.kind === "unavailable" && error.unreachable)
     return new DomainError(
       "validation",
-      `${product} at ${baseUrl} did not answer. Check the host address (empty for the cloud host) and that this server can reach it.`,
+      tr(
+        "{product} at {baseUrl} did not answer. Check the host address (empty for the cloud host) and that this server can reach it.",
+        { product, baseUrl },
+      ),
     );
   return new DomainError(
     error.kind === "validation" ? "validation" : "forbidden",

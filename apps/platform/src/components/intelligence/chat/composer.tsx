@@ -34,6 +34,8 @@ import {
   dictationSupported,
   useDictation,
 } from "@lictory/platform/components/intelligence/chat/use-dictation";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Browser capabilities never change during a session.
 const noSubscribe = () => () => undefined;
@@ -238,9 +240,9 @@ export const Composer = forwardRef<
         />
         <span className="min-w-0 flex-1 truncate text-muted-foreground">
           <span className="max-sm:hidden">
-            Litto is waiting for your answer
+            {tr("Litto is waiting for your answer")}
           </span>
-          <span className="sm:hidden">Waiting for you</span>
+          <span className="sm:hidden">{tr("Waiting for you")}</span>
         </span>
         <button
           type="button"
@@ -253,14 +255,14 @@ export const Composer = forwardRef<
           }}
           className="h-8 shrink-0 rounded-full px-3 font-medium focus-ring transition-colors outline-none hover:bg-muted touch:h-11"
         >
-          View request
+          {tr("View request")}
         </button>
         <button
           type="button"
           onClick={onCancelWaiting}
           className="h-8 shrink-0 rounded-full px-3 text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-11"
         >
-          Cancel this turn
+          {tr("Cancel this turn")}
         </button>
       </div>
     );
@@ -317,8 +319,8 @@ export const Composer = forwardRef<
           }}
           submitShortcut="enter"
           onSubmit={send}
-          placeholder={placeholder ?? "Ask Litto…"}
-          aria-label="Message Litto"
+          placeholder={placeholder ?? tr("Ask Litto…")}
+          aria-label={tr("Message Litto")}
         />
         <InputGroupAddon align="block-end">
           {voice.error ? (
@@ -340,16 +342,18 @@ export const Composer = forwardRef<
               />
               <span className="truncate">
                 {voice.state === "connecting"
-                  ? "Starting microphone…"
+                  ? tr("Starting microphone…")
                   : voice.state === "finishing"
-                    ? "Finishing transcript…"
-                    : "Listening · Esc to cancel"}
+                    ? tr("Finishing transcript…")
+                    : tr("Listening · Esc to cancel")}
               </span>
             </span>
           ) : (
             context && (
               <span
-                title="Uses your permissions; asks before approvals and merges"
+                title={tr(
+                  "Uses your permissions; asks before approvals and merges",
+                )}
                 className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-muted px-2 text-[11px] text-muted-foreground max-sm:hidden"
               >
                 <ShieldCheck className="size-3 shrink-0" aria-hidden />
@@ -365,10 +369,10 @@ export const Composer = forwardRef<
             aria-hidden
           >
             <span className="inline-flex items-center gap-1">
-              <Kbd>↵</Kbd> send
+              {rich("{code} send", { code: <Kbd>↵</Kbd> })}
             </span>
             <span className="inline-flex items-center gap-1">
-              <Kbd>⇧↵</Kbd> new line
+              {rich("{code} new line", { code: <Kbd>⇧↵</Kbd> })}
             </span>
           </span>
           {canDictate && (
@@ -377,12 +381,14 @@ export const Composer = forwardRef<
               onPressedChange={toggleDictation}
               disabled={disabled && !dictating}
               aria-label={
-                dictating ? "Stop dictation" : `Dictate (${shortcut})`
+                dictating
+                  ? tr("Stop dictation")
+                  : tr("Dictate ({shortcut})", { shortcut })
               }
               title={
                 dictating
-                  ? `Stop dictation (${shortcut})`
-                  : `Dictate (${shortcut})`
+                  ? tr("Stop dictation ({shortcut})", { shortcut })
+                  : tr("Dictate ({shortcut})", { shortcut })
               }
               className="ml-auto data-pressed:bg-red-500/12 data-pressed:text-red-600 data-pressed:hover:bg-red-500/15 data-pressed:hover:text-red-600 sm:ml-0 dark:data-pressed:text-red-400"
             >
@@ -403,8 +409,8 @@ export const Composer = forwardRef<
             type={busy ? "button" : "submit"}
             onClick={busy ? onStop : undefined}
             disabled={!busy && !canSend}
-            aria-label={busy ? "Stop generating" : "Send message"}
-            title={busy ? "Stop generating (Esc)" : "Send"}
+            aria-label={busy ? tr("Stop generating") : tr("Send message")}
+            title={busy ? tr("Stop generating (Esc)") : tr("Send")}
             variant={busy || canSend ? "primary" : "muted"}
             className={cn(!canDictate && "ml-auto sm:ml-0")}
           >

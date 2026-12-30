@@ -22,6 +22,7 @@ import {
   type CodeWebhookEvent,
 } from "@lictory/core/code/provider";
 import { verifyBitbucketWebhook } from "@lictory/core/code/signatures";
+import { tr } from "@lictory/core/i18n/text";
 
 // Bitbucket Cloud through REST API 2.0. Connect with:
 // - an access token (repository, project or workspace access token), sent
@@ -99,7 +100,9 @@ export function createBitbucketProvider(
     if (!token)
       throw new CodeHostError(
         "authentication",
-        "Bitbucket did not issue an access token for the OAuth consumer. Check that it is private and has the needed permissions.",
+        tr(
+          "Bitbucket did not issue an access token for the OAuth consumer. Check that it is private and has the needed permissions.",
+        ),
       );
     const minted = {
       token,
@@ -116,7 +119,9 @@ export function createBitbucketProvider(
     if (/\b(unauthorized_client|unsupported_grant_type)\b/.test(error.message))
       return new CodeHostError(
         "validation",
-        "Bitbucket does not let this OAuth consumer sign in on its own. In the consumer's settings (Workspace settings → OAuth consumers → Edit), check “This is a private consumer”, give it a callback URL (any address works) and save, then connect again.",
+        tr(
+          "Bitbucket does not let this OAuth consumer sign in on its own. In the consumer's settings (Workspace settings → OAuth consumers → Edit), check “This is a private consumer”, give it a callback URL (any address works) and save, then connect again.",
+        ),
       );
     if (
       error.kind === "authentication" ||
@@ -125,14 +130,18 @@ export function createBitbucketProvider(
     )
       return new CodeHostError(
         "authentication",
-        "Bitbucket rejected the connection's OAuth consumer key and secret. An organization administrator must reconnect it.",
+        tr(
+          "Bitbucket rejected the connection's OAuth consumer key and secret. An organization administrator must reconnect it.",
+        ),
       );
     return error;
   };
   const missing = () =>
     new CodeHostError(
       "authentication",
-      "The Bitbucket connection has no usable credential. Reconnect Bitbucket.",
+      tr(
+        "The Bitbucket connection has no usable credential. Reconnect Bitbucket.",
+      ),
     );
   const authorization = async (connection: CodeConnection) => {
     if (connection.authKind === "oauth_consumer")
@@ -356,7 +365,9 @@ export function createBitbucketProvider(
         return value;
       throw new CodeHostError(
         "validation",
-        "This adapter connects Bitbucket Cloud (https://bitbucket.org). Bitbucket Data Center is not supported yet.",
+        tr(
+          "This adapter connects Bitbucket Cloud (https://bitbucket.org). Bitbucket Data Center is not supported yet.",
+        ),
       );
     },
     async verify(connection) {
@@ -373,7 +384,7 @@ export function createBitbucketProvider(
           throw error;
       }
       await api(connection, "/repositories?role=member&pagelen=1");
-      return { accountLabel: "Bitbucket access token" };
+      return { accountLabel: tr("Bitbucket access token") };
     },
     async listRepositories(connection, query) {
       const q = query?.trim()
@@ -577,7 +588,10 @@ export function createBitbucketProvider(
           if (existing)
             throw new CodeHostError(
               "conflict",
-              `A branch named ${name} already exists on Bitbucket at another commit.`,
+              tr(
+                "A branch named {name} already exists on Bitbucket at another commit.",
+                { name },
+              ),
             );
         }
         throw error;
@@ -653,7 +667,10 @@ export function createBitbucketProvider(
         if (!user)
           throw new CodeHostError(
             "not_found",
-            `${login} is not a member of the ${workspace} workspace.`,
+            tr("{login} is not a member of the {workspace} workspace.", {
+              login,
+              workspace,
+            }),
           );
         return str(user.uuid)!;
       });
@@ -686,7 +703,9 @@ export function createBitbucketProvider(
       )
         throw new CodeHostError(
           "conflict",
-          "The pull request has new commits since it was checked. Review them before merging.",
+          tr(
+            "The pull request has new commits since it was checked. Review them before merging.",
+          ),
         );
       const { data } = await api<Json>(
         connection,
@@ -709,7 +728,9 @@ export function createBitbucketProvider(
       if (state === "open")
         throw new CodeHostError(
           "validation",
-          "Bitbucket cannot reopen a declined pull request. Open a new one from the same branch.",
+          tr(
+            "Bitbucket cannot reopen a declined pull request. Open a new one from the same branch.",
+          ),
         );
       await api(
         connection,

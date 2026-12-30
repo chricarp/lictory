@@ -7,6 +7,7 @@ import {
   type MarkdownJSON,
 } from "@lictory/core/editor/markdown";
 import { DomainError } from "@lictory/core/domain/errors";
+import { tr } from "@lictory/core/i18n/text";
 
 // Markdown ⇄ the Yjs state of a live specification draft
 // (docs/internals/specification-drafts.md): the `default` fragment of the
@@ -31,7 +32,9 @@ export function markdownToDraftState(markdown: string): Uint8Array {
 const unreadable = () =>
   new DomainError(
     "validation",
-    "This specification draft cannot be read as Markdown. Reopen the editor and try again.",
+    tr(
+      "This specification draft cannot be read as Markdown. Reopen the editor and try again.",
+    ),
   );
 
 // The document a draft holds, checked against the Markdown schema.

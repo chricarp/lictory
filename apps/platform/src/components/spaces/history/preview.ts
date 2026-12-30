@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { callCapability } from "@lictory/core/capabilities/client";
 import type { PageConflict } from "@lictory/core/spaces/history-state";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { errorText, tr } from "@lictory/core/i18n/text";
 
 export type MergePreview = {
   ours: { branchId: string; name: string; headCommitId: string };
@@ -50,8 +51,7 @@ export function useMergePreview(
         if (current)
           setResult({
             key,
-            error:
-              e instanceof Error ? e.message : "Could not load merge preview.",
+            error: errorText(e, tr("Could not load merge preview.")),
           });
       },
     );

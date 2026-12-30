@@ -23,6 +23,7 @@ import {
   opensShell,
   type Deed,
 } from "@lictory/core/factory/workspaces/policy";
+import { tr } from "@lictory/core/i18n/text";
 
 type Outcome = (succeeded: boolean) => Promise<unknown>;
 const refusal = "Manage this from Lictory instead.";
@@ -261,7 +262,7 @@ async function record(
             memberId,
             callId,
             name,
-            output: succeeded ? "" : "The engine refused this action.",
+            output: succeeded ? "" : tr("The engine refused this action."),
             isError: !succeeded,
           },
         },

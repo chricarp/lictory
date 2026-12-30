@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { workModel } from "@lictory/core/ai/work-model";
+import { user } from "@lictory/core/db/schema";
 import {
   convertToModelMessages,
   isStepCount,
@@ -38,6 +40,7 @@ import {
   verifyPageContexts,
   withholdUnreadablePages,
 } from "@lictory/core/intelligence/chat/context";
+import { isLocale, tr } from "@lictory/core/i18n/text";
 
 export type ChatGenerator = (input: {
   messages: ChatMessage[];
@@ -85,6 +88,10 @@ export function chatGenerator(
       delete tool.needsApproval;
     }
     const me = roster.members.find((m) => m.id === owner.userId);
+    const [account] = await ctx.db
+      .select({ locale: user.locale })
+      .from(user)
+      .where(eq(user.id, owner.userId));
     const message = messages.at(-1)!;
     const actor = {
       organizationId: owner.organizationId,
@@ -114,7 +121,11 @@ export function chatGenerator(
       system: systemPrompt({
         roster,
         organizationId: owner.organizationId,
-        user: { id: owner.userId, name: me?.name ?? "this person" },
+        user: {
+          id: owner.userId,
+          name: me?.name ?? "this person",
+          locale: isLocale(account?.locale) ? account.locale : null,
+        },
         now: new Date(),
       }),
       messages: await convertToModelMessages<ChatMessage>(sent, {
@@ -162,7 +173,9 @@ export function chatGenerator(
     if (["length", "content-filter", "error"].includes(reason))
       throw new CapabilityError(
         "unavailable",
-        "Litto's answer was cut short by the AI provider. Your completed steps are saved; retry to continue.",
+        tr(
+          "Litto's answer was cut short by the AI provider. Your completed steps are saved; retry to continue.",
+        ),
       );
   };
 }

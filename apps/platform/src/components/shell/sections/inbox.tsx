@@ -15,6 +15,7 @@ import type {
   NavSection,
   NavSectionProps,
 } from "@lictory/platform/components/shell/nav-registry";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // The Inbox's badge counts what waits on me (Waiting on you: the same queue as
 // Home's "Waiting on you"), strongly; unread updates are news, not asks, and
@@ -29,13 +30,13 @@ function useInboxBadge(): NavBadge | null {
   if (todo === 0 && unread === 0) return null;
   return {
     count: todo,
-    label: "to do",
+    label: tr("to do"),
     // Unread updates alone wait on nobody (the phone's menu button marks
     // strong badges only).
     tone: todo > 0 ? "strong" : "quiet",
     // What waits on me is what the desktop app's badge counts.
     dock: true,
-    ...(unread > 0 ? { dot: "unread updates" } : {}),
+    ...(unread > 0 ? { dot: tr("unread updates") } : {}),
   };
 }
 
@@ -51,7 +52,7 @@ function InboxSection({ badge }: NavSectionProps) {
       icon={<Inbox />}
       badge={badge}
     >
-      Inbox
+      {tr("Inbox")}
     </SidebarLink>
   );
 }
@@ -67,14 +68,14 @@ function LittoSection() {
       active={active(href)}
       icon={<IntelligenceMark className="size-4" />}
     >
-      Litto
+      {tr("Litto")}
     </SidebarLink>
   );
 }
 
 export const inboxSection: NavSection = {
   id: "inbox",
-  label: "Inbox",
+  label: msg("Inbox"),
   icon: Inbox,
   href: paths.inbox,
   useBadge: useInboxBadge,
@@ -84,7 +85,7 @@ export const inboxSection: NavSection = {
 
 export const littoSection: NavSection = {
   id: "litto",
-  label: "Litto",
+  label: msg("Litto"),
   icon: IntelligenceMark,
   href: paths.intelligence,
   part: "work",

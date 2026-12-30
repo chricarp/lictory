@@ -45,6 +45,7 @@ import {
   createCodeService,
   type CodeServiceOptions,
 } from "@lictory/core/code/service";
+import { tr } from "@lictory/core/i18n/text";
 
 // The code loop, joined up (docs/internals/code-hosts.md#the-code-loop):
 // Code installs its implementations of the boundaries the Factory and
@@ -78,7 +79,9 @@ async function refuseForeignRepository(
   )
     throw new DomainError(
       "validation",
-      "The repository this session names does not serve its project. A project administrator links it in the project's settings.",
+      tr(
+        "The repository this session names does not serve its project. A project administrator links it in the project's settings.",
+      ),
     );
 }
 

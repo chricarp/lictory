@@ -22,6 +22,7 @@ import {
   type ModelEntry,
   type ModelWire,
 } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 // A connection works when the other side said so. What it said last is kept
 // on the row, for settings and for whoever wonders why nothing starts.
@@ -36,14 +37,22 @@ function said(error: unknown, { baseUrl }: Endpoint): string {
   if (error instanceof UpstreamError) {
     if (error.sent || error.refused) return error.message;
     const here = baseUrl && isLocal(new URL(baseUrl).hostname);
-    return `Lictory could not reach it. ${error.message} ${
-      here
-        ? "Here localhost is the computer or container Lictory runs in. Enter the address the model server has from there."
-        : "Check the address and that the server is running."
-    }`;
+    const problem = error.message;
+    return here
+      ? tr(
+          "Lictory could not reach it. {problem} Here localhost is the computer or container Lictory runs in. Enter the address the model server has from there.",
+          { problem },
+        )
+      : tr(
+          "Lictory could not reach it. {problem} Check the address and that the server is running.",
+          { problem },
+        );
   }
   if (error instanceof Error && error.name === "TimeoutError")
-    return `It did not answer within ${ASK_MS / 1000} seconds. A server that still loads its model needs longer.`;
+    return tr(
+      "It did not answer within {seconds} seconds. A server that still loads its model needs longer.",
+      { seconds: ASK_MS / 1000 },
+    );
   throw error;
 }
 
@@ -85,7 +94,7 @@ export async function askProvider(
     if (!wire)
       return {
         ...found,
-        problem: NOT_COMPATIBLE,
+        problem: tr(NOT_COMPATIBLE),
       };
     if (!found.models.length)
       found.models = choose(offered ?? [], endpoint.provider === "self-hosted");
@@ -93,7 +102,7 @@ export async function askProvider(
     if (!first)
       return {
         ...found,
-        problem: "It lists no models. Add the ones to use.",
+        problem: tr("It lists no models. Add the ones to use."),
       };
     // A list can be free to read for a key whose credit is spent.
     if (thorough) await askOnce(endpoint, wire, first.id, signal());
@@ -158,7 +167,7 @@ export async function credentialRefused(
   await db
     .update(s.modelConnection)
     .set({
-      problem: "The key was refused. Enter another one.",
+      problem: tr("The key was refused. Enter another one."),
       checkedAt: new Date(),
     })
     .where(

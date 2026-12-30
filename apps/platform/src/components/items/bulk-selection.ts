@@ -1,3 +1,6 @@
+import type { IterationMode } from "@lictory/core/contracts/protocol";
+import { tr, activeLocale, listText } from "@lictory/core/i18n/text";
+
 export type SelectionState = {
   ids: ReadonlySet<string>;
   anchorId: string | null;
@@ -92,7 +95,7 @@ export type BulkActionKind =
   | { type: "status"; label: string }
   | { type: "priority"; label: string }
   | { type: "assignee"; label: string | null }
-  | { type: "iteration"; label: string | null; noun: string }
+  | { type: "iteration"; label: string | null; mode: IterationMode }
   | { type: "archive" }
   | { type: "restore" };
 
@@ -109,30 +112,75 @@ export type BulkOutcomeReport = {
   remainingIds: string[];
 };
 
-function actionVerb(action: BulkActionKind): string {
+// What happened to `count` items: "3 moved to In Progress".
+function doneTitle(action: BulkActionKind, count: number): string {
   switch (action.type) {
     case "status":
-      return `moved to ${action.label}`;
+      return tr("{count} moved to {name}", { count, name: action.label });
     case "priority":
-      return `set to ${action.label} priority`;
+      return tr("{count} set to {priority} priority", {
+        count,
+        priority: action.label,
+      });
     case "assignee":
-      return action.label ? `assigned to ${action.label}` : "unassigned";
+      return action.label
+        ? tr("{count} assigned to {name}", { count, name: action.label })
+        : tr("{count} unassigned", { count });
     case "iteration":
       return action.label
-        ? `moved to ${action.label}`
-        : `removed from ${action.noun}`;
+        ? tr("{count} moved to {name}", { count, name: action.label })
+        : action.mode === "automatic"
+          ? tr("{count} removed from cycle", { count })
+          : tr("{count} removed from sprint", { count });
     case "archive":
-      return "archived";
+      return tr("{count} archived", { count });
     case "restore":
-      return "restored";
+      return tr("{count} restored", { count });
   }
 }
 
-function joinKeys(keys: readonly string[]): string {
-  if (keys.length === 0) return "";
-  if (keys.length === 1) return keys[0]!;
-  if (keys.length === 2) return `${keys[0]} and ${keys[1]}`;
-  return `${keys.slice(0, -1).join(", ")} and ${keys.at(-1)}`;
+// The same when only `count` of `total` items changed.
+function partlyDoneTitle(
+  action: BulkActionKind,
+  count: number,
+  total: number,
+): string {
+  switch (action.type) {
+    case "status":
+      return tr("{count} of {total} moved to {name}", {
+        count,
+        total,
+        name: action.label,
+      });
+    case "priority":
+      return tr("{count} of {total} set to {priority} priority", {
+        count,
+        total,
+        priority: action.label,
+      });
+    case "assignee":
+      return action.label
+        ? tr("{count} of {total} assigned to {name}", {
+            count,
+            total,
+            name: action.label,
+          })
+        : tr("{count} of {total} unassigned", { count, total });
+    case "iteration":
+      return action.label
+        ? tr("{count} of {total} moved to {name}", {
+            count,
+            total,
+            name: action.label,
+          })
+        : action.mode === "automatic"
+          ? tr("{count} of {total} removed from cycle", { count, total })
+          : tr("{count} of {total} removed from sprint", { count, total });
+    case "archive":
+      return tr("{count} of {total} archived", { count, total });
+    case "restore":
+      return tr("{count} of {total} restored", { count, total });
+  }
 }
 
 function stripKeyPrefix(
@@ -154,8 +202,10 @@ function formatFailureGroup(
   prefixed: boolean,
   text: string,
 ): string {
-  const subject = joinKeys(keys);
-  if (prefixed) {
+  const subject = listText(keys);
+  // The reason is about one item ("PAY-1 is …"). Only English is made plural
+  // here; other languages name the items before it.
+  if (prefixed && (keys.length === 1 || activeLocale() === "en")) {
     const predicate =
       keys.length > 1 && text.startsWith("is ") ? `are ${text.slice(3)}` : text;
     return `${subject} ${predicate}`;
@@ -188,7 +238,8 @@ export function formatBulkFailures(failures: readonly BulkFailure[]): string {
   const parts = shown.map((group) =>
     formatFailureGroup(group.keys, group.prefixed, group.text),
   );
-  if (rest.length > 0) parts.push(`${joinKeys(rest)} also failed.`);
+  if (rest.length > 0)
+    parts.push(tr("{items} also failed.", { items: listText(rest) }));
   return parts.join(" ");
 }
 
@@ -198,11 +249,10 @@ export function formatBulkOutcome(
   failures: readonly BulkFailure[],
 ): BulkOutcomeReport {
   const succeeded = total - failures.length;
-  const verb = actionVerb(action);
   if (failures.length === 0) {
     return {
       tone: "success",
-      title: `${total} ${verb}`,
+      title: doneTitle(action, total),
       remainingIds: [],
     };
   }
@@ -211,8 +261,8 @@ export function formatBulkOutcome(
     tone: "error",
     title:
       succeeded > 0 || total > 1
-        ? `${succeeded} of ${total} ${verb}`
-        : "Change not applied",
+        ? partlyDoneTitle(action, succeeded, total)
+        : tr("Change not applied"),
     description,
     remainingIds: failures.map((failure) => failure.id),
   };

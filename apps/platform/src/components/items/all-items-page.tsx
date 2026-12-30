@@ -14,6 +14,7 @@ import {
   SavedViewMeta,
   useOpenView,
 } from "@lictory/platform/components/items/saved-views";
+import { tr } from "@lictory/core/i18n/text";
 
 // Every configured type shares this catalog. Hierarchy is an item property,
 // never a hard-coded navigation destination.
@@ -68,12 +69,14 @@ export function AllItemsPage() {
       hrefFor={hrefFor}
       groupBy={organization.parts.work ? "status" : "turn"}
       createKind="story"
-      createLabel={organization.parts.work ? "New item" : "New task"}
-      emptyTitle={organization.parts.work ? "No items yet" : "No tasks yet"}
+      createLabel={organization.parts.work ? tr("New item") : tr("New task")}
+      emptyTitle={
+        organization.parts.work ? tr("No items yet") : tr("No tasks yet")
+      }
       summary={
         organization.parts.work && (
           <nav
-            aria-label="Item types"
+            aria-label={tr("Item types")}
             className="flex shrink-0 flex-wrap gap-1 border-b px-3 py-2"
           >
             <Link
@@ -84,7 +87,7 @@ export function AllItemsPage() {
                 !selected ? "bg-muted font-medium" : "text-muted-foreground",
               )}
             >
-              All types
+              {tr("All types")}
             </Link>
             {types.map((type) => (
               <Link

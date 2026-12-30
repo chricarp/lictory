@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 // Suggestion (AI Elements): a prompt the person sends without typing. A row
 // that scrolls sideways when it does not fit (fading the edge with more to
@@ -12,7 +13,7 @@ export function Suggestions({
   return (
     <div
       role="group"
-      aria-label="Suggestions"
+      aria-label={tr("Suggestions")}
       className={cn(
         "flex min-w-0 gap-1.5",
         wrap

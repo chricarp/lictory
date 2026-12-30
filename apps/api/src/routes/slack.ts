@@ -10,6 +10,7 @@ import {
   defaultSlackClient,
   SlackError,
 } from "@lictory/core/channels/slack/api";
+import { tr } from "@lictory/core/i18n/text";
 import { completeSlackInstall } from "@lictory/core/channels/slack/installation";
 import { slackChatProvider } from "@lictory/core/channels/slack/provider";
 import { limit, MB, noStore } from "@lictory/api/middleware";
@@ -70,7 +71,7 @@ export function slackRoutes() {
     if (denied || !code)
       return back(
         null,
-        `slack=error&message=${encodeURIComponent("The Slack installation was cancelled.")}`,
+        `slack=error&message=${encodeURIComponent(tr("The Slack installation was cancelled."))}`,
       );
     try {
       const { organizationId } = await completeSlackInstall(
@@ -87,7 +88,7 @@ export function slackRoutes() {
       const message =
         error instanceof DomainError || error instanceof SlackError
           ? error.message
-          : "Slack could not be connected. Try again.";
+          : tr("Slack could not be connected. Try again.");
       if (!(error instanceof DomainError || error instanceof SlackError))
         jsonLog("error", "slack.install_failed", {
           error: error instanceof Error ? error.message : String(error),

@@ -57,8 +57,10 @@ import {
   inheritedAccess,
   levelLabels,
   publishingDescriptions,
+  viewersOf,
   type SpaceHome,
 } from "@lictory/platform/components/spaces/space-meta";
+import { errorText, tr, trc } from "@lictory/core/i18n/text";
 
 // Every setting saves the same way: as soon as it changes (text when the
 // field is left or Enter is pressed), with its state beside it: "Saving…",
@@ -90,7 +92,7 @@ function useSaving() {
       } catch (e) {
         setState({
           kind: "error",
-          message: e instanceof Error ? e.message : "The change was not saved.",
+          message: errorText(e, tr("The change was not saved.")),
         });
         return false;
       }
@@ -115,13 +117,13 @@ function SaveStatus({ state }: { state: SaveState }) {
       {state.kind === "saving" && (
         <>
           <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden />
-          Saving…
+          {tr("Saving…")}
         </>
       )}
       {state.kind === "saved" && (
         <>
           <Check className="size-3 text-success" aria-hidden />
-          Saved
+          {tr("Saved")}
         </>
       )}
     </span>
@@ -150,14 +152,14 @@ export function SpaceSettings() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Space settings"
+        title={tr("Space settings")}
         icon={<SpaceIcon space={space} className="text-sm" />}
         back={{
-          label: `Back to ${space.name}`,
+          label: tr("Back to {space}", { space: space.name }),
           href: paths.space(org, space.slug),
         }}
         breadcrumbs={[
-          { label: "Spaces", href: paths.spaces(org) },
+          { label: tr("Spaces"), href: paths.spaces(org) },
           { label: space.name, href: paths.space(org, space.slug) },
         ]}
       />
@@ -167,8 +169,10 @@ export function SpaceSettings() {
             <div className="mt-5">
               <ReadOnlyNotice>
                 {canEditDetails
-                  ? "Only space administrators can change location, publishing and access."
-                  : "Ask a space administrator to change these settings."}
+                  ? tr(
+                      "Only space administrators can change location, publishing and access.",
+                    )
+                  : tr("Ask a space administrator to change these settings.")}
               </ReadOnlyNotice>
             </div>
           )}
@@ -226,7 +230,7 @@ function Setting({
           {optional && (
             <span className="font-normal text-muted-foreground">
               {" "}
-              (optional)
+              {tr("(optional)")}
             </span>
           )}
         </label>
@@ -294,12 +298,12 @@ function DetailsSection({
       }
     };
   return (
-    <SettingsGroup title="Details">
+    <SettingsGroup title={tr("Details")}>
       <Panel>
         <div className="space-y-4 px-4 py-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Setting
-              label="Name"
+              label={tr("Name")}
               htmlFor={ids.name}
               status={nameSave.state}
               error={nameSave.error}
@@ -330,7 +334,7 @@ function DetailsSection({
               </div>
             </Setting>
             <Setting
-              label="Address"
+              label={tr("Address")}
               htmlFor={ids.slug}
               status={slugSave.state}
               error={slugSave.error}
@@ -339,7 +343,7 @@ function DetailsSection({
                   `/${organization.slug}/spaces/${slug}`
                 ) : (
                   <span className="text-destructive">
-                    Use lowercase letters, digits and single hyphens.
+                    {tr("Use lowercase letters, digits and single hyphens.")}
                   </span>
                 )
               }
@@ -358,7 +362,7 @@ function DetailsSection({
             </Setting>
           </div>
           <Setting
-            label="Description"
+            label={tr("Description")}
             htmlFor={ids.description}
             optional
             status={descriptionSave.state}
@@ -414,7 +418,7 @@ function LocationSection({
     });
   const next = moving && homeOf(moving, directory, organization.name);
   return (
-    <SettingsGroup title="Location & publishing">
+    <SettingsGroup title={tr("Location & publishing")}>
       <Panel>
         <div className="space-y-1 px-4 py-3.5">
           <HomeFields
@@ -437,7 +441,7 @@ function LocationSection({
         </div>
         <div className="space-y-1 px-4 py-3.5">
           <SegmentedChoice<SpacePublishing>
-            label="Publishing"
+            label={trc("noun", "Publishing")}
             name="space-publishing-setting"
             value={space.publishing}
             disabled={!canEdit || publishing.pending}
@@ -452,13 +456,13 @@ function LocationSection({
             options={[
               {
                 value: "direct",
-                label: "Direct",
-                description: publishingDescriptions.direct,
+                label: trc("publishing", "Direct"),
+                description: tr(publishingDescriptions.direct),
               },
               {
                 value: "reviewed",
-                label: "Reviewed",
-                description: publishingDescriptions.reviewed,
+                label: trc("publishing", "Reviewed"),
+                description: tr(publishingDescriptions.reviewed),
               },
             ]}
           />
@@ -467,14 +471,17 @@ function LocationSection({
       </Panel>
       {moving && next && (
         <Dialog
-          title={`Move ${space.name} to ${next.label}?`}
+          title={tr("Move {space} to {location}?", {
+            space: space.name,
+            location: next.label,
+          })}
           description={inheritedAccess(next, organization.name)}
           onClose={() => setMoving(undefined)}
           width="max-w-md"
           footer={
             <>
               <Button variant="ghost" onClick={() => setMoving(undefined)}>
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 data-autofocus
@@ -483,13 +490,13 @@ function LocationSection({
                   move(moving);
                 }}
               >
-                Move space
+                {tr("Move space")}
               </Button>
             </>
           }
         >
           <p className="text-[13px] text-muted-foreground">
-            People with named access keep it.
+            {tr("People with named access keep it.")}
           </p>
         </Dialog>
       )}
@@ -535,10 +542,49 @@ function inheritedSource(
   organizationName: string,
 ) {
   if (level === "view")
-    return `as everyone in ${home.closed ? home.projectName : organizationName}`;
-  if (home.kind === "team") return `member of the ${home.teamName} team`;
-  if (home.kind === "project") return `member of ${home.projectName}`;
-  return `member of ${organizationName}`;
+    return tr("as everyone in {organization}", {
+      organization: viewersOf(home, organizationName),
+    });
+  if (home.kind === "team")
+    return home.teamName
+      ? tr("member of the {team} team", { team: home.teamName })
+      : tr("member of the team");
+  if (home.kind === "project" && !home.projectName)
+    return tr("member of the project");
+  return tr("member of {name}", {
+    name: home.projectName ?? organizationName,
+  });
+}
+
+// The same, as what someone keeps without named access.
+function inheritedKept(
+  name: string,
+  effective: SpaceAccessLevel,
+  home: SpaceHome,
+  organizationName: string,
+) {
+  const level = tr(levelLabels[effective]);
+  if (effective === "view")
+    return tr("{name} keeps “{level}” as everyone in {organization}.", {
+      name,
+      level,
+      organization: viewersOf(home, organizationName),
+    });
+  if (home.kind === "team")
+    return home.teamName
+      ? tr("{name} keeps “{level}” member of the {team} team.", {
+          name,
+          level,
+          team: home.teamName,
+        })
+      : tr("{name} keeps “{level}” member of the team.", { name, level });
+  if (home.kind === "project" && !home.projectName)
+    return tr("{name} keeps “{level}” member of the project.", { name, level });
+  return tr("{name} keeps “{level}” member of {place}.", {
+    name,
+    level,
+    place: home.projectName ?? organizationName,
+  });
 }
 
 function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
@@ -565,11 +611,11 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
       });
   };
   return (
-    <SettingsGroup title="Access">
+    <SettingsGroup title={tr("Access")}>
       <Panel>
         <div className="space-y-1 px-4 py-3.5">
           <SegmentedChoice<SpaceAccessMode>
-            label="Access mode"
+            label={tr("Access mode")}
             name="space-access-setting"
             value={space.accessMode}
             disabled={!canEdit || mode.pending}
@@ -578,13 +624,13 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
             options={[
               {
                 value: "inherited",
-                label: "Inherited",
+                label: tr("Inherited"),
                 description: inheritedAccess(home, organization.name),
               },
               {
                 value: "restricted",
-                label: "Restricted",
-                description: "Only people with named access can open it.",
+                label: tr("Restricted"),
+                description: tr("Only people with named access can open it."),
               },
             ]}
           />
@@ -593,7 +639,7 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
         <div>
           <div className="flex min-h-12 items-center gap-3 px-4 py-2">
             <h3 className="mr-auto text-xs font-medium">
-              Named access
+              {tr("Named access")}
               {people.length > 0 && (
                 <span className="ml-1.5 font-normal text-muted-foreground tabular-nums">
                   {people.length}
@@ -607,12 +653,12 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
                 align="end"
                 trigger={(props) => (
                   <Button {...props} size="sm" variant="secondary">
-                    <Plus className="size-3.5" aria-hidden /> Add people
+                    <Plus className="size-3.5" aria-hidden /> {tr("Add people")}
                   </Button>
                 )}
               >
                 <PeoplePicker
-                  title="Give access"
+                  title={tr("Give access")}
                   excludeIds={grants.map((g) => g.userId)}
                   onSelect={(id) =>
                     void adding.run({
@@ -633,7 +679,7 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
           )}
           {people.length === 0 ? (
             <p className="px-4 pb-4 text-xs text-muted-foreground">
-              Nobody yet
+              {tr("Nobody yet")}
             </p>
           ) : (
             <ul className="divide-y divide-border border-t">
@@ -642,7 +688,7 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
                   key={grant.id}
                   space={space}
                   grant={grant}
-                  name={member?.name ?? "Former member"}
+                  name={member?.name ?? tr("Former member")}
                   email={member?.email}
                   image={member?.image}
                   home={home}
@@ -655,14 +701,17 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
       </Panel>
       {confirmRestrict && (
         <Dialog
-          title={`Restrict ${space.name}?`}
-          description={`Members of ${home.label} lose access unless named. You keep edit access.`}
+          title={tr("Restrict {space}?", { space: space.name })}
+          description={tr(
+            "Members of {home} lose access unless named. You keep edit access.",
+            { home: home.label },
+          )}
           onClose={() => setConfirmRestrict(false)}
           width="max-w-md"
           footer={
             <>
               <Button variant="ghost" onClick={() => setConfirmRestrict(false)}>
-                Cancel
+                {tr("Cancel")}
               </Button>
               <Button
                 data-autofocus
@@ -676,15 +725,21 @@ function AccessSection({ space, canEdit }: { space: Space; canEdit: boolean }) {
                   });
                 }}
               >
-                Restrict access
+                {tr("Restrict access")}
               </Button>
             </>
           }
         >
           <p className="text-[13px] text-muted-foreground">
             {people.length === 0
-              ? "Nobody else has named access yet."
-              : `${people.length === 1 ? "1 person keeps" : `${people.length} people keep`} their named access.`}
+              ? tr("Nobody else has named access yet.")
+              : tr(
+                  {
+                    one: "{count} person keeps their named access.",
+                    other: "{count} people keep their named access.",
+                  },
+                  { count: people.length },
+                )}
           </p>
         </Dialog>
       )}
@@ -718,13 +773,13 @@ function GrantRow({
   const named = rank(grant.level) > rank(inherited);
   const effective = named ? grant.level : inherited!;
   const source = named
-    ? "named access"
+    ? tr("named access")
     : inheritedSource(effective, home, organization.name);
   const without = !named
-    ? `${name} keeps “${levelLabels[effective]}” ${source}.`
+    ? inheritedKept(name, effective, home, organization.name)
     : inherited
-      ? `Without it, ${name} can only view.`
-      : `Without it, ${name} loses access.`;
+      ? tr("Without it, {name} can only view.", { name })
+      : tr("Without it, {name} loses access.", { name });
   const set = (level: SpaceAccessLevel | null) =>
     void save.run({
       type: "setSpaceGrant",
@@ -740,7 +795,10 @@ function GrantRow({
           <span className="shrink-0 font-medium">
             {name}
             {grant.userId === userId && (
-              <span className="font-normal text-muted-foreground"> (you)</span>
+              <span className="font-normal text-muted-foreground">
+                {" "}
+                {tr("(you)")}
+              </span>
             )}
           </span>
           {email && (
@@ -751,40 +809,43 @@ function GrantRow({
         </div>
         <p className="mt-0.5 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">
-            {levelLabels[effective]}
+            {tr(levelLabels[effective])}
           </span>{" "}
           · {source}
           {named && (
-            <> ({inherited ? "otherwise can view" : "their only access"})</>
+            <>
+              {" "}
+              ({inherited ? tr("otherwise can view") : tr("their only access")})
+            </>
           )}
         </p>
         <InlineError>{save.error}</InlineError>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {grant.userId === userId && grant.grantedById === userId && (
-          <Badge tone="info">Self-granted · audited</Badge>
+          <Badge tone="info">{tr("Self-granted · audited")}</Badge>
         )}
         <SaveStatus state={save.state} />
         <DropdownSelect
           size="sm"
-          className={cn("w-32", field)}
-          aria-label={`Named access of ${name}`}
+          className={cn("w-auto min-w-32", field)}
+          aria-label={tr("Named access of {name}", { name })}
           disabled={!canEdit || save.pending}
           value={grant.level}
           onValueChange={(value) => set(value as SpaceAccessLevel)}
         >
           {(["view", "comment", "edit"] as const).map((level) => (
             <DropdownSelectOption key={level} value={level}>
-              {levelLabels[level]}
+              {tr(levelLabels[level])}
             </DropdownSelectOption>
           ))}
         </DropdownSelect>
         {canEdit && (
-          <Tooltip label={`Remove named access. ${without}`}>
+          <Tooltip label={tr("Remove named access. {without}", { without })}>
             <Button
               size="icon"
               variant="ghost"
-              aria-label={`Remove ${name}’s named access`}
+              aria-label={tr("Remove {name}’s named access", { name })}
               aria-description={without}
               disabled={save.pending}
               onClick={() => set(null)}
@@ -808,17 +869,19 @@ function ArchiveSection({
   const save = useSaving();
   const archived = Boolean(space.archivedAt);
   return (
-    <SettingsGroup title="Archive">
+    <SettingsGroup title={trc("noun", "Archive")}>
       <Panel>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
           <div className="min-w-0 flex-1 basis-56">
             <p className="text-xs font-medium">
-              {archived ? "This space is archived" : "Archive this space"}
+              {archived
+                ? tr("This space is archived")
+                : tr("Archive this space")}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
               {archived
-                ? "Hidden from navigation, its pages read-only."
-                : "Hides it from navigation and makes its pages read-only."}
+                ? tr("Hidden from navigation, its pages read-only.")
+                : tr("Hides it from navigation and makes its pages read-only.")}
             </p>
           </div>
           <SaveStatus state={save.state} />
@@ -835,7 +898,7 @@ function ArchiveSection({
                 })
               }
             >
-              {archived ? "Restore space" : "Archive space"}
+              {archived ? tr("Restore space") : tr("Archive space")}
             </Button>
           )}
         </div>

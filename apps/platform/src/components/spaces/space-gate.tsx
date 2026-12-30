@@ -19,6 +19,7 @@ import {
   useSpaces,
 } from "@lictory/platform/components/spaces/store";
 import { PageActionsProvider } from "@lictory/platform/components/spaces/page-actions";
+import { tr } from "@lictory/core/i18n/text";
 
 // A space that was just created (or just shared with me) reaches this
 // browser a moment after the address that names it.
@@ -44,7 +45,8 @@ export function SpaceGate({ children }: { children: ReactNode }) {
   }, [slug]);
   const graceOver = graceFor === slug;
   if (!space) {
-    if (!complete || !graceOver) return <LoadingState label="Opening space" />;
+    if (!complete || !graceOver)
+      return <LoadingState label={tr("Opening space")} />;
     return <SpaceNotFound />;
   }
   return (
@@ -62,13 +64,13 @@ export function SpaceNotFound() {
     <MissingState
       illustration="search"
       icon={BookX}
-      title="This space was not found"
+      title={tr("This space was not found")}
       action={
         <Button
           variant="secondary"
           render={<Link href={paths.spaces(organization.slug)} />}
         >
-          All spaces
+          {tr("All spaces")}
         </Button>
       }
     />

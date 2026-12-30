@@ -25,6 +25,7 @@ import { useLifecycleQueues } from "@lictory/platform/components/items/queues";
 import { IssueList } from "@lictory/platform/components/items/issue-list";
 import { ProjectKnowledge } from "@lictory/platform/components/knowledge/project-knowledge";
 import { placeInProject } from "@lictory/platform/components/workspace/orientation";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 const viewIllustrations: Record<ViewId, IllustrationKind> = {
   all: "proposal",
@@ -38,7 +39,7 @@ const viewIllustrations: Record<ViewId, IllustrationKind> = {
 // The tabs are the refinement states and carry their names (the Refinement
 // property's), so an item reads the same in the list and on its page.
 const refinementTabs = [
-  { id: undefined, label: "All" },
+  { id: undefined, label: msg("All") },
   { id: "refinement", label: refinementMeta.refinement.label },
   { id: "review", label: refinementMeta.in_review.label },
   { id: "ready", label: refinementMeta.ready.label },
@@ -156,7 +157,7 @@ export function ViewPage({
   const itemHint = useCallback(
     (item: WorkItem) =>
       isAmended(item)
-        ? `Amendment · ${nextRefinementAction(item)}`
+        ? `${tr("Amendment")} · ${nextRefinementAction(item)}`
         : nextRefinementAction(item),
     [],
   );
@@ -175,16 +176,33 @@ export function ViewPage({
         .join(", ");
       const parts = [
         asked
-          ? `${asked} review requested on revision ${item.revisionNumber}`
+          ? tr("{disciplines} review requested on revision {number}", {
+              disciplines: asked,
+              number: item.revisionNumber,
+            })
           : item.suggestionReviewerIds.includes(userId)
             ? item.openSuggestions > 0
-              ? `${item.openSuggestions} suggested change${item.openSuggestions === 1 ? "" : "s"} waiting for you`
-              : "Suggested change waiting for you"
-            : `Revision ${item.revisionNumber}`,
+              ? tr(
+                  {
+                    one: "{count} suggested change waiting for you",
+                    other: "{count} suggested changes waiting for you",
+                  },
+                  { count: item.openSuggestions },
+                )
+              : tr("Suggested change waiting for you")
+            : tr("Revision {revisionNumber}", {
+                revisionNumber: item.revisionNumber,
+              }),
       ];
       if (item.blockingThreads)
         parts.push(
-          `${item.blockingThreads} blocking discussion${item.blockingThreads === 1 ? "" : "s"}`,
+          tr(
+            {
+              one: "{count} blocking discussion",
+              other: "{count} blocking discussions",
+            },
+            { count: item.blockingThreads },
+          ),
         );
       return parts.join(" · ");
     },
@@ -202,28 +220,36 @@ export function ViewPage({
       items={scoped}
       project={project}
       hrefFor={hrefFor}
-      title={overview ? (proposals ? "Proposals" : "Refinement") : meta.label}
+      title={
+        overview
+          ? proposals
+            ? tr("Proposals")
+            : tr("Refinement")
+          : tr(meta.label)
+      }
       breadcrumbs={[
         {
           label: project.name,
           href: paths.project(organization.slug, project.key),
         },
       ]}
-      description={overview ? undefined : meta.description}
+      description={
+        overview || !meta.description ? undefined : tr(meta.description)
+      }
       emptyTitle={
         overview && !hasSpecificationTypes
-          ? "No specification types in this project"
+          ? tr("No specification types in this project")
           : overview
             ? proposals
-              ? "Start with a proposal"
+              ? tr("Start with a proposal")
               : stage === "ready"
-                ? "Nothing ready for delivery"
+                ? tr("Nothing ready for delivery")
                 : stage === "review"
-                  ? "Nothing in review"
-                  : "Nothing in refinement"
+                  ? tr("Nothing in review")
+                  : tr("Nothing in refinement")
             : view === "needs-my-review"
-              ? "No reviews waiting for you"
-              : `Nothing in “${meta.label}”`
+              ? tr("No reviews waiting for you")
+              : tr("Nothing in “{name}”", { name: tr(meta.label) })
       }
       emptyIllustration={proposals ? "proposal" : viewIllustrations[view]}
       emptyBody={
@@ -232,14 +258,14 @@ export function ViewPage({
             className="block text-primary hover:underline"
             href={paths.items(organization.slug, project.key)}
           >
-            Browse and create work →
+            {tr("Browse and create work →")}
           </Link>
         ) : overview ? (
           proposals ? (
             (noProposalNote ??
             (organization.parts.factory
-              ? "A rough idea is enough. Reviewers and agents refine it."
-              : "A rough idea is enough. Reviewers refine it."))
+              ? tr("A rough idea is enough. Reviewers and agents refine it.")
+              : tr("A rough idea is enough. Reviewers refine it.")))
           ) : (
             noProposalNote
           )
@@ -254,7 +280,7 @@ export function ViewPage({
       reviewFilter={view === "needs-my-review" ? mineOnly : undefined}
       createKind={overview && canPropose ? "story" : undefined}
       createIntent="proposal"
-      createLabel="New proposal"
+      createLabel={tr("New proposal")}
       itemHint={
         overview
           ? proposals
@@ -269,7 +295,7 @@ export function ViewPage({
         !proposals && (
           <div className="shrink-0 border-b">
             <nav
-              aria-label="Specification lifecycle"
+              aria-label={tr("Specification lifecycle")}
               className="flex flex-wrap items-center gap-1 px-3 py-2"
             >
               {refinementTabs.map((tab) => (
@@ -284,7 +310,7 @@ export function ViewPage({
                       : "text-muted-foreground",
                   )}
                 >
-                  {tab.label}
+                  {tr(tab.label)}
                   <span className="ml-2 text-muted-foreground tabular-nums">
                     {tab.id ? (counts.get(tab.id) ?? 0) : refining.length}
                   </span>

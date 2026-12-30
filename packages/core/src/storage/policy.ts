@@ -1,3 +1,5 @@
+import { tr } from "@lictory/core/i18n/text";
+
 // A conservative shared desktop-upload limit, common for email intake in work
 // trackers. Browser uploads use this one predictable limit until a product
 // policy is introduced.
@@ -35,14 +37,16 @@ export const ACCEPT_FILES = SUPPORTED_FILE_EXTENSIONS.map(
 ).join(",");
 export function validateFile(filename: string, mimeType: string, size: number) {
   if (!filename || filename.length > 255 || /[\\/\x00-\x1f\x7f]/.test(filename))
-    throw new Error("Use a filename without paths or control characters.");
+    throw new Error(tr("Use a filename without paths or control characters."));
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   if (!types[ext]?.includes(mimeType.toLowerCase()))
     throw new Error(
-      `This file type is not supported. Allowed types: ${SUPPORTED_FILE_EXTENSIONS.join(", ")}.`,
+      tr("This file type is not supported. Allowed types: {types}.", {
+        types: SUPPORTED_FILE_EXTENSIONS.join(", "),
+      }),
     );
   if (!Number.isSafeInteger(size) || size < 1 || size > MAX_FILE_SIZE)
-    throw new Error("Files must be between 1 byte and 25 MB.");
+    throw new Error(tr("Files must be between 1 byte and 25 MB."));
 }
 function checkIdentity(organizationId: string, fileId: string) {
   if (

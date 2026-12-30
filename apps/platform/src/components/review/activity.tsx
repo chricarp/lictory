@@ -31,6 +31,8 @@ import {
   activitySubject,
   foldActivity,
 } from "@lictory/platform/components/review/activity-subject";
+import { msg, tr, trServer, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
@@ -40,13 +42,43 @@ const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 function agentLabel(d: Record<string, unknown>) {
   if (d.performedVia === "agent") return "Litto";
   // A runner agent's session the factory dispatcher started.
-  if (d.performedVia === "runner") return str(d.agentName) ?? "an agent";
+  if (d.performedVia === "runner") return str(d.agentName) ?? tr("an agent");
   const name = str(d.agentName);
   if (name) return `${name} (MCP)`;
   const client = str(d.agentClient);
   return client ? `MCP (${client})` : "MCP";
 }
 const num = (v: unknown) => (typeof v === "number" ? v : undefined);
+
+// What a history entry about linked code says, by what was linked.
+type LinkedCode = Record<
+  "pull_request" | "commit" | "issue" | "branch",
+  Message
+>;
+const linkedCode: LinkedCode = {
+  pull_request: msg("linked pull request {ref}"),
+  commit: msg("linked commit {ref}"),
+  issue: msg("linked issue {ref}"),
+  branch: msg("linked branch {ref}"),
+};
+const unlinkedCode: LinkedCode = {
+  pull_request: msg("unlinked pull request {ref}"),
+  commit: msg("unlinked commit {ref}"),
+  issue: msg("unlinked issue {ref}"),
+  branch: msg("unlinked branch {ref}"),
+};
+const mentionedCode: LinkedCode = {
+  pull_request: msg("linked pull request {ref}, which mentions this item"),
+  commit: msg("linked commit {ref}, which mentions this item"),
+  issue: msg("linked issue {ref}, which mentions this item"),
+  branch: msg("linked branch {ref}, which mentions this item"),
+};
+const openedCode: LinkedCode = {
+  pull_request: msg("opened pull request {ref}"),
+  commit: msg("opened commit {ref}"),
+  issue: msg("opened issue {ref}"),
+  branch: msg("created branch {ref}"),
+};
 
 // What planning recorded, unsaid while Work & Spaces is off.
 const aboutPlanning = ({ action }: EntityOf<"activity">) =>
@@ -55,7 +87,7 @@ const aboutPlanning = ({ action }: EntityOf<"activity">) =>
   );
 
 // The story of how the requirement evolved: meaningful domain events only.
-export function Activity({ title = "Activity" }: { title?: string }) {
+export function Activity({ title = tr("Activity") }: { title?: string }) {
   const { activity: all } = useItem();
   const { work } = useParts();
   const activity = useMemo(
@@ -82,7 +114,10 @@ export function Activity({ title = "Activity" }: { title?: string }) {
           onClick={() => setExpanded(true)}
           className="mt-2 text-xs text-muted-foreground hover:text-foreground"
         >
-          Show {activity.length - shown.length} earlier
+          {tr(
+            { one: "Show {count} earlier", other: "Show {count} earlier" },
+            { count: activity.length - shown.length },
+          )}
         </button>
       )}
     </div>
@@ -115,20 +150,35 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
   const { work } = useParts();
   const iterationName = (id: string | undefined) => {
     const it = id ? delivery.iterations.get(id) : undefined;
-    return it ? iterationLabel(it, project.iterationMode) : "an earlier sprint";
+    return it
+      ? iterationLabel(it, project.iterationMode)
+      : tr("an earlier sprint");
   };
   const d = entry.detail ?? {};
   const auto = d.automatic === true;
+  const client = str(d.agentClient);
   const person = memberName(entry.actorId);
   const subject = activitySubject(entry.action, d, person);
   const actor = subject.name;
+  const bold = (text: ReactNode) => <b>{text}</b>;
+  const muted = (text: ReactNode) => (
+    <span className="text-muted-foreground">{text}</span>
+  );
+  // People name sign-offs; an overridden check has Lictory's own name.
+  const checkLabel = (
+    <b>{d.override ? trServer(str(d.label) ?? "") : str(d.label)}</b>
+  );
   let body: ReactNode;
   switch (entry.action) {
-    case "created":
+    case "created": {
+      const type = (str(d.type) ?? str(d.kind))?.toLowerCase();
       body = (
-        <>created this {(str(d.type) ?? str(d.kind) ?? "item").toLowerCase()}</>
+        <>
+          {type ? tr("created this {type}", { type }) : tr("created this item")}
+        </>
       );
       break;
+    }
     case "revised": {
       // What the revision did to the approvals in force (recorded since
       // round 3; older entries carry neither).
@@ -137,27 +187,48 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
         : [];
       const carried = num(d.carriedApprovals) ?? 0;
       body = !work ? (
-        <>changed the description</>
+        <>{tr("changed the description")}</>
       ) : (
         <>
-          saved <b>revision {num(d.number)}</b>
+          {rich("saved <b>revision {number}</b>", {
+            b: bold,
+            number: num(d.number),
+          })}
           {str(d.summary) ? <> — {str(d.summary)}</> : null}
           {outdated.length > 0 && (
             <span className="block text-xs text-muted-foreground">
-              Now outdated:{" "}
-              {outdated
-                .map(
-                  (a) =>
-                    `${str(a.responsibility) ?? "an"} approval by ${memberName(str(a.reviewerId))} (revision ${num(a.revision) ?? "?"})`,
-                )
-                .join(", ")}
+              {tr("Now outdated: {approvals}", {
+                approvals: outdated
+                  .map((a) => {
+                    const responsibility = str(a.responsibility);
+                    const values = {
+                      name: memberName(str(a.reviewerId)),
+                      revision: num(a.revision) ?? "?",
+                    };
+                    return responsibility
+                      ? tr(
+                          "{responsibility} approval by {name} (revision {revision})",
+                          { responsibility, ...values },
+                        )
+                      : tr(
+                          "an approval by {name} (revision {revision})",
+                          values,
+                        );
+                  })
+                  .join(", "),
+              })}
             </span>
           )}
           {carried > 0 && (
             <span className="block text-xs text-muted-foreground">
-              The text did not change, so{" "}
-              {carried === 1 ? "its approval carries" : "its approvals carry"}{" "}
-              over to this revision.
+              {tr(
+                {
+                  one: "The text did not change, so its approval carries over to this revision.",
+                  other:
+                    "The text did not change, so its approvals carry over to this revision.",
+                },
+                { count: carried },
+              )}
             </span>
           )}
         </>
@@ -167,11 +238,14 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "delivery_scope_committed":
       body = (
         <>
-          accepted <b>revision {num(d.revision)}</b> for delivery
+          {rich("accepted <b>revision {revision}</b> for delivery", {
+            b: bold,
+            revision: num(d.revision),
+          })}
           {Array.isArray(d.failingChecks) && d.failingChecks.length > 0 && (
             <span className="text-warning">
               {" "}
-              before all readiness checks passed
+              {tr("before all readiness checks passed")}
             </span>
           )}
         </>
@@ -180,50 +254,61 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "delivery_scope_completed":
       body = (
         <>
-          recorded <b>revision {num(d.revision)}</b> as delivered
+          {rich("recorded <b>revision {revision}</b> as delivered", {
+            b: bold,
+            revision: num(d.revision),
+          })}
         </>
       );
       break;
     case "decision_recorded":
       body = (
         <>
-          recorded decision <b>{str(d.title)}</b>
+          {rich("recorded decision {title}", { title: <b>{str(d.title)}</b> })}
         </>
       );
       break;
     case "decision_archive_changed":
       body = (
         <>
-          {d.archived ? "archived" : "restored"} decision <b>{str(d.title)}</b>
+          {rich(
+            d.archived
+              ? "archived decision {title}"
+              : "restored decision {title}",
+            { title: <b>{str(d.title)}</b> },
+          )}
         </>
       );
       break;
     // Status names are recorded at the time of the change, so history keeps
     // reading correctly after a team renames or archives a status.
     case "status_changed": {
-      const to = str(d.to);
       const category = str(d.category) as StatusCategory | undefined;
       const early = Array.isArray(d.startedBeforeReady);
+      const to = (
+        <IconLabel icon={category && <StatusIcon category={category} />}>
+          <b>{str(d.to)}</b>
+        </IconLabel>
+      );
       body = (
         <>
-          moved this{" "}
-          {str(d.from) && (
-            <span className="text-muted-foreground">from {str(d.from)} </span>
-          )}
-          to{" "}
-          <IconLabel icon={category && <StatusIcon category={category} />}>
-            <b>{to}</b>
-          </IconLabel>
+          {str(d.from)
+            ? rich("moved this <muted>from {from}</muted> to {to}", {
+                muted,
+                from: str(d.from),
+                to,
+              })
+            : rich("moved this to {to}", { to })}
           {d.reason === "status_archived" && (
             <span className="text-muted-foreground">
               {" "}
-              (the previous status was archived)
+              {tr("(the previous status was archived)")}
             </span>
           )}
           {early && (
             <span className="text-warning">
               {" "}
-              before the specification was ready
+              {tr("before the specification was ready")}
             </span>
           )}
         </>
@@ -233,35 +318,44 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "refinement_changed": {
       const from = str(d.from) as RefinementState | undefined;
       const to = str(d.to) as RefinementState | undefined;
-      body = (
+      const change = (
         <>
-          {auto ? "refinement became" : "changed refinement"}{" "}
           {from && refinementMeta[from] && (
             <>
               <IconLabel
                 icon={<RefinementIcon state={from} />}
                 className="text-muted-foreground"
               >
-                {refinementMeta[from].label}
+                {tr(refinementMeta[from].label)}
               </IconLabel>{" "}
               →{" "}
             </>
           )}
           {to && refinementMeta[to] && (
             <IconLabel icon={<RefinementIcon state={to} />}>
-              {refinementMeta[to].label}
+              {tr(refinementMeta[to].label)}
             </IconLabel>
           )}
-          {auto && (
-            <span className="text-muted-foreground">
-              {" "}
-              automatically
-              {d.reason === "readiness_checks_published" &&
-                ` when Definition of Ready version ${num(d.readinessRevision)} was published`}
-              {d.reason === "intelligence_review_completed" &&
-                " when a Lictory Intelligence review completed"}
-            </span>
-          )}
+        </>
+      );
+      body = (
+        <>
+          {!auto
+            ? rich("changed refinement {change}", { change })
+            : d.reason === "readiness_checks_published"
+              ? rich(
+                  "refinement became {change} <muted>automatically when Definition of Ready version {version} was published</muted>",
+                  { change, muted, version: num(d.readinessRevision) },
+                )
+              : d.reason === "intelligence_review_completed"
+                ? rich(
+                    "refinement became {change} <muted>automatically when a Lictory Intelligence review completed</muted>",
+                    { change, muted },
+                  )
+                : rich(
+                    "refinement became {change} <muted>automatically</muted>",
+                    { change, muted },
+                  )}
         </>
       );
       break;
@@ -269,121 +363,140 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "readiness_signed_off":
       body = (
         <>
-          {d.override ? "overrode" : "signed off"} <b>{str(d.label)}</b> for
-          revision {num(d.revision)}
+          {rich(
+            d.override
+              ? "overrode {label} for revision {revision}"
+              : "signed off {label} for revision {revision}",
+            { label: checkLabel, revision: num(d.revision) },
+          )}
         </>
       );
       break;
-    case "readiness_sign_off_withdrawn":
+    case "readiness_sign_off_withdrawn": {
+      const name = <b>{memberName(str(d.signedOffBy))}</b>;
       body = (
         <>
-          withdrew{" "}
-          {str(d.signedOffBy) && str(d.signedOffBy) !== entry.actorId ? (
-            <>
-              <b>{memberName(str(d.signedOffBy))}</b>’s
-            </>
-          ) : (
-            "the"
-          )}{" "}
-          {d.override ? "override" : "sign-off"} of <b>{str(d.label)}</b>
+          {str(d.signedOffBy) && str(d.signedOffBy) !== entry.actorId
+            ? rich(
+                d.override
+                  ? "withdrew {name}’s override of {label}"
+                  : "withdrew {name}’s sign-off of {label}",
+                { name, label: checkLabel },
+              )
+            : rich(
+                d.override
+                  ? "withdrew the override of {label}"
+                  : "withdrew the sign-off of {label}",
+                { label: checkLabel },
+              )}
         </>
       );
       break;
+    }
     case "readiness_checks_followed":
       body = (
         <>
-          moved to Definition of Ready{" "}
-          <b>{num(d.to) ? `version ${num(d.to)}` : "defaults"}</b>
-          <span className="text-muted-foreground">
-            {" "}
-            after it was no longer ready (it was ready under version{" "}
-            {num(d.from)})
-          </span>
+          {rich(
+            num(d.to)
+              ? "moved to Definition of Ready <b>version {to}</b><muted> after it was no longer ready (it was ready under version {from})</muted>"
+              : "moved to Definition of Ready <b>defaults</b><muted> after it was no longer ready (it was ready under version {from})</muted>",
+            { b: bold, muted, to: num(d.to), from: num(d.from) },
+          )}
         </>
       );
       break;
     case "type_changed":
       body = (
         <>
-          changed the type from {str(d.from)} to <b>{str(d.to)}</b>
+          {rich("changed the type from {from} to {to}", {
+            from: str(d.from),
+            to: <b>{str(d.to)}</b>,
+          })}
         </>
       );
       break;
     case "team_changed":
       body = str(d.to) ? (
         <>
-          moved this to{" "}
-          <b>
-            {delivery.teams.get(str(d.to) ?? "")?.name ??
-              str(d.toName) ??
-              "another team"}
-          </b>
+          {rich("moved this to {name}", {
+            name: (
+              <b>
+                {delivery.teams.get(str(d.to) ?? "")?.name ??
+                  str(d.toName) ??
+                  tr("another team")}
+              </b>
+            ),
+          })}
         </>
       ) : (
-        <>removed this from its team</>
+        <>{tr("removed this from its team")}</>
       );
       break;
-    case "iteration_changed":
-      body = str(d.to) ? (
+    case "iteration_changed": {
+      const sprint = <b>{iterationName(str(d.to))}</b>;
+      const carriedOver = d.reason === "carried_over";
+      body = (
         <>
-          {d.reason === "carried_over"
-            ? "carried this over to"
-            : "planned this for"}{" "}
-          <b>{iterationName(str(d.to))}</b>
-        </>
-      ) : (
-        <>
-          {d.reason === "carried_over"
-            ? "returned unfinished work to the backlog"
-            : "moved this to the backlog"}
+          {str(d.to)
+            ? rich(
+                carriedOver
+                  ? "carried this over to {sprint}"
+                  : "planned this for {sprint}",
+                { sprint },
+              )
+            : carriedOver
+              ? tr("returned unfinished work to the backlog")
+              : tr("moved this to the backlog")}
         </>
       );
       break;
+    }
     case "estimate_changed":
       body =
         d.to === null ? (
-          <>removed the estimate</>
+          <>{tr("removed the estimate")}</>
         ) : (
-          <>
-            estimated this at <b>{num(d.to)}</b>
-          </>
+          <>{rich("estimated this at {to}", { to: <b>{num(d.to)}</b> })}</>
         );
       break;
     case "relation_added":
       body = (
         <>
-          linked a{" "}
           {str(d.kind) === "blocks"
-            ? "blocked"
+            ? tr("linked a blocked item")
             : str(d.kind) === "duplicates"
-              ? "duplicate"
-              : "related"}{" "}
-          item
+              ? tr("linked a duplicate item")
+              : tr("linked a related item")}
         </>
       );
       break;
     case "relation_removed":
-      body = <>removed a relation</>;
+      body = <>{tr("removed a relation")}</>;
       break;
-    case "priority_changed":
+    case "priority_changed": {
+      const priority =
+        priorityMeta[(str(d.to) as WorkItemPriority) ?? "none"] ??
+        priorityMeta.none;
       body = (
         <>
-          set priority to{" "}
-          <b>
-            {priorityMeta[(str(d.to) as WorkItemPriority) ?? "none"]?.label}
-          </b>
+          {rich("set priority to {label}", {
+            label: <b>{tr(priority.label)}</b>,
+          })}
         </>
       );
       break;
+    }
     case "assignee_changed":
       body = (
         <>
           {str(d.to) ? (
             <>
-              assigned <b>{memberName(str(d.to))}</b>
+              {rich("assigned {name}", {
+                name: <b>{memberName(str(d.to))}</b>,
+              })}
             </>
           ) : (
-            "removed the owner"
+            tr("removed the owner")
           )}
         </>
       );
@@ -392,52 +505,64 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
       body = (
         <>
           {str(d.to)
-            ? "moved this under another parent"
-            : "removed this from its parent"}
+            ? tr("moved this under another parent")
+            : tr("removed this from its parent")}
         </>
       );
       break;
     case "archived":
-      body = <>archived this item</>;
+      body = <>{tr("archived this item")}</>;
       break;
     case "restored":
-      body = <>restored this item</>;
+      body = <>{tr("restored this item")}</>;
       break;
     case "thread_opened":
-      body = <>opened a {d.blocking ? <b>blocking</b> : null} discussion</>;
+      body = (
+        <>
+          {d.blocking
+            ? rich("opened a <b>blocking</b> discussion", { b: bold })
+            : tr("opened a discussion")}
+        </>
+      );
       break;
     case "thread_resolved":
-      body = <>resolved a discussion</>;
+      body = <>{tr("resolved a discussion")}</>;
       break;
     case "thread_reopened":
-      body = <>reopened a discussion</>;
+      body = <>{tr("reopened a discussion")}</>;
       break;
     case "thread_blocking_changed":
       body = (
-        <>marked a discussion {d.blocking ? "blocking" : "non-blocking"}</>
+        <>
+          {d.blocking
+            ? tr("marked a discussion blocking")
+            : tr("marked a discussion non-blocking")}
+        </>
       );
       break;
     case "suggestion_created":
       body = (
         <>
           {d.draft === true
-            ? "drafted a suggestion"
-            : "opened a suggestion for review"}
+            ? tr("drafted a suggestion")
+            : tr("opened a suggestion for review")}
         </>
       );
       break;
     case "suggestion_opened":
-      body = <>opened their suggestion for review</>;
+      body = <>{tr("opened their suggestion for review")}</>;
       break;
     case "suggestion_drafted":
-      body = <>converted their suggestion back to a draft</>;
+      body = <>{tr("converted their suggestion back to a draft")}</>;
       break;
     case "suggestion_updated":
       body = (
         <>
           {d.rebased === true
-            ? `updated their suggestion against revision ${num(d.revision)}`
-            : "updated their suggestion"}{" "}
+            ? rich("updated their suggestion against revision {revision}", {
+                revision: num(d.revision),
+              })
+            : tr("updated their suggestion")}{" "}
           <b>(v{num(d.version)})</b>
         </>
       );
@@ -445,138 +570,173 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "suggestion_closed":
       body = (
         <>
-          closed{" "}
-          {str(d.authorId) === entry.actorId ? (
-            "their"
-          ) : (
-            <>
-              <b>{memberName(str(d.authorId))}</b>’s
-            </>
-          )}{" "}
-          suggestion
+          {str(d.authorId) === entry.actorId
+            ? tr("closed their suggestion")
+            : rich("closed {name}’s suggestion", {
+                name: <b>{memberName(str(d.authorId))}</b>,
+              })}
         </>
       );
       break;
     case "suggestion_reopened":
-      body = <>reopened their suggestion</>;
+      body = <>{tr("reopened their suggestion")}</>;
       break;
     case "suggestion_reviewer_assigned":
       body = (
         <>
-          asked <b>{memberName(str(d.userId))}</b> to review their suggestion
+          {rich("asked {name} to review their suggestion", {
+            name: <b>{memberName(str(d.userId))}</b>,
+          })}
         </>
       );
       break;
     case "suggestion_reviewer_unassigned":
       body = (
         <>
-          removed <b>{memberName(str(d.userId))}</b> as suggestion reviewer
+          {rich("removed {name} as suggestion reviewer", {
+            name: <b>{memberName(str(d.userId))}</b>,
+          })}
         </>
       );
       break;
     case "suggestion_approved":
       body = (
         <>
-          <b className="text-success">approved</b>{" "}
-          <b>{memberName(str(d.authorId))}</b>’s suggestion
+          {rich("<b>approved</b> {name}’s suggestion", {
+            b: (text) => <b className="text-success">{text}</b>,
+            name: <b>{memberName(str(d.authorId))}</b>,
+          })}
           {num(d.version) !== undefined && num(d.version)! > 1 && (
-            <> (version {num(d.version)})</>
+            <> {rich("(version {version})", { version: num(d.version) })}</>
           )}
         </>
       );
       break;
-    case "delivery_breakdown_accepted": {
-      const count = num(d.count) ?? 0;
+    case "delivery_breakdown_accepted":
       body = (
         <>
-          created{" "}
-          <b>
-            {count} {count === 1 ? "item" : "items"}
-          </b>{" "}
-          from the approved breakdown
+          {rich(
+            {
+              one: "created <b>{count} item</b> from the approved breakdown",
+              other: "created <b>{count} items</b> from the approved breakdown",
+            },
+            { b: bold, count: num(d.count) ?? 0 },
+          )}
         </>
       );
       break;
-    }
-    case "delivery_breakdown_changes_accepted": {
-      const count = num(d.count) ?? 0;
+    case "delivery_breakdown_changes_accepted":
       body = (
         <>
-          applied the approved breakdown’s changes to{" "}
-          <b>
-            {count} {count === 1 ? "item" : "items"}
-          </b>
+          {rich(
+            {
+              one: "applied the approved breakdown’s changes to <b>{count} item</b>",
+              other:
+                "applied the approved breakdown’s changes to <b>{count} items</b>",
+            },
+            { b: bold, count: num(d.count) ?? 0 },
+          )}
         </>
       );
       break;
-    }
     case "suggestion_changes_requested":
       body = (
         <>
-          <b className="text-warning">requested changes</b> on v{num(d.version)}{" "}
-          of <b>{memberName(str(d.authorId))}</b>’s suggestion
+          {rich(
+            "<b>requested changes</b> on v{version} of {name}’s suggestion",
+            {
+              b: (text) => <b className="text-warning">{text}</b>,
+              version: num(d.version),
+              name: <b>{memberName(str(d.authorId))}</b>,
+            },
+          )}
         </>
       );
       break;
     case "suggestion_decision_revoked":
-      body = <>revoked their suggestion decision</>;
+      body = <>{tr("revoked their suggestion decision")}</>;
       break;
     case "suggestion_merged":
     case "suggestion_accepted":
       body = (
         <>
-          accepted <b>{memberName(str(d.authorId))}</b>’s suggestion
+          {rich("accepted {name}’s suggestion", {
+            name: <b>{memberName(str(d.authorId))}</b>,
+          })}
         </>
       );
       break;
     case "suggestion_rejected":
       body = (
         <>
-          rejected <b>{memberName(str(d.authorId))}</b>’s suggestion
+          {rich("rejected {name}’s suggestion", {
+            name: <b>{memberName(str(d.authorId))}</b>,
+          })}
         </>
       );
       break;
-    case "review_requested":
+    case "review_requested": {
+      const responsibility = str(d.responsibility);
       body = (
         <>
-          requested <b>{str(d.responsibility)}</b> review from{" "}
-          <b>
-            {d.targetType === "discipline" ||
-            d.targetType === "role" ||
-            d.targetType === "group"
-              ? d.targetType === "discipline"
-                ? disciplineName(str(d.targetId))
-                : `anyone in ${str(d.responsibility)}`
-              : memberName(str(d.targetId))}
-          </b>
+          {rich("requested {responsibility} review from {reviewer}", {
+            responsibility: <b>{responsibility}</b>,
+            reviewer: (
+              <b>
+                {d.targetType === "discipline"
+                  ? disciplineName(str(d.targetId))
+                  : d.targetType === "role" || d.targetType === "group"
+                    ? rich("anyone in {responsibility}", { responsibility })
+                    : memberName(str(d.targetId))}
+              </b>
+            ),
+          })}
         </>
       );
       break;
+    }
     case "review_cancelled":
       body = (
         <>
-          cancelled the <b>{str(d.responsibility)}</b> review
+          {rich("cancelled the {responsibility} review", {
+            responsibility: <b>{str(d.responsibility)}</b>,
+          })}
         </>
       );
       break;
     case "approved":
       body = (
         <>
-          <b className="text-success">approved</b> revision {num(d.revision)}{" "}
-          for {str(d.responsibility)}
+          {rich("<b>approved</b> revision {revision} for {responsibility}", {
+            b: (text) => <b className="text-success">{text}</b>,
+            revision: num(d.revision),
+            responsibility: str(d.responsibility),
+          })}
         </>
       );
       break;
     case "changes_requested":
       body = (
         <>
-          <b className="text-warning">requested changes</b> on revision{" "}
-          {num(d.revision)} ({str(d.responsibility)})
+          {rich(
+            "<b>requested changes</b> on revision {revision} ({responsibility})",
+            {
+              b: (text) => <b className="text-warning">{text}</b>,
+              revision: num(d.revision),
+              responsibility: str(d.responsibility),
+            },
+          )}
         </>
       );
       break;
     case "approval_revoked":
-      body = <>revoked their approval of revision {num(d.revision)}</>;
+      body = (
+        <>
+          {rich("revoked their approval of revision {revision}", {
+            revision: num(d.revision),
+          })}
+        </>
+      );
       break;
     case "legacy":
       body = (
@@ -594,27 +754,32 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
       body =
         entry.action === "code_pull_request_merged" ? (
           <>
-            merged pull request {ref}
+            {rich("merged pull request {ref}", { ref })}
             {str(d.login) && (
               <span className="text-muted-foreground">
                 {" "}
-                as {str(d.login)} on the code host
+                {rich("as {login} on the code host", { login: str(d.login) })}
               </span>
             )}
           </>
         ) : (
           <>
-            {entry.action === "code_review_approved"
-              ? "approved"
-              : "requested changes on"}{" "}
-            pull request {ref}
+            {rich(
+              entry.action === "code_review_approved"
+                ? "approved pull request {ref}"
+                : "requested changes on pull request {ref}",
+              { ref },
+            )}
             {str(d.headSha) && (
               <span className="text-muted-foreground">
                 {" "}
-                at{" "}
-                <code className="font-mono text-xs">
-                  {str(d.headSha)!.slice(0, 7)}
-                </code>
+                {rich("at {commit}", {
+                  commit: (
+                    <code className="font-mono text-xs">
+                      {str(d.headSha)!.slice(0, 7)}
+                    </code>
+                  ),
+                })}
               </span>
             )}
           </>
@@ -624,21 +789,25 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "code_pull_request_refused":
       body = (
         <>
-          could not open {str(d.agentName) ?? "the agent"}&apos;s pull request
-          for <b>{str(d.branch)}</b>: {str(d.reason)}
+          {rich(
+            "could not open {agentName}'s pull request for {branch}: {reason}",
+            {
+              agentName: str(d.agentName) ?? tr("the agent"),
+              branch: <b>{str(d.branch)}</b>,
+              reason: trServer(str(d.reason) ?? ""),
+            },
+          )}
         </>
       );
       break;
     case "code_linked":
     case "code_unlinked": {
-      const what =
-        d.target === "pull_request"
-          ? "pull request"
-          : d.target === "commit"
-            ? "commit"
-            : d.target === "issue"
-              ? "issue"
-              : "branch";
+      const target =
+        d.target === "pull_request" ||
+        d.target === "commit" ||
+        d.target === "issue"
+          ? d.target
+          : "branch";
       const ref = str(d.url) ? (
         <a
           href={str(d.url)}
@@ -651,49 +820,50 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
       ) : (
         <b>{str(d.ref)}</b>
       );
-      body =
-        entry.action === "code_unlinked" ? (
-          <>
-            unlinked {what} {ref}
-          </>
-        ) : d.source === "key" ? (
-          <>
-            linked {what} {ref}, which mentions this item
-          </>
-        ) : d.source === "import" ? (
-          <>imported this from issue {ref}</>
-        ) : d.source === "lictory" || d.source === "agent_session" ? (
-          <>
-            {what === "branch" ? "created" : "opened"} {what} {ref}
-          </>
-        ) : (
-          <>
-            linked {what} {ref}
-          </>
-        );
+      body = (
+        <>
+          {entry.action === "code_unlinked"
+            ? rich(unlinkedCode[target], { ref })
+            : d.source === "key"
+              ? rich(mentionedCode[target], { ref })
+              : d.source === "import"
+                ? rich("imported this from issue {ref}", { ref })
+                : d.source === "lictory" || d.source === "agent_session"
+                  ? rich(openedCode[target], { ref })
+                  : rich(linkedCode[target], { ref })}
+        </>
+      );
       break;
     }
     case "branch_created":
       body = (
         <>
-          started the proposed change <b>{str(d.branch)}</b>
+          {rich("started the proposed change {branch}", {
+            branch: <b>{str(d.branch)}</b>,
+          })}
         </>
       );
       break;
     case "branch_committed":
       body = (
         <>
-          saved a version of <b>{str(d.branch)}</b> — {str(d.message)}
+          {rich("saved a version of {branch} — {message}", {
+            branch: <b>{str(d.branch)}</b>,
+            message: str(d.message),
+          })}
         </>
       );
       break;
     case "branch_deleted":
       body = (
         <>
-          {auto ? "closed the change" : "deleted the change"}{" "}
-          <b>{str(d.branch)}</b>
-          {auto && d.reason === "pull_request_merged" && (
-            <> after it was applied to the specification</>
+          {rich(
+            !auto
+              ? "deleted the change {branch}"
+              : d.reason === "pull_request_merged"
+                ? "closed the change {branch} after it was applied to the specification"
+                : "closed the change {branch}",
+            { branch: <b>{str(d.branch)}</b> },
           )}
         </>
       );
@@ -701,19 +871,27 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "branch_collaborator_changed":
       body = (
         <>
-          {d.assigned ? "invited" : "removed"}{" "}
-          <b>{memberName(str(d.userId))}</b> {d.assigned ? "to" : "from"} the
-          change <b>{str(d.branch)}</b>
+          {rich(
+            d.assigned
+              ? "invited {name} to the change {branch}"
+              : "removed {name} from the change {branch}",
+            {
+              name: <b>{memberName(str(d.userId))}</b>,
+              branch: <b>{str(d.branch)}</b>,
+            },
+          )}
         </>
       );
       break;
     case "pull_request_created":
       body = (
         <>
-          {d.draft ? "drafted a review of" : "sent for review"}{" "}
-          <b>{str(d.title)}</b>
+          {rich(
+            d.draft ? "drafted a review of {title}" : "sent for review {title}",
+            { title: <b>{str(d.title)}</b> },
+          )}
           {str(d.target) && str(d.target) !== "main" && (
-            <> · to apply to {str(d.target)}</>
+            <> {rich("· to apply to {target}", { target: str(d.target) })}</>
           )}
         </>
       );
@@ -721,25 +899,27 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "pull_request_ready_to_merge":
       body = (
         <>
-          found <b>{str(d.title)}</b> ready to apply: every requirement is met
+          {rich("found {title} ready to apply: every requirement is met", {
+            title: <b>{str(d.title)}</b>,
+          })}
         </>
       );
       break;
     case "pull_request_deleted":
       body = (
         <>
-          deleted the review <b>{str(d.title)}</b>
+          {rich("deleted the review {title}", { title: <b>{str(d.title)}</b> })}
         </>
       );
       break;
     case "pull_request_merged":
       body = (
         <>
-          applied <b>{str(d.title)}</b>
-          {str(d.target) === "main" ? (
-            <> to the specification</>
-          ) : (
-            <> to {str(d.target)}</>
+          {rich(
+            str(d.target) === "main"
+              ? "applied {title} to the specification"
+              : "applied {title} to {target}",
+            { title: <b>{str(d.title)}</b>, target: str(d.target) },
           )}
         </>
       );
@@ -747,58 +927,80 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "pull_request_review_requested":
       body = (
         <>
-          requested {str(d.discipline) ?? str(d.role)} review of{" "}
-          <b>{str(d.title)}</b>
+          {rich("requested {discipline} review of {title}", {
+            discipline: str(d.discipline) ?? str(d.role),
+            title: <b>{str(d.title)}</b>,
+          })}
         </>
       );
       break;
     case "pull_request_review_decided":
       body = (
         <>
-          {str(d.decision) === "approve"
-            ? "approved"
-            : str(d.decision) === "revoke"
-              ? "revoked their review of"
-              : "requested changes to"}{" "}
-          <b>{str(d.title)}</b> for {str(d.discipline) ?? str(d.role)}
+          {rich(
+            str(d.decision) === "approve"
+              ? "approved {title} for {discipline}"
+              : str(d.decision) === "revoke"
+                ? "revoked their review of {title} for {discipline}"
+                : "requested changes to {title} for {discipline}",
+            {
+              title: <b>{str(d.title)}</b>,
+              discipline: str(d.discipline) ?? str(d.role),
+            },
+          )}
         </>
       );
       break;
     case "pull_request_draft_changed":
       body = (
         <>
-          {d.draft ? "converted to draft" : "marked ready for review"}:{" "}
-          <b>{str(d.title)}</b>
+          {rich(
+            d.draft
+              ? "converted to draft: {title}"
+              : "marked ready for review: {title}",
+            { title: <b>{str(d.title)}</b> },
+          )}
         </>
       );
       break;
     case "pull_request_approval_invalidated":
       body = (
         <>
-          outdated the approvals of <b>{str(d.title)}</b> by changing its result
+          {rich("outdated the approvals of {title} by changing its result", {
+            title: <b>{str(d.title)}</b>,
+          })}
         </>
       );
       break;
     case "revision_restored":
       body = (
         <>
-          restored revision <b>{num(d.revision)}</b> as a new revision
+          {rich("restored revision {revision} as a new revision", {
+            revision: <b>{num(d.revision)}</b>,
+          })}
         </>
       );
       break;
     case "ai_review_requested":
-      body = <>requested a Lictory Intelligence review</>;
+      body = <>{tr("requested a Lictory Intelligence review")}</>;
       break;
     case "ai_review_completed":
       body = (
         <>
-          proposed{" "}
-          <b>
-            {num(d.findings)} {num(d.findings) === 1 ? "concern" : "concerns"}
-          </b>{" "}
-          in an AI assessment
+          {rich(
+            {
+              one: "proposed <b>{count} concern</b> in an AI assessment",
+              other: "proposed <b>{count} concerns</b> in an AI assessment",
+            },
+            { b: bold, count: num(d.findings) },
+          )}
           {str(d.requestedById) && (
-            <> (requested by {memberName(str(d.requestedById))})</>
+            <>
+              {" "}
+              {tr("(requested by {name})", {
+                name: memberName(str(d.requestedById)),
+              })}
+            </>
           )}
         </>
       );
@@ -806,26 +1008,40 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
     case "ai_corrective_pr_created":
       body = (
         <>
-          proposed a change that fixes {num(d.findings)}{" "}
-          {num(d.findings) === 1 ? "concern" : "concerns"}
+          {rich(
+            {
+              one: "proposed a change that fixes {count} concern",
+              other: "proposed a change that fixes {count} concerns",
+            },
+            { count: num(d.findings) },
+          )}
         </>
       );
       break;
     case "ai_action_requested":
-      body = <>re-ran the Lictory Intelligence review of a proposed change</>;
+      body = (
+        <>{tr("re-ran the Lictory Intelligence review of a proposed change")}</>
+      );
       break;
     case "ai_action_completed":
       body = (
         <>
-          reviewed a version of a proposed change: <b>{num(d.score)}/100</b>{" "}
-          with {num(d.findings)}{" "}
-          {num(d.findings) === 1 ? "finding" : "findings"}
+          {rich(
+            {
+              one: "reviewed a version of a proposed change: {score} with {count} finding",
+              other:
+                "reviewed a version of a proposed change: {score} with {count} findings",
+            },
+            { score: <b>{num(d.score)}/100</b>, count: num(d.findings) },
+          )}
         </>
       );
       break;
     case "ai_suggestion_applied":
       body = (
-        <>applied a Lictory Intelligence suggestion to a proposed change</>
+        <>
+          {tr("applied a Lictory Intelligence suggestion to a proposed change")}
+        </>
       );
       break;
     default:
@@ -869,11 +1085,9 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
             d.performedVia === "runner") && (
             <span
               className="ml-1 text-xs text-muted-foreground"
-              title={
-                str(d.agentClient) ? `Client: ${str(d.agentClient)}` : undefined
-              }
+              title={client && tr("Client: {client}", { client })}
             >
-              via {agentLabel(d)}
+              {tr("via {name}", { name: agentLabel(d) })}
             </span>
           )}
         {/* Lictory acted by itself for the person (the dispatcher, the
@@ -883,7 +1097,7 @@ export function ActivityEntry({ entry }: { entry: EntityOf<"activity"> }) {
           // "claimed this, dispatched by the Build policy" says it already.
           entry.action !== "claimed" && (
             <span className="ml-1 text-xs text-muted-foreground">
-              · automatically
+              {tr("· automatically")}
             </span>
           )}
       </p>

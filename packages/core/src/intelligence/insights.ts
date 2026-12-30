@@ -12,6 +12,7 @@ import {
   categoryOf as statusCategoryOf,
   deliveryIndex,
 } from "@lictory/core/lib/work-items";
+import { tr, trc, trServer } from "@lictory/core/i18n/text";
 
 // Insights: figures about refinement, delivery and people computed from the
 // workspace, never by the model. Lictory Intelligence asks for them with the
@@ -85,6 +86,17 @@ export type Insights = {
   cards: InsightCard[];
 };
 
+// The figures are computed on the server, in English. The reader's language:
+// labels and units carry the context "insights", everything else is a
+// finished sentence.
+export const insightLabel = (label: string) => trc("insights", label);
+export const headlineText = (headline: string) =>
+  headline.endsWith(".")
+    ? `${headline.slice(0, -1).split("; ").map(trServer).join("; ")}.`
+    : trServer(headline);
+const sentence = (...clauses: (string | null)[]) =>
+  `${clauses.filter(Boolean).join("; ")}.`;
+
 type WorkItem = EntityOf<"workItem">;
 
 const DAY = 86_400_000;
@@ -92,23 +104,49 @@ const STALE_DAYS = 14;
 const ATTENTION_LIMIT = 6;
 const PEOPLE_LIMIT = 10;
 
-const refinementSegments: Record<RefinementState, Omit<Segment, "value">> = {
-  draft: { key: "draft", label: "Draft", tone: "neutral" },
-  refinement: { key: "refinement", label: "Refinement", tone: "warning" },
-  in_review: { key: "in_review", label: "In review", tone: "primary" },
-  ready: { key: "ready", label: "Ready", tone: "success" },
-};
-const categorySegments: Partial<
+const refinementSegments = (): Record<
+  RefinementState,
+  Omit<Segment, "value">
+> => ({
+  draft: { key: "draft", label: trc("insights", "Draft"), tone: "neutral" },
+  refinement: {
+    key: "refinement",
+    label: trc("insights", "Refinement"),
+    tone: "warning",
+  },
+  in_review: {
+    key: "in_review",
+    label: trc("insights", "In review"),
+    tone: "primary",
+  },
+  ready: { key: "ready", label: trc("insights", "Ready"), tone: "success" },
+});
+const categorySegments = (): Partial<
   Record<StatusCategory, Omit<Segment, "value">>
-> = {
-  backlog: { key: "backlog", label: "Backlog", tone: "neutral" },
-  unstarted: { key: "unstarted", label: "To do", tone: "muted" },
-  started: { key: "started", label: "In progress", tone: "primary" },
-  done: { key: "done", label: "Done", tone: "success" },
-};
+> => ({
+  backlog: {
+    key: "backlog",
+    label: trc("insights", "Backlog"),
+    tone: "neutral",
+  },
+  unstarted: {
+    key: "unstarted",
+    label: trc("insights", "To do"),
+    tone: "muted",
+  },
+  started: {
+    key: "started",
+    label: trc("insights", "In progress"),
+    tone: "primary",
+  },
+  done: { key: "done", label: trc("insights", "Done"), tone: "success" },
+});
 
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
+// One form each for one and for several: `trServer` knows no plurals.
+const itemCount = (count: number) =>
+  count === 1 ? tr("1 item") : tr("{count} items", { count });
+const reviewCount = (count: number) =>
+  count === 1 ? tr("1 review") : tr("{count} reviews", { count });
 
 function tally<T>(
   values: T[],
@@ -185,17 +223,20 @@ export function computeInsights(input: {
     const specs = items.filter((i) => i.refinementState !== null && open(i));
     const states = tally(
       specs,
-      Object.values(refinementSegments),
+      Object.values(refinementSegments()),
       (i) => i.refinementState,
     );
     const ready = states.find((s) => s.key === "ready")!.value;
     cards.push({
       kind: "distribution",
       id: "refinement-state",
-      title: "Refinement status",
+      title: tr("Refinement status"),
       value: ready,
-      unit: "ready",
-      caption: `of ${plural(specs.length, "open specification")}`,
+      unit: trc("insights", "ready"),
+      caption:
+        specs.length === 1
+          ? tr("of 1 open specification")
+          : tr("of {count} open specifications", { count: specs.length }),
       segments: states,
     });
     const reviews = specs.flatMap((i) =>
@@ -205,13 +246,13 @@ export function computeInsights(input: {
       const segments: Segment[] = [
         {
           key: "approved",
-          label: "Approved",
+          label: trc("insights", "Approved"),
           tone: "success",
           value: reviews.filter((r) => r.approved).length,
         },
         {
           key: "changes",
-          label: "Changes requested",
+          label: trc("insights", "Changes requested"),
           tone: "danger",
           value: reviews.filter(
             (r) => !r.approved && r.status === "changes_requested",
@@ -219,7 +260,7 @@ export function computeInsights(input: {
         },
         {
           key: "waiting",
-          label: "Waiting",
+          label: trc("insights", "Waiting"),
           tone: "primary",
           value: reviews.filter(
             (r) => !r.approved && r.status !== "changes_requested",
@@ -229,10 +270,13 @@ export function computeInsights(input: {
       cards.push({
         kind: "distribution",
         id: "reviews",
-        title: "Reviews",
+        title: tr("Reviews"),
         value: segments[0]!.value,
-        unit: "approved",
-        caption: `of ${plural(reviews.length, "review")}`,
+        unit: trc("insights", "approved"),
+        caption:
+          reviews.length === 1
+            ? tr("of 1 review")
+            : tr("of {count} reviews", { count: reviews.length }),
         segments,
       });
     }
@@ -242,15 +286,23 @@ export function computeInsights(input: {
       cards.push({
         kind: "distribution",
         id: "readiness",
-        title: "Readiness checks",
+        title: tr("Readiness checks"),
         value: passed,
-        unit: "passing",
-        caption: `of ${plural(checks, "check")}`,
+        unit: trc("insights", "passing"),
+        caption:
+          checks === 1
+            ? tr("of 1 check")
+            : tr("of {count} checks", { count: checks }),
         segments: [
-          { key: "passed", label: "Passing", tone: "success", value: passed },
+          {
+            key: "passed",
+            label: trc("insights", "Passing"),
+            tone: "success",
+            value: passed,
+          },
           {
             key: "failing",
-            label: "Not yet",
+            label: trc("insights", "Not yet"),
             tone: "warning",
             value: checks - passed,
           },
@@ -262,7 +314,15 @@ export function computeInsights(input: {
         .filter((i) => i.blockingThreads > 0)
         .sort((a, b) => b.blockingThreads - a.blockingThreads)
         .map((i) =>
-          ref(i, plural(i.blockingThreads, "blocking discussion"), "danger"),
+          ref(
+            i,
+            i.blockingThreads === 1
+              ? tr("1 blocking discussion")
+              : tr("{count} blocking discussions", {
+                  count: i.blockingThreads,
+                }),
+            "danger",
+          ),
         ),
       ...specs
         .filter(
@@ -272,30 +332,42 @@ export function computeInsights(input: {
             idle(i) >= STALE_DAYS,
         )
         .sort((a, b) => idle(b) - idle(a))
-        .map((i) => ref(i, `No change in ${idle(i)} days`, "warning")),
+        .map((i) =>
+          ref(
+            i,
+            tr("No change in {count} days", { count: idle(i) }),
+            "warning",
+          ),
+        ),
     ];
     if (found.length)
       cards.push(
         attention(
           "refinement-attention",
-          "Needs attention",
-          "Blocking discussions first, then specifications that stopped moving",
+          tr("Needs attention"),
+          tr(
+            "Blocking discussions first, then specifications that stopped moving",
+          ),
           found,
         ),
       );
     if (!teamId && teams.length > 1) {
       const rows = [
         ...teams.map((t) => ({ id: t.id, label: t.name })),
-        { id: "none", label: "No team" },
+        { id: "none", label: tr("No team") },
       ]
         .map((row) => {
           const own = specs.filter((i) => (i.teamId ?? "none") === row.id);
           return {
             ...row,
-            note: own.length ? plural(own.length, "spec") : null,
+            note: !own.length
+              ? null
+              : own.length === 1
+                ? tr("1 spec")
+                : tr("{count} specs", { count: own.length }),
             segments: tally(
               own,
-              Object.values(refinementSegments),
+              Object.values(refinementSegments()),
               (i) => i.refinementState,
             ),
           };
@@ -305,9 +377,9 @@ export function computeInsights(input: {
         cards.push({
           kind: "breakdown",
           id: "refinement-teams",
-          title: "By team",
-          caption: "Open specifications by refinement state",
-          legend: Object.values(refinementSegments),
+          title: tr("By team"),
+          caption: tr("Open specifications by refinement state"),
+          legend: Object.values(refinementSegments()),
           rows,
         });
     }
@@ -316,24 +388,52 @@ export function computeInsights(input: {
       topic: input.topic,
       scope,
       headline: specs.length
-        ? `${ready} of ${plural(specs.length, "open specification")} ${ready === 1 ? "is" : "are"} ready${blocking ? `; ${plural(blocking, "has", "have")} blocking discussions` : ""}.`
-        : "There are no open specifications in this scope.",
+        ? sentence(
+            specs.length === 1
+              ? ready === 1
+                ? tr("1 of 1 open specification is ready")
+                : tr("0 of 1 open specification are ready")
+              : ready === 1
+                ? tr("1 of {count} open specifications is ready", {
+                    count: specs.length,
+                  })
+                : tr("{ready} of {count} open specifications are ready", {
+                    ready,
+                    count: specs.length,
+                  }),
+            blocking === 0
+              ? null
+              : blocking === 1
+                ? tr("1 has blocking discussions")
+                : tr("{count} have blocking discussions", { count: blocking }),
+          )
+        : tr("There are no open specifications in this scope."),
       cards,
     };
   }
 
   if (input.topic === "delivery") {
     const active = items.filter((i) => categoryOf(i) !== "canceled");
-    const segments = tally(active, Object.values(categorySegments), categoryOf);
+    const segments = tally(
+      active,
+      Object.values(categorySegments()),
+      categoryOf,
+    );
     const count = (key: string) =>
       segments.find((s) => s.key === key)?.value ?? 0;
     cards.push({
       kind: "distribution",
       id: "delivery-status",
-      title: "Work by status",
+      title: tr("Work by status"),
       value: count("started"),
-      unit: "in progress",
-      caption: `${count("done")} done of ${plural(active.length, "item")}`,
+      unit: trc("insights", "in progress"),
+      caption:
+        active.length === 1
+          ? tr("{done} done of 1 item", { done: count("done") })
+          : tr("{done} done of {count} items", {
+              done: count("done"),
+              count: active.length,
+            }),
       segments,
     });
     const it = input.iteration;
@@ -360,20 +460,26 @@ export function computeInsights(input: {
           kind: "trend",
           id: "burndown",
           title: `Burndown · ${iterationLabel(it.iteration, projects.get(it.iteration.projectId)?.iterationMode)}`,
-          caption: `${done} of ${plural(total, byPoints ? "point" : "item")} done`,
-          unit: byPoints ? "points" : "items",
+          caption: byPoints
+            ? total === 1
+              ? tr("{done} of 1 point done", { done })
+              : tr("{done} of {count} points done", { done, count: total })
+            : total === 1
+              ? tr("{done} of 1 item done", { done })
+              : tr("{done} of {count} items done", { done, count: total }),
+          unit: byPoints ? trc("insights", "points") : trc("insights", "items"),
           style: "line",
           labels: report.series.map((p) => p.at.slice(5, 10)),
           series: [
             {
               key: "scope",
-              label: "Scope",
+              label: trc("insights", "Scope"),
               tone: "muted",
               values: report.series.map(scopeOf),
             },
             {
               key: "remaining",
-              label: "Remaining",
+              label: trc("insights", "Remaining"),
               tone: "primary",
               values: report.series.map(remainingOf),
             },
@@ -386,9 +492,11 @@ export function computeInsights(input: {
         cards.push({
           kind: "trend",
           id: "velocity",
-          title: "Velocity",
-          caption: `Last ${plural(report.velocity.length, "completed sprint")}`,
-          unit: "points",
+          title: tr("Velocity"),
+          caption: tr("Last {count} completed sprints", {
+            count: report.velocity.length,
+          }),
+          unit: trc("insights", "points"),
           style: "bars",
           labels: report.velocity.map((v) =>
             iterationLabel(
@@ -399,13 +507,13 @@ export function computeInsights(input: {
           series: [
             {
               key: "committed",
-              label: "Committed",
+              label: trc("insights", "Committed"),
               tone: "muted",
               values: report.velocity.map((v) => v.committed),
             },
             {
               key: "completed",
-              label: "Completed",
+              label: trc("insights", "Completed"),
               tone: "success",
               values: report.velocity.map((v) => v.completed),
             },
@@ -421,11 +529,15 @@ export function computeInsights(input: {
       }
     const found = [
       ...[...blockers].map(([id, by]) =>
-        ref(byId.get(id)!, `Blocked by ${keyOf(by)}`, "danger"),
+        ref(
+          byId.get(id)!,
+          tr("Blocked by {key}", { key: keyOf(by) }),
+          "danger",
+        ),
       ),
       ...active
         .filter((i) => categoryOf(i) === "started" && !i.assigneeId)
-        .map((i) => ref(i, "In progress without an assignee", "warning")),
+        .map((i) => ref(i, tr("In progress without an assignee"), "warning")),
       ...active
         .filter(
           (i) =>
@@ -436,15 +548,19 @@ export function computeInsights(input: {
         )
         .sort((a, b) => idle(b) - idle(a))
         .map((i) =>
-          ref(i, `In progress, no change in ${idle(i)} days`, "warning"),
+          ref(
+            i,
+            tr("In progress, no change in {count} days", { count: idle(i) }),
+            "warning",
+          ),
         ),
     ];
     if (found.length)
       cards.push(
         attention(
           "delivery-attention",
-          "Needs attention",
-          "Blocked work, then work in progress nobody owns or moves",
+          tr("Needs attention"),
+          tr("Blocked work, then work in progress nobody owns or moves"),
           found,
         ),
       );
@@ -452,8 +568,19 @@ export function computeInsights(input: {
       topic: input.topic,
       scope,
       headline: active.length
-        ? `${count("started")} in progress, ${count("done")} done and ${count("backlog") + count("unstarted")} not started${blockers.size ? `; ${plural(blockers.size, "item is", "items are")} blocked` : ""}.`
-        : "There is no work in this scope.",
+        ? sentence(
+            tr("{started} in progress, {done} done and {waiting} not started", {
+              started: count("started"),
+              done: count("done"),
+              waiting: count("backlog") + count("unstarted"),
+            }),
+            blockers.size === 0
+              ? null
+              : blockers.size === 1
+                ? tr("1 item is blocked")
+                : tr("{count} items are blocked", { count: blockers.size }),
+          )
+        : tr("There is no work in this scope."),
       cards,
     };
   }
@@ -462,13 +589,13 @@ export function computeInsights(input: {
   const iterationId = input.iteration?.iteration.id;
   const members = new Map(directory.members.map((m) => [m.id, m.name]));
   const legend: Omit<Segment, "value">[] = [
-    { key: "unstarted", label: "To do", tone: "muted" },
-    { key: "started", label: "In progress", tone: "primary" },
+    { key: "unstarted", label: trc("insights", "To do"), tone: "muted" },
+    { key: "started", label: trc("insights", "In progress"), tone: "primary" },
     ...(iterationId
       ? [
           {
             key: "done",
-            label: "Done this sprint",
+            label: trc("insights", "Done this sprint"),
             tone: "success" as const,
           },
         ]
@@ -491,29 +618,32 @@ export function computeInsights(input: {
         id: owner,
         label:
           owner === "none"
-            ? "Unassigned"
-            : (members.get(owner) ?? "Former member"),
-        note: [plural(own.length, "item"), points ? `${points} pts` : null]
+            ? tr("Unassigned")
+            : (members.get(owner) ?? tr("Former member")),
+        note: [itemCount(own.length), points ? `${points} pts` : null]
           .filter(Boolean)
           .join(" · "),
         segments: tally(own, legend, categoryOf),
         total: own.length,
+        points,
       };
     })
     .sort((a, b) => b.total - a.total)
-    .slice(0, PEOPLE_LIMIT)
-    .map(({ total: _total, ...row }) => row);
+    .slice(0, PEOPLE_LIMIT);
   if (rows.length)
     cards.push({
       kind: "breakdown",
       id: "workload",
-      title: "Workload",
+      title: tr("Workload"),
       caption:
         owners.length > PEOPLE_LIMIT
-          ? `Top ${PEOPLE_LIMIT} of ${owners.length} by assigned items`
-          : "Assigned items by status",
+          ? tr("Top {limit} of {count} by assigned items", {
+              limit: PEOPLE_LIMIT,
+              count: owners.length,
+            })
+          : tr("Assigned items by status"),
       legend,
-      rows,
+      rows: rows.map(({ total: _total, points: _points, ...row }) => row),
     });
   const pending = items.flatMap((i) =>
     open(i)
@@ -532,18 +662,25 @@ export function computeInsights(input: {
     cards.push({
       kind: "breakdown",
       id: "review-load",
-      title: "Review requests",
-      caption: "Pending reviews assigned to each person",
-      legend: [{ key: "pending", label: "Pending", tone: "primary" }],
+      title: tr("Review requests"),
+      caption: tr("Pending reviews assigned to each person"),
+      legend: [
+        { key: "pending", label: trc("insights", "Pending"), tone: "primary" },
+      ],
       rows: [...reviewers]
         .sort((a, b) => b[1] - a[1])
         .slice(0, PEOPLE_LIMIT)
         .map(([who, n]) => ({
           id: who,
           label: members.get(who)!,
-          note: plural(n, "review"),
+          note: reviewCount(n),
           segments: [
-            { key: "pending", label: "Pending", tone: "primary", value: n },
+            {
+              key: "pending",
+              label: trc("insights", "Pending"),
+              tone: "primary",
+              value: n,
+            },
           ],
         })),
     });
@@ -553,8 +690,28 @@ export function computeInsights(input: {
     topic: input.topic,
     scope,
     headline: rows.length
-      ? `${plural(assignees, "person", "people")} ${assignees === 1 ? "holds" : "hold"} assigned work${busiest ? `; ${busiest.label} has the most (${busiest.note})` : ""}.`
-      : "Nobody has open work in this scope.",
+      ? sentence(
+          assignees === 1
+            ? tr("1 person holds assigned work")
+            : tr("{count} people hold assigned work", { count: assignees }),
+          busiest ? busiestText(busiest) : null,
+        )
+      : tr("Nobody has open work in this scope."),
     cards,
   };
+}
+
+function busiestText(row: { label: string; total: number; points: number }) {
+  const { label: name, total: count, points } = row;
+  if (points)
+    return count === 1
+      ? tr("{name} has the most (1 item · {points} pts)", { name, points })
+      : tr("{name} has the most ({count} items · {points} pts)", {
+          name,
+          count,
+          points,
+        });
+  return count === 1
+    ? tr("{name} has the most (1 item)", { name })
+    : tr("{name} has the most ({count} items)", { name, count });
 }

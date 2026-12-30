@@ -14,6 +14,7 @@ import {
   type Tx,
 } from "@lictory/core/domain/service";
 import { tokenCount, type SessionUsage } from "@lictory/core/factory/protocol";
+import { tr } from "@lictory/core/i18n/text";
 
 // What agents used. Every record is added to the day's sums in the same
 // transaction, so budgets and reports never disagree with the records.
@@ -312,7 +313,7 @@ export async function getSpend(
   if (from > to || Date.parse(to) - Date.parse(from) > 366 * DAY)
     throw new DomainError(
       "validation",
-      "Choose a range of at most a year that ends after it starts.",
+      tr("Choose a range of at most a year that ends after it starts."),
     );
   // Only the records know the session; the sums are enough for the rest.
   const bySession =

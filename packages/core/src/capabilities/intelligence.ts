@@ -22,6 +22,7 @@ import {
   type AnyCapability,
   type CapabilityContext,
 } from "@lictory/core/capabilities/core";
+import { tr } from "@lictory/core/i18n/text";
 
 // Lictory Intelligence Context: organization knowledge that steers Lictory
 // Intelligence. Every member can read it; administrators change it.
@@ -61,7 +62,7 @@ async function contextInput(
     ))
   )
     throw new ContextError(
-      "Only administrators can change Lictory Intelligence Context.",
+      tr("Only administrators can change Lictory Intelligence Context."),
       403,
     );
   if (!input.file) return { title: input.title, content: input.content };

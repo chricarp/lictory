@@ -40,16 +40,17 @@ import type {
   MessageRow,
 } from "@lictory/platform/components/channels/data";
 import type { PromotionChoice } from "@lictory/platform/components/channels/message";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Promotion: a message (or its thread) becomes a proposal, a decision or a
 // discussion on a specification. The server runs the work item command with
 // its own permissions, quotes the message with a link back, and leaves a
 // card in the thread; nothing is predicted (decisions are people's acts).
 
-const titles: Record<PromotionChoice, string> = {
-  proposal: "Promote to proposal",
-  decision: "Record a decision",
-  discussion: "Discuss on a specification",
+const titles: Record<PromotionChoice, Message> = {
+  proposal: msg("Promote to proposal"),
+  decision: msg("Record a decision"),
+  discussion: msg("Discuss on a specification"),
 };
 
 // Results the specification search shows at once; typing narrows them.
@@ -171,15 +172,15 @@ export function PromoteDialog({
       toast({
         title:
           kind === "proposal"
-            ? "Proposal created"
+            ? tr("Proposal created")
             : kind === "decision"
-              ? "Decision recorded"
-              : "Discussion opened",
+              ? tr("Decision recorded")
+              : tr("Discussion opened"),
         type: "success",
         ...(key
           ? {
               action: {
-                label: "Open",
+                label: tr("Open"),
                 onAction: () =>
                   router.push(paths.itemByKey(organization.slug, key)),
               },
@@ -189,7 +190,7 @@ export function PromoteDialog({
       onClose();
     } catch (e) {
       setSending(false);
-      setError(e instanceof Error ? e.message : "Promotion failed.");
+      setError(e instanceof Error ? e.message : tr("Promotion failed."));
     }
   };
   const ready =
@@ -200,10 +201,10 @@ export function PromoteDialog({
         : Boolean(workItemId);
   return (
     <Dialog
-      title={titles[kind]}
+      title={tr(titles[kind])}
       description={
         kind === "decision"
-          ? "Recorded on the specification's current revision."
+          ? tr("Recorded on the specification's current revision.")
           : undefined
       }
       onClose={onClose}
@@ -213,14 +214,14 @@ export function PromoteDialog({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            Cancel
+            {tr("Cancel")}
           </Button>
           <Button type="submit" disabled={!ready || sending}>
             {kind === "proposal"
-              ? "Create proposal"
+              ? tr("Create proposal")
               : kind === "decision"
-                ? "Record decision"
-                : "Open discussion"}
+                ? tr("Record decision")
+                : tr("Open discussion")}
           </Button>
         </>
       }
@@ -230,11 +231,11 @@ export function PromoteDialog({
           {plainExcerpt(message.body, 600)}
         </blockquote>
         {kind === "proposal" ? (
-          <Field label="Project">
+          <Field label={tr("Project")}>
             {editable.length ? (
               <Select value={projectId} onValueChange={setProjectId}>
-                <SelectTrigger aria-label="Project" className="w-full">
-                  <SelectValue placeholder="Choose a project" />
+                <SelectTrigger aria-label={tr("Project")} className="w-full">
+                  <SelectValue placeholder={tr("Choose a project")} />
                 </SelectTrigger>
                 <SelectContent>
                   {editable.map((p) => (
@@ -246,14 +247,15 @@ export function PromoteDialog({
               </Select>
             ) : (
               <p className="text-[13px] text-muted-foreground">
-                No project lets you create proposals. Ask a project
-                administrator for a discipline that edits specifications.
+                {tr(
+                  "No project lets you create proposals. Ask a project administrator for a discipline that edits specifications.",
+                )}
               </p>
             )}
           </Field>
         ) : (
           <>
-            <Field label="Specification" htmlFor={ids.specification}>
+            <Field label={tr("Specification")} htmlFor={ids.specification}>
               <SpecificationPicker
                 id={ids.specification}
                 items={specItems}
@@ -278,7 +280,7 @@ export function PromoteDialog({
         )}
         {kind !== "discussion" && (
           <Field
-            label={kind === "decision" ? "Decision" : "Title"}
+            label={kind === "decision" ? tr("Decision") : tr("Title")}
             htmlFor={ids.title}
           >
             <Input
@@ -292,7 +294,7 @@ export function PromoteDialog({
         )}
         {kind !== "proposal" && (
           <Field
-            label={kind === "decision" ? "Why" : "Your note"}
+            label={kind === "decision" ? tr("Why") : tr("Your note")}
             htmlFor={ids.body}
             optional
           >
@@ -314,7 +316,7 @@ export function PromoteDialog({
                   setIncludeThread(checked === true)
                 }
               />
-              Quote the whole thread
+              {tr("Quote the whole thread")}
             </label>
           )}
           {kind === "discussion" && (
@@ -323,7 +325,7 @@ export function PromoteDialog({
                 checked={blocking}
                 onCheckedChange={(checked) => setBlocking(checked === true)}
               />
-              Blocks readiness until resolved
+              {tr("Blocks readiness until resolved")}
             </label>
           )}
         </div>
@@ -390,7 +392,7 @@ function SpecificationPicker({
       <div ref={setField}>
         <ComboboxInput
           id={id}
-          placeholder="Search by key or title…"
+          placeholder={tr("Search by key or title…")}
           autoComplete="off"
           spellCheck={false}
           className={inputClass}
@@ -418,7 +420,7 @@ function SpecificationPicker({
         className={cn(dropdownContentClass, "flex min-w-0 flex-col")}
       >
         <ComboboxEmpty className="text-center text-xs text-muted-foreground data-empty:px-2 data-empty:py-3">
-          No specifications match.
+          {tr("No specifications match.")}
         </ComboboxEmpty>
         <ComboboxList className="max-h-64 min-h-0 flex-1 overflow-y-auto p-1 outline-none">
           {matches.map((item) => (
@@ -478,7 +480,7 @@ function SectionField({
   }, [stale, onChange]);
   if (!headings.length) return null;
   return (
-    <Field label="Section" htmlFor={id} optional>
+    <Field label={tr("Section")} htmlFor={id} optional>
       <Select
         value={value || WHOLE_TEXT}
         onValueChange={(next) => onChange(next === WHOLE_TEXT ? "" : next)}
@@ -487,7 +489,9 @@ function SectionField({
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={WHOLE_TEXT}>Whole specification</SelectItem>
+          <SelectItem value={WHOLE_TEXT}>
+            {tr("Whole specification")}
+          </SelectItem>
           {headings.map((heading) => (
             <SelectItem key={heading} value={heading}>
               {heading}

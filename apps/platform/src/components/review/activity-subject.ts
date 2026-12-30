@@ -1,6 +1,7 @@
 // Who an item history entry says acted (docs/internals/software-factory.md:
 // "Forge via Ada", attribution to policies and automation).
 
+import { tr } from "@lictory/core/i18n/text";
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 // Factory-loop entries (claims/activity.tsx): their subject is the agent
@@ -52,24 +53,28 @@ export function activitySubject(
   )
     return system("Lictory");
   if (action === "refinement_changed" && automatic)
-    return system("Lictory", `after a change by ${person}`);
+    return system("Lictory", tr("after a change by {person}", { person }));
   if (claimSentences.has(action)) {
-    const name = str(d.agentName) ?? "An agent";
+    const name = str(d.agentName) ?? tr("An agent");
     if (action.startsWith("autopilot_"))
-      return system("Autopilot", `policy set by ${person}`);
+      return system("Autopilot", tr("policy set by {person}", { person }));
     if (action === "claim_completed")
       return d.reason === "definition_of_done"
-        ? system("Definition of Done", `for ${person}`)
-        : system("Lictory", `for ${person}`);
+        ? system("Definition of Done", tr("for {person}", { person }))
+        : system("Lictory", tr("for {person}", { person }));
     // A person released the agent's claim: their act.
     if (action === "claim_released" && d.reason === "person")
       return { kind: "person", name: person, agent: "" };
-    return { kind: "agent", name: `${name} via ${person}`, agent: name };
+    return {
+      kind: "agent",
+      name: tr("{agent} via {person}", { agent: name, person }),
+      agent: name,
+    };
   }
   if (d.automation === "definition_of_done")
-    return system("Definition of Done", `for ${person}`);
+    return system("Definition of Done", tr("for {person}", { person }));
   if (d.automation === "autopilot")
-    return system("Autopilot", `policy set by ${person}`);
+    return system("Autopilot", tr("policy set by {person}", { person }));
   if (d.automation === "lease_expired") return system("Lictory");
   const surfaces = new Set(["agent", "mcp", "runner"]);
   const agent =
@@ -78,7 +83,12 @@ export function activitySubject(
       : typeof d.performedVia === "string" && !surfaces.has(d.performedVia)
         ? d.performedVia
         : undefined;
-  if (agent) return { kind: "agent", name: `${agent} via ${person}`, agent };
+  if (agent)
+    return {
+      kind: "agent",
+      name: tr("{agent} via {person}", { agent, person }),
+      agent,
+    };
   return { kind: "person", name: person, agent: "" };
 }
 

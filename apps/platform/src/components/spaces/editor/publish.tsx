@@ -15,6 +15,8 @@ import {
   DropdownSelect,
   DropdownSelectOption,
 } from "@lictory/ui/dropdown-select";
+import { errorText, tr, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // Publish (main in a Direct space) or Commit (a branch): seals the cut of
 // the draft the service has stored. The browser never sends content: it
@@ -57,7 +59,6 @@ export function PublishButton({
     outcome: PublishOutcome | { kind: "error"; message: string },
   ) => void;
 }) {
-  const verb = target.isMain ? "Publish" : "Commit";
   return (
     <Popover
       width={340}
@@ -70,7 +71,7 @@ export function PublishButton({
           ) : (
             <GitCommitHorizontal className="size-3.5" aria-hidden />
           )}
-          {verb}
+          {target.isMain ? tr("Publish") : tr("Commit")}
         </Button>
       )}
     >
@@ -79,7 +80,6 @@ export function PublishButton({
           session={session}
           target={target}
           title={title}
-          verb={verb}
           onDone={(outcome) => {
             close();
             onOutcome(outcome);
@@ -94,13 +94,11 @@ function PublishForm({
   session,
   target,
   title,
-  verb,
   onDone,
 }: {
   session: DraftSession;
   target: PublishTarget;
   title: string;
-  verb: "Publish" | "Commit";
   onDone: (
     outcome: PublishOutcome | { kind: "error"; message: string },
   ) => void;
@@ -184,7 +182,7 @@ function PublishForm({
         watch.current = null;
         if (
           e instanceof MutationRejected &&
-          /nothing to commit/i.test(e.message)
+          /nothing to commit/i.test(e.details.message)
         )
           return onDone({ kind: "nothing" });
         throw e;
@@ -218,7 +216,14 @@ function PublishForm({
           // The version is committed; only the review is missing. Sending
           // again commits nothing and opens it.
           setError(
-            `Committed, but the pull request was not opened${e instanceof Error ? `: ${e.message}` : "."} Send for review again.`,
+            e instanceof Error
+              ? tr(
+                  "Committed, but the pull request was not opened: {problem} Send for review again.",
+                  { problem: trServer(e.message) },
+                )
+              : tr(
+                  "Committed, but the pull request was not opened. Send for review again.",
+                ),
           );
           return;
         }
@@ -226,9 +231,12 @@ function PublishForm({
       onDone(sealed);
     } catch (e) {
       setError(
-        e instanceof Error
-          ? e.message
-          : `This page could not be ${verb === "Publish" ? "published" : "committed"}. Try again.`,
+        errorText(
+          e,
+          target.isMain
+            ? tr("This page could not be published. Try again.")
+            : tr("This page could not be committed. Try again."),
+        ),
       );
     } finally {
       setPhase("idle");
@@ -244,17 +252,19 @@ function PublishForm({
       }}
     >
       <h2 id={labelId} className="text-sm font-semibold">
-        {verb === "Publish" ? "Publish this page" : "Commit to this branch"}
+        {target.isMain ? tr("Publish this page") : tr("Commit to this branch")}
       </h2>
-      {(verb === "Publish" || offerReview) && (
+      {(target.isMain || offerReview) && (
         <p className="text-xs text-muted-foreground">
-          {verb === "Publish"
-            ? "Readers see what is saved now."
-            : "Readers see it once approved and merged."}
+          {target.isMain
+            ? tr("Readers see what is saved now.")
+            : tr("Readers see it once approved and merged.")}
         </p>
       )}
       <label htmlFor={messageId} className="text-xs font-medium">
-        Message <span className="text-muted-foreground">(optional)</span>
+        {rich("Message <span>(optional)</span>", {
+          span: (text) => <span className="text-muted-foreground">{text}</span>,
+        })}
       </label>
       <TextareaPrimitive
         id={messageId}
@@ -264,13 +274,13 @@ function PublishForm({
         maxLength={500}
         onChange={(e) => setMessage(e.target.value)}
         submitShortcut="mod+enter"
-        placeholder="What changed?"
+        placeholder={tr("What changed?")}
         className="w-full resize-none rounded-md border bg-background px-2 py-1.5 text-[13px] focus-ring outline-none"
       />
       {offerReview && (
         <>
           <label htmlFor={reviewerId} className="text-xs font-medium">
-            Reviewer
+            {tr("Reviewer")}
           </label>
           <DropdownSelect
             id={reviewerId}
@@ -278,7 +288,9 @@ function PublishForm({
             value={chosenReviewer}
             onValueChange={(value) => setReviewer(value)}
           >
-            <DropdownSelectOption value="">Ask nobody yet</DropdownSelectOption>
+            <DropdownSelectOption value="">
+              {tr("Ask nobody yet")}
+            </DropdownSelectOption>
             {people
               .filter((m) => m.id !== userId)
               .map((m) => (
@@ -300,11 +312,13 @@ function PublishForm({
           className="mr-auto text-xs text-muted-foreground"
         >
           {phase === "saving"
-            ? "Waiting for your edits to save…"
+            ? tr("Waiting for your edits to save…")
             : phase === "sealing"
-              ? `${verb === "Publish" ? "Publishing" : "Committing"}…`
+              ? target.isMain
+                ? tr("Publishing…")
+                : tr("Committing…")
               : phase === "proposing"
-                ? "Opening the pull request…"
+                ? tr("Opening the pull request…")
                 : ""}
         </span>
         {offerReview && (
@@ -315,15 +329,15 @@ function PublishForm({
             disabled={phase !== "idle"}
             onClick={() => void submit(false)}
           >
-            Commit only
+            {tr("Commit only")}
           </Button>
         )}
         <Button type="submit" size="sm" disabled={phase !== "idle"}>
-          {verb === "Publish"
-            ? "Publish now"
+          {target.isMain
+            ? tr("Publish now")
             : offerReview
-              ? "Commit and send for review"
-              : "Commit now"}
+              ? tr("Commit and send for review")
+              : tr("Commit now")}
         </Button>
       </div>
     </form>

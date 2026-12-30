@@ -18,6 +18,7 @@ import {
   unreadMessages,
   type ChannelKind,
 } from "@lictory/core/channels/shared";
+import { tr } from "@lictory/core/i18n/text";
 
 // Capability reads of Lictory Channels for agents and the API (the browser
 // reads the same rows through Zero). Every read is one repeatable-read
@@ -427,7 +428,7 @@ export async function readThread(
         ),
       );
     if (!root)
-      throw new DomainError("not_found", "This thread is unavailable.");
+      throw new DomainError("not_found", tr("This thread is unavailable."));
     const limit = Math.min(Math.max(input.limit ?? 100, 1), 200);
     const replies = await tx
       .select()

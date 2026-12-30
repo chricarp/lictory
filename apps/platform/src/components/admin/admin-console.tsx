@@ -55,6 +55,8 @@ import {
   type Overview,
   type UserPage,
 } from "@lictory/platform/components/admin/admin-api";
+import { msg, tr, trc, trServer } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The admin console: one installation's accounts, instance administrators,
 // organizations and access policy, for instance administrators. Instance
@@ -62,24 +64,33 @@ import {
 // unless they are a member of it. See docs/internals/instance-administration.md.
 
 const sections = [
-  { id: "overview", label: "Overview" },
-  { id: "people", label: "People" },
-  { id: "organizations", label: "Organizations" },
-  { id: "ai", label: "AI providers" },
-  { id: "activity", label: "Activity" },
+  { id: "overview", label: msg("Overview") },
+  { id: "people", label: msg("People") },
+  { id: "organizations", label: msg("Organizations") },
+  { id: "ai", label: msg("AI providers") },
+  { id: "activity", label: msg("Activity") },
 ] as const;
 type Section = (typeof sections)[number]["id"];
 
 const fieldClass = "mt-1.5 h-9 rounded-lg text-sm";
 const roles = [
-  { value: "member", label: "Member" },
-  { value: "admin", label: "Administrator" },
-  { value: "owner", label: "Owner" },
+  { value: "member", label: msg("Member") },
+  { value: "admin", label: msg("Administrator") },
+  { value: "owner", label: msg("Owner") },
 ] as const;
 type Role = (typeof roles)[number]["value"];
+// A role after the organization's name: "Acme (owner)".
+const roleWord = (role: string) =>
+  role === "owner"
+    ? tr("owner")
+    : role === "admin"
+      ? tr("admin")
+      : role === "member"
+        ? tr("member")
+        : role;
 
 const message = (e: unknown) =>
-  e instanceof Error ? e.message : "Something went wrong. Try again.";
+  e instanceof Error ? e.message : tr("Something went wrong. Try again.");
 
 export function AdminConsoleLayout({ children }: { children: ReactNode }) {
   const user = useSessionUser();
@@ -88,22 +99,25 @@ export function AdminConsoleLayout({ children }: { children: ReactNode }) {
       <MissingState
         illustration="recovery"
         icon={ShieldUser}
-        title="The admin console is for instance administrators"
-        action={<Button render={<Link href="/" />}>Back to Lictory</Button>}
+        title={tr("The admin console is for instance administrators")}
+        action={
+          <Button render={<Link href="/" />}>{tr("Back to Lictory")}</Button>
+        }
       >
-        Ask an instance administrator for access.
+        {tr("Ask an instance administrator for access.")}
       </MissingState>
     );
   const nav: SettingsNavItem[] = sections.map((s) => ({
     ...s,
-    group: "Installation",
+    label: tr(s.label),
+    group: tr("Installation"),
     href: paths.admin(s.id === "overview" ? undefined : s.id),
   }));
   // Outside the workspace shell, so the console is its own main landmark.
   return (
     <main className="h-dvh">
       <SettingsLayout
-        title="Admin console"
+        title={tr("Admin console")}
         subtitle={window.location.host}
         nav={nav}
       >
@@ -112,7 +126,7 @@ export function AdminConsoleLayout({ children }: { children: ReactNode }) {
           className="-mt-2 -ml-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <ArrowLeft aria-hidden className="size-4" strokeWidth={1.75} />
-          Back to Lictory
+          {tr("Back to Lictory")}
         </Link>
         {children}
       </SettingsLayout>
@@ -140,8 +154,8 @@ function LoadFailure({ error, retry }: { error: string; retry: () => void }) {
       illustration="recovery"
       icon={CircleAlert}
       tone="danger"
-      title="This page could not be loaded"
-      action={<Button onClick={retry}>Try again</Button>}
+      title={tr("This page could not be loaded")}
+      action={<Button onClick={retry}>{tr("Try again")}</Button>}
     >
       {error}
     </MissingState>
@@ -200,35 +214,42 @@ function AdminOverview() {
   const notices: ReactNode[] = [];
   if (data.policy.signUpMode === "open")
     notices.push(
-      "Anyone who can reach this server can create an account. Unless it is private, switch to invitations: sudo lictory install --signup-mode invite",
+      tr(
+        "Anyone who can reach this server can create an account. Unless it is private, switch to invitations: sudo lictory install --signup-mode invite",
+      ),
     );
   if (!data.email)
     notices.push(
-      "No outbound email: invitations, verification and password reset links are not delivered. Create accounts with a password here, or configure email: sudo lictory install --email smtp",
+      tr(
+        "No outbound email: invitations, verification and password reset links are not delivered. Create accounts with a password here, or configure email: sudo lictory install --email smtp",
+      ),
     );
   if (data.counts.administrators < 2)
     notices.push(
-      "Only one instance administrator. Make a second one as a fallback.",
+      tr("Only one instance administrator. Make a second one as a fallback."),
     );
   return (
     <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat
-          label="Accounts"
+          label={tr("Accounts")}
           value={data.counts.users - data.counts.deactivated}
           hint={
             data.counts.deactivated
-              ? `${data.counts.deactivated} deactivated`
+              ? tr(
+                  { one: "{count} deactivated", other: "{count} deactivated" },
+                  { count: data.counts.deactivated },
+                )
               : undefined
           }
         />
         <Stat
-          label="Instance administrators"
+          label={tr("Instance administrators")}
           value={data.counts.administrators}
         />
-        <Stat label="Organizations" value={data.counts.organizations} />
+        <Stat label={tr("Organizations")} value={data.counts.organizations} />
         <Stat
-          label="Pending invitations"
+          label={tr("Pending invitations")}
           value={data.counts.pendingInvitations}
         />
       </div>
@@ -251,69 +272,87 @@ function AdminOverview() {
       <SettingsSection
         id="policy"
         icon={<KeyRound />}
-        title="Access policy"
+        title={tr("Access policy")}
         footer={
           <>
-            Set by the server operator (LICTORY_SIGNUP_MODE,
-            LICTORY_ALLOWED_EMAIL_DOMAINS, LICTORY_ORGANIZATION_CREATION).
-            Change it with{" "}
-            <code className="font-mono">sudo lictory install</code>.
+            {rich(
+              "Set by the server operator (LICTORY_SIGNUP_MODE, LICTORY_ALLOWED_EMAIL_DOMAINS, LICTORY_ORGANIZATION_CREATION). Change it with {command}.",
+              {
+                command: (
+                  <code className="font-mono">sudo lictory install</code>
+                ),
+              },
+            )}
           </>
         }
       >
         <div className="divide-y divide-border">
           <PolicyRow
-            label="New accounts"
-            value={mode.title}
-            detail={mode.detail}
+            label={tr("New accounts")}
+            value={tr(mode.title)}
+            detail={tr(mode.detail)}
           />
           <PolicyRow
-            label="Email domains"
+            label={tr("Email domains")}
             value={
               data.policy.allowedEmailDomains.length
                 ? data.policy.allowedEmailDomains.join(", ")
-                : "Any domain"
+                : tr("Any domain")
             }
             detail={
               data.policy.allowedEmailDomains.length
-                ? "Required for self-service and single sign-on accounts."
+                ? tr("Required for self-service and single sign-on accounts.")
                 : undefined
             }
           />
           <PolicyRow
-            label="New organizations"
+            label={tr("New organizations")}
             value={
               data.policy.organizationCreation === "administrators"
-                ? "Instance administrators create them"
-                : "Anyone with an account"
+                ? tr("Instance administrators create them")
+                : tr("Anyone with an account")
             }
           />
           <PolicyRow
-            label="Organization deletion"
-            value={`${data.policy.organizationDeletionGraceDays} days after an owner schedules it`}
-            detail="Locked meanwhile; owners can cancel."
+            label={tr("Organization deletion")}
+            value={tr(
+              {
+                one: "{count} day after an owner schedules it",
+                other: "{count} days after an owner schedules it",
+              },
+              { count: data.policy.organizationDeletionGraceDays },
+            )}
+            detail={tr("Locked meanwhile; owners can cancel.")}
           />
           <PolicyRow
-            label="Sign-in"
+            label={tr("Sign-in")}
             value={[
-              data.signIn.password ? "Email and password" : null,
-              data.signIn.sso ? `Single sign-on (${data.signIn.sso})` : null,
+              data.signIn.password ? tr("Email and password") : null,
+              data.signIn.sso
+                ? tr("Single sign-on ({provider})", {
+                    provider: data.signIn.sso,
+                  })
+                : null,
             ]
               .filter(Boolean)
               .join(" · ")}
             detail={
               data.signIn.sso
-                ? "Accounts are created on first sign-in when OIDC_AUTO_CREATE_USERS allows it."
+                ? tr(
+                    "Accounts are created on first sign-in when OIDC_AUTO_CREATE_USERS allows it.",
+                  )
                 : undefined
             }
           />
           <PolicyRow
-            label="Outbound email"
-            value={data.email ? "Configured" : "Not configured"}
+            label={tr("Outbound email")}
+            value={data.email ? tr("Configured") : tr("Not configured")}
             detail={
               data.email
                 ? undefined
-                : "New people cannot finish a password sign-up. Create their accounts with a password here, or configure SMTP or Resend."
+                : tr(
+                    "New people cannot finish a password sign-up. Create their accounts with a password here, or configure SMTP or Resend.",
+                  )
             }
           />
         </div>
@@ -327,33 +366,37 @@ function AdminOverview() {
 function AiProviderSection({ ai }: { ai: Overview["ai"] }) {
   const line = (d: Overview["ai"]["text"], none: string) =>
     d.state === "configured"
-      ? `${d.label}${d.hosting === "self-hosted" ? " (your own server)" : ""} · ${d.model || "default model"}`
+      ? `${
+          d.hosting === "self-hosted"
+            ? tr("{name} (your own server)", { name: trServer(d.label) })
+            : trServer(d.label)
+        } · ${d.model || tr("default model")}`
       : d.state === "invalid"
-        ? "Misconfigured"
+        ? tr("Misconfigured")
         : none;
   return (
     <SettingsSection
       id="ai-provider"
       icon={<Sparkles />}
-      title="AI providers"
+      title={tr("AI providers")}
       action={
         <Button
           variant="outline"
           size="sm"
           render={<Link href={paths.admin("ai")} />}
         >
-          {ai.source === "environment" ? "View" : "Configure"}
+          {ai.source === "environment" ? tr("View") : tr("Configure")}
         </Button>
       }
     >
       <div className="divide-y divide-border">
         <PolicyRow
-          label="Language model"
-          value={line(ai.text, "Not connected")}
+          label={tr("Language model")}
+          value={line(ai.text, tr("Not connected"))}
         />
         <PolicyRow
-          label="Dictation"
-          value={line(ai.dictation, "No dictation")}
+          label={tr("Dictation")}
+          value={line(ai.dictation, tr("No dictation"))}
         />
       </div>
     </SettingsSection>
@@ -363,10 +406,10 @@ function AiProviderSection({ ai }: { ai: Overview["ai"] }) {
 // -------------------------------------------------------------------- people
 
 const statuses = [
-  { value: "all", label: "Everyone" },
-  { value: "active", label: "Active" },
-  { value: "administrators", label: "Administrators" },
-  { value: "deactivated", label: "Deactivated" },
+  { value: "all", label: msg("Everyone") },
+  { value: "active", label: msg("Active", "plural") },
+  { value: "administrators", label: msg("Administrators") },
+  { value: "deactivated", label: msg("Deactivated", "plural") },
 ] as const;
 
 function useDebounced(value: string, ms = 250) {
@@ -426,11 +469,13 @@ function People() {
     <SettingsSection
       id="people"
       icon={<Users />}
-      title="People"
-      description="Deactivating signs a person out and keeps their history."
+      title={tr("People")}
+      description={tr(
+        "Deactivating signs a person out and keeps their history.",
+      )}
       action={
         <Button size="sm" onClick={() => setCreating((c) => !c)}>
-          <UserPlus className="size-3.5" /> New account
+          <UserPlus className="size-3.5" /> {tr("New account")}
         </Button>
       }
     >
@@ -455,17 +500,19 @@ function People() {
       )}
       <SettingsBody className="flex flex-wrap items-end gap-3 border-t border-border py-3">
         <label className="block min-w-56 flex-1 text-[13px] font-medium">
-          Search
+          {tr("Search")}
           <Input
             type="search"
-            placeholder="Name, email or handle"
+            placeholder={tr("Name, email or handle")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className={fieldClass}
           />
         </label>
         <div className="text-[13px] font-medium">
-          <span id="people-status-label">Show</span>
+          <span id="people-status-label" className="block">
+            {tr("Show")}
+          </span>
           <DropdownSelect
             aria-labelledby="people-status-label"
             className="mt-1.5 w-40"
@@ -474,7 +521,7 @@ function People() {
           >
             {statuses.map((s) => (
               <DropdownSelectOption key={s.value} value={s.value}>
-                {s.label}
+                {trc("plural", s.label)}
               </DropdownSelectOption>
             ))}
           </DropdownSelect>
@@ -487,12 +534,12 @@ function People() {
           </SettingsBody>
         ) : !data ? (
           <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">
-            Loading…
+            {tr("Loading…")}
           </p>
         ) : (
           <SettingsList
             isEmpty={users.length === 0}
-            empty={search ? "No matches" : "No accounts"}
+            empty={search ? tr("No matches") : tr("No accounts")}
           >
             {users.map((user) => (
               <PersonRow
@@ -512,7 +559,10 @@ function People() {
       {data && (
         <div className="flex items-center justify-between border-t border-border px-5 py-3 text-xs text-muted-foreground">
           <span>
-            {data.total} {data.total === 1 ? "account" : "accounts"}
+            {tr(
+              { one: "{count} account", other: "{count} accounts" },
+              { count: data.total },
+            )}
           </span>
           {nextOffset !== null && (
             <Button
@@ -521,7 +571,7 @@ function People() {
               disabled={loadingMore}
               onClick={() => void loadMore()}
             >
-              {loadingMore ? "Loading…" : "Show more"}
+              {loadingMore ? tr("Loading…") : tr("Show more")}
             </Button>
           )}
         </div>
@@ -548,7 +598,7 @@ function OrganizationRolePicker({
   return (
     <>
       <div className="text-[13px] font-medium">
-        <span id={`${idPrefix}-organization-label`}>Organization</span>
+        <span id={`${idPrefix}-organization-label`}>{tr("Organization")}</span>
         <DropdownSelect
           aria-labelledby={`${idPrefix}-organization-label`}
           className="mt-1.5 w-56"
@@ -557,7 +607,7 @@ function OrganizationRolePicker({
         >
           {allowNone && (
             <DropdownSelectOption value="none">
-              No organization yet
+              {tr("No organization yet")}
             </DropdownSelectOption>
           )}
           {organizations.map((o) => (
@@ -569,7 +619,7 @@ function OrganizationRolePicker({
       </div>
       {organizationId !== "none" && (
         <div className="text-[13px] font-medium">
-          <span id={`${idPrefix}-role-label`}>Role</span>
+          <span id={`${idPrefix}-role-label`}>{tr("Role")}</span>
           <DropdownSelect
             aria-labelledby={`${idPrefix}-role-label`}
             className="mt-1.5 w-40"
@@ -580,7 +630,7 @@ function OrganizationRolePicker({
           >
             {roles.map((r) => (
               <DropdownSelectOption key={r.value} value={r.value}>
-                {r.label}
+                {tr(r.label)}
               </DropdownSelectOption>
             ))}
           </DropdownSelect>
@@ -632,10 +682,17 @@ function CreateAccount({
         },
       });
       onCreated(
-        `Created ${result.user.email}${result.organization ? ` in ${result.organization.name}` : ""}. ${
+        `${
+          result.organization
+            ? tr("Created {email} in {organization}.", {
+                email: result.user.email,
+                organization: result.organization.name,
+              })
+            : tr("Created {email}.", { email: result.user.email })
+        } ${
           password
-            ? "Share the password privately."
-            : "They sign in with single sign-on or “Forgot password”."
+            ? tr("Share the password privately.")
+            : tr("They sign in with single sign-on or “Forgot password”.")
         }`,
       );
     } catch (e) {
@@ -647,12 +704,12 @@ function CreateAccount({
   return (
     <form
       onSubmit={(e) => void submit(e)}
-      aria-label="New account"
+      aria-label={tr("New account")}
       className="space-y-4 border-t border-border bg-muted/30 px-5 py-4"
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-[13px] font-medium">
-          Full name
+          {tr("Full name")}
           <Input
             name="name"
             required
@@ -661,7 +718,7 @@ function CreateAccount({
           />
         </label>
         <label className="block text-[13px] font-medium">
-          Work email
+          {tr("Work email")}
           <Input
             name="email"
             type="email"
@@ -671,8 +728,11 @@ function CreateAccount({
           />
         </label>
         <label className="block text-[13px] font-medium sm:col-span-2">
-          Initial password{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
+          {rich("Initial password <note>(optional)</note>", {
+            note: (text) => (
+              <span className="font-normal text-muted-foreground">{text}</span>
+            ),
+          })}
           <Input
             name="password"
             type="password"
@@ -681,8 +741,9 @@ function CreateAccount({
             className={fieldClass}
           />
           <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            At least 10 characters, no spaces. Leave empty for single sign-on or
-            “Forgot password”.
+            {tr(
+              "At least 10 characters, no spaces. Leave empty for single sign-on or “Forgot password”.",
+            )}
           </span>
         </label>
       </div>
@@ -702,19 +763,21 @@ function CreateAccount({
           className="mt-0.5"
         />
         <span>
-          <span className="font-medium">Instance administrator</span>
+          <span className="font-medium">{tr("Instance administrator")}</span>
           <span className="block text-xs text-muted-foreground">
-            Can open this console and manage every account and organization.
+            {tr(
+              "Can open this console and manage every account and organization.",
+            )}
           </span>
         </span>
       </label>
       <InlineError>{error}</InlineError>
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create account"}
+          {pending ? tr("Creating…") : tr("Create account")}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </form>
@@ -744,22 +807,28 @@ function PersonRow({
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-1.5 font-medium">
             <span className="truncate">{user.name || user.email}</span>
-            {self && <Badge>You</Badge>}
-            {user.instanceAdmin && <Badge tone="info">Administrator</Badge>}
+            {self && <Badge>{tr("You")}</Badge>}
+            {user.instanceAdmin && (
+              <Badge tone="info">{tr("Administrator")}</Badge>
+            )}
             {user.deletedAt ? (
-              <Badge tone="danger">Deleted</Badge>
+              <Badge tone="danger">{tr("Deleted")}</Badge>
             ) : (
               <>
-                {user.deactivatedAt && <Badge tone="danger">Deactivated</Badge>}
+                {user.deactivatedAt && (
+                  <Badge tone="danger">{tr("Deactivated")}</Badge>
+                )}
                 {!user.emailVerified && (
-                  <Badge tone="warning">Unverified</Badge>
+                  <Badge tone="warning">{tr("Unverified")}</Badge>
                 )}
               </>
             )}
           </p>
           {user.deletedAt ? (
             <p className="truncate text-xs text-muted-foreground">
-              Deleted by its owner {date(user.deletedAt)}.
+              {tr("Deleted by its owner {date}.", {
+                date: date(user.deletedAt),
+              })}
             </p>
           ) : (
             <p className="truncate text-xs text-muted-foreground">
@@ -768,16 +837,16 @@ function PersonRow({
               {" · "}
               {user.organizations.length
                 ? user.organizations
-                    .map((o) => `${o.name} (${o.role})`)
+                    .map((o) => `${o.name} (${roleWord(o.role)})`)
                     .join(", ")
-                : "no organization"}
+                : tr("no organization")}
             </p>
           )}
         </div>
         <p className="hidden text-xs text-muted-foreground sm:block">
           {user.lastActiveAt
-            ? `Active ${date(user.lastActiveAt)}`
-            : `Created ${date(user.createdAt)}`}
+            ? tr("Active {time}", { time: date(user.lastActiveAt) })
+            : tr("Created {date}", { date: date(user.createdAt) })}
         </p>
         {!user.deletedAt && (
           <CollapsibleTrigger
@@ -785,11 +854,13 @@ function PersonRow({
               <Button
                 size="sm"
                 variant="secondary"
-                aria-label={`Manage ${user.name || user.email}`}
+                aria-label={tr("Manage {name}", {
+                  name: user.name || user.email,
+                })}
               />
             }
           >
-            Manage
+            {tr("Manage")}
           </CollapsibleTrigger>
         )}
       </div>
@@ -865,13 +936,17 @@ function ManagePerson({
               "/administrator",
               { instanceAdmin: !user.instanceAdmin },
               user.instanceAdmin
-                ? `${label} is no longer an instance administrator.`
-                : `${label} is an instance administrator.`,
+                ? tr("{name} is no longer an instance administrator.", {
+                    name: label,
+                  })
+                : tr("{name} is an instance administrator.", { name: label }),
             )
           }
         >
           <ShieldUser className="size-3.5" />
-          {user.instanceAdmin ? "Remove administrator" : "Make administrator"}
+          {user.instanceAdmin
+            ? tr("Remove administrator")
+            : tr("Make administrator")}
         </Button>
         <Button
           size="sm"
@@ -882,11 +957,13 @@ function ManagePerson({
               "reset",
               "/password-reset",
               {},
-              `A password reset link was sent to ${user.email}.`,
+              tr("A password reset link was sent to {email}.", {
+                email: user.email,
+              }),
             )
           }
         >
-          <Mail className="size-3.5" /> Send password reset link
+          <Mail className="size-3.5" /> {tr("Send password reset link")}
         </Button>
         {user.deactivatedAt ? (
           <Button
@@ -897,11 +974,11 @@ function ManagePerson({
                 "reactivate",
                 "/deactivation",
                 { deactivated: false },
-                `${label} can sign in again.`,
+                tr("{name} can sign in again.", { name: label }),
               )
             }
           >
-            Reactivate
+            {tr("Reactivate")}
           </Button>
         ) : (
           !self &&
@@ -916,18 +993,20 @@ function ManagePerson({
                     "deactivate",
                     "/deactivation",
                     { deactivated: true },
-                    `${label} is deactivated and signed out everywhere.`,
+                    tr("{name} is deactivated and signed out everywhere.", {
+                      name: label,
+                    }),
                   ).then(() => setConfirmDeactivate(false))
                 }
               >
-                Confirm: deactivate {label}
+                {tr("Confirm: deactivate {name}", { name: label })}
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => setConfirmDeactivate(false)}
               >
-                Keep active
+                {tr("Keep active")}
               </Button>
             </>
           ) : (
@@ -937,7 +1016,7 @@ function ManagePerson({
               disabled={Boolean(busy)}
               onClick={() => setConfirmDeactivate(true)}
             >
-              Deactivate…
+              {tr("Deactivate…")}
             </Button>
           ))
         )}
@@ -950,12 +1029,14 @@ function ManagePerson({
             "password",
             "/password",
             { password },
-            `New password set for ${label}; their sessions were signed out.`,
+            tr("New password set for {name}; their sessions were signed out.", {
+              name: label,
+            }),
           ).then(() => setPassword(""));
         }}
       >
         <label className="block min-w-56 text-[13px] font-medium">
-          Set a new password
+          {tr("Set a new password")}
           <Input
             type="password"
             autoComplete="new-password"
@@ -971,7 +1052,7 @@ function ManagePerson({
           variant="secondary"
           disabled={Boolean(busy) || password.length < 10}
         >
-          Set password
+          {tr("Set password")}
         </Button>
       </form>
       {organizations.length > 0 && (
@@ -990,7 +1071,12 @@ function ManagePerson({
               },
             )
               .then((result) => {
-                setDone(`${label} joined ${result.organization.name}.`);
+                setDone(
+                  tr("{name} joined {organization}.", {
+                    name: label,
+                    organization: result.organization.name,
+                  }),
+                );
                 onChanged();
               })
               .catch((e: unknown) => setError(message(e)))
@@ -1010,7 +1096,7 @@ function ManagePerson({
             variant="secondary"
             disabled={Boolean(busy) || membership.organizationId === "none"}
           >
-            Add to organization
+            {tr("Add to organization")}
           </Button>
         </form>
       )}
@@ -1037,10 +1123,10 @@ function Organizations() {
     <SettingsSection
       id="organizations"
       icon={<Building2 />}
-      title="Organizations"
+      title={tr("Organizations")}
       action={
         <Button size="sm" onClick={() => setCreating((c) => !c)}>
-          <Building2 className="size-3.5" /> New organization
+          <Building2 className="size-3.5" /> {tr("New organization")}
         </Button>
       }
     >
@@ -1064,12 +1150,12 @@ function Organizations() {
       <div className="border-t border-border">
         {!data ? (
           <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">
-            Loading…
+            {tr("Loading…")}
           </p>
         ) : (
           <SettingsList
             isEmpty={data.organizations.length === 0}
-            empty="No organizations"
+            empty={tr("No organizations")}
           >
             {data.organizations.map((o) => (
               <OrganizationRow key={o.id} organization={o} onChanged={reload} />
@@ -1111,7 +1197,11 @@ function CreateOrganization({
         },
       });
       onCreated(
-        `Created ${result.organization.name} (/${result.organization.slug}) owned by ${owner}.`,
+        tr("Created {name} (/{handle}) owned by {owner}.", {
+          name: result.organization.name,
+          handle: result.organization.slug,
+          owner,
+        }),
       );
     } catch (e) {
       setError(message(e));
@@ -1122,12 +1212,12 @@ function CreateOrganization({
   return (
     <form
       onSubmit={(e) => void submit(e)}
-      aria-label="New organization"
+      aria-label={tr("New organization")}
       className="space-y-4 border-t border-border bg-muted/30 px-5 py-4"
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-[13px] font-medium">
-          Organization name
+          {tr("Organization name")}
           <Input
             required
             maxLength={80}
@@ -1137,7 +1227,7 @@ function CreateOrganization({
           />
         </label>
         <label className="block text-[13px] font-medium">
-          Handle
+          {tr("Handle")}
           <Input
             required
             value={handleValue}
@@ -1145,12 +1235,13 @@ function CreateOrganization({
             className={fieldClass}
           />
           <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Its address: {window.location.host}/
-            {normalizeOrganizationHandle(handleValue) || "…"}
+            {tr("Its address: {address}", {
+              address: `${window.location.host}/${normalizeOrganizationHandle(handleValue) || "…"}`,
+            })}
           </span>
         </label>
         <label className="block text-[13px] font-medium sm:col-span-2">
-          Owner’s email
+          {tr("Owner’s email")}
           <Input
             type="email"
             required
@@ -1159,17 +1250,17 @@ function CreateOrganization({
             className={fieldClass}
           />
           <span className="mt-1 block text-xs font-normal text-muted-foreground">
-            Must be an existing account.
+            {tr("Must be an existing account.")}
           </span>
         </label>
       </div>
       <InlineError>{error}</InlineError>
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create organization"}
+          {pending ? tr("Creating…") : tr("Create organization")}
         </Button>
         <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </form>
@@ -1198,7 +1289,12 @@ function OrganizationRow({
         `/organizations/${encodeURIComponent(organization.id)}/members`,
         { method: "POST", body: { email, role } },
       );
-      setDone(`${email} joined ${organization.name}.`);
+      setDone(
+        tr("{name} joined {organization}.", {
+          name: email,
+          organization: organization.name,
+        }),
+      );
       setEmail("");
       onChanged();
     } catch (e) {
@@ -1222,42 +1318,58 @@ function OrganizationRow({
             {organization.deletion && (
               <Badge tone="danger">
                 {organization.deletion.status === "deleting"
-                  ? "Being deleted"
-                  : `Deletion scheduled for ${date(organization.deletion.deleteAfter)}`}
+                  ? tr("Being deleted")
+                  : tr("Deletion scheduled for {date}", {
+                      date: date(organization.deletion.deleteAfter),
+                    })}
               </Badge>
             )}
           </p>
           {organization.deletion?.error && (
             <p className="text-xs text-destructive">
-              {organization.deletion.error}
+              {trServer(organization.deletion.error)}
             </p>
           )}
           <p className="truncate text-xs text-muted-foreground">
-            /{organization.slug} · {organization.members}{" "}
-            {organization.members === 1 ? "member" : "members"}
+            {`/${organization.slug} · `}
+            {tr(
+              { one: "{count} member", other: "{count} members" },
+              { count: organization.members },
+            )}
             {organization.pendingInvitations > 0 &&
-              ` · ${organization.pendingInvitations} invited`}
+              ` · ${tr(
+                { one: "{count} invited", other: "{count} invited" },
+                { count: organization.pendingInvitations },
+              )}`}
             {" · "}
             {organization.owners.length
-              ? `owned by ${organization.owners.map((o) => o.name || o.email).join(", ")}`
-              : "no owner"}
+              ? tr("owned by {names}", {
+                  names: organization.owners
+                    .map((o) => o.name || o.email)
+                    .join(", "),
+                })
+              : tr("no owner")}
           </p>
         </div>
         <p className="hidden text-xs text-muted-foreground sm:block">
-          Created {date(organization.createdAt)}
+          {trc("feminine", "Created {date}", {
+            date: date(organization.createdAt),
+          })}
         </p>
         <CollapsibleTrigger render={<Button size="sm" variant="secondary" />}>
-          Add member
+          {tr("Add member")}
         </CollapsibleTrigger>
       </div>
       <CollapsiblePanel>
         <form
           onSubmit={(e) => void submit(e)}
-          aria-label={`Add a member to ${organization.name}`}
+          aria-label={tr("Add a member to {name}", {
+            name: organization.name,
+          })}
           className="flex flex-wrap items-end gap-3 border-t border-border bg-muted/30 px-5 py-4"
         >
           <label className="block min-w-56 flex-1 text-[13px] font-medium">
-            Email of an existing account
+            {tr("Email of an existing account")}
             <Input
               type="email"
               required
@@ -1267,7 +1379,7 @@ function OrganizationRow({
             />
           </label>
           <div className="text-[13px] font-medium">
-            <span id={`org-${organization.id}-role`}>Role</span>
+            <span id={`org-${organization.id}-role`}>{tr("Role")}</span>
             <DropdownSelect
               aria-labelledby={`org-${organization.id}-role`}
               className="mt-1.5 w-40"
@@ -1276,13 +1388,13 @@ function OrganizationRow({
             >
               {roles.map((r) => (
                 <DropdownSelectOption key={r.value} value={r.value}>
-                  {r.label}
+                  {tr(r.label)}
                 </DropdownSelectOption>
               ))}
             </DropdownSelect>
           </div>
           <Button type="submit" size="sm" disabled={pending}>
-            {pending ? "Adding…" : "Add"}
+            {pending ? tr("Adding…") : tr("Add")}
           </Button>
           <div className="w-full">
             <InlineError>{error}</InlineError>
@@ -1314,13 +1426,13 @@ function ActivityLog() {
   if (error && !data) return <LoadFailure error={error} retry={reload} />;
   const events = [...(data?.events ?? []), ...older];
   return (
-    <SettingsSection id="activity" icon={<Activity />} title="Activity">
+    <SettingsSection id="activity" icon={<Activity />} title={tr("Activity")}>
       {!data ? (
         <p className="px-5 py-6 text-center text-[13px] text-muted-foreground">
-          Loading…
+          {tr("Loading…")}
         </p>
       ) : (
-        <SettingsList isEmpty={events.length === 0} empty="No activity">
+        <SettingsList isEmpty={events.length === 0} empty={tr("No activity")}>
           {events.map((event) => (
             <div
               key={event.id}
@@ -1330,10 +1442,12 @@ function ActivityLog() {
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="font-medium">
                   {event.actor?.name ??
-                    (event.via === "cli" ? "Server command line" : "Lictory")}
+                    (event.via === "cli"
+                      ? tr("Server command line")
+                      : "Lictory")}
                 </span>
                 <span className="min-w-0 flex-1">
-                  {event.label}
+                  {trServer(event.label)}
                   {event.target?.label && (
                     <span className="text-muted-foreground">
                       {" "}
@@ -1350,7 +1464,7 @@ function ActivityLog() {
               </div>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <Badge>
-                  {event.via === "cli" ? "Server" : "Admin console"}
+                  {event.via === "cli" ? tr("Server") : tr("Admin console")}
                 </Badge>
                 {event.actor?.email && <span>{event.actor.email}</span>}
               </div>
@@ -1381,7 +1495,7 @@ function ActivityLog() {
                 .finally(() => setLoading(false));
             }}
           >
-            {loading ? "Loading…" : "Show older entries"}
+            {loading ? tr("Loading…") : tr("Show older entries")}
           </Button>
         </div>
       )}

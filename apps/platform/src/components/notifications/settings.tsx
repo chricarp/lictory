@@ -25,6 +25,7 @@ import {
   notificationRequest,
   type PreferencesResponse,
 } from "@lictory/platform/components/notifications/client";
+import { tr, trc, errorText } from "@lictory/core/i18n/text";
 
 type Scope = { scope: PreferenceScope; scopeId: string };
 type Rule =
@@ -54,7 +55,7 @@ export function NotificationSettings() {
         organizationId: organization.id,
       }).then(
         (r) => setRules(r.rules),
-        (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
+        (e: unknown) => setError(errorText(e, tr("Try again."))),
       ),
     [organization.id],
   );
@@ -67,19 +68,19 @@ export function NotificationSettings() {
     {
       value: `organization:${organization.id}`,
       label: organization.name,
-      hint: "Everywhere",
+      hint: tr("Everywhere"),
     },
     ...projects.map((p) => ({
       value: `project:${p.id}`,
       label: p.name,
-      hint: `Project ${p.key}`,
+      hint: tr("Project {key}", { key: p.key }),
     })),
     ...(organization.parts.work ? teams : []).map((t) => {
       const key = projects.find((p) => p.id === t.projectId)?.key;
       return {
         value: `team:${t.id}`,
         label: key ? `${t.name} · ${key}` : t.name,
-        hint: key ? `Team in ${key}` : "Team",
+        hint: key ? tr("Team in {key}", { key }) : tr("Team"),
       };
     }),
   ];
@@ -139,7 +140,7 @@ export function NotificationSettings() {
       });
       setRules(r.rules);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e, tr("Try again.")));
       void load();
     } finally {
       setSaving(false);
@@ -155,7 +156,7 @@ export function NotificationSettings() {
       });
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e, tr("Try again.")));
     } finally {
       setSaving(false);
     }
@@ -179,11 +180,15 @@ export function NotificationSettings() {
   return (
     <div className="flex h-full flex-col">
       <PageHeader
-        title="Notification settings"
-        breadcrumbs={[{ label: "Inbox", href: paths.inbox(organization.slug) }]}
+        title={tr("Notification settings")}
+        breadcrumbs={[
+          { label: tr("Inbox"), href: paths.inbox(organization.slug) },
+        ]}
         actions={
           saving && (
-            <span className="text-xs text-muted-foreground">Saving…</span>
+            <span className="text-xs text-muted-foreground">
+              {tr("Saving…")}
+            </span>
           )
         }
       />
@@ -192,7 +197,7 @@ export function NotificationSettings() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[13px] text-muted-foreground">
-                Settings for
+                {tr("Settings for")}
               </span>
               <Popover
                 width={260}
@@ -207,7 +212,7 @@ export function NotificationSettings() {
                 )}
               >
                 <Picker
-                  title="Apply to"
+                  title={tr("Apply to")}
                   options={scopeOptions}
                   value={`${scope.scope}:${scope.scopeId}`}
                   onSelect={(v) => {
@@ -223,7 +228,7 @@ export function NotificationSettings() {
                   disabled={!rules}
                   onClick={() => setAll((c) => ({ ...c, email: false }))}
                 >
-                  No email
+                  {tr("No email")}
                 </Button>
                 <Button
                   size="sm"
@@ -231,7 +236,7 @@ export function NotificationSettings() {
                   disabled={!rules}
                   onClick={() => setAll(() => ({ inApp: false, email: false }))}
                 >
-                  Turn all off
+                  {tr("Turn all off")}
                 </Button>
                 {hasOwn && (
                   <Button
@@ -241,8 +246,8 @@ export function NotificationSettings() {
                   >
                     <RotateCcw className="size-3.5" />
                     {scope.scope === "organization"
-                      ? "Reset to defaults"
-                      : "Use organization settings"}
+                      ? tr("Reset to defaults")
+                      : tr("Use organization settings")}
                   </Button>
                 )}
               </div>
@@ -250,13 +255,25 @@ export function NotificationSettings() {
             <p className="text-[13px] leading-5 text-muted-foreground">
               {scope.scope === "organization"
                 ? organization.parts.work
-                  ? "Projects and teams can override these."
-                  : "Projects can override these."
+                  ? tr("Projects and teams can override these.")
+                  : tr("Projects can override these.")
                 : scope.scope === "project"
-                  ? `Overrides your ${organization.name} settings for this project.`
-                  : `Overrides your project and ${organization.name} settings for this team.`}
-              {!emailAvailable &&
-                " Email isn’t set up on this server yet; email choices apply once it is."}
+                  ? tr(
+                      "Overrides your {organization} settings for this project.",
+                      { organization: organization.name },
+                    )
+                  : tr(
+                      "Overrides your project and {organization} settings for this team.",
+                      { organization: organization.name },
+                    )}
+              {!emailAvailable && (
+                <>
+                  {" "}
+                  {tr(
+                    "Email isn’t set up on this server yet; email choices apply once it is.",
+                  )}
+                </>
+              )}
             </p>
           </div>
           {error && (
@@ -268,7 +285,7 @@ export function NotificationSettings() {
             </p>
           )}
           {!rules ? (
-            <LoadingState label="Loading notification settings" />
+            <LoadingState label={tr("Loading notification settings")} />
           ) : (
             categoriesInUse(organization.parts).map((category) => (
               <section
@@ -281,7 +298,7 @@ export function NotificationSettings() {
                     id={`category-${category}`}
                     className="flex-1 text-[13px] font-semibold"
                   >
-                    {categoryLabels[category]}
+                    {tr(categoryLabels[category])}
                   </h2>
                 </div>
                 <ul className="divide-y">
@@ -294,8 +311,8 @@ export function NotificationSettings() {
                       const origin = mine
                         ? null
                         : inherited(kind).source === "organization"
-                          ? "From organization settings"
-                          : "Default";
+                          ? tr("From organization settings")
+                          : tr("Default");
                       const set = (inApp: boolean, email: boolean) =>
                         void save([{ kind, inApp, email }]);
                       return (
@@ -305,7 +322,7 @@ export function NotificationSettings() {
                         >
                           <div className="min-w-0 flex-1">
                             <p className="flex items-center gap-2 text-[13px] font-medium">
-                              {def.label}
+                              {trc("noun", def.label)}
                               {origin ? (
                                 <span className="text-[11px] font-normal text-muted-foreground">
                                   {origin}
@@ -317,12 +334,12 @@ export function NotificationSettings() {
                                   }
                                   className="text-[11px] font-normal text-primary hover:underline"
                                 >
-                                  Reset
+                                  {tr("Reset")}
                                 </button>
                               )}
                             </p>
                             <p className="text-xs leading-5 text-muted-foreground">
-                              {def.description}
+                              {tr(def.description)}
                             </p>
                             {effective.inApp && (
                               <label className="mt-1 flex min-h-5.5 w-fit items-start gap-1.5 text-xs text-muted-foreground">
@@ -333,12 +350,12 @@ export function NotificationSettings() {
                                     set(true, checked === true)
                                   }
                                 />
-                                Also send an email
+                                {tr("Also send an email")}
                               </label>
                             )}
                           </div>
                           <Switch
-                            aria-label={def.label}
+                            aria-label={trc("noun", def.label)}
                             checked={effective.inApp}
                             onCheckedChange={(on) =>
                               set(on, on && effective.email)

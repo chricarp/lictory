@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { intlLocale, msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Lictory Intelligence Context: what administrators tell Lictory Intelligence
 // about the organization, a project or a team. Shared by server, Lictory
@@ -70,18 +71,24 @@ export type ContextTarget = z.infer<typeof contextTarget>;
 export const contextTitle = z
   .string()
   .trim()
-  .min(1, "Give the entry a title.")
-  .max(
-    MAX_CONTEXT_TITLE,
-    `Titles can be at most ${MAX_CONTEXT_TITLE} characters.`,
-  );
+  .min(1, { error: () => tr("Give the entry a title.") })
+  .max(MAX_CONTEXT_TITLE, {
+    error: () =>
+      tr("Titles can be at most {limit} characters.", {
+        limit: MAX_CONTEXT_TITLE,
+      }),
+  });
 export const contextContent = z
   .string()
-  .max(
-    MAX_CONTEXT_CONTENT,
-    `Context entries can be at most ${MAX_CONTEXT_CONTENT.toLocaleString("en-US")} characters.`,
-  )
-  .refine((v) => v.trim().length > 0, "The entry has no content.");
+  .max(MAX_CONTEXT_CONTENT, {
+    error: () =>
+      tr("Context entries can be at most {limit} characters.", {
+        limit: MAX_CONTEXT_CONTENT.toLocaleString(intlLocale()),
+      }),
+  })
+  .refine((v) => v.trim().length > 0, {
+    error: () => tr("The entry has no content."),
+  });
 
 export type ContextVersionSummary = {
   id: string;
@@ -128,8 +135,8 @@ export type IntelligenceContextUse = z.infer<
   typeof intelligenceContextUseSchema
 >;
 
-export const scopeLabel: Record<ContextScope, string> = {
-  organization: "Organization",
-  project: "Project",
-  team: "Team",
+export const scopeLabel: Record<ContextScope, Message> = {
+  organization: msg("Organization"),
+  project: msg("Project"),
+  team: msg("Team"),
 };

@@ -25,6 +25,7 @@ export const user = pgTable("user", {
   appearance: text("appearance").default("system").notNull(),
   theme: text("theme").default("lictory").notNull(),
   singleKeyShortcuts: boolean("single_key_shortcuts").default(true).notNull(),
+  locale: text("locale"),
   instanceAdmin: boolean("instance_admin").default(false).notNull(),
   deactivatedAt: timestamp("deactivated_at"),
   deletedAt: timestamp("deleted_at"),

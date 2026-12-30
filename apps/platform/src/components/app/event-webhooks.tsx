@@ -42,6 +42,7 @@ import {
   SettingsList,
   SettingsSection,
 } from "@lictory/platform/components/workspace/settings-section";
+import { msg, tr, trServer, type Message } from "@lictory/core/i18n/text";
 
 // Event webhooks wake an agent that cannot hold a connection open when
 // something waits on its person: a URL and a bearer secret (Grok, Claude
@@ -74,8 +75,6 @@ type Action = "test" | "pause" | "resume" | "remove";
 
 const ALL = "all";
 
-const when = (iso: string | null) => (iso ? absoluteTime(iso) : null);
-
 const statusTone: Record<SubscriptionView["status"], StatusTone> = {
   active: "success",
   paused: "neutral",
@@ -90,11 +89,11 @@ const statusIcon: Record<SubscriptionView["status"], ReactNode> = {
   expired: <Clock />,
 };
 
-const statusLabel: Record<SubscriptionView["status"], string> = {
-  active: "Active",
-  paused: "Paused",
-  suspended: "Suspended",
-  expired: "Expired",
+const statusLabel: Record<SubscriptionView["status"], Message> = {
+  active: msg("Active"),
+  paused: msg("Paused"),
+  suspended: msg("Suspended"),
+  expired: msg("Expired"),
 };
 
 function hostOf(url: string) {
@@ -172,8 +171,12 @@ export function useEventSubscriptions() {
         setNotice({
           id: subscription.id,
           text: outcome.ok
-            ? `The receiver accepted the test event (${outcome.status}).`
-            : `The test event was not accepted: ${outcome.detail}`,
+            ? tr("The receiver accepted the test event ({status}).", {
+                status: outcome.status,
+              })
+            : tr("The test event was not accepted: {detail}", {
+                detail: trServer(outcome.detail),
+              }),
         });
       } else if (action === "remove")
         await callCapability("deleteEventSubscription", {
@@ -208,7 +211,7 @@ export function useEventSubscriptions() {
 export function WebhookForm({
   organizations,
   agentOrganization,
-  placeholder = "Daily updates",
+  placeholder = tr("Daily updates"),
   pending,
   onSubmit,
   onCancel,
@@ -244,7 +247,7 @@ export function WebhookForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!allTypes && !selected.length) {
-      onInvalid("Choose at least one event type, or send every type.");
+      onInvalid(tr("Choose at least one event type, or send every type."));
       return;
     }
     const added = await onSubmit({
@@ -267,11 +270,11 @@ export function WebhookForm({
     <form
       onSubmit={(e) => void submit(e)}
       className="space-y-3"
-      aria-label="New webhook"
+      aria-label={tr("New webhook")}
     >
       <div className={organizations ? "grid gap-3 sm:grid-cols-2" : undefined}>
         <label className="block text-[13px] font-medium">
-          Name
+          {tr("Name")}
           <Input
             autoFocus
             required
@@ -284,7 +287,7 @@ export function WebhookForm({
         </label>
         {organizations && (
           <div className="text-[13px] font-medium">
-            <span id={organizationLabel}>Events from</span>
+            <span id={organizationLabel}>{tr("Events from")}</span>
             <DropdownSelect
               aria-labelledby={organizationLabel}
               className="mt-1.5 w-full"
@@ -292,7 +295,7 @@ export function WebhookForm({
               onValueChange={setOrganizationId}
             >
               <DropdownSelectOption value={ALL}>
-                All your organizations
+                {tr("All your organizations")}
               </DropdownSelectOption>
               {organizations.map((o) => (
                 <DropdownSelectOption key={o.id} value={o.id}>
@@ -304,7 +307,7 @@ export function WebhookForm({
         )}
       </div>
       <label className="block text-[13px] font-medium">
-        URL
+        {tr("URL")}
         <Input
           required
           type="url"
@@ -312,12 +315,12 @@ export function WebhookForm({
           maxLength={2048}
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="e.g. https://hooks.example.com/agent"
+          placeholder={tr("e.g. https://hooks.example.com/agent")}
           className="mt-1.5 h-8 rounded-md font-mono text-xs"
         />
       </label>
       <label className="block text-[13px] font-medium">
-        Bearer secret
+        {tr("Bearer secret")}
         <Input
           required
           type="password"
@@ -325,23 +328,23 @@ export function WebhookForm({
           maxLength={4096}
           value={secret}
           onChange={(e) => setSecret(e.target.value)}
-          placeholder="Sent as Authorization: Bearer …"
+          placeholder={tr("Sent as Authorization: Bearer …")}
           className="mt-1.5 h-8 rounded-md font-mono text-xs"
         />
       </label>
       <div className="space-y-2">
         <label className="flex items-center gap-2 text-[13px] font-medium">
           <Switch checked={allTypes} onCheckedChange={setAllTypes} />
-          Every event type
+          {tr("Every event type")}
         </label>
         {!allTypes && (
           <fieldset className="grid gap-x-4 gap-y-1.5 sm:grid-cols-2">
-            <legend className="sr-only">Event types</legend>
+            <legend className="sr-only">{tr("Event types")}</legend>
             {offered.map((type) => (
               <label
                 key={type}
                 className="flex items-center gap-2 text-[13px]"
-                title={agentEventTypes[type].description}
+                title={tr(agentEventTypes[type].description)}
               >
                 <Checkbox
                   checked={types.includes(type)}
@@ -353,7 +356,7 @@ export function WebhookForm({
                     )
                   }
                 />
-                {agentEventTypes[type].label}
+                {tr(agentEventTypes[type].label)}
               </label>
             ))}
           </fieldset>
@@ -361,10 +364,10 @@ export function WebhookForm({
       </div>
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Adding…" : "Add webhook"}
+          {pending ? tr("Adding…") : tr("Add webhook")}
         </Button>
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </form>
@@ -394,9 +397,9 @@ export function SubscriptionDetails({
   const typesText = subscription.eventTypes.length
     ? subscription.eventTypes
         .filter((type) => offered.includes(type))
-        .map((t) => agentEventTypes[t]?.label ?? t)
-        .join(", ") || "No active event types"
-    : "Every event type";
+        .map((type) => tr(agentEventTypes[type].label))
+        .join(", ") || tr("No active event types")
+    : tr("Every event type");
   return (
     <div data-testid="event-webhook" className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -407,18 +410,18 @@ export function SubscriptionDetails({
               line: the chip says what the line below explains. */}
           {subscription.status === "active" && subscription.retry ? (
             <StatusChip tone="attention" icon={<RotateCcw />}>
-              Retrying
+              {tr("Retrying")}
             </StatusChip>
           ) : (
             <StatusChip
               tone={statusTone[subscription.status]}
               icon={statusIcon[subscription.status]}
             >
-              {statusLabel[subscription.status]}
+              {tr(statusLabel[subscription.status])}
             </StatusChip>
           )}
           <span className="shrink-0 text-xs text-muted-foreground">
-            {subscription.kind === "mcp" ? "MCP Events" : "Webhook"}
+            {subscription.kind === "mcp" ? tr("MCP Events") : tr("Webhook")}
           </span>
         </div>
         <div className="flex flex-wrap gap-1">
@@ -428,9 +431,11 @@ export function SubscriptionDetails({
               variant="ghost"
               disabled={busy}
               onClick={() => onAct("test")}
-              aria-label={`Send a test event to ${subscription.name}`}
+              aria-label={tr("Send a test event to {name}", {
+                name: subscription.name,
+              })}
             >
-              Test
+              {tr("Test")}
             </Button>
           )}
           {/* A suspended one is already stopped: its next step is Resume,
@@ -442,9 +447,11 @@ export function SubscriptionDetails({
                 variant="ghost"
                 disabled={busy}
                 onClick={() => onAct("pause")}
-                aria-label={`Pause ${subscription.name}`}
+                aria-label={tr("Pause {name}", {
+                  name: subscription.name,
+                })}
               >
-                Pause
+                {tr("Pause")}
               </Button>
             )}
           {subscription.steps.includes("resume") && (
@@ -455,9 +462,11 @@ export function SubscriptionDetails({
               }
               disabled={busy}
               onClick={() => onAct("resume")}
-              aria-label={`Resume ${subscription.name}`}
+              aria-label={tr("Resume {name}", {
+                name: subscription.name,
+              })}
             >
-              Resume
+              {tr("Resume")}
             </Button>
           )}
           <Button
@@ -465,9 +474,11 @@ export function SubscriptionDetails({
             variant="ghost"
             disabled={busy}
             onClick={() => onAct("remove")}
-            aria-label={`Remove ${subscription.name}`}
+            aria-label={tr("Remove {name}", {
+              name: subscription.name,
+            })}
           >
-            Remove
+            {tr("Remove")}
           </Button>
         </div>
       </div>
@@ -480,26 +491,47 @@ export function SubscriptionDetails({
         data-testid="event-webhook-state"
       >
         {/* Events delivered, and when the receiver last accepted anything
-            (a test event counts there, not as delivered). */}
-        {subscription.deliveredCount === 0
-          ? "No events delivered yet"
-          : `${subscription.deliveredCount} ${subscription.deliveredCount === 1 ? "event" : "events"} delivered`}
-        {/* Past times read as everywhere else ("5m ago"); times to come
-            (the next try, the renewal) stay dates. */}
-        {subscription.lastSuccessAt
-          ? ` · receiver last accepted ${relativeTime(subscription.lastSuccessAt)}`
-          : ""}
-        {subscription.pending
-          ? ` · ${subscription.pending > 100 ? "100+" : subscription.pending} waiting`
-          : ""}
-        {subscription.kind === "mcp" && subscription.refreshBefore
-          ? ` · renew before ${when(subscription.refreshBefore)}`
-          : ""}
+            (a test event counts there, not as delivered). Past times read as
+            everywhere else ("5m ago"); times to come (the next try, the
+            renewal) stay dates. */}
+        {[
+          subscription.deliveredCount === 0
+            ? tr("No events delivered yet")
+            : tr(
+                {
+                  one: "{count} event delivered",
+                  other: "{count} events delivered",
+                },
+                { count: subscription.deliveredCount },
+              ),
+          ...(subscription.lastSuccessAt
+            ? [
+                tr("receiver last accepted {time}", {
+                  time: relativeTime(subscription.lastSuccessAt),
+                }),
+              ]
+            : []),
+          ...(subscription.pending
+            ? [
+                tr("{count} waiting", {
+                  count:
+                    subscription.pending > 100 ? "100+" : subscription.pending,
+                }),
+              ]
+            : []),
+          ...(subscription.kind === "mcp" && subscription.refreshBefore
+            ? [
+                tr("renew before {time}", {
+                  time: absoluteTime(subscription.refreshBefore),
+                }),
+              ]
+            : []),
+        ].join(" · ")}
       </p>
       {/* Why the chip is not green: the sentence the person acts on. */}
       {subscription.statusReason && subscription.status !== "active" && (
         <p className="text-xs font-medium text-foreground">
-          {subscription.statusReason}
+          {trServer(subscription.statusReason)}
         </p>
       )}
       {subscription.lastErrorDetail &&
@@ -508,14 +540,25 @@ export function SubscriptionDetails({
           subscription.statusReason?.includes(subscription.lastErrorDetail)
         ) && (
           <p className="text-xs text-destructive" role="status">
-            Last problem
             {subscription.lastAttemptAt
-              ? ` (${relativeTime(subscription.lastAttemptAt)})`
-              : ""}
-            : {subscription.lastErrorDetail}
-            {subscription.retry
-              ? ` ${subscription.retry.failedAttempts} failed ${subscription.retry.failedAttempts === 1 ? "attempt" : "attempts"}; trying again ${when(subscription.retry.nextAttemptAt)}.`
-              : ""}
+              ? tr("Last problem ({time}): {detail}", {
+                  time: relativeTime(subscription.lastAttemptAt),
+                  detail: trServer(subscription.lastErrorDetail),
+                })
+              : tr("Last problem: {detail}", {
+                  detail: trServer(subscription.lastErrorDetail),
+                })}
+            {subscription.retry &&
+              ` ${tr(
+                {
+                  one: "{count} failed attempt; trying again {time}.",
+                  other: "{count} failed attempts; trying again {time}.",
+                },
+                {
+                  count: subscription.retry.failedAttempts,
+                  time: absoluteTime(subscription.retry.nextAttemptAt),
+                },
+              )}`}
           </p>
         )}
       {notice && (
@@ -543,8 +586,8 @@ export function EventWebhooksSection() {
   const [creating, setCreating] = useState(false);
   const organizationName = (id: string | null) =>
     id
-      ? (organizations.find((o) => o.id === id)?.name ?? "One organization")
-      : "All your organizations";
+      ? (organizations.find((o) => o.id === id)?.name ?? tr("One organization"))
+      : tr("All your organizations");
   const own = subscriptions?.filter((s) => !s.agentId) ?? null;
   // Agents with wake-ups, each once, linking to its page.
   const agents = [
@@ -563,7 +606,7 @@ export function EventWebhooksSection() {
           s.agentId!,
           {
             id: s.agentId!,
-            name: s.agent?.name ?? "An agent",
+            name: s.agent?.name ?? tr("An agent"),
             organization: organizations.find(
               (o) => o.id === (s.agent?.organizationId ?? s.organizationId),
             ),
@@ -577,8 +620,10 @@ export function EventWebhooksSection() {
     <SettingsSection
       id="webhooks"
       icon={<BellRing />}
-      title="Event webhooks"
-      description="Wakes a tool that uses your access token when something waits on you."
+      title={tr("Event webhooks")}
+      description={tr(
+        "Wakes a tool that uses your access token when something waits on you.",
+      )}
       action={
         !creating ? (
           <Button
@@ -589,11 +634,13 @@ export function EventWebhooksSection() {
               setError(null);
             }}
           >
-            New webhook
+            {tr("New webhook")}
           </Button>
         ) : undefined
       }
-      footer="Posts identifiers and a short title, never the content. Stops after five failed deliveries until resumed."
+      footer={tr(
+        "Posts identifiers and a short title, never the content. Stops after five failed deliveries until resumed.",
+      )}
     >
       {creating && (
         <SettingsBody>
@@ -617,7 +664,7 @@ export function EventWebhooksSection() {
       )}
       <SettingsList
         isEmpty={own !== null && own.length === 0}
-        empty="No webhooks yet."
+        empty={tr("No webhooks yet.")}
       >
         {own?.map((subscription) => (
           <div key={subscription.id} className="px-5 py-3">
@@ -634,7 +681,7 @@ export function EventWebhooksSection() {
       {agents.length > 0 && (
         <SettingsBody className="space-y-1.5 border-t border-border">
           <p className="text-xs text-muted-foreground">
-            Your agents&apos; wake-ups are on their pages:
+            {tr("Your agents' wake-ups are on their pages:")}
           </p>
           <ul className="flex flex-wrap gap-x-4 gap-y-1">
             {agents.map((agent) => (
@@ -650,9 +697,10 @@ export function EventWebhooksSection() {
                   >
                     {agent.name}
                     <span className="font-normal text-muted-foreground">
-                      {agent.count === 1
-                        ? "1 wake-up"
-                        : `${agent.count} wake-ups`}
+                      {tr(
+                        { one: "{count} wake-up", other: "{count} wake-ups" },
+                        { count: agent.count },
+                      )}
                     </span>
                     <ArrowRight aria-hidden className="size-3" />
                   </Link>

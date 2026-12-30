@@ -8,6 +8,7 @@ import {
   shortcutScopes,
   visibleShortcuts,
 } from "@lictory/platform/lib/shortcuts";
+import { tr } from "@lictory/core/i18n/text";
 
 const noSubscribe = () => () => undefined;
 const isMac = () =>
@@ -36,7 +37,7 @@ function KeyBinding({ keys, mac }: { keys: readonly string[]; mac: boolean }) {
         const formatted = formatKeyLabel(key, mac);
         return (
           <Fragment key={`${key}-${index}`}>
-            {index > 0 && <span className="sr-only"> then </span>}
+            {index > 0 && <span className="sr-only"> {tr("then")} </span>}
             <Kbd>
               {formatted.spoken ? (
                 <>
@@ -63,10 +64,10 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
-      title="Keyboard shortcuts"
+      title={tr("Keyboard shortcuts")}
       onClose={onClose}
       width="max-w-md"
-      scrollLabel="Shortcuts"
+      scrollLabel={tr("Shortcuts")}
     >
       <div className="space-y-4">
         {shortcutScopes.map((scope) => {
@@ -83,7 +84,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
                 id={headingId}
                 className="text-xs font-semibold text-muted-foreground"
               >
-                {scope.label}
+                {tr(scope.label)}
               </h3>
               <ul className="divide-y divide-border/60">
                 {items.map((item) => (
@@ -91,13 +92,13 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
                     key={item.id}
                     className="flex items-center justify-between gap-4 py-1.5 text-[13px]"
                   >
-                    <span className="min-w-0 truncate">{item.label}</span>
+                    <span className="min-w-0 truncate">{tr(item.label)}</span>
                     <span className="flex shrink-0 items-center gap-1.5">
                       {item.bindings.map((binding, index) => (
                         <Fragment key={`${item.id}-${index}`}>
                           {index > 0 && (
                             <span className="text-[11px] text-muted-foreground">
-                              or
+                              {tr("or")}
                             </span>
                           )}
                           <KeyBinding keys={binding} mac={mac} />

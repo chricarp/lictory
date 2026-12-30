@@ -35,6 +35,7 @@ import {
 import { needsPrivateSlack } from "@lictory/core/channels/slack/links";
 import { slackIdsOf } from "@lictory/core/channels/slack/people";
 import { markLinkFailing } from "@lictory/core/channels/slack/inbound";
+import { tr } from "@lictory/core/i18n/text";
 
 // Outbound Slack (docs/internals/channels.md#outbound): the worker works
 // through `channel_mirror` after commit. Each row names one Lictory-owned
@@ -154,8 +155,8 @@ async function failure(
     }),
   );
   return row.attempts >= MAX_ATTEMPTS
-    ? { failed: "Lictory could not send this to Slack." }
-    : { later: backoff(row.attempts), reason: "Sending to Slack failed." };
+    ? { failed: tr("Lictory could not send this to Slack.") }
+    : { later: backoff(row.attempts), reason: tr("Sending to Slack failed.") };
 }
 
 export const backoff = (attempts: number) =>
@@ -273,8 +274,9 @@ async function send(
   if (!link || link.unlinkedAt || !message) return { done: true };
   if (installation?.status !== "connected")
     return {
-      failed:
+      failed: tr(
         "Slack is not connected. An organization administrator must install the Slack app again.",
+      ),
     };
   const token = botToken(installation);
   const channel = link.externalId;
@@ -556,13 +558,15 @@ export async function retryChannelMirror(
         ),
       );
     if (!message)
-      throw new DomainError("not_found", "This message is unavailable.");
+      throw new DomainError("not_found", tr("This message is unavailable."));
     const own =
       message.authorUserId === userId || message.onBehalfOf === userId;
     if (!own && !access.canManage)
       throw new DomainError(
         "forbidden",
-        "Only the message's author or someone who manages the channel can retry sending it.",
+        tr(
+          "Only the message's author or someone who manages the channel can retry sending it.",
+        ),
       );
     const retried = await tx
       .update(s.channelMirror)

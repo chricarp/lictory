@@ -7,6 +7,7 @@ import {
 } from "@lictory/core/domain/project-access";
 import type { Tx } from "@lictory/core/domain/service";
 import { knownSessionRepository } from "@lictory/core/factory/ports";
+import { tr } from "@lictory/core/i18n/text";
 
 // The members-only project a session without a work item belongs to
 // (docs/internals/project-access.md#agents): what it is told and what it
@@ -118,7 +119,7 @@ export async function sessionProjectOf(
     )
       return projectId;
   }
-  throw new DomainError("not_found", "This repository is unavailable.");
+  throw new DomainError("not_found", tr("This repository is unavailable."));
 }
 
 // Whoever starts the session and whoever its agent acts for both read its
@@ -134,10 +135,12 @@ export async function requireSessionReaders(
     people.ownerId,
   ]);
   if (!readers.includes(people.requesterId))
-    throw new DomainError("not_found", "This work item is unavailable.");
+    throw new DomainError("not_found", tr("This work item is unavailable."));
   if (!readers.includes(people.ownerId))
     throw new DomainError(
       "conflict",
-      "This agent's owner is not in the project, so the agent cannot work there. Add them to the project or choose another agent.",
+      tr(
+        "This agent's owner is not in the project, so the agent cannot work there. Add them to the project or choose another agent.",
+      ),
     );
 }

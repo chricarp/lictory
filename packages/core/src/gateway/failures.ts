@@ -2,6 +2,7 @@ import { APICallError, TypeValidationError } from "ai";
 import type { Failure } from "@lictory/core/gateway/breaker";
 import type { ConnectionRow } from "@lictory/core/gateway/choice";
 import { UpstreamError } from "@lictory/core/gateway/upstream";
+import { tr } from "@lictory/core/i18n/text";
 
 // Which failures of a model call are the provider's, for machines and for
 // Lictory's own calls alike. The breaker counts these and pauses the
@@ -71,7 +72,9 @@ export function refusal(
   if (emptyAccount(refused, provider))
     return {
       cause: "provider",
-      text: `The account of ${name} has no credit left.`,
+      text: tr("The account of {connection} has no credit left.", {
+        connection: name,
+      }),
       sure: true,
     };
   if (status === 429) {
@@ -81,7 +84,9 @@ export function refusal(
       Date.parse(headers["retry-after"] ?? "") - Date.now();
     return {
       cause: "rate_limit",
-      text: `${name} limits how much it is used.`,
+      text: tr("{connection} limits how much it is used.", {
+        connection: name,
+      }),
       ...(ms > 0 && {
         until: new Date(Date.now() + Math.min(ms, 86_400_000)),
       }),
@@ -90,7 +95,9 @@ export function refusal(
   if (status === 401)
     return {
       cause: "provider",
-      text: `${name} refuses its key. Somebody has to replace it.`,
+      text: tr("{connection} refuses its key. Somebody has to replace it.", {
+        connection: name,
+      }),
       sure: true,
     };
   if (
@@ -101,7 +108,10 @@ export function refusal(
   )
     return {
       cause: "provider",
-      text: `${name} is not answering (${status}).`,
+      text: tr("{connection} is not answering ({status}).", {
+        connection: name,
+        status,
+      }),
     };
   return null;
 }
@@ -109,12 +119,14 @@ export function refusal(
 // `sure`: it was silent for so long that trying again soon is pointless.
 export const noAnswer = ({ name }: Connection, sure = false): Failure => ({
   cause: "provider",
-  text: `${name} is not answering.`,
+  text: tr("{connection} is not answering.", { connection: name }),
   ...(sure && { sure }),
 });
 export const brokeOff = ({ name }: Connection): Failure => ({
   cause: "provider",
-  text: `${name} stopped in the middle of an answer.`,
+  text: tr("{connection} stopped in the middle of an answer.", {
+    connection: name,
+  }),
 });
 
 // What an error of the AI SDK says about the provider. `answering`: it came

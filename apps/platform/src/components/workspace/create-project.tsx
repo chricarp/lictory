@@ -9,6 +9,8 @@ import { paths } from "@lictory/core/lib/paths";
 import type { ProjectVisibility } from "@lictory/core/contracts/protocol";
 import { VisibilityChoice } from "@lictory/platform/components/workspace/project-visibility";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { tr, errorText } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The project form, apart from the onboarding flow and its animations:
 // organization settings show it too.
@@ -38,12 +40,12 @@ export function ProjectFields({
   autoFocus?: boolean;
 }) {
   const id = useId();
-  const sample = projectKey || "KEY";
+  const sample = projectKey || tr("KEY");
   return (
     <div>
       <div className="grid grid-cols-[1fr_104px] gap-3">
         <label className="block text-sm font-medium">
-          Project
+          {tr("Project")}
           <Input
             name="name"
             className="mt-2"
@@ -52,11 +54,11 @@ export function ProjectFields({
             required
             maxLength={120}
             autoFocus={autoFocus}
-            placeholder="e.g. Payments"
+            placeholder={tr("e.g. Payments")}
           />
         </label>
         <label className="block text-sm font-medium">
-          Key
+          {tr("Key")}
           <Input
             name="key"
             className="mt-2 font-mono uppercase placeholder:normal-case"
@@ -65,16 +67,16 @@ export function ProjectFields({
             pattern="[A-Z][A-Z0-9]{1,9}"
             maxLength={10}
             required
-            placeholder="e.g. PAY"
+            placeholder={tr("e.g. PAY")}
             aria-describedby={id}
           />
         </label>
       </div>
       <p id={id} className="mt-2 text-xs text-muted-foreground">
-        Work is numbered{" "}
-        <span className="font-mono text-foreground">{sample}-1</span>,{" "}
-        <span className="font-mono text-foreground">{sample}-2</span>. The key
-        is permanent.
+        {rich("Work is numbered {first}, {second}. The key is permanent.", {
+          first: <span className="font-mono text-foreground">{sample}-1</span>,
+          second: <span className="font-mono text-foreground">{sample}-2</span>,
+        })}
       </p>
       <div className="mt-4">
         <VisibilityChoice value={visibility} onChange={onVisibility} />
@@ -130,9 +132,7 @@ export function CreateProject({
               paths.project(organization.slug, submittedKey),
           );
         } catch (err) {
-          setError(
-            err instanceof Error ? err.message : "Could not create project.",
-          );
+          setError(errorText(err, tr("Could not create project.")));
         } finally {
           setPending(false);
         }
@@ -151,15 +151,18 @@ export function CreateProject({
       />
       {withDescription && (
         <label className="block text-sm font-medium">
-          Description{" "}
-          <span className="font-normal text-muted-foreground">(optional)</span>
+          {rich("Description <span>(optional)</span>", {
+            span: (text) => (
+              <span className="font-normal text-muted-foreground">{text}</span>
+            ),
+          })}
           <Textarea
             name="description"
             className="mt-2 block min-h-20 w-full rounded-lg border border-input bg-card px-3.5 py-2.5 text-[15px] shadow-[0_1px_2px_oklch(0_0_0/0.03)] transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-placeholder focus:border-primary/60 focus:ring-3 focus:ring-primary/10 touch:text-base"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={2000}
-            placeholder="What this product area covers"
+            placeholder={tr("What this product area covers")}
           />
         </label>
       )}
@@ -169,7 +172,7 @@ export function CreateProject({
         </p>
       )}
       <Button type="submit" size="lg" disabled={pending}>
-        Create project
+        {tr("Create project")}
       </Button>
     </form>
   );

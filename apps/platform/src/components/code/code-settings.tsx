@@ -48,8 +48,10 @@ import { isLocalAddress } from "@lictory/platform/lib/local-address";
 import {
   message,
   hostLabels as providerLabels,
+  visibilityWords,
   webhookRefusal,
 } from "@lictory/platform/components/code/parts";
+import { msg, tr, trServer, type Message } from "@lictory/core/i18n/text";
 
 // Organization settings → Code hosts. Administrators connect GitHub, GitLab
 // or Bitbucket; credentials go to the server once, are verified there,
@@ -86,8 +88,10 @@ export function CodeHostSettings() {
       <SettingsSection
         id="code-hosts"
         icon={<FolderGit2 />}
-        title="Code hosts"
-        description="Pull requests and commits that name an item’s key link to it."
+        title={tr("Code hosts")}
+        description={tr(
+          "Pull requests and commits that name an item’s key link to it.",
+        )}
         learnMore="codeHosts"
         action={
           isAdmin && !connecting ? (
@@ -96,7 +100,7 @@ export function CodeHostSettings() {
               variant="secondary"
               onClick={() => setConnecting({})}
             >
-              <Plus className="size-3.5" /> Connect a host
+              <Plus className="size-3.5" /> {tr("Connect a host")}
             </Button>
           ) : undefined
         }
@@ -115,7 +119,7 @@ export function CodeHostSettings() {
         )}
         <SettingsList
           isEmpty={connections.length === 0}
-          empty="No code host is connected yet."
+          empty={tr("No code host is connected yet.")}
         >
           {connections.map((c) => (
             <ConnectionRow
@@ -133,8 +137,9 @@ export function CodeHostSettings() {
       </SettingsSection>
       {!isAdmin && (
         <ReadOnlyNotice>
-          Only organization administrators connect code hosts; project
-          administrators link repositories.
+          {tr(
+            "Only organization administrators connect code hosts; project administrators link repositories.",
+          )}
         </ReadOnlyNotice>
       )}
     </>
@@ -170,9 +175,10 @@ function OutOfReach({
     <p className="flex items-start gap-1.5 text-xs leading-5 text-warning">
       <CircleAlert aria-hidden className="mt-[3px] size-3.5 shrink-0" />
       <span>
-        {host} cannot reach {new URL(address).host} from the internet. Until
-        Lictory has a public address, it reads your repositories every ten
-        minutes instead.
+        {tr(
+          "{host} cannot reach {address} from the internet. Until Lictory has a public address, it reads your repositories every ten minutes instead.",
+          { host, address: new URL(address).host },
+        )}
       </span>
     </p>
   );
@@ -191,23 +197,25 @@ function WebhookDetails({
     <SettingsBody className="space-y-3 border-b bg-muted/40">
       <div className="flex items-start gap-2">
         <p className="flex-1 text-[13px] font-medium">
-          Add this webhook on the host now: the secret is shown only once.
+          {tr(
+            "Add this webhook on the host now: the secret is shown only once.",
+          )}
         </p>
         <Button
           size="icon"
           variant="ghost"
-          aria-label="Close"
+          aria-label={tr("Close")}
           onClick={onClose}
         >
           <X className="size-3.5" />
         </Button>
       </div>
-      <Copyable label="Webhook URL" value={result.webhookUrl} />
+      <Copyable label={tr("Webhook URL")} value={result.webhookUrl} />
       {connection && (
         <OutOfReach connection={connection} address={result.webhookUrl} />
       )}
       {result.webhookSecret && (
-        <Copyable label="Webhook secret" value={result.webhookSecret} />
+        <Copyable label={tr("Webhook secret")} value={result.webhookSecret} />
       )}
       {connection ? (
         <>
@@ -218,7 +226,9 @@ function WebhookDetails({
         </>
       ) : (
         <p className="text-xs">
-          <LearnMore page="codeHostWebhook">How to add the webhook</LearnMore>
+          <LearnMore page="codeHostWebhook">
+            {tr("How to add the webhook")}
+          </LearnMore>
         </p>
       )}
     </SettingsBody>
@@ -273,15 +283,17 @@ function ConnectionRow({
             : connection.name}
         </span>
         <span className="text-muted-foreground">
-          as {connection.accountLabel}
+          {tr("as {account}", {
+            account: trServer(connection.accountLabel),
+          })}
         </span>
         {connection.status === "active" ? (
           <StatusChip tone="success" icon={<CircleCheck />}>
-            Connected
+            {tr("Connected")}
           </StatusChip>
         ) : (
           <StatusChip tone="danger" icon={<CircleAlert />}>
-            Needs attention
+            {tr("Needs attention")}
           </StatusChip>
         )}
         {canEdit && (
@@ -293,7 +305,7 @@ function ConnectionRow({
                   variant="ghost"
                   onClick={() => setConfirming(false)}
                 >
-                  Cancel
+                  {tr("Cancel")}
                 </Button>
                 <Button
                   size="sm"
@@ -303,7 +315,7 @@ function ConnectionRow({
                     setConfirming(false);
                   }}
                 >
-                  Disconnect
+                  {tr("Disconnect")}
                 </Button>
               </>
             ) : (
@@ -316,17 +328,17 @@ function ConnectionRow({
                     if (result) onWebhook(result);
                   }}
                 >
-                  New webhook secret
+                  {tr("New webhook secret")}
                 </Button>
                 <Button size="sm" variant="secondary" onClick={onReplace}>
-                  Replace credential
+                  {tr("Replace credential")}
                 </Button>
                 <Button
                   size="sm"
                   variant="secondary"
                   onClick={() => setConfirming(true)}
                 >
-                  Disconnect…
+                  {tr("Disconnect…")}
                 </Button>
               </>
             )}
@@ -337,42 +349,52 @@ function ConnectionRow({
         <span className="font-mono">{connection.baseUrl}</span>
         {" · "}
         {connection.lastWebhookAt
-          ? `last webhook ${relativeTime(connection.lastWebhookAt)}`
-          : "no webhook received yet"}
+          ? tr("last webhook {time}", {
+              time: relativeTime(connection.lastWebhookAt),
+            })
+          : tr("no webhook received yet")}
       </p>
       {refusal && (
         <p className="text-xs text-destructive">
-          Webhook delivery refused {relativeTime(refusal.at)}: {refusal.text}
+          {tr("Webhook delivery refused {time}: {reason}", {
+            time: relativeTime(refusal.at),
+            reason: refusal.text,
+          })}
         </p>
       )}
       {connection.longLivedCredential && (
         <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
           <Info aria-hidden className="mt-px size-3.5 shrink-0" />
-          <span>Uses a stored token, which agent sessions receive as is.</span>
+          <span>
+            {tr("Uses a stored token, which agent sessions receive as is.")}
+          </span>
         </p>
       )}
       {confirming && (
         <p className="text-xs text-muted-foreground">
-          Unsent changes are canceled. History stays and returns if you
-          reconnect the same account.
+          {tr(
+            "Unsent changes are canceled. History stays and returns if you reconnect the same account.",
+          )}
         </p>
       )}
       {connection.lastError && (
-        <p className="text-xs text-destructive">{connection.lastError}</p>
+        <p className="text-xs text-destructive">
+          {trServer(connection.lastError)}
+        </p>
       )}
       {canEdit && !webhookShown && (
         <>
-          <Copyable label="Webhook URL" value={address} />
+          <Copyable label={tr("Webhook URL")} value={address} />
           <OutOfReach connection={connection} address={address} />
           {!connection.lastWebhookAt && (
             <Collapsible>
               <CollapsibleTrigger className="rounded-sm text-xs font-medium text-muted-foreground hover:text-foreground">
-                How to add the webhook
+                {tr("How to add the webhook")}
               </CollapsibleTrigger>
               <CollapsiblePanel className="mt-1.5 space-y-2">
                 <p className="text-xs leading-5 text-muted-foreground">
-                  {webhookWhere(connection.provider, connection.authKind)} Lost
-                  the secret? Choose New webhook secret.{" "}
+                  {webhookWhere(connection.provider, connection.authKind)}{" "}
+                  {tr("Lost the secret? Choose New webhook secret.")}{" "}
                   <LearnMore page="codeHostWebhook" />
                 </p>
                 <WebhookSettings provider={connection.provider} />
@@ -385,7 +407,7 @@ function ConnectionRow({
       <div className="space-y-1.5">
         <div className="flex items-center gap-2">
           <Heading className="text-xs font-medium text-muted-foreground">
-            Repositories
+            {tr("Repositories")}
           </Heading>
           {linkable.length > 0 && !linking && (
             <Button
@@ -394,7 +416,7 @@ function ConnectionRow({
               className="ml-auto"
               onClick={() => setLinking(true)}
             >
-              <Plus className="size-3.5" /> Link a repository
+              <Plus className="size-3.5" /> {tr("Link a repository")}
             </Button>
           )}
         </div>
@@ -407,7 +429,7 @@ function ConnectionRow({
         )}
         {repositories.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            No repository serves a project yet.
+            {tr("No repository serves a project yet.")}
           </p>
         ) : (
           <ul className="divide-y rounded-lg border">
@@ -468,11 +490,14 @@ function RepositoryRow({
             return null;
           return (
             <Badge key={id} tone="info">
-              {project?.name ?? "Archived project"}
+              {project?.name ?? tr("Archived project")}
               {project && canManage(project.id) && (
                 <button
                   type="button"
-                  aria-label={`Stop using ${repository.fullName} in ${project.name}`}
+                  aria-label={tr("Stop using {repository} in {project}", {
+                    repository: repository.fullName,
+                    project: project.name,
+                  })}
                   className="-mr-1 rounded-full p-0.5 hover:bg-foreground/10"
                   onClick={() =>
                     call("unlinkCodeRepository", { projectId: id })
@@ -491,7 +516,7 @@ function RepositoryRow({
           if (isDefault)
             return (
               <Badge key={`default-${id}`} tone="good">
-                Agents work here in {project.name}
+                {tr("Agents work here in {project}", { project: project.name })}
               </Badge>
             );
           if (!shared.includes(id) || !canManage(project.id)) return null;
@@ -507,7 +532,9 @@ function RepositoryRow({
                 })
               }
             >
-              Make {project.name}&apos;s default for agents
+              {tr("Make {project}'s default for agents", {
+                project: project.name,
+              })}
             </Button>
           );
         })}
@@ -515,21 +542,25 @@ function RepositoryRow({
           size="sm"
           variant="ghost"
           className="ml-auto"
-          aria-label={`Refresh ${repository.fullName} now`}
+          aria-label={tr("Refresh {repository} now", {
+            repository: repository.fullName,
+          })}
           onClick={() => call("syncCodeRepository", {})}
         >
-          <RefreshCw className="size-3.5" /> Refresh
+          <RefreshCw className="size-3.5" /> {tr("Refresh")}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">
         {repository.lastSyncedAt
-          ? `Read ${relativeTime(repository.lastSyncedAt)}`
-          : "Reading its history…"}
-        {" · default branch "}
-        {repository.defaultBranch}
+          ? tr("Read {time}", { time: relativeTime(repository.lastSyncedAt) })
+          : tr("Reading its history…")}
+        {" · "}
+        {tr("default branch {branch}", { branch: repository.defaultBranch })}
       </p>
       {repository.lastSyncError && (
-        <p className="text-xs text-destructive">{repository.lastSyncError}</p>
+        <p className="text-xs text-destructive">
+          {trServer(repository.lastSyncError)}
+        </p>
       )}
       <InlineError>{error}</InlineError>
     </li>
@@ -565,18 +596,19 @@ function MyLogin({ connection }: { connection: CodeConnectionEntity }) {
       }}
     >
       <label className="grid min-w-48 flex-1 gap-1 text-xs text-muted-foreground">
-        Your {providerLabels[connection.provider]} login (for “Mine” and “Review
-        requested”)
+        {tr("Your {host} login (for “Mine” and “Review requested”)", {
+          host: providerLabels[connection.provider],
+        })}
         <Input
           value={login}
           onChange={(e) => setLogin(e.target.value)}
-          placeholder="e.g. octocat"
+          placeholder={tr("e.g. octocat")}
           className="h-8 text-[13px]"
           maxLength={100}
         />
       </label>
       <Button size="sm" type="submit">
-        {saved ? "Saved" : "Save"}
+        {saved ? tr("Saved") : tr("Save")}
       </Button>
       <InlineError>{error}</InlineError>
     </form>
@@ -587,7 +619,7 @@ type HostRepository = {
   externalId: string;
   fullName: string;
   defaultBranch: string;
-  visibility: string;
+  visibility: keyof typeof visibilityWords;
   archived: boolean;
   projectIds: string[];
 };
@@ -635,10 +667,10 @@ function LinkRepository({
         }}
       >
         <Input
-          aria-label="Find a repository"
+          aria-label={tr("Find a repository")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Find a repository, or type owner/name"
+          placeholder={tr("Find a repository, or type owner/name")}
           className="h-8 flex-1 text-[13px]"
         />
         <Button size="sm" variant="secondary" type="submit" disabled={busy}>
@@ -647,17 +679,17 @@ function LinkRepository({
           ) : (
             <Search className="size-3.5" />
           )}
-          Search
+          {tr("Search")}
         </Button>
       </form>
       {found && (
         <ul
-          aria-label="Repositories on the host"
+          aria-label={tr("Repositories on the host")}
           className="max-h-56 overflow-y-auto rounded-md border bg-card"
         >
           {found.length === 0 && (
             <li className="px-3 py-2 text-xs text-muted-foreground">
-              No repository with that name.
+              {tr("No repository with that name.")}
             </li>
           )}
           {found.map((r) => (
@@ -671,8 +703,8 @@ function LinkRepository({
                 />
                 <span className="min-w-0 flex-1 truncate">{r.fullName}</span>
                 <span className="text-xs text-muted-foreground">
-                  {r.visibility}
-                  {r.archived && " · archived"}
+                  {tr(visibilityWords[r.visibility])}
+                  {r.archived && ` · ${tr("archived")}`}
                 </span>
               </label>
             </li>
@@ -681,7 +713,7 @@ function LinkRepository({
       )}
       <div className="flex flex-wrap items-center gap-1.5">
         <DropdownSelect
-          aria-label="Project"
+          aria-label={tr("Project")}
           value={projectId}
           onValueChange={setProjectId}
           size="sm"
@@ -710,10 +742,10 @@ function LinkRepository({
             }
           }}
         >
-          Link to project
+          {tr("Link to project")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onDone}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
       <InlineError>{error}</InlineError>
@@ -721,15 +753,15 @@ function LinkRepository({
   );
 }
 
-const authChoices: Record<Provider, { value: AuthKind; label: string }[]> = {
+const authChoices: Record<Provider, { value: AuthKind; label: Message }[]> = {
   github: [
-    { value: "github_app", label: "GitHub App" },
-    { value: "token", label: "Fine-grained token" },
+    { value: "github_app", label: msg("GitHub App") },
+    { value: "token", label: msg("Fine-grained token") },
   ],
-  gitlab: [{ value: "token", label: "Access token" }],
+  gitlab: [{ value: "token", label: msg("Access token") }],
   bitbucket: [
-    { value: "token", label: "Access or API token" },
-    { value: "oauth_consumer", label: "OAuth consumer" },
+    { value: "token", label: msg("Access or API token") },
+    { value: "oauth_consumer", label: msg("OAuth consumer") },
   ],
 };
 
@@ -823,7 +855,7 @@ function ConnectForm({
       >
         {!replace && (
           <Segmented
-            aria-label="Code host"
+            aria-label={tr("Code host")}
             value={provider}
             onValueChange={chooseProvider}
             className="w-fit"
@@ -837,7 +869,7 @@ function ConnectForm({
         )}
         {authChoices[provider].length > 1 && (
           <Segmented
-            aria-label="Authentication"
+            aria-label={tr("Authentication")}
             value={authKind}
             onValueChange={(v) => {
               setAuthKind(v);
@@ -848,7 +880,7 @@ function ConnectForm({
           >
             {authChoices[provider].map((c) => (
               <SegmentedItem key={c.value} value={c.value}>
-                {c.label}
+                {tr(c.label)}
               </SegmentedItem>
             ))}
           </Segmented>
@@ -856,7 +888,10 @@ function ConnectForm({
         <SetupInstructions provider={provider} authKind={authKind} />
         {!replace && (
           <>
-            <Field label="Host address" hint={`Leave empty for ${cloud}`}>
+            <Field
+              label={tr("Host address")}
+              hint={tr("Leave empty for {address}", { address: cloud })}
+            >
               <Input
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
@@ -868,11 +903,11 @@ function ConnectForm({
                 className="h-9 text-[13px]"
               />
             </Field>
-            <Field label="Name (optional)">
+            <Field label={tr("Name (optional)")}>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Defaults to the host and account"
+                placeholder={tr("Defaults to the host and account")}
                 className="h-9 text-[13px]"
                 maxLength={120}
               />
@@ -881,7 +916,7 @@ function ConnectForm({
         )}
         {provider === "github" && authKind === "github_app" ? (
           <>
-            <Field label="App ID">
+            <Field label={tr("App ID")}>
               <Input
                 {...field("appId")}
                 required
@@ -890,8 +925,10 @@ function ConnectForm({
               />
             </Field>
             <Field
-              label="Installation ID"
-              hint="From the installation’s address: …/installations/12345678"
+              label={tr("Installation ID")}
+              hint={tr(
+                "From the installation’s address: …/installations/12345678",
+              )}
             >
               <Input
                 {...field("installationId")}
@@ -900,7 +937,7 @@ function ConnectForm({
                 inputMode="numeric"
               />
             </Field>
-            <Field label="Private key" hint="The whole .pem file">
+            <Field label={tr("Private key")} hint={tr("The whole .pem file")}>
               <textarea
                 {...field("privateKey")}
                 required
@@ -913,10 +950,10 @@ function ConnectForm({
           </>
         ) : provider === "bitbucket" && authKind === "oauth_consumer" ? (
           <>
-            <Field label="Consumer key">
+            <Field label={tr("Consumer key")}>
               <Input {...field("key")} required className="h-9 text-[13px]" />
             </Field>
-            <Field label="Consumer secret">
+            <Field label={tr("Consumer secret")}>
               <Input
                 {...field("secret")}
                 required
@@ -930,8 +967,10 @@ function ConnectForm({
           <>
             {provider === "bitbucket" && (
               <Field
-                label="Atlassian account email (API tokens only)"
-                hint="Leave empty for a repository, project or workspace access token."
+                label={tr("Atlassian account email (API tokens only)")}
+                hint={tr(
+                  "Leave empty for a repository, project or workspace access token.",
+                )}
               >
                 <Input
                   {...field("email")}
@@ -940,7 +979,7 @@ function ConnectForm({
                 />
               </Field>
             )}
-            <Field label="Token">
+            <Field label={tr("Token")}>
               <Input
                 {...(provider === "bitbucket" && fields.email
                   ? field("apiToken")
@@ -957,10 +996,10 @@ function ConnectForm({
         <div className="flex gap-2">
           <Button type="submit" disabled={busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" />}
-            {replace ? "Verify and replace" : "Verify and connect"}
+            {replace ? tr("Verify and replace") : tr("Verify and connect")}
           </Button>
           <Button type="button" variant="ghost" onClick={() => onDone()}>
-            Cancel
+            {tr("Cancel")}
           </Button>
         </div>
       </form>
@@ -1010,20 +1049,32 @@ const webhookSettings: Record<Provider, string> = {
 
 function webhookWhere(provider: Provider, authKind: AuthKind) {
   if (provider === "github" && authKind === "github_app")
-    return "On the GitHub App (Settings → Developer settings → GitHub Apps → Edit): under General → Webhook, tick Active and set this URL and secret; under Permissions & events, subscribe to the events below.";
+    return tr(
+      "On the GitHub App (Settings → Developer settings → GitHub Apps → Edit): under General → Webhook, tick Active and set this URL and secret; under Permissions & events, subscribe to the events below.",
+    );
   if (provider === "github")
-    return "Organization settings → Webhooks → Add webhook (needs an organization owner); on a personal account, each repository’s Settings → Webhooks. Payload URL and secret as shown.";
+    return tr(
+      "Organization settings → Webhooks → Add webhook (needs an organization owner); on a personal account, each repository’s Settings → Webhooks. Payload URL and secret as shown.",
+    );
   if (provider === "gitlab")
-    return "Group or Project → Settings → Webhooks → Add new webhook, with this URL and the secret as its Secret token.";
-  return "In each repository: Repository settings → Webhooks → Add webhook, with this URL and secret.";
+    return tr(
+      "Group or Project → Settings → Webhooks → Add new webhook, with this URL and the secret as its Secret token.",
+    );
+  return tr(
+    "In each repository: Repository settings → Webhooks → Add webhook, with this URL and secret.",
+  );
 }
 
 // The webhook's settings as one block to copy or tick off.
 function WebhookSettings({ provider }: { provider: Provider }) {
   return (
     <CommandBlock
-      label={`${providerLabels[provider]} webhook settings`}
-      copyLabel={`Copy the ${providerLabels[provider]} webhook settings`}
+      label={tr("{host} webhook settings", {
+        host: providerLabels[provider],
+      })}
+      copyLabel={tr("Copy the {host} webhook settings", {
+        host: providerLabels[provider],
+      })}
     >
       {webhookSettings[provider]}
     </CommandBlock>
@@ -1049,7 +1100,9 @@ function SetupInstructions({
     <div className="grid gap-2">
       <p className="text-xs">
         <LearnMore page={setupPages[provider][authKind] ?? "codeHosts"}>
-          {`How to set up ${providerLabels[provider]}`}
+          {tr("How to set up {host}", {
+            host: providerLabels[provider],
+          })}
         </LearnMore>
       </p>
       {provider === "github" && authKind === "github_app" && (

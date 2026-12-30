@@ -25,9 +25,9 @@ import {
 } from "@lictory/platform/components/settings/project-rights";
 import {
   SectionError,
-  plural,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import { tr } from "@lictory/core/i18n/text";
 
 export function ProjectMembers({
   project,
@@ -64,8 +64,10 @@ export function ProjectMembers({
     <SettingsSection
       id="members"
       icon={<Users />}
-      title="Members"
-      description="With terminal access, someone can open a terminal in the workspaces of this project’s agents. A terminal can do whatever the agent can."
+      title={tr("Members")}
+      description={tr(
+        "With terminal access, someone can open a terminal in the workspaces of this project’s agents. A terminal can do whatever the agent can.",
+      )}
       action={
         canEdit ? (
           <Popover
@@ -73,12 +75,12 @@ export function ProjectMembers({
             align="end"
             trigger={(props) => (
               <Button {...props} size="sm" variant="secondary">
-                <Plus className="size-3.5" /> Add people
+                <Plus className="size-3.5" /> {tr("Add people")}
               </Button>
             )}
           >
             <PeoplePicker
-              title="Add to project"
+              title={tr("Add to project")}
               projectId={null}
               excludeIds={[...roles.keys()]}
               onSelect={(id) => setRole(id, "member")}
@@ -86,28 +88,31 @@ export function ProjectMembers({
           </Popover>
         ) : (
           <span className="text-xs text-muted-foreground tabular-nums">
-            {plural(roles.size, "member")}
+            {tr(
+              { one: "{count} member", other: "{count} members" },
+              { count: roles.size },
+            )}
           </span>
         )
       }
       footer={
         work &&
-        "Removing someone also removes their disciplines and teams here."
+        tr("Removing someone also removes their disciplines and teams here.")
       }
     >
-      <SettingsList isEmpty={people.length === 0} empty="No members">
+      <SettingsList isEmpty={people.length === 0} empty={tr("No members")}>
         {people.map((m) => {
           const role = roles.get(m.id);
           const always =
             m.role === "admin"
-              ? "Organization admins always have terminal access."
+              ? tr("Organization admins always have terminal access.")
               : role === "admin" &&
-                "Project admins always have terminal access.";
+                tr("Project admins always have terminal access.");
           const holdsOn = canEdit && m.id === last;
           const terminalSwitch = (
             <Switch
               size="sm"
-              aria-label={`Terminal access of ${m.name}`}
+              aria-label={tr("Terminal access of {name}", { name: m.name })}
               checked={!!always || terminals.has(m.id)}
               // Not `disabled`: the reason has to open on keyboard focus too.
               aria-disabled={!!always}
@@ -126,7 +131,7 @@ export function ProjectMembers({
           );
           const terminalAccess = (
             <label className="flex h-7 items-center gap-2 text-xs text-muted-foreground">
-              Terminal access
+              {tr("Terminal access")}
               {always ? (
                 <Tooltip label={always} side="right">
                   {terminalSwitch}
@@ -143,18 +148,18 @@ export function ProjectMembers({
             >
               <Avatar userId={m.id} image={m.image} name={m.name} size="md" />
               <div className="min-w-0 flex-1 basis-40">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2">
                   <span className="truncate font-medium">
                     {m.name}
                     {m.id === userId && (
                       <span className="font-normal text-muted-foreground">
                         {" "}
-                        (you)
+                        {tr("(you)")}
                       </span>
                     )}
                   </span>
                   {m.role === "admin" && (
-                    <Badge tone="info">Organization admin</Badge>
+                    <Badge tone="info">{tr("Organization admin")}</Badge>
                   )}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">
@@ -162,7 +167,9 @@ export function ProjectMembers({
                 </div>
                 {holdsOn && (
                   <p className="text-xs text-muted-foreground">
-                    The last administrator. Name another before changing this.
+                    {tr(
+                      "The last administrator. Name another before changing this.",
+                    )}
                   </p>
                 )}
                 {terminalAccess}
@@ -173,7 +180,7 @@ export function ProjectMembers({
                     <div
                       role="group"
                       className="flex flex-wrap gap-1"
-                      aria-label={`Disciplines of ${m.name}`}
+                      aria-label={tr("Disciplines of {name}", { name: m.name })}
                     >
                       {disciplines.map((d) => {
                         const held = d.userIds.includes(m.id);
@@ -184,7 +191,13 @@ export function ProjectMembers({
                             disabled={!canEdit}
                             title={
                               canEdit
-                                ? `${held ? "Remove from" : "Add to"} ${d.name}`
+                                ? held
+                                  ? tr("Remove from {discipline}", {
+                                      discipline: d.name,
+                                    })
+                                  : tr("Add to {discipline}", {
+                                      discipline: d.name,
+                                    })
                                 : undefined
                             }
                             onPressedChange={(member) =>
@@ -205,15 +218,15 @@ export function ProjectMembers({
                       {!canEdit &&
                         !disciplines.some((d) => d.userIds.includes(m.id)) && (
                           <span className="text-xs text-muted-foreground">
-                            No discipline
+                            {tr("No discipline")}
                           </span>
                         )}
                     </div>
                   )}
                   <DropdownSelect
                     size="sm"
-                    className="w-28"
-                    aria-label={`Project role of ${m.name}`}
+                    className="min-w-28"
+                    aria-label={tr("Project role of {name}", { name: m.name })}
                     disabled={!canEdit || holdsOn}
                     value={role}
                     onValueChange={(value) =>
@@ -221,28 +234,28 @@ export function ProjectMembers({
                     }
                   >
                     <DropdownSelectOption value="admin">
-                      Admin
+                      {tr("Admin")}
                     </DropdownSelectOption>
                     <DropdownSelectOption value="member">
-                      Member
+                      {tr("Member")}
                     </DropdownSelectOption>
                   </DropdownSelect>
                   {canEdit && !holdsOn && leaving && m.id === userId && (
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      You won’t see the project any more.
+                      {tr("You won’t see the project any more.")}
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => setLeaving(false)}
                       >
-                        Cancel
+                        {tr("Cancel")}
                       </Button>
                       <Button
                         size="sm"
                         variant="danger"
                         onClick={() => setRole(m.id, null)}
                       >
-                        Leave
+                        {tr("Leave")}
                       </Button>
                     </span>
                   )}
@@ -251,28 +264,31 @@ export function ProjectMembers({
                       size="sm"
                       variant="ghost"
                       className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                      aria-label={`Remove ${m.name} from ${project.name}`}
+                      aria-label={tr("Remove {name} from {project}", {
+                        name: m.name,
+                        project: project.name,
+                      })}
                       onClick={() =>
                         m.id === userId && project.visibility === "members"
                           ? setLeaving(true)
                           : setRole(m.id, null)
                       }
                     >
-                      Remove
+                      {tr("Remove")}
                     </Button>
                   )}
                 </>
               ) : (
                 <>
                   <span className="text-xs text-muted-foreground">
-                    Manages every project
+                    {tr("Manages every project")}
                     {canEdit && (
                       <button
                         type="button"
                         className="ml-2 underline underline-offset-2 hover:text-foreground"
                         onClick={() => setRole(m.id, "member")}
                       >
-                        Add as member
+                        {tr("Add as member")}
                       </button>
                     )}
                   </span>

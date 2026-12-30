@@ -1,4 +1,5 @@
 import type { SessionMemberEntity as Member } from "@lictory/core/factory/entities";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 export const memberKey = (m: Member) => JSON.stringify([m.generation, m.id]);
 
@@ -51,15 +52,46 @@ export function memberActions(
 }
 
 export const memberStates = {
-  working: ["Working", "info"],
-  waiting: ["Waiting", "attention"],
-  failed: ["Failed", "danger"],
-  stopped: ["Stopped", "neutral"],
-  done: ["Done", "success"],
+  working: [msg("Working"), "info"],
+  waiting: [msg("Waiting"), "attention"],
+  failed: [msg("Failed"), "danger"],
+  stopped: [msg("Stopped"), "neutral"],
+  done: [msg("Done"), "success"],
 } as const;
 
+// A guest is called after what it does, in English because its agents and
+// every reader share the name (`guestName` in
+// packages/core/src/factory/machines/crew.ts).
+const guestNames: Partial<Record<string, Message>> = {
+  "Second solution": msg("Second solution"),
+  "Third solution": msg("Third solution"),
+  "Fourth solution": msg("Fourth solution"),
+  "Fifth solution": msg("Fifth solution"),
+  "Sixth solution": msg("Sixth solution"),
+  "Seventh solution": msg("Seventh solution"),
+  "Eighth solution": msg("Eighth solution"),
+  "Ninth solution": msg("Ninth solution"),
+  Reviewer: msg("Reviewer"),
+  "Crew member": msg("Crew member"),
+};
+export function shownName(member: Pick<Member, "name" | "participantId">) {
+  if (!member.participantId?.startsWith("guest-")) return member.name;
+  const [, name = "", number = ""] = /^(.*?)( \d+)?$/.exec(member.name) ?? [];
+  const known = guestNames[name];
+  return known ? tr(known) + number : member.name;
+}
+
 export const crewSummary = (members: readonly Member[]) =>
-  `${members.length} ${members.length === 1 ? "agent" : "agents"} · ${members.filter((m) => m.status === "working").length} working`;
+  tr(
+    {
+      one: "{count} agent · {working} working",
+      other: "{count} agents · {working} working",
+    },
+    {
+      count: members.length,
+      working: members.filter((m) => m.status === "working").length,
+    },
+  );
 
 export function askingAgent(detail: Record<string, unknown>) {
   const author = detail.agent;

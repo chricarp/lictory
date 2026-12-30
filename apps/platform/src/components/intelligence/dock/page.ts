@@ -1,6 +1,8 @@
 // Where the person is, read from the workspace route, for the Litto
 // dock: the label it sends as context and the suggestions it offers there.
 
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
+
 export type PageKind =
   | "home"
   | "intelligence"
@@ -26,29 +28,29 @@ export type PageKind =
   | "space-pull-requests"
   | "space-settings";
 
-const labels: Record<PageKind, string> = {
-  home: "Home",
-  intelligence: "Litto",
-  inbox: "Inbox",
-  settings: "Organization settings",
-  account: "Account settings",
-  project: "Project",
-  epics: "All items",
-  items: "All items",
-  item: "Work item",
-  board: "Board",
-  backlog: "Backlog",
-  iteration: "Sprint",
-  team: "Team",
-  reviews: "Needs my review",
-  view: "Saved view",
-  "project-settings": "Project settings",
-  spaces: "Spaces",
-  space: "Space",
-  "space-page": "Page",
-  "page-history": "Page history",
-  "space-pull-requests": "Pull requests",
-  "space-settings": "Space settings",
+const labels: Record<PageKind, Message> = {
+  home: msg("Home"),
+  intelligence: msg("Litto"),
+  inbox: msg("Inbox"),
+  settings: msg("Organization settings"),
+  account: msg("Account settings"),
+  project: msg("Project"),
+  epics: msg("All items"),
+  items: msg("All items"),
+  item: msg("Work item"),
+  board: msg("Board"),
+  backlog: msg("Backlog"),
+  iteration: msg("Sprint"),
+  team: msg("Team"),
+  reviews: msg("Needs my review"),
+  view: msg("Saved view"),
+  "project-settings": msg("Project settings"),
+  spaces: msg("Spaces"),
+  space: msg("Space"),
+  "space-page": msg("Page"),
+  "page-history": msg("Page history"),
+  "space-pull-requests": msg("Pull requests"),
+  "space-settings": msg("Space settings"),
 };
 
 // /{org}/spaces[/{space}[/pages/{page}[/history] | /pull-requests | /settings]]
@@ -102,7 +104,7 @@ export function pageOf(
       fourth,
       fifth,
     );
-    return { ...found, label: labels[found.kind] };
+    return { ...found, label: tr(labels[found.kind]) };
   }
   const kind = ((): PageKind => {
     switch (first) {
@@ -148,12 +150,12 @@ export function pageOf(
     kind,
     label:
       !work && (kind === "items" || kind === "epics")
-        ? "Tasks"
+        ? tr("Tasks")
         : second === "proposals"
-          ? "Proposals"
+          ? tr("Proposals")
           : second === "refinement"
-            ? "Refinement"
-            : labels[kind],
+            ? tr("Refinement")
+            : tr(labels[kind]),
   };
 }
 
@@ -165,106 +167,144 @@ export function pageSuggestions(
   kind: PageKind,
   project: { key: string; name: string } | undefined,
 ): Suggestion[] {
-  const where = project ? ` in ${project.key}` : "";
+  const key = project?.key;
   switch (kind) {
     case "spaces":
       return [
         {
-          label: "What is documented where?",
-          prompt:
+          label: tr("What is documented where?"),
+          prompt: tr(
             "Which spaces can I read, and what does each one document? Point me to the pages worth reading first.",
+          ),
         },
       ];
     case "space":
     case "space-settings":
       return [
         {
-          label: "Summarize this space",
-          prompt:
+          label: tr("Summarize this space"),
+          prompt: tr(
             "Summarize what this space documents and which of its pages changed recently.",
+          ),
         },
         {
-          label: "What looks out of date?",
-          prompt:
+          label: tr("What looks out of date?"),
+          prompt: tr(
             "Which pages in this space disagree with the agreed specifications or delivered work they mention?",
+          ),
         },
       ];
     case "space-pull-requests":
       return [
         {
-          label: "What needs review?",
-          prompt:
+          label: tr("What needs review?"),
+          prompt: tr(
             "Which page pull requests in this space wait for review, what does each change, and what blocks them?",
+          ),
         },
       ];
     case "page-history":
       return [
         {
-          label: "What changed recently?",
-          prompt:
+          label: tr("What changed recently?"),
+          prompt: tr(
             "What changed on this page in its recent versions, who changed it, and why?",
+          ),
         },
         {
-          label: "Summarize open proposals",
-          prompt:
+          label: tr("Summarize open proposals"),
+          prompt: tr(
             "Summarize the open branches and pull requests of this page: what they change and what blocks them.",
+          ),
         },
       ];
     case "inbox":
       return [
         {
-          label: "What needs me first?",
-          prompt:
+          label: tr("What needs me first?"),
+          prompt: tr(
             "Of what is in my inbox, what should I handle first, and why?",
+          ),
         },
         {
-          label: "What am I blocking?",
-          prompt: "Which reviews or decisions am I blocking for other people?",
+          label: tr("What am I blocking?"),
+          prompt: tr(
+            "Which reviews or decisions am I blocking for other people?",
+          ),
         },
       ];
     case "board":
       return [
         {
-          label: "What is at risk?",
-          prompt: `What is at risk on this board${where}: stalled, blocked or not-ready work in progress?`,
+          label: tr("What is at risk?"),
+          prompt: key
+            ? tr(
+                "What is at risk on this board in {project}: stalled, blocked or not-ready work in progress?",
+                { project: key },
+              )
+            : tr(
+                "What is at risk on this board: stalled, blocked or not-ready work in progress?",
+              ),
         },
         {
-          label: "Who is overloaded?",
-          prompt: `Who has too much in progress${where} right now?`,
+          label: tr("Who is overloaded?"),
+          prompt: key
+            ? tr("Who has too much in progress in {project} right now?", {
+                project: key,
+              })
+            : tr("Who has too much in progress right now?"),
         },
       ];
     case "backlog":
       return [
         {
-          label: "Plan the next sprint",
-          prompt: `Help me plan the next sprint${where}: which top-ranked items are ready, and which need refinement first?`,
+          label: tr("Plan the next sprint"),
+          prompt: key
+            ? tr(
+                "Help me plan the next sprint in {project}: which top-ranked items are ready, and which need refinement first?",
+                { project: key },
+              )
+            : tr(
+                "Help me plan the next sprint: which top-ranked items are ready, and which need refinement first?",
+              ),
         },
         {
-          label: "What is not ready?",
-          prompt: `Which of the top items in the backlog${where} are not ready, and what is missing?`,
+          label: tr("What is not ready?"),
+          prompt: key
+            ? tr(
+                "Which of the top items in the backlog in {project} are not ready, and what is missing?",
+                { project: key },
+              )
+            : tr(
+                "Which of the top items in the backlog are not ready, and what is missing?",
+              ),
         },
       ];
     case "iteration":
       return [
         {
-          label: "Summarize this sprint",
-          prompt: "Summarize this sprint: progress, risks and blocked items.",
+          label: tr("Summarize this sprint"),
+          prompt: tr(
+            "Summarize this sprint: progress, risks and blocked items.",
+          ),
         },
       ];
     case "team":
       return [
         {
-          label: "How is this team doing?",
-          prompt:
+          label: tr("How is this team doing?"),
+          prompt: tr(
             "How is this team doing: progress, review load and blocked work?",
+          ),
         },
       ];
     case "reviews":
       return [
         {
-          label: "What should I review first?",
-          prompt:
+          label: tr("What should I review first?"),
+          prompt: tr(
             "What should I review first, and what is blocking each of these?",
+          ),
         },
       ];
     case "epics":
@@ -273,23 +313,32 @@ export function pageSuggestions(
     case "project":
       return [
         {
-          label: "What is not ready?",
-          prompt: `Which items${where} are furthest from ready, and what is missing?`,
+          label: tr("What is not ready?"),
+          prompt: key
+            ? tr(
+                "Which items in {project} are furthest from ready, and what is missing?",
+                { project: key },
+              )
+            : tr("Which items are furthest from ready, and what is missing?"),
         },
         {
-          label: "Find overlaps",
-          prompt: `Are there duplicate or overlapping items${where}?`,
+          label: tr("Find overlaps"),
+          prompt: key
+            ? tr("Are there duplicate or overlapping items in {project}?", {
+                project: key,
+              })
+            : tr("Are there duplicate or overlapping items?"),
         },
       ];
     default:
       return [
         {
-          label: "What needs my attention?",
-          prompt: "What needs my attention today, and why?",
+          label: tr("What needs my attention?"),
+          prompt: tr("What needs my attention today, and why?"),
         },
         {
-          label: "What is waiting on me?",
-          prompt: "What is waiting for my review, and what is blocking it?",
+          label: tr("What is waiting on me?"),
+          prompt: tr("What is waiting for my review, and what is blocking it?"),
         },
       ];
   }
@@ -302,41 +351,50 @@ export function spacePageSuggestions(page: {
 }): Suggestion[] {
   return [
     {
-      label: "Summarize this page",
-      prompt:
+      label: tr("Summarize this page"),
+      prompt: tr(
         "Summarize this page: what it says, what it decides and what looks unclear or out of date.",
+      ),
     },
     {
-      label: "Draft proposals from this page",
-      prompt:
+      label: tr("Draft proposals from this page"),
+      prompt: tr(
         "Draft proposals from this page: read it and use it as source material, then let me choose which drafts to create.",
+      ),
     },
     {
-      label: "Which work items does this page mention?",
-      prompt:
+      label: tr("Which work items does this page mention?"),
+      prompt: tr(
         "Which work items does this page mention, and where does each stand in refinement, readiness and delivery?",
+      ),
     },
     ...page.items.slice(0, 2).map((item) => ({
-      label: `Compare with ${item.key}`,
-      prompt: `Compare this page with the agreed specification of ${item.key}: where do they disagree, and which one should change?`,
+      label: tr("Compare with {key}", { key: item.key }),
+      prompt: tr(
+        "Compare this page with the agreed specification of {key}: where do they disagree, and which one should change?",
+        { key: item.key },
+      ),
     })),
   ];
 }
 
-export const pageSelectionSuggestions: Suggestion[] = [
+export const pageSelectionSuggestions = (): Suggestion[] => [
   {
-    label: "What does this mean?",
-    prompt:
+    label: tr("What does this mean?"),
+    prompt: tr(
       "What does this part of the page mean, in the context of the rest of the page?",
+    ),
   },
   {
-    label: "Does this match what was agreed?",
-    prompt:
+    label: tr("Does this match what was agreed?"),
+    prompt: tr(
       "Does this part of the page match the agreed specifications and recorded decisions? Cite what you compared.",
+    ),
   },
   {
-    label: "Draft a proposal from this",
-    prompt:
+    label: tr("Draft a proposal from this"),
+    prompt: tr(
       "Draft a proposal from this part of the page: use it as the source, then let me decide whether to create it.",
+    ),
   },
 ];

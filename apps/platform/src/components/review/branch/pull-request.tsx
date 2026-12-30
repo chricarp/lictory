@@ -47,7 +47,6 @@ import {
   BranchName,
   CheckIcon,
   TabPanel,
-  plural,
   prStatusMeta,
   type CheckState,
 } from "@lictory/platform/components/review/flow-ui";
@@ -81,10 +80,12 @@ import {
   useBranchData,
   type BranchScreen,
 } from "@lictory/platform/components/review/branch/shared";
+import { tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 const decisionLabel = {
-  approved: "Approved",
-  changes_requested: "Changes requested",
+  approved: () => trc("feminine", "Approved"),
+  changes_requested: () => tr("Changes requested"),
 } as const;
 
 function useMergeHash(snapshot: Snapshot | undefined) {
@@ -171,13 +172,13 @@ export function PullRequestView({
       <MissingState
         illustration="search"
         headingLevel={2}
-        title="This review is unavailable"
+        title={tr("This review is unavailable")}
         action={
           <Button
             variant="secondary"
             onClick={() => onNavigate({ kind: "branches" })}
           >
-            See all proposed changes
+            {tr("See all proposed changes")}
           </Button>
         }
       />
@@ -190,7 +191,7 @@ export function PullRequestView({
     source?.name ??
     (typeof mergeActivity?.detail?.source === "string"
       ? mergeActivity.detail.source
-      : "a deleted change");
+      : tr("a deleted change"));
   const targetName = lineName(target);
   const targetLabel = lineLabel(target);
   // A breakdown into main reads as one: items proposed, reviewed, created.
@@ -225,7 +226,7 @@ export function PullRequestView({
         role.userIds.includes(r.reviewerId ?? ""),
     );
   const roleName = (id: string) =>
-    disciplines.find((role) => role.id === id)?.name ?? "Reviewer";
+    disciplines.find((role) => role.id === id)?.name ?? tr("Reviewer");
   const conflicted = !result || result.conflicted;
   const noChanges =
     result &&
@@ -237,19 +238,16 @@ export function PullRequestView({
     (r) => r.decision === "changes_requested" && r.resultHash === hash,
   );
   const pendingRequired = required.filter((r) => !valid(r));
-  const blockers = [
-    ...(p.status === "draft" ? ["This review is a draft."] : []),
-    ...(conflicted ? ["This change conflicts with newer text."] : []),
-    ...(noChanges ? ["This change has nothing left to apply."] : []),
-    ...(!required.length ? ["Request at least one required review."] : []),
-    ...pendingRequired.map(
-      (r) =>
-        `${roleName(r.disciplineId)} approval ${r.decision === "approved" && r.resultHash !== hash ? "is stale" : "is pending"}.`,
-    ),
-    ...(changesRequested ? ["A reviewer requested changes."] : []),
-    ...(openBlocking ? ["Blocking discussions remain open."] : []),
-    ...(actionGate ? [actionGate] : []),
-  ];
+  const blocked = [
+    p.status === "draft",
+    conflicted,
+    noChanges,
+    !required.length,
+    pendingRequired.length,
+    changesRequested,
+    openBlocking,
+    actionGate,
+  ].some(Boolean);
   const mergedBase = merged?.parentIds[0]
     ? commits.find((c) => c.id === merged.parentIds[0])
     : undefined;
@@ -309,8 +307,8 @@ export function PullRequestView({
     rows.push({
       key: "no-review",
       state: "failure",
-      text: "Request at least one required review.",
-      detail: "Choose who must approve in Reviewers.",
+      text: tr("Request at least one required review."),
+      detail: tr("Choose who must approve in Reviewers."),
     });
   // Name the condition and who can resolve it: a stale approval needs a new
   // look at the changed result, a pending one needs a first decision.
@@ -320,21 +318,36 @@ export function PullRequestView({
     rows.push({
       key: `review-${r.id}`,
       state: "pending",
-      text: `${roleName(r.disciplineId)} approval ${stale ? "is stale" : "is pending"}${who ? ` · ${who}` : ""}`,
-      detail: stale ? "Changed since the approval." : undefined,
+      text: [
+        stale
+          ? tr("{discipline} approval is stale", {
+              discipline: roleName(r.disciplineId),
+            })
+          : tr("{discipline} approval is pending", {
+              discipline: roleName(r.disciplineId),
+            }),
+        ...(who ? [who] : []),
+      ].join(" · "),
+      detail: stale ? tr("Changed since the approval.") : undefined,
     });
   }
   if (changesRequested)
     rows.push({
       key: "changes",
       state: "failure",
-      text: "A reviewer requested changes.",
+      text: tr("A reviewer requested changes."),
     });
   if (required.length && !pendingRequired.length && !changesRequested)
     rows.push({
       key: "reviews-ok",
       state: "success",
-      text: `${plural(required.length, "required review")} approved.`,
+      text: tr(
+        {
+          one: "{count} required review approved.",
+          other: "{count} required reviews approved.",
+        },
+        { count: required.length },
+      ),
     });
   if (actionGate)
     rows.push({
@@ -343,7 +356,7 @@ export function PullRequestView({
       text: actionGate,
       action: (
         <Button size="sm" variant="ghost" onClick={() => setTab("checks")}>
-          Details
+          {tr("Details")}
         </Button>
       ),
     });
@@ -352,13 +365,19 @@ export function PullRequestView({
       ? {
           key: "threads",
           state: "failure",
-          text: "Blocking discussions remain open.",
-          detail: `${plural(openBlocking, "blocking discussion")} open`,
+          text: tr("Blocking discussions remain open."),
+          detail: tr(
+            {
+              one: "{count} blocking discussion open",
+              other: "{count} blocking discussions open",
+            },
+            { count: openBlocking },
+          ),
         }
       : {
           key: "threads-ok",
           state: "success",
-          text: "No blocking discussions.",
+          text: tr("No blocking discussions."),
         },
   );
   rows.push(
@@ -366,8 +385,11 @@ export function PullRequestView({
       ? {
           key: "conflicts",
           state: "failure",
-          text: "This change conflicts with newer text.",
-          detail: `Resolving saves a new version of ${sourceName}; reviewers approve again.`,
+          text: tr("This change conflicts with newer text."),
+          detail: tr(
+            "Resolving saves a new version of {change}; reviewers approve again.",
+            { change: sourceName },
+          ),
           action: source && ours && theirs && manage && (
             <Button
               size="sm"
@@ -375,7 +397,7 @@ export function PullRequestView({
               disabled={pending}
               onClick={() => setResolving(true)}
             >
-              Resolve conflicts
+              {tr("Resolve conflicts")}
             </Button>
           ),
         }
@@ -383,19 +405,19 @@ export function PullRequestView({
         ? {
             key: "empty",
             state: "neutral",
-            text: "This change has nothing left to apply.",
+            text: tr("This change has nothing left to apply."),
           }
         : {
             key: "clean",
             state: "success",
-            text: `No conflicts with ${targetName}.`,
+            text: tr("No conflicts with {targetName}.", { targetName }),
           },
   );
   if (p.status === "draft")
     rows.unshift({
       key: "draft",
       state: "neutral",
-      text: "This review is a draft.",
+      text: tr("This review is a draft."),
       action: manage && (
         <Button
           size="sm"
@@ -403,28 +425,34 @@ export function PullRequestView({
           disabled={pending}
           onClick={() => setDraftState(false)}
         >
-          Ready for review
+          {tr("Ready for review")}
         </Button>
       ),
     });
-  const mergeEffect = breakdown ? (
-    <>Creates revision {item.revisionNumber + 1}. Approvals carry over.</>
-  ) : isMain(target) ? (
-    <>
-      Creates revision {item.revisionNumber + 1}. Approvals carry over
-      {willDeleteSource && (
-        <>
-          {" "}
-          and the change <BranchName>{sourceName}</BranchName> is closed
-        </>
-      )}
-      .
-    </>
-  ) : (
-    <>
-      Adds a version to <BranchName>{targetName}</BranchName>. The specification
-      is not affected.
-    </>
+  const mergeEffect =
+    !breakdown && !isMain(target)
+      ? rich("Adds a version to {branch}. The specification is not affected.", {
+          branch: <BranchName>{targetName}</BranchName>,
+        })
+      : !breakdown && willDeleteSource
+        ? rich(
+            "Creates revision {number}. Approvals carry over and the change {change} is closed.",
+            {
+              number: item.revisionNumber + 1,
+              change: <BranchName>{sourceName}</BranchName>,
+            },
+          )
+        : tr("Creates revision {number}. Approvals carry over.", {
+            number: item.revisionNumber + 1,
+          });
+  const sourceChip = (
+    <BranchChip
+      name={sourceName}
+      muted={!source}
+      onClick={
+        source ? () => onNavigate({ kind: "branch", id: source.id }) : undefined
+      }
+    />
   );
 
   return (
@@ -438,7 +466,7 @@ export function PullRequestView({
         headingLevel={1}
         title={p.title}
         state={p.status}
-        stateLabel={prStatusMeta[p.status].label}
+        stateLabel={prStatusMeta[p.status].label()}
         author={<Actor userId={p.authorId} size={20} />}
         mergedBy={
           mergeActivity && mergeActivity.actorId !== p.authorId ? (
@@ -447,27 +475,21 @@ export function PullRequestView({
         }
         commits={sourceHistory.length || shownHistory.length}
         summary={
-          breakdown ? (
-            p.status === "merged" ? (
-              `created the breakdown of ${item.title}`
-            ) : (
-              `proposes a breakdown of ${item.title}`
-            )
-          ) : (
-            <>
-              {p.status === "merged" ? "applied" : "proposes"}{" "}
-              <BranchChip
-                name={sourceName}
-                muted={!source}
-                onClick={
-                  source
-                    ? () => onNavigate({ kind: "branch", id: source.id })
-                    : undefined
-                }
-              />{" "}
-              {p.status === "merged" ? "to" : "for"} {targetName}
-            </>
-          )
+          breakdown
+            ? tr(
+                p.status === "merged"
+                  ? "created the breakdown of {item}"
+                  : "proposes a breakdown of {item}",
+                { item: item.title },
+              )
+            : rich(
+                p.status !== "merged"
+                  ? "proposes {change} for {target}"
+                  : isMain(target)
+                    ? "applied {change} to the specification"
+                    : "applied {change} to {target}",
+                { change: sourceChip, target: targetName },
+              )
         }
         base={targetName}
         head={sourceName}
@@ -479,17 +501,17 @@ export function PullRequestView({
         }
         tabs={
           <PullRequestTabs
-            label="Review views"
+            label={tr("Review views")}
             tabs={[
               {
                 value: "conversation",
-                label: "Conversation",
+                label: tr("Conversation"),
                 icon: <MessageSquare />,
                 count: threads.length,
               },
               {
                 value: "commits",
-                label: "Versions",
+                label: tr("Versions"),
                 icon: <GitCommitHorizontal />,
                 count: shownHistory.length,
               },
@@ -497,7 +519,7 @@ export function PullRequestView({
                 ? [
                     {
                       value: "checks" as const,
-                      label: "Checks",
+                      label: tr("Checks"),
                       icon: actionRuns.length ? (
                         <CheckIcon state={checkState} />
                       ) : (
@@ -506,7 +528,7 @@ export function PullRequestView({
                     },
                   ]
                 : []),
-              { value: "changes", label: "Changes" },
+              { value: "changes", label: tr("Changes") },
             ]}
           />
         }
@@ -530,7 +552,7 @@ export function PullRequestView({
                 target={targetName}
                 verb={breakdown ? "create" : "apply"}
                 requirements={rows}
-                blocked={blockers.length > 0}
+                blocked={blocked}
                 before={
                   actionRuns.length > 0 &&
                   !actionGate && (
@@ -545,14 +567,20 @@ export function PullRequestView({
                   canMerge
                     ? mergeEffect
                     : isMain(target)
-                      ? `${breakdown ? "Creating the items" : "Applying"} needs permission to edit specifications.`
-                      : `Only collaborators on ${targetName} can apply it.`
+                      ? breakdown
+                        ? tr(
+                            "Creating the items needs permission to edit specifications.",
+                          )
+                        : tr(
+                            "Applying needs permission to edit specifications.",
+                          )
+                      : tr("Only collaborators on {branch} can apply it.", {
+                          branch: targetName,
+                        })
                 }
                 action={
                   <Button
-                    disabled={
-                      pending || !canMerge || blockers.length > 0 || !heads
-                    }
+                    disabled={pending || !canMerge || blocked || !heads}
                     onClick={
                       heads &&
                       (() =>
@@ -569,7 +597,7 @@ export function PullRequestView({
                     ) : (
                       <GitMerge className="size-3.5" aria-hidden />
                     )}
-                    {breakdown ? "Create the items" : "Apply change"}
+                    {breakdown ? tr("Create the items") : tr("Apply change")}
                   </Button>
                 }
               >
@@ -580,8 +608,12 @@ export function PullRequestView({
                     ours={ours}
                     theirs={theirs}
                     pending={pending}
-                    action={`Save the resolution to ${sourceName}`}
-                    oursLabel={`${sourceName} (this change)`}
+                    action={tr("Save the resolution to {change}", {
+                      change: sourceName,
+                    })}
+                    oursLabel={tr("{change} (this change)", {
+                      change: sourceName,
+                    })}
                     theirsLabel={targetLabel}
                     onCancel={() => setResolving(false)}
                     onResolve={(snapshot) =>
@@ -602,22 +634,27 @@ export function PullRequestView({
                 )}
               </MergeBox>
             ) : (
-              <MergedNotice label="Applied">
+              <MergedNotice label={trc("feminine", "Applied")}>
                 {breakdown ? (
-                  <p>Created. The items are below the specification.</p>
+                  <p>{tr("Created. The items are below the specification.")}</p>
                 ) : (
                   <p>
-                    Applied to{" "}
-                    {isMain(target) ? "the specification" : targetName}.
+                    {isMain(target)
+                      ? tr("Applied to the specification.")
+                      : tr("Applied to {target}.", { target: targetName })}
                     {automaticallyDeleted && (
                       <>
                         {" "}
-                        Lictory closed the change{" "}
-                        <BranchName>{sourceName}</BranchName>.
+                        {rich("Lictory closed the change {change}.", {
+                          change: <BranchName>{sourceName}</BranchName>,
+                        })}
                       </>
                     )}
                     {source && isMain(target) && !willDeleteSource && (
-                      <> The change is kept: another open review uses it.</>
+                      <>
+                        {" "}
+                        {tr("The change is kept: another open review uses it.")}
+                      </>
                     )}
                   </p>
                 )}
@@ -631,13 +668,24 @@ export function PullRequestView({
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="min-w-0 flex-1 text-sm">
-                      <span className="text-muted-foreground">
-                        Resulting work item title:
-                      </span>{" "}
-                      <span className="font-medium">{display.title}</span>
+                      {rich(
+                        "<muted>Resulting work item title:</muted> {title}",
+                        {
+                          muted: (text) => (
+                            <span className="text-muted-foreground">
+                              {text}
+                            </span>
+                          ),
+                          title: (
+                            <span className="font-medium">{display.title}</span>
+                          ),
+                        },
+                      )}
                       {display.title !== before.title && (
                         <span className="block text-xs text-muted-foreground">
-                          Previous title: {before.title}
+                          {tr("Previous title: {before}", {
+                            before: before.title,
+                          })}
                         </span>
                       )}
                     </p>
@@ -646,12 +694,14 @@ export function PullRequestView({
                         variant="secondary"
                         size="sm"
                         onClick={() => {
+                          // Stored in English; the discussion shows its
+                          // translation (threads.tsx).
                           setDraft({ section: "Proposed result" });
                           setTab("conversation");
                         }}
                       >
                         <MessageSquare className="size-3.5" />
-                        Discuss this change
+                        {tr("Discuss this change")}
                       </Button>
                     )}
                   </div>
@@ -662,7 +712,9 @@ export function PullRequestView({
                     after={display.content}
                     beforeLabel={targetLabel}
                     afterLabel={
-                      p.status === "merged" ? "Applied" : "This change"
+                      p.status === "merged"
+                        ? trc("feminine", "Applied")
+                        : tr("This change")
                     }
                   />
                   <BreakdownProposal
@@ -676,7 +728,9 @@ export function PullRequestView({
                 </>
               ) : (
                 <p className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                  The result is unavailable until the conflicts are resolved.
+                  {tr(
+                    "The result is unavailable until the conflicts are resolved.",
+                  )}
                 </p>
               )}
             </TabPanel>
@@ -684,10 +738,14 @@ export function PullRequestView({
               <article className="overflow-hidden rounded-lg border">
                 <p className="flex items-center gap-2 border-b bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
                   <Actor userId={p.authorId} label="none" size={20} />
-                  <span className="font-medium text-foreground">
-                    {memberName(p.authorId)}
-                  </span>
-                  opened this {relativeTime(p.createdAt)}
+                  {rich("{name} opened this {time}", {
+                    name: (
+                      <span className="font-medium text-foreground">
+                        {memberName(p.authorId)}
+                      </span>
+                    ),
+                    time: relativeTime(p.createdAt),
+                  })}
                 </p>
                 <div className="p-4">
                   <Markdown source={p.description} />
@@ -705,9 +763,11 @@ export function PullRequestView({
               )}
               <section className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <SectionLabel>Discussions</SectionLabel>
+                  <SectionLabel>{tr("Discussions")}</SectionLabel>
                   <span className="text-xs text-muted-foreground">
-                    {threads.filter((t) => t.status === "open").length} open
+                    {tr("{count} open", {
+                      count: threads.filter((t) => t.status === "open").length,
+                    })}
                   </span>
                 </div>
                 {threads.map((t) => (
@@ -726,10 +786,10 @@ export function PullRequestView({
           </div>
           <aside className="space-y-5 text-sm">
             <section className="space-y-2">
-              <SectionLabel>Reviewers</SectionLabel>
+              <SectionLabel>{tr("Reviewers")}</SectionLabel>
               {!reviews.length && (
                 <p className="text-xs text-muted-foreground">
-                  No reviewers yet.
+                  {tr("No reviewers yet.")}
                 </p>
               )}
               <ul className="space-y-3">
@@ -761,15 +821,19 @@ export function PullRequestView({
                         <CheckIcon state={state} className="mt-0.5" />
                         <div className="min-w-0 flex-1">
                           <p className="font-medium">
-                            {role?.name ?? "Reviewer"}{" "}
+                            {role?.name ?? tr("Reviewer")}{" "}
                             <span className="text-xs font-normal text-muted-foreground">
-                              {r.required ? "Required" : "Optional"}
+                              {r.required
+                                ? tr("Required")
+                                : trc("feminine", "Optional")}
                             </span>
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {r.userId
                               ? memberName(r.userId)
-                              : `Any ${role?.name ?? "role"} member`}
+                              : role
+                                ? tr("Any {role} member", { role: role.name })
+                                : tr("Any role member")}
                           </p>
                         </div>
                         <Badge
@@ -784,15 +848,17 @@ export function PullRequestView({
                           }
                         >
                           {stale
-                            ? "Review required again"
+                            ? tr("Review required again")
                             : r.decision
-                              ? decisionLabel[r.decision]
-                              : "Pending"}
+                              ? decisionLabel[r.decision]()
+                              : tr("Pending")}
                         </Badge>
                       </div>
                       {r.reviewerId && (
                         <p className="pl-6 text-xs text-muted-foreground">
-                          Decision by {memberName(r.reviewerId)}
+                          {tr("Decision by {name}", {
+                            name: memberName(r.reviewerId),
+                          })}
                         </p>
                       )}
                       {assigned &&
@@ -802,10 +868,10 @@ export function PullRequestView({
                           <div className="flex flex-wrap gap-1 pl-6">
                             {(
                               [
-                                ["approve", "Approve"],
-                                ["changes_requested", "Request changes"],
+                                ["approve", tr("Approve")],
+                                ["changes_requested", tr("Request changes")],
                                 ...(r.decision
-                                  ? ([["revoke", "Revoke"]] as const)
+                                  ? ([["revoke", tr("Revoke")]] as const)
                                   : []),
                               ] as const
                             ).map(([decision, label]) => (
@@ -826,7 +892,9 @@ export function PullRequestView({
                                 }
                                 title={
                                   contributed && decision === "approve"
-                                    ? "Contributors cannot approve their own changes."
+                                    ? tr(
+                                        "Contributors cannot approve their own changes.",
+                                      )
                                     : undefined
                                 }
                                 onClick={() =>
@@ -856,8 +924,13 @@ export function PullRequestView({
                         !r.decision &&
                         isMain(target) && (
                           <p className="pl-6 text-xs text-muted-foreground">
-                            Counts as {role?.name ?? "this discipline"}&apos;s
-                            approval of revision {item.revisionNumber + 1}.
+                            {tr(
+                              "Counts as {role}'s approval of revision {number}.",
+                              {
+                                role: role?.name ?? tr("this discipline"),
+                                number: item.revisionNumber + 1,
+                              },
+                            )}
                           </p>
                         )}
                       {assigned &&
@@ -867,8 +940,10 @@ export function PullRequestView({
                         contributed &&
                         !r.decision && (
                           <p className="pl-6 text-xs text-muted-foreground">
-                            You contributed, so another{" "}
-                            {role?.name ?? "reviewing"} member approves it.
+                            {tr(
+                              "You contributed, so another {role} member approves it.",
+                              { role: role?.name ?? tr("this discipline") },
+                            )}
                           </p>
                         )}
                     </li>
@@ -881,8 +956,8 @@ export function PullRequestView({
                 roleOptions.length > 0 && (
                   <div className="flex gap-1.5">
                     <DropdownSelect
-                      placeholder="Discipline…"
-                      aria-label="PR reviewing discipline"
+                      placeholder={tr("Discipline…")}
+                      aria-label={tr("PR reviewing discipline")}
                       className="min-w-0 flex-1"
                       value={roleId}
                       onValueChange={(value) => setRoleId(value)}
@@ -897,8 +972,8 @@ export function PullRequestView({
                       size="md"
                       variant="secondary"
                       disabled={pending || !roleId}
-                      aria-label="Request required review"
-                      title="Request required review"
+                      aria-label={tr("Request required review")}
+                      title={tr("Request required review")}
                       onClick={() =>
                         void run(
                           {
@@ -913,7 +988,7 @@ export function PullRequestView({
                         )
                       }
                     >
-                      Request
+                      {trc("action", "Request")}
                     </Button>
                   </div>
                 )}
@@ -922,7 +997,7 @@ export function PullRequestView({
                 applied review that never ran any has nothing to show. */}
             {(p.status !== "merged" || actionRuns.length > 0) && (
               <section className="space-y-2">
-                <SectionLabel>Checks</SectionLabel>
+                <SectionLabel>{tr("Checks")}</SectionLabel>
                 {actionRuns.length || policy !== "on_request" ? (
                   <ActionCheckRow
                     pullRequestId={p.id}
@@ -935,7 +1010,7 @@ export function PullRequestView({
                     className="text-xs text-muted-foreground underline-offset-2 hover:underline"
                     onClick={() => setTab("checks")}
                   >
-                    No checks ran on this review.
+                    {tr("No checks ran on this review.")}
                   </button>
                 )}
               </section>
@@ -951,7 +1026,7 @@ export function PullRequestView({
                     onClick={() => setDraftState(true)}
                   >
                     <GitPullRequest className="size-3.5" />
-                    Convert to draft
+                    {tr("Convert to draft")}
                   </Button>
                 )}
               {/* An applied review is the record of who approved which
@@ -960,9 +1035,11 @@ export function PullRequestView({
                 specificationPullRequest.allows(p.status, "close") &&
                 (p.authorId === userId || capabilities.editSpecifications) && (
                   <DeletePrompt
-                    verb="Withdraw"
-                    name={`“${p.title}” from review`}
-                    detail="The change and its versions are kept."
+                    withdraw
+                    title={tr("Withdraw “{title}” from review", {
+                      title: p.title,
+                    })}
+                    detail={tr("The change and its versions are kept.")}
                     onDelete={() =>
                       run(
                         {
@@ -980,7 +1057,7 @@ export function PullRequestView({
                         className="w-full justify-start hover:text-destructive"
                       >
                         <Undo2 className="size-3.5" />
-                        Withdraw from review
+                        {tr("Withdraw from review")}
                       </Button>
                     }
                   />

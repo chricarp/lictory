@@ -19,6 +19,7 @@ import {
 } from "@lictory/platform/components/settings/factory-fields";
 import { toolPriority as priority } from "./model-choices";
 import { ModelForm } from "@lictory/platform/components/settings/model-form";
+import { msg, tr, trc, trServer, type Message } from "@lictory/core/i18n/text";
 
 export const machineTools = codingToolIds.map((tool) => ({
   value: harnessOf(tool),
@@ -162,6 +163,11 @@ export function useAgentModel(
   };
 }
 
+const connectionName = (connection: ModelConnectionView) =>
+  connection.owner
+    ? tr("{name} (personal)", { name: connection.name })
+    : connection.name;
+
 type Profile = ReturnType<typeof useAgentModel>;
 export function AgentModel({ profile: p }: { profile: Profile }) {
   const c = p.connection;
@@ -171,17 +177,17 @@ export function AgentModel({ profile: p }: { profile: Profile }) {
       {c &&
         (p.plan ? (
           <Field
-            label="Model (optional)"
-            placeholder="Plan default"
+            label={tr("Model (optional)")}
+            placeholder={tr("Plan default")}
             maxLength={200}
             value={p.selected}
             onChange={(e) => p.setModel(e.target.value)}
           />
         ) : (
           <Choice
-            label="Model"
+            label={tr("Model")}
             value={p.missingModel ? "" : p.selected}
-            placeholder="Choose a model"
+            placeholder={tr("Choose a model")}
             options={c.models.map((m) => ({
               value: m.id,
               label: m.label ?? m.id,
@@ -193,9 +199,10 @@ export function AgentModel({ profile: p }: { profile: Profile }) {
         {c && !p.changing ? (
           <div className="flex items-center justify-between gap-2 text-[13px]">
             <span className="min-w-0 wrap-anywhere">
-              <span className="text-muted-foreground">Connection · </span>
-              {c.name}
-              {c.owner && " (personal)"}
+              <span className="text-muted-foreground">
+                {tr("Connection")} ·{" "}
+              </span>
+              {connectionName(c)}
             </span>
             <Button
               type="button"
@@ -203,19 +210,19 @@ export function AgentModel({ profile: p }: { profile: Profile }) {
               size="sm"
               onClick={() => p.setChanging(true)}
             >
-              Change
+              {tr("Change")}
             </Button>
           </div>
         ) : (
           <>
             {!!p.candidates.length && (
               <Choice
-                label="Connection"
+                label={tr("Connection")}
                 value={c?.id ?? ""}
-                placeholder="Choose a connection"
+                placeholder={tr("Choose a connection")}
                 options={p.candidates.map((item) => ({
                   value: item.id,
-                  label: item.name + (item.owner ? " (personal)" : ""),
+                  label: connectionName(item),
                 }))}
                 onChange={p.choose}
               />
@@ -223,10 +230,10 @@ export function AgentModel({ profile: p }: { profile: Profile }) {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/50 p-3">
               <span className="text-xs text-muted-foreground">
                 {p.candidates.length
-                  ? "Need another provider?"
-                  : "No models connected for " +
-                    codingTools[p.tool].label +
-                    "."}
+                  ? tr("Need another provider?")
+                  : tr("No models connected for {tool}.", {
+                      tool: codingTools[p.tool].label,
+                    })}
               </span>
               <Button
                 type="button"
@@ -234,21 +241,25 @@ export function AgentModel({ profile: p }: { profile: Profile }) {
                 variant="secondary"
                 onClick={p.open}
               >
-                Connect a model
+                {tr("Connect a model")}
               </Button>
             </div>
           </>
         )}
         {p.missingModel && (
           <p role="alert" className="text-xs text-warning">
-            This model is no longer listed. Choose another.
+            {tr("This model is no longer listed. Choose another.")}
           </p>
         )}
-        {c?.problem && <p className="text-xs text-warning">{c.problem}</p>}
+        {c?.problem && (
+          <p className="text-xs text-warning">{trServer(c.problem)}</p>
+        )}
         {c?.signIns &&
           !c.signIns.some((s) => !s.leaving && s.state === "signed_in") && (
             <p className="text-xs text-warning">
-              Tasks wait until someone signs in to this plan on a machine.
+              {tr(
+                "Tasks wait until someone signs in to this plan on a machine.",
+              )}
             </p>
           )}
       </div>
@@ -256,19 +267,45 @@ export function AgentModel({ profile: p }: { profile: Profile }) {
   );
 }
 
-const optionLabel = (value: string) =>
-  value === "xhigh"
-    ? "Extra high"
+// The options of the coding tools and their usual values, as
+// `codingToolOptions` names them; any other is shown as it is.
+const optionNames: Partial<Record<string, Message>> = {
+  Reasoning: msg("Reasoning", "tool option"),
+  "Fast mode": msg("Fast mode", "tool option"),
+  "Service tier": msg("Service tier", "tool option"),
+  Mode: msg("Mode", "tool option"),
+  Thinking: msg("Thinking", "tool option"),
+};
+const valueNames: Partial<Record<string, Message>> = {
+  off: msg("Off", "tool option"),
+  minimal: msg("Minimal", "tool option"),
+  low: msg("Low", "tool option"),
+  medium: msg("Medium", "tool option"),
+  high: msg("High", "tool option"),
+  xhigh: msg("Extra high", "tool option"),
+  max: msg("Max", "tool option"),
+  default: msg("Default", "tool option"),
+  fast: msg("Fast", "tool option"),
+};
+const optionName = (label: string) => {
+  const known = optionNames[label];
+  return known ? trc("tool option", known) : label;
+};
+const optionLabel = (value: string) => {
+  const known = valueNames[value];
+  return known
+    ? trc("tool option", known)
     : value.charAt(0).toUpperCase() + value.slice(1);
+};
 export function optionFacts(agent: AgentEntity): [string, string][] {
   const tool = toolOf(agent.harness);
   const options = tool && codingToolOptions[tool];
   return Object.entries(agent.toolOptions ?? {}).map(([id, value]) => [
-    options?.find((o) => o.id === id)?.label ?? id,
+    optionName(options?.find((o) => o.id === id)?.label ?? id),
     typeof value === "boolean"
       ? value
-        ? "On"
-        : "Off"
+        ? tr("On")
+        : tr("Off")
       : optionLabel(String(value)),
   ]);
 }
@@ -283,14 +320,14 @@ export function ToolOptions({ profile: p }: { profile: Profile }) {
   return (
     <>
       <Choice
-        label="What it may do alone"
+        label={tr("What it may do alone")}
         value={p.runtime}
         onChange={p.setRuntime}
         options={[
-          { value: "full-access", label: "Edit files and run commands" },
+          { value: "full-access", label: tr("Edit files and run commands") },
           {
             value: "auto-accept-edits",
-            label: "Edit files, ask before commands",
+            label: tr("Edit files, ask before commands"),
           },
         ]}
       />
@@ -299,11 +336,11 @@ export function ToolOptions({ profile: p }: { profile: Profile }) {
           o.values ? (
             <Choice
               key={o.id}
-              label={o.label}
+              label={optionName(o.label)}
               value={String(p.options[o.id] ?? "")}
               onChange={(v) => update(o.id, v)}
               options={[
-                { value: "", label: "Tool default" },
+                { value: "", label: tr("Tool default") },
                 ...o.values.map((value) => ({
                   value,
                   label: optionLabel(value),
@@ -316,7 +353,7 @@ export function ToolOptions({ profile: p }: { profile: Profile }) {
                 checked={p.options[o.id] === true}
                 onCheckedChange={(v) => update(o.id, v)}
               />
-              {o.label}
+              {optionName(o.label)}
             </label>
           ),
         )}

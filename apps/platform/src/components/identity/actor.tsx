@@ -8,6 +8,7 @@ import { useWorkspacePeople } from "@lictory/platform/components/workspace/provi
 import { agentColor, identityColor } from "@lictory/ui/identity-color";
 import { SlackMark } from "@lictory/platform/components/identity/slack-mark";
 import { firstName } from "@lictory/platform/lib/session-state";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 // Who did something, drawn the same way everywhere: people as circles in
 // their own color (their photo when they have one), agents as rounded
@@ -187,7 +188,7 @@ export function AgentAvatar({
   const avatar = (
     <span
       role="img"
-      aria-label={`${agent.name} (agent)`}
+      aria-label={tr("{name} (agent)", { name: agent.name })}
       data-actor="agent"
       style={style}
       className={cn(
@@ -215,7 +216,7 @@ export function AgentAvatar({
       {/* Below 24px the badge would be an unreadable blob: the shape and
           "via" the owner say "agent" there. */}
       {size >= 24 && (
-        <CornerBadge size={size} label="Agent">
+        <CornerBadge size={size} label={tr("Agent")}>
           <Bot className="size-[75%]" strokeWidth={2.25} />
         </CornerBadge>
       )}
@@ -282,7 +283,8 @@ export function AgentActor({
 }) {
   const member = usePerson(ownerId);
   const person = owner ?? member;
-  if (!agent) return <span className="text-muted-foreground">Agent</span>;
+  if (!agent)
+    return <span className="text-muted-foreground">{tr("Agent")}</span>;
   return (
     <span
       data-agent-actor
@@ -297,20 +299,20 @@ export function AgentActor({
         </span>
       )}
       {/* Read as words ("Forge via Ada"); a flex gap draws the space. */}{" "}
-      <Tooltip label={`Acts for ${person.name}`}>
+      <Tooltip label={tr("Acts for {name}", { name: person.name })}>
         <span className="min-w-0 truncate text-[length:inherit] text-muted-foreground">
           {showRole && agent.role?.trim() && <span aria-hidden>· </span>}
-          via {firstName(person.name)}
+          {tr("via {name}", { name: firstName(person.name) })}
         </span>
       </Tooltip>
     </span>
   );
 }
 
-const policyNames: Record<string, string> = {
-  assist: "Assist policy",
-  build: "Build policy",
-  autopilot: "Autopilot policy",
+const policyNames: Record<"assist" | "build" | "autopilot", Message> = {
+  assist: msg("Assist policy"),
+  build: msg("Build policy"),
+  autopilot: msg("Autopilot policy"),
 };
 
 // What a project's autonomy policy did by itself, attributed to the policy
@@ -343,11 +345,11 @@ export function PolicyActor({
         <Workflow className="size-[62%]" />
       </span>
       <span className="shrink-0 font-medium text-foreground">
-        {policyNames[level]}
+        {tr(policyNames[level])}
       </span>{" "}
-      <Tooltip label={`Set by ${person.name}`}>
+      <Tooltip label={tr("Set by {name}", { name: person.name })}>
         <span className="min-w-0 truncate text-muted-foreground">
-          (set by {firstName(person.name)})
+          {tr("(set by {name})", { name: firstName(person.name) })}
         </span>
       </Tooltip>
     </span>
@@ -383,7 +385,13 @@ export function Facepile({
   return (
     <span
       role="group"
-      aria-label={label ?? `${people.length} people`}
+      aria-label={
+        label ??
+        tr(
+          { one: "{count} people", other: "{count} people" },
+          { count: people.length },
+        )
+      }
       className={cn("inline-flex items-center empty:hidden", className)}
       style={{ gap: 0 }}
     >
@@ -412,7 +420,10 @@ export function Facepile({
       ))}
       {rest > 0 && (
         <span
-          aria-label={`and ${rest} more`}
+          aria-label={tr(
+            { one: "and {count} more", other: "and {count} more" },
+            { count: rest },
+          )}
           role="img"
           style={{
             height: size,

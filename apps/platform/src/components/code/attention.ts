@@ -1,6 +1,7 @@
 import { approvalNeeded, mergeBlockers } from "@lictory/core/code/merge-rules";
 import type { AutonomyLevel } from "@lictory/core/claims/contracts";
 import type { CodePullRequestEntity } from "@lictory/core/code/entities";
+import { tr } from "@lictory/core/i18n/text";
 
 export type CodePullRequestAttentionReason =
   "review_requested" | "ready_to_merge";
@@ -105,7 +106,7 @@ export function codePullRequestAttention<PR extends CodePullRequestCandidate>({
     if (!ownsAgent && !inBuildWhereCanMerge) continue;
 
     const blockers = mergeBlockers(pr);
-    if (blockers.includes(approvalNeeded)) {
+    if (blockers.includes(tr(approvalNeeded))) {
       out.push({ pullRequest: pr, reason: "review_requested" });
       continue;
     }
@@ -124,7 +125,15 @@ export function pullRequestsWaitingLabel(pullRequests: number, total: number) {
   if (pullRequests <= 0) return null;
   if (pullRequests >= total)
     return pullRequests === 1
-      ? "1 waiting on you, a pull request"
-      : `${pullRequests} waiting on you, all pull requests`;
-  return `${pullRequests} of the ${total} waiting on you ${pullRequests === 1 ? "is a pull request" : "are pull requests"}`;
+      ? tr("1 waiting on you, a pull request")
+      : tr("{total} waiting on you, all pull requests", {
+          total: pullRequests,
+        });
+  return tr(
+    {
+      one: "{count} of the {total} waiting on you is a pull request",
+      other: "{count} of the {total} waiting on you are pull requests",
+    },
+    { count: pullRequests, total },
+  );
 }

@@ -28,6 +28,8 @@ import type { LineDiscussions } from "@lictory/platform/components/spaces/commen
 import { blockingEffect } from "@lictory/platform/components/spaces/space-meta";
 import { revealBlockFromHash } from "@lictory/platform/components/spaces/editor/block-target";
 import { DockPageSource } from "@lictory/platform/components/intelligence/dock/page-source";
+import { tr } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // The page's content with its discussions: a published (or selected)
 // commit rendered read-only, or the line's live draft for the people who
@@ -127,7 +129,9 @@ export default function PageSurface({
       next.set("commit", commitId);
       return {
         href: `${pathname}?${next}`,
-        label: n ? `version ${n}` : "an earlier version",
+        label: n
+          ? tr("version {version}", { version: n })
+          : tr("an earlier version"),
       };
     },
     [history.commits, params, pathname],
@@ -140,7 +144,9 @@ export default function PageSurface({
   let content;
   if (live)
     content = (
-      <Suspense fallback={<LoadingDocument label="Opening the live draft" />}>
+      <Suspense
+        fallback={<LoadingDocument label={tr("Opening the live draft")} />}
+      >
         <LiveDraft
           page={page}
           line={line as PageLine & { draft: NonNullable<PageLine["draft"]> }}
@@ -155,10 +161,10 @@ export default function PageSurface({
   else if (!shown)
     content = history.loaded ? (
       <p className="mt-6 text-sm text-muted-foreground">
-        Content not available.
+        {tr("Content not available.")}
       </p>
     ) : (
-      <LoadingDocument label="Loading page" />
+      <LoadingDocument label={tr("Loading page")} />
     );
   else
     content = (
@@ -171,13 +177,15 @@ export default function PageSurface({
         )}
         {!shown.markdown.trim() && (
           <p className="mb-4 rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-            {line.isMain ? "Nothing published yet." : "This branch is empty."}
+            {line.isMain
+              ? tr("Nothing published yet.")
+              : tr("This branch is empty.")}
           </p>
         )}
         <PageReader
           key={shown.id}
           content={shown.content}
-          label={`${shown.title} content`}
+          label={tr("{title} content", { title: shown.title })}
           onEditor={onReader}
         />
       </div>
@@ -251,17 +259,25 @@ function ViewedVersion({
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-muted px-3 py-2 text-[13px]">
       <History className="size-4 text-muted-foreground" aria-hidden />
       <p className="min-w-0 flex-1">
-        Reading {version ? `version ${version}` : "an earlier version"} from{" "}
-        <time dateTime={createdAt} title={absoluteTime(createdAt)}>
-          {relativeTime(createdAt)}
-        </time>
-        .
+        {rich(
+          version
+            ? "Reading version {version} from {time}."
+            : "Reading an earlier version from {time}.",
+          {
+            version,
+            time: (
+              <time dateTime={createdAt} title={absoluteTime(createdAt)}>
+                {relativeTime(createdAt)}
+              </time>
+            ),
+          },
+        )}
       </p>
       <Link
         href={query ? `${pathname}?${query}` : pathname}
         className="text-[13px] font-medium underline underline-offset-2"
       >
-        Back to the latest
+        {tr("Back to the latest")}
       </Link>
     </div>
   );

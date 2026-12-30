@@ -17,6 +17,7 @@ import {
   isDecisionCard,
 } from "@lictory/platform/components/spaces/blocks/decision-view";
 import { WorkListView } from "@lictory/platform/components/spaces/blocks/work-list-view";
+import { tr } from "@lictory/core/i18n/text";
 
 // How references, mentions and verbatim Markdown look inside an editor (or a
 // read-only document). One set of views for page drafts, page readers and
@@ -80,7 +81,7 @@ function MentionView({ node }: ReactNodeViewProps) {
       data-kind={node.attrs.kind === "agent" ? "agent" : undefined}
       className="editor-mention"
     >
-      @{text(node.attrs.label) ?? "member"}
+      @{text(node.attrs.label) ?? tr("member")}
     </NodeViewWrapper>
   );
 }
@@ -106,7 +107,7 @@ function RawBlockView({ node }: ReactNodeViewProps) {
     >
       <p className="editor-raw-label">
         <FileCode2 className="size-3.5" aria-hidden />
-        Raw Markdown. Edit as Markdown to change it.
+        {tr("Raw Markdown. Edit as Markdown to change it.")}
       </p>
       <pre>{text(node.attrs.source)}</pre>
     </NodeViewWrapper>

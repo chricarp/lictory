@@ -22,6 +22,7 @@ import {
   stripWhitespace,
 } from "@lictory/core/lib/password-policy";
 import { cn } from "@lictory/core/lib/utils";
+import { tr } from "@lictory/core/i18n/text";
 
 export { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH };
 
@@ -94,7 +95,7 @@ export function PasswordInput({
               // The part points at a generated id, not the id given to the
               // field.
               {...(id ? { "aria-controls": id } : null)}
-              aria-label={visible ? "Hide password" : "Show password"}
+              aria-label={visible ? tr("Hide password") : tr("Show password")}
             >
               {visible ? (
                 <EyeOff className="size-4" />
@@ -128,31 +129,37 @@ export function assessPassword(value: string): Strength {
     const remaining = MIN_PASSWORD_LENGTH - length;
     return {
       score: 0,
-      label: "Too short",
-      hint: `${remaining} more character${remaining === 1 ? "" : "s"} needed.`,
+      label: tr("Too short"),
+      hint: tr(
+        {
+          one: "{count} more character needed.",
+          other: "{count} more characters needed.",
+        },
+        { count: remaining },
+      ),
     };
   }
   if (length >= 16 && classes >= 3) {
-    return { score: 4, label: "Strong", hint: "Hard to guess." };
+    return { score: 4, label: tr("Strong"), hint: tr("Hard to guess.") };
   }
   if (length >= 14 && classes >= 3) {
     return {
       score: 3,
-      label: "Good",
-      hint: "Longer is stronger.",
+      label: tr("Good"),
+      hint: tr("Longer is stronger."),
     };
   }
   if (length >= 12 && classes >= 2) {
     return {
       score: 2,
-      label: "Fair",
-      hint: "Add numbers or symbols.",
+      label: tr("Fair"),
+      hint: tr("Add numbers or symbols."),
     };
   }
   return {
     score: 1,
-    label: "Weak",
-    hint: "Longer is stronger.",
+    label: tr("Weak"),
+    hint: tr("Longer is stronger."),
   };
 }
 
@@ -183,8 +190,8 @@ function sanitize(value: string): string {
  */
 export function NewPasswordFields({
   autoFocus,
-  passwordLabel = "Password",
-  confirmationLabel = "Confirm password",
+  passwordLabel = tr("Password"),
+  confirmationLabel = tr("Confirm password"),
   confirm = true,
 }: {
   autoFocus?: boolean;
@@ -219,7 +226,10 @@ export function NewPasswordFields({
                 hasPassword && "-translate-y-1 opacity-0",
               )}
             >
-              {MIN_PASSWORD_LENGTH}–{MAX_PASSWORD_LENGTH} characters, no spaces
+              {tr("{min}–{max} characters, no spaces", {
+                min: MIN_PASSWORD_LENGTH,
+                max: MAX_PASSWORD_LENGTH,
+              })}
             </span>
             <span
               aria-hidden
@@ -293,10 +303,10 @@ export function NewPasswordFields({
                 {matches ? (
                   <>
                     <Check className="size-3" strokeWidth={2.5} />
-                    Passwords match
+                    {tr("Passwords match")}
                   </>
                 ) : (
-                  "Passwords don’t match"
+                  tr("Passwords don’t match")
                 )}
               </span>
             ) : (

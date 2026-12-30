@@ -5,16 +5,17 @@ import type { OrganizationParts } from "@lictory/core/contracts/parts";
 import type { WorkItem } from "@lictory/core/contracts/protocol";
 import { refinementQueueStage } from "@lictory/core/lib/lifecycle";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
+import { msg, tr, type Message } from "@lictory/core/i18n/text";
 
 type Delivery = ReturnType<typeof useWorkspace>["delivery"];
 
 // The queue an item was opened from. Item pages keep it in `?from=` so the
 // sidebar, breadcrumb and list beside the item stay in that place.
 export type ItemOrigin = "proposals" | "refinement" | "reviews";
-const origins: Record<ItemOrigin, string> = {
-  proposals: "Proposals",
-  refinement: "Refinement",
-  reviews: "My reviews",
+const origins: Record<ItemOrigin, Message> = {
+  proposals: msg("Proposals"),
+  refinement: msg("Refinement"),
+  reviews: msg("My reviews"),
 };
 export const refinementStages = ["refinement", "review", "ready"] as const;
 export type RefinementStage = (typeof refinementStages)[number];
@@ -41,7 +42,7 @@ export function originParams(params: { get(name: string): string | null }) {
 
 // Every item of a project: tasks where the Factory is the only part.
 export const itemsLabel = (parts: OrganizationParts) =>
-  parts.work ? "All items" : "Tasks";
+  parts.work ? tr("All items") : tr("Tasks");
 
 export function originLink(
   org: string,
@@ -51,13 +52,13 @@ export function originLink(
   parts: OrganizationParts,
 ) {
   if (origin === "proposals")
-    return { label: origins[origin], href: paths.proposals(org, project) };
+    return { label: tr(origins[origin]), href: paths.proposals(org, project) };
   if (origin === "reviews")
-    return { label: origins[origin], href: paths.reviews(org, project) };
+    return { label: tr(origins[origin]), href: paths.reviews(org, project) };
   if (origin === "refinement") {
     const stage = params.get("stage");
     return {
-      label: origins[origin],
+      label: tr(origins[origin]),
       href: `${paths.refinement(org, project)}${stage ? `?stage=${encodeURIComponent(stage)}` : ""}`,
     };
   }

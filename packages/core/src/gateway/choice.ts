@@ -15,6 +15,7 @@ import {
   type CodingTool,
   type ModelWire,
 } from "@lictory/machine-protocol/profiles";
+import { tr } from "@lictory/core/i18n/text";
 
 // Whose model an agent uses: the connection its owner chose, or the only one
 // that fits. Lictory never goes on with another connection because one
@@ -47,8 +48,20 @@ const modelOf = (agent: Pick<AgentRow, "model">, connection: ConnectionRow) =>
     ? null
     : (connection.models[0]?.id ?? null));
 
-const noTool = ({ name, harness }: Pick<AgentRow, "name" | "harness">) =>
-  `${name} runs with ${harness ? harnessLabels[harness as HarnessId] : "a program"}, which machines do not run. Choose ${new Intl.ListFormat("en", { type: "disjunction" }).format(Object.values(codingTools).map((t) => t.label))}.`;
+const noTool = ({ name, harness }: Pick<AgentRow, "name" | "harness">) => {
+  const tools = new Intl.ListFormat("en", { type: "disjunction" }).format(
+    Object.values(codingTools).map((t) => t.label),
+  );
+  return harness
+    ? tr(
+        "{agent} runs with {program}, which machines do not run. Choose {tools}.",
+        { agent: name, program: harnessLabels[harness as HarnessId], tools },
+      )
+    : tr(
+        "{agent} runs with a program, which machines do not run. Choose {tools}.",
+        { agent: name, tools },
+      );
+};
 
 // Why this agent cannot use this connection, whoever asks, or null.
 export function fitProblem(
@@ -59,26 +72,55 @@ export function fitProblem(
   if (!tool) return noTool(agent);
   const { label } = codingTools[tool];
   if (connection.removedAt)
-    return `The model connection ${connection.name} was removed. Choose another for ${agent.name}.`;
+    return tr(
+      "The model connection {connection} was removed. Choose another for {agent}.",
+      { agent: agent.name, connection: connection.name },
+    );
   if (!connection.enabled)
-    return `The model connection ${connection.name} is turned off.`;
+    return tr("The model connection {connection} is turned off.", {
+      connection: connection.name,
+    });
   if (
     providerFacts[connection.provider].secret === "required" &&
     !isInstallation(connection) &&
     !connection.secret
   )
-    return `The model connection ${connection.name} has no key. Enter it again.`;
+    return tr("The model connection {connection} has no key. Enter it again.", {
+      connection: connection.name,
+    });
   if (pastGateway(connection.provider))
     return connection.codingTool === tool
       ? null
-      : `${connection.name} is a plan for ${connection.codingTool ? codingTools[connection.codingTool].label : "another program"}, and ${agent.name} runs with ${label}. Choose another connection.`;
+      : connection.codingTool
+        ? tr(
+            "{connection} is a plan for {planTool}, and {agent} runs with {tool}. Choose another connection.",
+            {
+              connection: connection.name,
+              planTool: codingTools[connection.codingTool].label,
+              agent: agent.name,
+              tool: label,
+            },
+          )
+        : tr(
+            "{connection} is a plan for another program, and {agent} runs with {tool}. Choose another connection.",
+            { connection: connection.name, agent: agent.name, tool: label },
+          );
   if (!wireFor(tool, connection.wires))
-    return `${label} cannot talk to ${connection.name}: they share no protocol. Choose another connection.`;
+    return tr(
+      "{tool} cannot talk to {connection}: they share no protocol. Choose another connection.",
+      { tool: label, connection: connection.name },
+    );
   const model = modelOf(agent, connection);
-  if (model === null) return `${connection.name} has no models. Add one.`;
+  if (model === null)
+    return tr("{connection} has no models. Add one.", {
+      connection: connection.name,
+    });
   return connection.models.some((m) => m.id === model)
     ? null
-    : `${connection.name} has no model ${model}. Add it there or choose another.`;
+    : tr("{connection} has no model {model}. Add it there or choose another.", {
+        connection: connection.name,
+        model,
+      });
 }
 
 const byName = (list: ConnectionRow[]) => list.map((c) => c.name).join(", ");
@@ -98,7 +140,10 @@ export function chooseConnection(
   const choice = choose(agent, connections, forUserId);
   return agent.chosen && "problem" in choice
     ? {
-        problem: `${choice.problem} It was chosen for this task alone: start the task again with another model.`,
+        problem: tr(
+          "{problem} It was chosen for this task alone: start the task again with another model.",
+          { problem: choice.problem },
+        ),
       }
     : choice;
 }
@@ -123,12 +168,15 @@ function choose(
     const chosen = connections.find((c) => c.id === agent.modelConnectionId);
     if (chosen?.ownerId && chosen.ownerId !== forUserId)
       return {
-        problem:
+        problem: tr(
           "This agent uses another person's connection. Choose an organization connection or ask its owner to start the work.",
+        ),
       };
     const problem = chosen
       ? fitProblem(agent, chosen)
-      : `The model connection of ${agent.name} was removed. Choose another.`;
+      : tr("The model connection of {agent} was removed. Choose another.", {
+          agent: agent.name,
+        });
     return problem === null ? selected(chosen!) : { problem };
   }
   let closest: string | null = null;
@@ -142,7 +190,10 @@ function choose(
     const [first] = fitting;
     if (fitting.length > 1)
       return {
-        problem: `Choose where ${agent.name} gets its models: ${byName(fitting)}.`,
+        problem: tr("Choose where {agent} gets its models: {connections}.", {
+          agent: agent.name,
+          connections: byName(fitting),
+        }),
       };
     if (first) return selected(first);
     // It speaks with the only one there is, so the model is what is missing.
@@ -152,7 +203,10 @@ function choose(
   return {
     problem:
       closest ??
-      `Nothing connected has models for ${codingTools[tool].label}. An administrator can connect one in Organization settings → Models.`,
+      tr(
+        "Nothing connected has models for {tool}. An administrator can connect one in Organization settings → Models.",
+        { tool: codingTools[tool].label },
+      ),
   };
 }
 

@@ -55,6 +55,8 @@ import {
   SendBackBar,
   useFiles,
 } from "@lictory/platform/components/code/change-files";
+import { tr, trc } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 // From this width (`@min-[58rem]/change`) the decision stands beside the diff.
 const BESIDE = 928;
@@ -98,13 +100,13 @@ export function PullRequestPanel({
   const { offered, refusal, revising } = useSendBackOffer(pr, workItem?.id);
   const canSendBack = offered && !refusal;
   const agent = pr.agentId ? agentById.get(pr.agentId) : undefined;
-  const agentName = agent?.name ?? "the agent";
+  const agentName = agent?.name ?? tr("the agent");
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const width = useElementWidth(panel);
   const beside = width === 0 || width >= BESIDE;
   const decision = revising ? (
     <p role="status" className="p-3 text-[13px] text-muted-foreground">
-      Waiting for the revised change.
+      {tr("Waiting for the revised change.")}
     </p>
   ) : (
     <Merge key={pr.headSha} pr={pr} seen={files.shown} />
@@ -161,7 +163,7 @@ export function PullRequestPanel({
           )}
         </div>
         <aside
-          aria-label="Decision and evidence"
+          aria-label={tr("Decision and evidence")}
           className="space-y-4 border-t bg-shell/60 p-4 @min-[58rem]/change:h-full @min-[58rem]/change:w-80 @min-[58rem]/change:shrink-0 @min-[58rem]/change:overflow-y-auto @min-[58rem]/change:border-t-0 @min-[58rem]/change:border-l @min-[86rem]/change:w-96"
         >
           {beside && decision}
@@ -199,15 +201,21 @@ function HeadFacts({ pr }: { pr: CodePullRequestEntity }) {
           up. */}
       {pr.provider !== "lictory" && (
         <span className="whitespace-nowrap max-sm:hidden">
-          <span aria-hidden>· </span>commit{" "}
-          <code className="font-mono text-xs">{shortSha(pr.headSha)}</code>
+          <span aria-hidden>· </span>
+          {rich("commit {commit}", {
+            commit: (
+              <code className="font-mono text-xs">{shortSha(pr.headSha)}</code>
+            ),
+          })}
         </span>
       )}
       <span className="whitespace-nowrap">
         <span aria-hidden className="max-sm:hidden">
           ·{" "}
         </span>
-        updated {relativeTime(pr.hostUpdatedAt)}
+        {trc("feminine", "updated {time}", {
+          time: relativeTime(pr.hostUpdatedAt),
+        })}
       </span>
     </>
   );
@@ -237,7 +245,9 @@ function ChangeSummary({
           <PullRequestStateChip state={stateOf(pr)} />
           <h2 className="font-medium text-foreground">
             <span className="sr-only">
-              {pr.provider === "lictory" ? "Change " : "Pull request "}
+              {pr.provider === "lictory"
+                ? trc("noun", "Change")
+                : tr("Pull request")}{" "}
             </span>
             #{pr.number}
           </h2>
@@ -247,7 +257,7 @@ function ChangeSummary({
           {pr.provider !== "lictory" && (
             <span className="inline-flex min-w-0 items-center gap-1.5">
               <BranchChip name={pr.headBranch} />
-              <span aria-label="into">→</span>
+              <span aria-label={tr("into")}>→</span>
               <BranchChip name={pr.baseBranch} />
             </span>
           )}
@@ -264,7 +274,7 @@ function ChangeSummary({
           className="inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 font-medium focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
           <span className="max-sm:sr-only">
-            Open on {providerLabels[pr.provider]}
+            {tr("Open on {host}", { host: providerLabels[pr.provider] })}
           </span>
           <ArrowUpRight className="size-3.5" aria-hidden />
         </a>
@@ -282,12 +292,14 @@ function Description({
 }) {
   if (!pr.bodyExcerpt)
     return open ? (
-      <p className="text-[13px] text-muted-foreground">No description.</p>
+      <p className="text-[13px] text-muted-foreground">
+        {tr("No description.")}
+      </p>
     ) : null;
   const text = (
     <Markdown source={pr.bodyExcerpt} className="text-sm leading-6" />
   );
-  if (open) return <section aria-label="Description">{text}</section>;
+  if (open) return <section aria-label={tr("Description")}>{text}</section>;
   return (
     <Collapsible>
       <CollapsibleTrigger className="group flex h-7 items-center gap-1.5 rounded-md pr-2 text-[13px] text-muted-foreground focus-ring outline-none hover:text-foreground">
@@ -295,7 +307,7 @@ function Description({
           aria-hidden
           className="size-3.5 transition-transform group-data-open:rotate-90"
         />
-        Description
+        {tr("Description")}
       </CollapsibleTrigger>
       <CollapsiblePanel className="pt-2 pl-5">{text}</CollapsiblePanel>
     </Collapsible>
@@ -331,7 +343,7 @@ function useSendBackOffer(
     offered: canWork && pr.state === "open" && Boolean(agent ?? latest),
     refusal: sendBackRefusal({
       sessions: conversation?.sessions ?? [],
-      agentName: agent?.name ?? "The agent",
+      agentName: agent?.name ?? tr("The agent"),
       mine: (session) => maySteer(session, agent),
       decider: (session) => decider(session, agent),
       canStart: !!agent && startableAgents([agent], userId).length > 0,

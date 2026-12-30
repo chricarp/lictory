@@ -27,6 +27,7 @@ import {
   type CapabilityContext,
   type Database,
 } from "@lictory/core/capabilities/core";
+import { tr } from "@lictory/core/i18n/text";
 
 // Attachments on work items and Lictory Spaces pages. Bytes travel directly
 // between the caller and object storage through short-lived presigned URLs;
@@ -43,7 +44,7 @@ type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 function storage(ctx: CapabilityContext) {
   if (!ctx.storage)
-    throw new StorageConfigurationError("No object storage is configured.");
+    throw new StorageConfigurationError(tr("No object storage is configured."));
   return ctx.storage();
 }
 async function lockedMember(tx: Tx, organizationId: string, userId: string) {
@@ -69,7 +70,7 @@ async function requireMember(
   if (!member)
     throw new CapabilityError(
       "forbidden",
-      "You are not a member of this organization.",
+      tr("You are not a member of this organization."),
     );
   await assertOrganizationAccess(db, userId, organizationId);
 }
@@ -81,7 +82,7 @@ async function requirePageAccess(
   userId: string,
   pageId: string,
   level: "view" | "comment",
-  missing = "Page not found.",
+  missing = tr("Page not found."),
 ) {
   await requirePart(db, organizationId, "work");
   const row = await pageAccess(db, { organizationId, userId }, pageId);
@@ -90,12 +91,15 @@ async function requirePageAccess(
     if (!spaceLevelAtLeast(row.level, "comment"))
       throw new CapabilityError(
         "forbidden",
-        `You can view ${row.space.name} but not add files to it. Ask one of its administrators for comment or edit access.`,
+        tr(
+          "You can view {name} but not add files to it. Ask one of its administrators for comment or edit access.",
+          { name: row.space.name },
+        ),
       );
     if (row.space.archivedAt || row.page.archivedAt)
       throw new CapabilityError(
         "conflict",
-        "This page is archived. Restore it before adding files.",
+        tr("This page is archived. Restore it before adding files."),
       );
   }
   return row;
@@ -110,7 +114,7 @@ async function requireChannelAccess(
   userId: string,
   channelId: string,
   level: "read" | "post",
-  missing = "Channel not found.",
+  missing = tr("Channel not found."),
 ) {
   await requirePart(db, organizationId, "work");
   if (
@@ -139,12 +143,12 @@ async function requireChannelAccess(
   if (!row?.memberId)
     throw new CapabilityError(
       "forbidden",
-      "Join the channel to add files to it.",
+      tr("Join the channel to add files to it."),
     );
   if (row.archivedAt)
     throw new CapabilityError(
       "conflict",
-      "This channel is archived. Restore it before adding files.",
+      tr("This channel is archived. Restore it before adding files."),
     );
 }
 
@@ -200,7 +204,7 @@ async function fileOf(
         fileReadable(ctx.principal.userId),
       ),
     );
-  if (!file) throw new CapabilityError("not_found", "File not found.");
+  if (!file) throw new CapabilityError("not_found", tr("File not found."));
   return file;
 }
 
@@ -238,7 +242,8 @@ const listAttachments = defineCapability({
         .select({ id: s.workItem.id })
         .from(s.workItem)
         .where(itemOf(input.organizationId, userId, input.workItemId!));
-      if (!item) throw new CapabilityError("not_found", "Work item not found.");
+      if (!item)
+        throw new CapabilityError("not_found", tr("Work item not found."));
     }
     const files = await ctx.db.query.fileObject.findMany({
       where: and(
@@ -361,7 +366,10 @@ const startAttachmentUpload = defineCapability({
                 .from(s.workItem)
                 .where(itemOf(input.organizationId, userId, input.workItemId!));
               if (!item || item.archivedAt)
-                throw new CapabilityError("not_found", "Work item not found.");
+                throw new CapabilityError(
+                  "not_found",
+                  tr("Work item not found."),
+                );
               return {
                 projectId: item.projectId,
                 workItemId: item.id,
@@ -414,7 +422,7 @@ const finishAttachmentUpload = defineCapability({
         userId,
         file.pageId,
         "view",
-        "File not found.",
+        tr("File not found."),
       );
     if (file.channelId)
       await requireChannelAccess(
@@ -423,29 +431,33 @@ const finishAttachmentUpload = defineCapability({
         userId,
         file.channelId,
         "read",
-        "File not found.",
+        tr("File not found."),
       );
     if (file.createdById !== userId)
       throw new CapabilityError(
         "forbidden",
-        "Only the uploader can finish this upload.",
+        tr("Only the uploader can finish this upload."),
       );
     if (!file.readyAt && Date.now() - file.createdAt.getTime() > 10 * 60_000)
-      throw new CapabilityError("unavailable", "Upload expired. Try again.", {
-        status: 410,
-      });
+      throw new CapabilityError(
+        "unavailable",
+        tr("Upload expired. Try again."),
+        {
+          status: 410,
+        },
+      );
     const head = await storage(ctx)
       .stat(file.objectKey)
       .catch(() => {
         throw new CapabilityError(
           "conflict",
-          "Upload has not reached storage.",
+          tr("Upload has not reached storage."),
         );
       });
     if (head.size !== file.size || head.contentType !== file.mimeType)
       throw new CapabilityError(
         "validation",
-        "Uploaded file size or type does not match the request.",
+        tr("Uploaded file size or type does not match the request."),
       );
     await ctx.db.transaction(async (tx) => {
       await lockedMember(tx, input.organizationId, userId);
@@ -502,7 +514,9 @@ async function retireObject(
   } catch {
     throw new CapabilityError(
       "external",
-      "The attachment was removed, but storage did not confirm that earlier download links were revoked. Those links expire within a minute; retry removeAttachment to finish.",
+      tr(
+        "The attachment was removed, but storage did not confirm that earlier download links were revoked. Those links expire within a minute; retry removeAttachment to finish.",
+      ),
       { retryable: true },
     );
   }
@@ -547,7 +561,7 @@ const removeAttachment = defineCapability({
         userId,
         file.pageId,
         "view",
-        "File not found.",
+        tr("File not found."),
       );
     if (file.channelId)
       await requireChannelAccess(
@@ -556,12 +570,12 @@ const removeAttachment = defineCapability({
         userId,
         file.channelId,
         "read",
-        "File not found.",
+        tr("File not found."),
       );
     if (file.createdById !== userId)
       throw new CapabilityError(
         "forbidden",
-        "Only the uploader can remove this attachment.",
+        tr("Only the uploader can remove this attachment."),
       );
     const removed = await ctx.db.transaction(async (tx) => {
       await lockedMember(tx, input.organizationId, userId);
@@ -626,7 +640,7 @@ const getAttachmentDownloadUrl = defineCapability({
         ),
       );
     if (!file || file.removedAt)
-      throw new CapabilityError("not_found", "File not found.");
+      throw new CapabilityError("not_found", tr("File not found."));
     await requireMember(ctx.db, file.organizationId, ctx.principal.userId);
     if (file.pageId)
       await requirePageAccess(
@@ -635,7 +649,7 @@ const getAttachmentDownloadUrl = defineCapability({
         ctx.principal.userId,
         file.pageId,
         "view",
-        "File not found.",
+        tr("File not found."),
       );
     if (file.channelId)
       await requireChannelAccess(
@@ -644,7 +658,7 @@ const getAttachmentDownloadUrl = defineCapability({
         ctx.principal.userId,
         file.channelId,
         "read",
-        "File not found.",
+        tr("File not found."),
       );
     return {
       url: await storage(ctx).presignDownload(

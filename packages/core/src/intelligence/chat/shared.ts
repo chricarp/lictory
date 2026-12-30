@@ -1,10 +1,18 @@
 import type { UIMessage } from "ai";
 import { z } from "zod";
+import { msg } from "@lictory/core/i18n/text";
 
 // Shared between the assistant route and the chat UI: the clarification tool
 // contract and the message type of an Intelligence conversation.
 
 export const ASK_QUESTIONS = "askQuestions";
+
+// What stands for an answer, and for the page a question was asked from, once
+// the person may not read what they show (./hidden.ts).
+export const withheldAnswer = msg(
+  "This answer drew on something you can't read anymore.",
+);
+export const withheldPage = msg("A page you can't read anymore");
 
 const choice = z.object({
   value: z

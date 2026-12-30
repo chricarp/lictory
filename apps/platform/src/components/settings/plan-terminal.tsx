@@ -11,6 +11,7 @@ import { CopyButton } from "@lictory/ui/command-block";
 import { Button, buttonClass } from "@lictory/ui/button";
 import { toast } from "@lictory/ui/toast";
 import { deviceCode, linesOf, vendorLink, type Run } from "./terminal-screen";
+import { tr, trServer } from "@lictory/core/i18n/text";
 
 const keys: Record<string, string> = {
   Enter: "\r",
@@ -55,7 +56,7 @@ export default function Terminal({
     if (url.origin !== location.origin) {
       report.current({
         account: null,
-        problem: "Could not open this sign-in address.",
+        problem: tr("Could not open this sign-in address."),
       });
       return;
     }
@@ -89,11 +90,12 @@ export default function Terminal({
       ({ data }: MessageEvent<string | ArrayBuffer>) => {
         if (typeof data === "string") {
           try {
-            end(signInResult.parse(JSON.parse(data)));
+            const { account, problem } = signInResult.parse(JSON.parse(data));
+            end({ account, problem: problem && trServer(problem) });
           } catch {
             end({
               account: null,
-              problem: "The machine sent an invalid reply. Try again.",
+              problem: tr("The machine sent an invalid reply. Try again."),
             });
           }
           return;
@@ -106,7 +108,7 @@ export default function Terminal({
       },
     );
     ws.addEventListener("close", () =>
-      end({ account: null, problem: "The connection broke. Start again." }),
+      end({ account: null, problem: tr("The connection broke. Start again.") }),
     );
     return () => {
       over = true;
@@ -156,7 +158,9 @@ export default function Terminal({
           className="block max-h-[45dvh] min-h-44 cursor-text overflow-y-auto px-3 py-2.5 font-mono text-xs leading-5 wrap-anywhere whitespace-pre-wrap select-text"
         >
           {!lines.length && (
-            <span className="text-muted-foreground">Starting {label}</span>
+            <span className="text-muted-foreground">
+              {tr("Starting {label}", { label })}
+            </span>
           )}
           {lines.map((line, y) => (
             <span key={y} className="block min-h-5">
@@ -171,7 +175,7 @@ export default function Terminal({
         <textarea
           ref={input}
           data-autofocus=""
-          aria-label={`Type to ${label}`}
+          aria-label={tr("Type to {label}", { label })}
           rows={1}
           spellCheck={false}
           autoCapitalize="off"
@@ -197,7 +201,7 @@ export default function Terminal({
             onClick={() => input.current?.focus()}
           >
             <ExternalLink aria-hidden />
-            Open {new URL(link).hostname}
+            {tr("Open {hostname}", { hostname: new URL(link).hostname })}
           </a>
         )}
         {link && !code && (
@@ -208,19 +212,19 @@ export default function Terminal({
               } catch {
                 toast({
                   type: "error",
-                  title: "Click the terminal and paste the code there.",
+                  title: tr("Click the terminal and paste the code there."),
                 });
               }
             }}
           >
             <ClipboardPaste aria-hidden />
-            Paste the code
+            {tr("Paste the code")}
           </Button>
         )}
         {link && code && (
           <span className="flex items-center gap-1">
             <code className="font-mono text-sm font-semibold">{code}</code>
-            <CopyButton text={code} label="Copy the code" />
+            <CopyButton text={code} label={tr("Copy the code")} />
           </span>
         )}
       </div>

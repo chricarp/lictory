@@ -8,6 +8,7 @@ import {
 } from "@lictory/core/contracts/protocol";
 import { DomainError } from "@lictory/core/domain/errors";
 import type { Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 export async function applyDecisionCommand(
   tx: Tx,
@@ -25,7 +26,9 @@ export async function applyDecisionCommand(
     if (!canRecordDecisions(capabilities))
       throw new DomainError(
         "forbidden",
-        "Recording a conclusion requires a discipline that edits specifications or reviews.",
+        tr(
+          "Recording a conclusion requires a discipline that edits specifications or reviews.",
+        ),
       );
     let revisionId = command.baseRevisionId;
     if (command.sourceThreadId) {
@@ -42,12 +45,12 @@ export async function applyDecisionCommand(
       if (!thread || thread.pullRequestId || thread.suggestionId)
         throw new DomainError(
           "validation",
-          "Choose a discussion on this specification.",
+          tr("Choose a discussion on this specification."),
         );
       if (thread.status !== "resolved")
         throw new DomainError(
           "conflict",
-          "Resolve the discussion before recording its conclusion.",
+          tr("Resolve the discussion before recording its conclusion."),
         );
       revisionId = thread.revisionId;
     }
@@ -81,13 +84,17 @@ export async function applyDecisionCommand(
       ),
     );
   if (!decision)
-    throw new DomainError("not_found", "This decision is unavailable.");
+    throw new DomainError("not_found", tr("This decision is unavailable."));
   if (!canArchiveDecision(capabilities, decision, userId))
     throw new DomainError(
       "forbidden",
       decision.authorId === userId
-        ? "Archiving or restoring your decision requires a discipline that edits specifications or reviews in this project."
-        : "Only a specification editor, or the author while they can still record decisions, may archive or restore this decision.",
+        ? tr(
+            "Archiving or restoring your decision requires a discipline that edits specifications or reviews in this project.",
+          )
+        : tr(
+            "Only a specification editor, or the author while they can still record decisions, may archive or restore this decision.",
+          ),
     );
   if (Boolean(decision.archivedAt) === command.archived) return;
   await tx

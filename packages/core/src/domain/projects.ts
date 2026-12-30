@@ -40,6 +40,7 @@ import { dropDepartedMembers } from "@lictory/core/domain/project-access";
 import { iteration as iterationMachine } from "@lictory/core/contracts/state-machines";
 import { notifyIteration } from "@lictory/core/notifications/server";
 import type { Tx } from "@lictory/core/domain/service";
+import { tr } from "@lictory/core/i18n/text";
 
 const fail = (
   message: string,
@@ -83,9 +84,16 @@ async function rejectOverlappingIteration(
   if (!overlap) return;
   const label = overlap.name?.trim()
     ? overlap.name.trim()
-    : `Sprint ${overlap.number}`;
+    : tr("Sprint {number}", { number: overlap.number });
   fail(
-    `These dates overlap ${label} (${day(overlap.startsAt)}–${day(overlap.endsAt)}). Choose a range that does not overlap another open sprint.`,
+    tr(
+      "These dates overlap {sprint} ({startsAt}–{endsAt}). Choose a range that does not overlap another open sprint.",
+      {
+        sprint: label,
+        startsAt: day(overlap.startsAt),
+        endsAt: day(overlap.endsAt),
+      },
+    ),
   );
 }
 const blank = (v: string | null | undefined) => (v?.trim() ? v.trim() : null);
@@ -319,29 +327,31 @@ export async function applyProjectCommand(
   const now = new Date();
   const project = found(
     roster.projects.find((p) => p.id === c.projectId),
-    "This project is unavailable.",
+    tr("This project is unavailable."),
   );
   const manager = canManageProject(roster, userId, ctx.admin, project.id);
   if (c.type === "archiveProject") {
     if (!canArchiveProject(roster, userId, ctx.admin, project.id))
       fail(
         project.visibility === "members"
-          ? "Only this project's administrators can archive or restore it."
-          : "An organization administrator must archive or restore projects.",
+          ? tr("Only this project's administrators can archive or restore it.")
+          : tr(
+              "An organization administrator must archive or restore projects.",
+            ),
         "forbidden",
       );
   } else {
     if (project.archivedAt)
-      fail("Restore this project before changing it.", "conflict");
+      fail(tr("Restore this project before changing it."), "conflict");
     if (planningCommands.has(c.type)) {
       if (!manager && !ctx.capabilities.changeProperties)
         fail(
-          "Your disciplines cannot plan sprints in this project.",
+          tr("Your disciplines cannot plan sprints in this project."),
           "forbidden",
         );
     } else if (!manager)
       fail(
-        "Only this project's administrators can change its configuration.",
+        tr("Only this project's administrators can change its configuration."),
         "forbidden",
       );
   }
@@ -355,7 +365,7 @@ export async function applyProjectCommand(
   const member = (id: string) =>
     found(
       roster.members.find((m) => m.id === id),
-      "That person is not a member of this organization.",
+      tr("That person is not a member of this organization."),
     );
   // A members-only project always has someone who can open it to others: the
   // organization's administrators cannot reach it.
@@ -376,7 +386,9 @@ export async function applyProjectCommand(
       )
     )
       fail(
-        "This is the project's last administrator. Make someone else an administrator first.",
+        tr(
+          "This is the project's last administrator. Make someone else an administrator first.",
+        ),
         "conflict",
       );
   };
@@ -521,10 +533,10 @@ export async function applyProjectCommand(
         roster.projectMembers.find(
           (m) => m.projectId === project.id && m.userId === c.userId,
         ),
-        "That person is not a member of this project.",
+        tr("That person is not a member of this project."),
       );
       if (current.role === "admin" || member(c.userId).role === "admin")
-        fail("Administrators always have terminal access.", "conflict");
+        fail(tr("Administrators always have terminal access."), "conflict");
       await tx
         .update(s.projectMember)
         .set({ terminalAccess: c.allowed })
@@ -545,7 +557,7 @@ export async function applyProjectCommand(
               roster.disciplines.find(
                 (d) => d.id === c.disciplineId && d.projectId === project.id,
               ),
-              "This discipline is unavailable.",
+              tr("This discipline is unavailable."),
             )
           : undefined;
       const name = c.name ?? existing!.name;
@@ -562,7 +574,12 @@ export async function applyProjectCommand(
             d.name.toLowerCase() === name.toLowerCase(),
         )
       )
-        fail(`${project.name} already has a discipline named “${name}”.`);
+        fail(
+          tr("{project} already has a discipline named “{name}”.", {
+            project: project.name,
+            name,
+          }),
+        );
       if (c.type === "createDiscipline") {
         await tx.insert(s.discipline).values({
           id: c.disciplineId,
@@ -597,7 +614,7 @@ export async function applyProjectCommand(
             d.projectId === project.id &&
             !d.archivedAt,
         ),
-        "This discipline is unavailable.",
+        tr("This discipline is unavailable."),
       );
       member(c.userId);
       if (c.member) {
@@ -630,7 +647,7 @@ export async function applyProjectCommand(
               roster.teams.find(
                 (t) => t.id === c.teamId && t.projectId === project.id,
               ),
-              "This team is unavailable.",
+              tr("This team is unavailable."),
             )
           : undefined;
       const name = c.name ?? existing!.name;
@@ -647,7 +664,12 @@ export async function applyProjectCommand(
             t.name.toLowerCase() === name.toLowerCase(),
         )
       )
-        fail(`${project.name} already has a team named “${name}”.`);
+        fail(
+          tr("{project} already has a team named “{name}”.", {
+            project: project.name,
+            name,
+          }),
+        );
       if (c.type === "createTeam") {
         await tx.insert(s.team).values({
           id: c.teamId,
@@ -680,7 +702,7 @@ export async function applyProjectCommand(
         roster.teams.find(
           (t) => t.id === c.teamId && t.projectId === project.id,
         ),
-        "This team is unavailable.",
+        tr("This team is unavailable."),
       );
       member(c.userId);
       if (c.member) {
@@ -704,12 +726,14 @@ export async function applyProjectCommand(
     case "setProjectType": {
       const type = found(
         roster.types.find((x) => x.id === c.typeId),
-        "The work item type is unavailable.",
+        tr("The work item type is unavailable."),
       );
       if (c.enabled) {
         if (type.archivedAt)
           fail(
-            `${type.name} is archived. Restore it in organization settings.`,
+            tr("{type} is archived. Restore it in organization settings.", {
+              type: type.name,
+            }),
           );
         await tx
           .insert(s.projectWorkItemType)
@@ -730,7 +754,15 @@ export async function applyProjectCommand(
         )) as [{ count: number }];
       if (count > 0)
         fail(
-          `${count} ${count === 1 ? "item" : "items"} of type ${type.name} ${count === 1 ? "belongs" : "belong"} to ${project.name}. Change their type before disabling it.`,
+          count === 1
+            ? tr(
+                "1 item of type {type} belongs to {project}. Change their type before disabling it.",
+                { type: type.name, project: project.name },
+              )
+            : tr(
+                "{count} items of type {type} belong to {project}. Change their type before disabling it.",
+                { count, type: type.name, project: project.name },
+              ),
         );
       await tx
         .delete(s.projectWorkItemType)
@@ -749,7 +781,12 @@ export async function applyProjectCommand(
           (x) => !x.archivedAt && x.name.toLowerCase() === c.name.toLowerCase(),
         )
       )
-        fail(`${project.name} already has a status named “${c.name}”.`);
+        fail(
+          tr("{project} already has a status named “{name}”.", {
+            project: project.name,
+            name: c.name,
+          }),
+        );
       await tx.insert(s.workflowStatus).values({
         id: c.statusId,
         organizationId,
@@ -764,7 +801,7 @@ export async function applyProjectCommand(
     case "updateStatus": {
       const status = found(
         statuses.find((x) => x.id === c.statusId && !x.archivedAt),
-        "The status is unavailable.",
+        tr("The status is unavailable."),
       );
       if (
         c.name &&
@@ -775,7 +812,12 @@ export async function applyProjectCommand(
             x.name.toLowerCase() === c.name!.toLowerCase(),
         )
       )
-        fail(`${project.name} already has a status named “${c.name}”.`);
+        fail(
+          tr("{project} already has a status named “{name}”.", {
+            project: project.name,
+            name: c.name,
+          }),
+        );
       const changes = {
         ...(c.name !== undefined ? { name: c.name } : {}),
         ...(c.color !== undefined ? { color: c.color } : {}),
@@ -811,7 +853,8 @@ export async function applyProjectCommand(
         const index = c.beforeId
           ? others.findIndex((x) => x.id === c.beforeId)
           : others.length;
-        if (index < 0) fail("The target status is not part of this project.");
+        if (index < 0)
+          fail(tr("The target status is not part of this project."));
         const ordered = [
           ...others.slice(0, index),
           status,
@@ -829,14 +872,16 @@ export async function applyProjectCommand(
     case "archiveStatus": {
       const status = found(
         statuses.find((x) => x.id === c.statusId && !x.archivedAt),
-        "The status is unavailable.",
+        tr("The status is unavailable."),
       );
       const replacement = found(
         statuses.find(
           (x) =>
             x.id === c.replacementId && !x.archivedAt && x.id !== status.id,
         ),
-        "Choose another active status of this project to move its items to.",
+        tr(
+          "Choose another active status of this project to move its items to.",
+        ),
       );
       const items = await tx
         .select()
@@ -906,13 +951,20 @@ export async function applyProjectCommand(
     case "createIteration": {
       if (project.iterationMode === "off")
         fail(
-          `${project.name} uses neither sprints nor cycles. Turn them on in project settings.`,
+          tr(
+            "{project} uses neither sprints nor cycles. Turn them on in project settings.",
+            { project: project.name },
+          ),
         );
       if (project.iterationMode === "automatic")
-        fail(`${project.name} schedules cycles automatically.`);
+        fail(
+          tr("{project} schedules cycles automatically.", {
+            project: project.name,
+          }),
+        );
       const startsAt = new Date(`${c.startsAt}T00:00:00.000Z`);
       const endsAt = new Date(`${c.endsAt}T00:00:00.000Z`);
-      if (endsAt <= startsAt) fail("A sprint must end after it starts.");
+      if (endsAt <= startsAt) fail(tr("A sprint must end after it starts."));
       await rejectOverlappingIteration(
         tx,
         organizationId,
@@ -937,17 +989,17 @@ export async function applyProjectCommand(
         roster.iterations.find(
           (i) => i.id === c.iterationId && i.projectId === project.id,
         ),
-        "The sprint is unavailable.",
+        tr("The sprint is unavailable."),
       );
       if (it.state === "completed")
-        fail("Completed sprints cannot be changed.");
+        fail(tr("Completed sprints cannot be changed."));
       const startsAt = c.startsAt
         ? new Date(`${c.startsAt}T00:00:00.000Z`)
         : new Date(it.startsAt);
       const endsAt = c.endsAt
         ? new Date(`${c.endsAt}T00:00:00.000Z`)
         : new Date(it.endsAt);
-      if (endsAt <= startsAt) fail("A sprint must end after it starts.");
+      if (endsAt <= startsAt) fail(tr("A sprint must end after it starts."));
       await rejectOverlappingIteration(
         tx,
         organizationId,
@@ -972,7 +1024,7 @@ export async function applyProjectCommand(
         roster.iterations.find(
           (i) => i.id === c.iterationId && i.projectId === project.id,
         ),
-        "The sprint is unavailable.",
+        tr("The sprint is unavailable."),
       );
       requireStep(iterationMachine, it.state, "start", "validation");
       const active = roster.iterations.find(
@@ -980,7 +1032,14 @@ export async function applyProjectCommand(
       );
       if (active)
         fail(
-          `${project.name} already has an active sprint (${active.name ?? `Sprint ${active.number}`}). Complete it first.`,
+          tr(
+            "{project} already has an active sprint ({sprint}). Complete it first.",
+            {
+              project: project.name,
+              sprint:
+                active.name ?? tr("Sprint {number}", { number: active.number }),
+            },
+          ),
           "conflict",
         );
       await tx
@@ -1024,14 +1083,23 @@ export function normalizeReadinessRules(
   );
   const discipline = (id: string, reviewing: boolean) => {
     const found = disciplines.find((d) => d.id === id);
-    if (!found) return fail("A chosen discipline is not part of this project.");
+    if (!found)
+      return fail(tr("A chosen discipline is not part of this project."));
     if (found.archivedAt)
       fail(
-        `${found.name} is archived. Restore it or choose another discipline.`,
+        tr(
+          "{discipline} is archived. Restore it or choose another discipline.",
+          {
+            discipline: found.name,
+          },
+        ),
       );
     if (reviewing && !found.capabilities.review)
       fail(
-        `${found.name} cannot be asked to review, so it could never approve. Allow it to review or choose another discipline.`,
+        tr(
+          "{discipline} cannot be asked to review, so it could never approve. Allow it to review or choose another discipline.",
+          { discipline: found.name },
+        ),
       );
     return found.id;
   };
@@ -1040,7 +1108,7 @@ export function normalizeReadinessRules(
   for (const [typeId, checks] of Object.entries(input)) {
     const type = roster.types.find((t) => t.id === typeId);
     if (!type)
-      fail("The Definition of Ready names a type that does not exist.");
+      fail(tr("The Definition of Ready names a type that does not exist."));
     const normalized = checks.map((check): ReadinessCheckDefinition => {
       if (check.kind === "discipline_approval")
         return {
@@ -1086,12 +1154,15 @@ async function publishReadinessChecks(
     .limit(1);
   if ((latest?.id ?? null) !== c.baseRevisionId)
     fail(
-      `The Definition of Ready changed to version ${latest?.number ?? 0} while you were editing. Review the latest version and publish again.`,
+      tr(
+        "The Definition of Ready changed to version {version} while you were editing. Review the latest version and publish again.",
+        { version: latest?.number ?? 0 },
+      ),
       "conflict",
     );
   const rules = normalizeReadinessRules(roster, projectId, c.rules);
   if (sameReadinessRules(rules, latest?.rules ?? {}))
-    fail("This is already the current Definition of Ready.");
+    fail(tr("This is already the current Definition of Ready."));
   const previous =
     latest ??
     (
@@ -1150,7 +1221,7 @@ export async function applyTypeCommand(
   const { organizationId, roster } = ctx;
   if (!ctx.admin)
     fail(
-      "An organization administrator must manage work item types.",
+      tr("An organization administrator must manage work item types."),
       "forbidden",
     );
   await auditConfiguration(tx, organizationId, ctx.userId, c);
@@ -1161,7 +1232,7 @@ export async function applyTypeCommand(
         (x) => !x.archivedAt && x.name.toLowerCase() === c.name.toLowerCase(),
       )
     )
-      fail(`A type named “${c.name}” already exists.`);
+      fail(tr("A type named “{name}” already exists.", { name: c.name }));
     await tx.insert(s.workItemType).values({
       id: c.typeId,
       organizationId,
@@ -1185,7 +1256,7 @@ export async function applyTypeCommand(
   }
   const type = found(
     roster.types.find((x) => x.id === c.typeId),
-    "The work item type is unavailable.",
+    tr("The work item type is unavailable."),
   );
   if (
     c.name &&
@@ -1196,12 +1267,12 @@ export async function applyTypeCommand(
         x.name.toLowerCase() === c.name!.toLowerCase(),
     )
   )
-    fail(`A type named “${c.name}” already exists.`);
+    fail(tr("A type named “{name}” already exists.", { name: c.name }));
   if (
     c.archived &&
     roster.types.filter((x) => !x.archivedAt && x.id !== type.id).length === 0
   )
-    fail("At least one work item type must remain active.");
+    fail(tr("At least one work item type must remain active."));
   await tx
     .update(s.workItemType)
     .set({

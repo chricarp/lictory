@@ -27,6 +27,7 @@ import {
 } from "@lictory/platform/components/workspace/provider";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { IssueStatus } from "@lictory/platform/components/items/status";
+import { tr, intlLocale, trc } from "@lictory/core/i18n/text";
 
 const trigger =
   "inline-flex h-7 max-w-full items-center gap-1.5 truncate rounded-md px-1.5 text-[13px] outline-none hover:bg-muted focus-ring disabled:pointer-events-none";
@@ -67,7 +68,7 @@ export function TypePicker({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Type: ${type.name}`}
+          aria-label={tr("Type: {type}", { type: type.name })}
           className={trigger}
         >
           {content}
@@ -75,12 +76,12 @@ export function TypePicker({
       )}
     >
       <Picker
-        title="Type"
+        title={tr("Type")}
         options={options.map((t) => ({
           value: t.id,
           label: t.name,
           icon: <TypeIcon type={t} />,
-          hint: t.hasSpecification ? "Specification" : undefined,
+          hint: t.hasSpecification ? tr("Specification") : undefined,
         }))}
         value={item.typeId}
         onSelect={onChange}
@@ -104,7 +105,7 @@ export function TeamPicker({
     <>
       <Users className="size-3.5 text-muted-foreground" />
       <span className={cn("truncate", !team && "text-muted-foreground")}>
-        {team?.name ?? "No team"}
+        {team?.name ?? tr("No team")}
       </span>
     </>
   );
@@ -115,7 +116,7 @@ export function TeamPicker({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Team: ${team?.name ?? "No team"}`}
+          aria-label={tr("Team: {team}", { team: team?.name ?? tr("No team") })}
           className={trigger}
         >
           {content}
@@ -123,9 +124,9 @@ export function TeamPicker({
       )}
     >
       <Picker
-        title="Team"
+        title={tr("Team")}
         options={[
-          { value: "none", label: "No team" },
+          { value: "none", label: tr("No team") },
           ...projectTeams(delivery, projectId)
             .filter((t) => !t.archivedAt)
             .map((t) => ({ value: t.id, label: t.name })),
@@ -140,7 +141,7 @@ export function TeamPicker({
 // "No sprint", like "No priority": "Backlog" is also a workflow status, and
 // the two sat two rows apart meaning different things.
 export function noIterationLabel(mode: Project["iterationMode"]) {
-  return mode === "automatic" ? "No cycle" : "No sprint";
+  return mode === "automatic" ? tr("No cycle") : tr("No sprint");
 }
 
 export function IterationPicker({
@@ -177,7 +178,11 @@ export function IterationPicker({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Sprint: ${current ? iterationLabel(current, project?.iterationMode) : none}`}
+          aria-label={tr("Sprint: {name}", {
+            name: current
+              ? iterationLabel(current, project?.iterationMode)
+              : none,
+          })}
           className={trigger}
         >
           {content}
@@ -185,13 +190,15 @@ export function IterationPicker({
       )}
     >
       <Picker
-        title={project.iterationMode === "automatic" ? "Cycle" : "Sprint"}
+        title={
+          project.iterationMode === "automatic" ? tr("Cycle") : tr("Sprint")
+        }
         options={[
-          { value: "none", label: none, hint: "In the backlog" },
+          { value: "none", label: none, hint: tr("In the backlog") },
           ...options.map((i) => ({
             value: i.id,
             label: iterationLabel(i, project?.iterationMode),
-            hint: i.state === "active" ? "Active" : shortRange(i),
+            hint: i.state === "active" ? tr("Active") : shortRange(i),
           })),
         ]}
         value={item.iterationId ?? "none"}
@@ -215,13 +222,15 @@ export function EstimatePicker({
   const options = estimateOptions[scale];
   const label =
     item.estimate === null
-      ? "No estimate"
+      ? tr("No estimate")
       : (options.find((o) => o.value === item.estimate)?.label ??
         String(item.estimate));
   // What the control shows is also what it is called (voice control users
   // say what they see): "5 pts", named "Estimate: 5 pts".
   const shown =
-    item.estimate !== null && scale !== "tshirt" ? `${label} pts` : label;
+    item.estimate !== null && scale !== "tshirt"
+      ? tr("{points} pts", { points: label })
+      : label;
   const content = (
     <span className={cn(item.estimate === null && "text-muted-foreground")}>
       {shown}
@@ -234,7 +243,7 @@ export function EstimatePicker({
       trigger={(props) => (
         <button
           {...props}
-          aria-label={`Estimate: ${shown}`}
+          aria-label={tr("Estimate: {estimate}", { estimate: shown })}
           className={trigger}
         >
           {content}
@@ -242,10 +251,10 @@ export function EstimatePicker({
       )}
     >
       <Picker
-        title="Estimate"
+        title={tr("Estimate")}
         hideSearch
         options={[
-          { value: "none", label: "No estimate" },
+          { value: "none", label: tr("No estimate") },
           ...options.map((o) => ({ value: String(o.value), label: o.label })),
         ]}
         value={item.estimate === null ? "none" : String(item.estimate)}
@@ -257,7 +266,7 @@ export function EstimatePicker({
 
 export function shortRange(i: { startsAt: string; endsAt: string }) {
   const f = (iso: string) =>
-    new Date(iso).toLocaleDateString(undefined, {
+    new Date(iso).toLocaleDateString(intlLocale(), {
       month: "short",
       day: "numeric",
       timeZone: "UTC",
@@ -269,13 +278,13 @@ export function shortRange(i: { startsAt: string; endsAt: string }) {
 const relationLabel = (kind: RelationKind, outgoing: boolean) =>
   kind === "blocks"
     ? outgoing
-      ? "Blocks"
-      : "Blocked by"
+      ? tr("Blocks")
+      : tr("Blocked by")
     : kind === "duplicates"
       ? outgoing
-        ? "Duplicates"
-        : "Duplicated by"
-      : "Related to";
+        ? tr("Duplicates")
+        : tr("Duplicated by")
+      : tr("Related to");
 
 // Relations are directed rows; inverse labels are derived for display.
 export function Relations({
@@ -322,14 +331,14 @@ export function Relations({
   return (
     <div>
       <div className="mb-2 flex items-center gap-2">
-        <SectionLabel>Relations</SectionLabel>
+        <SectionLabel>{tr("Relations")}</SectionLabel>
         {canChange && (
           <Popover
             width={300}
             align="end"
             trigger={(props) => (
               <Button {...props} variant="ghost" size="sm" className="ml-auto">
-                <Plus className="size-3.5" /> Link
+                <Plus className="size-3.5" /> {trc("verb", "Link")}
               </Button>
             )}
           >
@@ -337,7 +346,7 @@ export function Relations({
               adding ? (
                 <Picker
                   title={`${relationLabel(adding, true)}…`}
-                  placeholder="Search by title or identifier"
+                  placeholder={tr("Search by title or identifier")}
                   options={candidates.map((i) => ({
                     value: i.id,
                     label: i.title,
@@ -358,7 +367,7 @@ export function Relations({
                 />
               ) : (
                 <Picker
-                  title="Relation"
+                  title={tr("Relation")}
                   hideSearch
                   options={(["blocks", "relates", "duplicates"] as const).map(
                     (k) => ({ value: k, label: relationLabel(k, true) }),
@@ -406,7 +415,7 @@ export function Relations({
                       )}
                       {canChange && (
                         <button
-                          aria-label="Remove relation"
+                          aria-label={tr("Remove relation")}
                           className="relative z-10 grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
                           onClick={() =>
                             void mutate({

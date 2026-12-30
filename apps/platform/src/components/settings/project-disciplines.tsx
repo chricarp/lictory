@@ -34,31 +34,36 @@ import {
 } from "@lictory/platform/components/workspace/settings-section";
 import {
   SectionError,
-  plural,
   useCommand,
 } from "@lictory/platform/components/settings/project-shared";
+import { msg, tr, trc, type Message } from "@lictory/core/i18n/text";
+import { rich } from "@lictory/core/i18n/rich";
 
 export const capabilityMeta: Record<
   keyof Capabilities,
-  { label: string; description: string }
+  { label: Message; description: Message }
 > = {
   editSpecifications: {
-    label: "Edit specifications",
-    description:
+    label: msg("Edit specifications"),
+    description: msg(
       "Create spec-backed items, revise the main specification, restore revisions and merge suggestions.",
+    ),
   },
   changeProperties: {
-    label: "Change properties",
-    description:
+    label: msg("Change properties"),
+    description: msg(
       "Status, priority, owner, parent, labels, milestones, sprints, ordering and archiving.",
+    ),
   },
   requestReviews: {
-    label: "Request reviews",
-    description: "Ask a discipline to review a revision, or cancel a request.",
+    label: msg("Request reviews", "ability"),
+    description: msg(
+      "Ask a discipline to review a revision, or cancel a request.",
+    ),
   },
   review: {
-    label: "Can be asked to review",
-    description: "Reviews can be requested from this discipline.",
+    label: msg("Can be asked to review"),
+    description: msg("Reviews can be requested from this discipline."),
   },
 };
 
@@ -80,20 +85,26 @@ export function ProjectDisciplines({
     <SettingsSection
       id="disciplines"
       icon={<ShieldCheck />}
-      title="Disciplines"
+      title={tr("Disciplines")}
       description={
         <>
-          People get the combined abilities of their disciplines.{" "}
-          <Link
-            href={paths.projectSettings(
-              organization.slug,
-              project.key,
-              "members",
-            )}
-            className="underline underline-offset-2 hover:text-foreground"
-          >
-            Assign people
-          </Link>
+          {rich(
+            "People get the combined abilities of their disciplines. <link>Assign people</link>",
+            {
+              link: (text) => (
+                <Link
+                  href={paths.projectSettings(
+                    organization.slug,
+                    project.key,
+                    "members",
+                  )}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {text}
+                </Link>
+              ),
+            },
+          )}
         </>
       }
       action={
@@ -103,7 +114,7 @@ export function ProjectDisciplines({
             variant="secondary"
             onClick={() => setCreating(true)}
           >
-            <Plus className="size-3.5" /> Add discipline
+            <Plus className="size-3.5" /> {tr("Add discipline")}
           </Button>
         ) : undefined
       }
@@ -123,7 +134,7 @@ export function ProjectDisciplines({
         />
       )}
       {shown.length > 0 && <AbilityLegend />}
-      <SettingsList isEmpty={shown.length === 0} empty="No disciplines">
+      <SettingsList isEmpty={shown.length === 0} empty={tr("No disciplines")}>
         {shown.map((d) => (
           <DisciplineRow
             key={d.id}
@@ -147,7 +158,13 @@ export function ProjectDisciplines({
             variant="ghost"
             onClick={() => setShowArchived((v) => !v)}
           >
-            {showArchived ? "Hide" : "Show"} archived ({archived.length})
+            {showArchived
+              ? trc("feminine", "Hide archived ({count})", {
+                  count: archived.length,
+                })
+              : trc("feminine", "Show archived ({count})", {
+                  count: archived.length,
+                })}
           </Button>
         </div>
       )}
@@ -166,15 +183,17 @@ function AbilityLegend() {
           aria-hidden
           className="size-3.5 transition-transform duration-150 group-data-open:rotate-90"
         />
-        What each ability allows
+        {tr("What each ability allows")}
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <dl className="mt-2 grid gap-x-4 gap-y-1.5 sm:grid-cols-[auto_1fr]">
           {capabilityKeys.map((key) => (
             <div key={key} className="contents">
-              <dt className="font-medium">{capabilityMeta[key].label}</dt>
+              <dt className="font-medium">
+                {trc("ability", capabilityMeta[key].label)}
+              </dt>
               <dd className="text-muted-foreground">
-                {capabilityMeta[key].description}
+                {tr(capabilityMeta[key].description)}
               </dd>
             </div>
           ))}
@@ -206,7 +225,7 @@ function CapabilityToggles({
         {capabilityKeys.map((key) => (
           <label
             key={key}
-            title={capabilityMeta[key].description}
+            title={tr(capabilityMeta[key].description)}
             className={cn(
               "flex items-center gap-2 text-[13px]",
               disabled && "cursor-default",
@@ -216,12 +235,12 @@ function CapabilityToggles({
             <Checkbox
               disabled={disabled}
               checked={value[key]}
-              aria-label={`${name}: ${capabilityMeta[key].label}`}
+              aria-label={`${name}: ${trc("ability", capabilityMeta[key].label)}`}
               onCheckedChange={(checked) =>
                 onChange({ ...value, [key]: checked === true })
               }
             />
-            {capabilityMeta[key].label}
+            {trc("ability", capabilityMeta[key].label)}
           </label>
         ))}
       </div>
@@ -231,7 +250,7 @@ function CapabilityToggles({
       {capabilityKeys.map((key) => (
         <label
           key={key}
-          title={capabilityMeta[key].description}
+          title={tr(capabilityMeta[key].description)}
           className={cn(
             "flex items-start gap-2 text-[13px]",
             disabled && "cursor-default",
@@ -241,15 +260,15 @@ function CapabilityToggles({
             className="mt-0.5"
             disabled={disabled}
             checked={value[key]}
-            aria-label={`${name}: ${capabilityMeta[key].label}`}
+            aria-label={`${name}: ${trc("ability", capabilityMeta[key].label)}`}
             onCheckedChange={(checked) =>
               onChange({ ...value, [key]: checked === true })
             }
           />
           <span>
-            {capabilityMeta[key].label}
+            {trc("ability", capabilityMeta[key].label)}
             <span className="block text-xs text-muted-foreground">
-              {capabilityMeta[key].description}
+              {tr(capabilityMeta[key].description)}
             </span>
           </span>
         </label>
@@ -283,7 +302,7 @@ function DisciplineRow({
               defaultValue={d.name}
               disabled={!editable}
               maxLength={60}
-              aria-label={`Discipline name ${d.name}`}
+              aria-label={tr("Discipline name {name}", { name: d.name })}
               className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 text-[13px] font-semibold outline-none focus:bg-muted enabled:hover:bg-muted touch:text-base"
               onBlur={(e) => {
                 const name = e.currentTarget.value.trim();
@@ -292,9 +311,12 @@ function DisciplineRow({
               }}
               onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
             />
-            {d.archivedAt && <Badge>Archived</Badge>}
+            {d.archivedAt && <Badge>{trc("feminine", "Archived")}</Badge>}
             <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-              {plural(d.userIds.length, "member")}
+              {tr(
+                { one: "{count} member", other: "{count} members" },
+                { count: d.userIds.length },
+              )}
             </span>
           </div>
           <InputPrimitive
@@ -302,8 +324,10 @@ function DisciplineRow({
             defaultValue={d.description ?? ""}
             disabled={!editable}
             maxLength={500}
-            placeholder={editable ? "Add a description" : "No description"}
-            aria-label={`Description of ${d.name}`}
+            placeholder={
+              editable ? tr("Add a description") : tr("No description")
+            }
+            aria-label={tr("Description of {name}", { name: d.name })}
             className="h-7 w-full rounded-md bg-transparent px-1 text-xs text-muted-foreground outline-none placeholder:text-placeholder focus:bg-muted enabled:hover:bg-muted touch:text-base"
             onBlur={(e) => {
               const description = e.currentTarget.value.trim() || null;
@@ -314,14 +338,14 @@ function DisciplineRow({
           />
         </div>
         {canEdit && (
-          <Tooltip label={d.archivedAt ? "Restore" : "Archive"}>
+          <Tooltip label={d.archivedAt ? tr("Restore") : tr("Archive")}>
             <Button
               size="icon"
               variant="ghost"
               aria-label={
                 d.archivedAt
-                  ? `Restore discipline ${d.name}`
-                  : `Archive discipline ${d.name}`
+                  ? tr("Restore discipline {name}", { name: d.name })
+                  : tr("Archive discipline {name}", { name: d.name })
               }
               onClick={() => update({ archived: !d.archivedAt })}
             >
@@ -380,23 +404,23 @@ function NewDiscipline({
         <Input
           autoFocus
           className="h-8 w-48 text-sm"
-          placeholder="Name, e.g. Security"
+          placeholder={tr("Name, e.g. Security")}
           maxLength={60}
           value={name}
           onChange={(e) => setName(e.target.value)}
-          aria-label="Discipline name"
+          aria-label={tr("Discipline name")}
         />
         <Input
           className="h-8 min-w-0 flex-1 text-sm"
-          placeholder="Description (optional)"
+          placeholder={tr("Description (optional)")}
           maxLength={500}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          aria-label="Discipline description"
+          aria-label={tr("Discipline description")}
         />
       </div>
       <CapabilityToggles
-        name="New discipline"
+        name={tr("New discipline")}
         value={capabilities}
         disabled={false}
         onChange={setCapabilities}
@@ -404,10 +428,10 @@ function NewDiscipline({
       />
       <div className="flex gap-2">
         <Button size="sm" type="submit" disabled={!name.trim()}>
-          Create discipline
+          {tr("Create discipline")}
         </Button>
         <Button size="sm" variant="ghost" type="button" onClick={onCancel}>
-          Cancel
+          {tr("Cancel")}
         </Button>
       </div>
     </form>

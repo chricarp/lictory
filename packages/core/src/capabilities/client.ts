@@ -1,4 +1,6 @@
 // Browser helper for the generic capability route.
+import { tr, trServer } from "@lictory/core/i18n/text";
+
 export class CapabilityRequestError extends Error {
   constructor(
     readonly category: string,
@@ -25,7 +27,9 @@ export async function callCapability<T>(
   if (!response.ok)
     throw new CapabilityRequestError(
       json?.error?.category ?? "server",
-      json?.error?.message ?? "The request failed. Try again.",
+      json?.error?.message
+        ? trServer(json.error.message)
+        : tr("The request failed. Try again."),
     );
   return json as T;
 }

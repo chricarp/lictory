@@ -26,6 +26,7 @@ import {
   createCodeService,
   type CodeServiceOptions,
 } from "@lictory/core/code/service";
+import { msg, tr } from "@lictory/core/i18n/text";
 
 // What other modules use of Code (docs/internals/code-hosts.md#ports). They
 // never read the code tables themselves.
@@ -120,8 +121,9 @@ function checkEvidence(
 // wrote. Approvals of the head commit come from reviews recorded in Lictory
 // (agents and people) and from the host's approving logins, mapped to the
 // people who set them as their login (`code_host_identity`).
-const noConnection =
-  "No code host is connected. An organization administrator connects GitHub, GitLab or Bitbucket under Code.";
+const noConnection = msg(
+  "No code host is connected. An organization administrator connects GitHub, GitLab or Bitbucket under Code.",
+);
 
 function claimsEvidence(
   pr: PullRequestEvidence,
@@ -467,7 +469,7 @@ export function createCodeEvidence(db: Database | Tx) {
             ),
           );
         for (const id of workItemIds)
-          result.set(id, { connected: false, explanation: noConnection });
+          result.set(id, { connected: false, explanation: tr(noConnection) });
         workItemIds = held.map((row) => row.id);
         if (!workItemIds.length) return result;
       }
@@ -714,7 +716,7 @@ export async function resolveSessionWorkspace(
         ),
       );
     if (!found)
-      throw new DomainError("not_found", "This repository is unavailable.");
+      throw new DomainError("not_found", tr("This repository is unavailable."));
     const projects = await linkedProjectIds(
       tx,
       input.organizationId,
@@ -723,7 +725,7 @@ export async function resolveSessionWorkspace(
     if (!projects.some((id) => canWorkWithCode(access, id)))
       throw new DomainError(
         "forbidden",
-        "The session's person cannot work with this repository's code.",
+        tr("The session's person cannot work with this repository's code."),
       );
     return found;
   });

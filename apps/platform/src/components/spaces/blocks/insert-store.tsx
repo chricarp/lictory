@@ -7,6 +7,7 @@ import {
   insertionRange,
   type BlockAnchor,
 } from "@lictory/platform/components/spaces/blocks/anchor";
+import { tr } from "@lictory/core/i18n/text";
 
 // What "/" → Work list asks for: a small dialog (rendered by
 // `BlockInsertHost`) that configures a work list, then inserts it into the
@@ -53,10 +54,13 @@ const matches = (query: string, ...values: string[]) => {
 // The "/" menu entry for work lists (page drafts only).
 export function workBlockSlashItems(query: string): MenuItem[] {
   const items: MenuItem[] = [];
-  if (matches(query, "work list items epic iteration sprint cycle label"))
+  const label = tr("Work list");
+  if (
+    matches(query, label, "work list items epic iteration sprint cycle label")
+  )
     items.push({
       id: "workList",
-      label: "Work list",
+      label,
       icon: <ListTodo className="size-4" />,
       run: (editor, range) => {
         editor.chain().focus().deleteRange(range).run();
