@@ -95,8 +95,9 @@ primary actions and accents; see [organization branding](./branding.md).
 
 lictory.com and docs.lictory.com have their own look: large type, one cobalt and
 pictures made of dots. Colors, the heading style and the fonts are in
-`packages/ui/src/sites.css`; the marketing site's header, buttons, footer and
-product views are in `apps/marketing/src/app/styles.css`.
+`packages/ui/src/sites.css`; the marketing site's buttons, footer and
+product views are in `apps/marketing/src/app/styles.css`, its header in
+`header.css` beside it.
 
 - **One color.** Cobalt is links, the main button and whole fields with white on
   them. The rest is ink on a pale ground.
@@ -109,6 +110,11 @@ product views are in `apps/marketing/src/app/styles.css`.
 - **Product views** are simplified from the application, on white paper with a
   soft shadow. People, agents and work in them are made up, and no model is
   named beside output.
+- **The header** stays at the top and takes the color of what is under it. A
+  cobalt field directly in `main` and a cobalt footer each end with
+  `<CobaltHeader />`, a white copy clipped to the field's edges. The one real
+  header lies above these copies, transparent, and receives every click,
+  focus and screen reader.
 - **Motion** stands still under reduced motion, and a page is complete without it.
   The website's dots part under a pointer and settle back
   (`apps/marketing/src/behaviors/dots.ts`). Until then a picture is an image and

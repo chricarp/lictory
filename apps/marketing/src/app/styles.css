@@ -1,11 +1,9 @@
-/* What every page of the website shares: color names, type, buttons, the
-   header and the footer. Colors, the display type and the dot pictures come
-   from packages/ui/src/sites.css. The home page's own styles are in
-   components/landing, every other page's in components/marketing/pages.css.
-   One deliberate look, in both system themes. */
+/* Shared type, buttons and footer. The header is in header.css. Colors,
+   display type and dot pictures come from packages/ui/src/sites.css. */
 @layer ui-sdk;
 @import "tailwindcss";
 @import "../../../../packages/ui/src/sites.css";
+@import "./header.css";
 
 /* Tailwind only detects classes below this app: scan what it shares. */
 @source "../../../../packages/ui/src/consent";
@@ -43,7 +41,7 @@
     color-scheme: light;
     background: var(--site-ground);
     -webkit-text-size-adjust: 100%;
-    scroll-padding-top: 24px;
+    scroll-padding-top: var(--section-offset);
   }
   body {
     color: var(--site-text);
@@ -90,7 +88,8 @@
 }
 
 @layer components {
-  .site-width {
+  .site-width,
+  .header-row {
     --side: 20px;
     position: relative;
     width: 100%;
@@ -99,7 +98,8 @@
     padding-inline: var(--side);
   }
   @media (min-width: 640px) {
-    .site-width {
+    .site-width,
+    .header-row {
       --side: clamp(32px, 5.556vw, 80px);
     }
   }
@@ -148,12 +148,6 @@
     padding-inline: 22px;
     font-size: 17px;
   }
-  .btn[data-look="dark"] {
-    background: var(--site-ink);
-  }
-  .btn[data-look="dark"]:hover {
-    background: #2a2d38;
-  }
   .btn[data-look="secondary"] {
     background: transparent;
     color: inherit;
@@ -201,140 +195,6 @@
     gap: 9px 12px;
   }
 
-  /* Header */
-  .skip-link {
-    position: absolute;
-    z-index: 20;
-    top: 12px;
-    left: 12px;
-    padding: 10px 16px;
-    border-radius: 9px;
-    background: var(--site-ink);
-    color: #fff;
-    transform: translateY(-200%);
-  }
-  .skip-link:focus {
-    transform: none;
-  }
-  .site-header {
-    position: relative;
-    z-index: 10;
-    font-size: 16px;
-    font-weight: 550;
-  }
-  .site-header[data-overlay] {
-    position: absolute;
-    inset: 0 0 auto;
-  }
-  .site-header > .site-width {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    align-items: center;
-    gap: 24px;
-    height: 90px;
-  }
-  .site-logo {
-    justify-self: start;
-    border-radius: 6px;
-  }
-  .site-logo > span {
-    height: 28px;
-  }
-  .site-nav,
-  .site-header-end {
-    display: flex;
-    align-items: center;
-    gap: clamp(4px, 1vw, 14px);
-  }
-  .site-header-end {
-    justify-self: end;
-  }
-  .site-header :is(.site-nav, .site-header-end) > a:not(.btn) {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    min-height: 44px;
-    padding-inline: 11px;
-  }
-  .site-header-end > a > svg {
-    width: 16px;
-    height: 16px;
-  }
-  .site-header:not([data-field])
-    :is(.site-nav, .site-header-end)
-    > a:not(.btn):is(:hover, [aria-current]) {
-    color: var(--site-blue);
-  }
-  .site-header[data-field="blue"] a:not(.btn):hover {
-    opacity: 0.8;
-  }
-
-  /* The phone's menu */
-  .mobile-nav {
-    display: none;
-  }
-  .mobile-nav > button {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin-right: -10px;
-  }
-  .mobile-nav > button > svg {
-    grid-area: 1 / 1;
-    width: 25px;
-    height: 25px;
-    stroke-width: 1.75;
-    transition: opacity 120ms;
-  }
-  .mobile-nav:not([data-open]) > button > :last-child,
-  .mobile-nav[data-open] > button > :first-child {
-    opacity: 0;
-  }
-  .mobile-nav > nav {
-    position: absolute;
-    top: 66px;
-    right: 12px;
-    left: 12px;
-    display: grid;
-    padding: 8px 20px;
-    border-radius: 15px;
-    background: var(--site-paper);
-    color: var(--site-text);
-    box-shadow:
-      var(--site-shadow),
-      0 0 0 100vmax rgb(12 14 22 / 0.14);
-    visibility: hidden;
-    opacity: 0;
-    transition:
-      opacity 150ms,
-      visibility 150ms;
-  }
-  .mobile-nav[data-open] > nav {
-    visibility: visible;
-    opacity: 1;
-  }
-  .mobile-nav[data-keyboard] * {
-    transition: none;
-  }
-  .mobile-nav > nav a {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 62px;
-    font-size: 25px;
-    letter-spacing: -0.04em;
-  }
-  .mobile-nav > nav a + a {
-    border-top: 1px solid var(--site-rule);
-  }
-  .mobile-nav > nav :focus-visible {
-    outline-color: var(--site-focus);
-  }
-  .mobile-nav > nav a[aria-current] {
-    color: var(--site-blue);
-  }
-
   /* Footer */
   .site-footer {
     font-size: 16px;
@@ -354,7 +214,7 @@
     gap: 40px 32px;
   }
   .site-footer-links > .site-logo {
-    align-self: start;
+    place-self: start;
   }
   .site-footer-links ul {
     display: grid;
@@ -418,7 +278,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: center;
     gap: 40px;
-    min-height: calc(100dvh - 90px);
+    min-height: calc(100dvh - var(--header-space));
     padding-bottom: 84px;
   }
   .site-lost h1 {
@@ -455,23 +315,8 @@
   .site-logo {
     padding-block: 10px;
   }
-  .site-header > .site-width {
-    grid-template-columns: 1fr auto;
-    gap: 12px;
-    height: 72px;
-  }
-  .site-nav,
-  .site-header-end > a:not(.btn) {
-    display: none;
-  }
-  .site-logo > span {
+  .site-footer .site-logo > span {
     height: 25px;
-  }
-  .site-header-end {
-    gap: 8px;
-  }
-  .mobile-nav {
-    display: block;
   }
   .site-lost {
     grid-template-columns: minmax(0, 1fr);
@@ -483,11 +328,9 @@
     padding-block: 11px;
   }
 }
-/* A script opens the menu and copies texts. Without it the footer has the
-   menu's links, and the text can be selected. */
+/* Without the copy behavior the text can still be selected. */
 @media (scripting: none) {
-  [data-copy],
-  .mobile-nav {
+  [data-copy] {
     display: none;
   }
 }
@@ -508,12 +351,15 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  html {
+  /* Land on an initial fragment before animating subsequent jumps. */
+  html:has(body[data-header-ready]) {
     scroll-behavior: smooth;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* The bar uses view timelines as visibility switches. Its only motion
+     is a transition inside the no-preference query in header.css. */
+  *:not(.site-bar),
   *::before,
   *::after {
     animation: none !important;

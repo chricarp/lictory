@@ -228,7 +228,7 @@ test("Download is in the navigation, the sitemap and llms.txt", async ({
   await page.getByRole("button", { name: "Open navigation" }).click();
   await expect(
     page
-      .getByRole("navigation", { name: "Menu" })
+      .getByRole("dialog", { name: "Menu" })
       .getByRole("link", { name: "Download", exact: true }),
   ).toHaveAttribute("href", "/download");
 

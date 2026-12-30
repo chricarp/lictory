@@ -125,28 +125,29 @@ test("the phone menu opens, closes and leads to a guide", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const toggle = page.getByRole("button", { name: "Open navigation" });
-  const menu = page.getByRole("navigation", { name: "Menu" });
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  const close = menu.getByRole("button", { name: "Close navigation" });
   await expect(menu).toBeHidden();
   await toggle.press("Enter");
   await expect(menu).toBeVisible();
+  await expect(close).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(menu.getByRole("link", { name: "Product" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
-  await expect(toggle).toBeFocused();
+  const ring = toggle.and(page.locator(":focus-visible"));
+  await expect(ring).toBeFocused();
 
   await toggle.click();
-  await page.mouse.click(4, 500);
+  await close.click();
   await expect(menu).toBeHidden();
+  await expect(ring).toHaveCount(0);
 
   // A wider window has its own navigation: the menu does not come back.
   await toggle.click();
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-  await expect(page.locator(".mobile-nav > button")).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
+  await expect(menu).toBeHidden();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(menu).toBeHidden();
 
@@ -159,4 +160,48 @@ test("the phone menu opens, closes and leads to a guide", async ({ page }) => {
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Guides" }),
   ).toHaveAttribute("aria-current", "true");
+});
+
+test("the phone menu reaches Product and opens again over cobalt", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  const open = banner.getByRole("button", { name: "Open navigation" });
+  const menu = page.getByRole("dialog", { name: "Menu" });
+  await open.click();
+  await menu.getByRole("link", { name: "Product" }).click();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(/#product$/);
+  await expect
+    .poll(async () => (await page.locator("#product").boundingBox())!.y)
+    .toBeCloseTo(0, 0);
+  const heading = await page.locator("#product h2").first().boundingBox();
+  expect(heading!.y).toBeGreaterThanOrEqual(
+    (await banner.boundingBox())!.height,
+  );
+
+  await page.mouse.wheel(0, 240);
+  await expect(page.locator("#product h2").first()).not.toBeInViewport();
+  await expect(open).toBeInViewport({ ratio: 1 });
+  await open.click();
+  await expect(menu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+});
+
+test("the header steps aside for the footer and returns on the way back", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const banner = page.getByRole("banner");
+  await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
+  await expect(banner).not.toBeInViewport();
+  await page.locator("#product").scrollIntoViewIfNeeded();
+  await expect(banner).toBeInViewport({ ratio: 1 });
+  await banner.getByRole("link", { name: "Guides" }).click();
+  await expect(page).toHaveURL(/\/guides$/);
 });
