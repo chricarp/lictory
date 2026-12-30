@@ -202,7 +202,10 @@ export function PictureExamples() {
           className="grid justify-items-center gap-2 rounded-xl bg-background p-3 shadow-(--shadow-border)"
         >
           <span className="grid h-24 w-full place-items-center">
-            <DotArt kind={kind} className="max-h-24 max-w-full" />
+            <DotArt
+              kind={kind}
+              className="mb-0 max-h-24 max-w-full in-data-[gallery-theme=light]:[mask-image:var(--dots)]"
+            />
           </span>
           <span className="font-mono text-[11px] text-muted-foreground">
             {kind}

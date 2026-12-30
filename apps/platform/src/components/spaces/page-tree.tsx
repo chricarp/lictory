@@ -575,7 +575,7 @@ function PageRow({
         touchRow,
         archived && "text-muted-foreground data-current:text-muted-foreground",
         dragging && "opacity-50",
-        dropPosition === "inside" && "bg-accent ring-1 ring-brand/40",
+        dropPosition === "inside" && "bg-accent ring-1 ring-brand",
       )}
     >
       {dropPosition === "before" && (

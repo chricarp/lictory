@@ -1126,7 +1126,7 @@ function DraftEditor({
       ) : (
         <div
           className={cn(
-            "relative flex min-w-0 flex-col rounded-lg border border-input bg-card focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/10",
+            "relative flex min-w-0 flex-col rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/10",
             !snapshot.everSynced && "opacity-60",
           )}
         >

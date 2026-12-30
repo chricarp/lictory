@@ -199,7 +199,7 @@ function SpaceFilter({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && value && onChange("")}
         className={cn(
-          "h-8 w-full min-w-0 rounded-md border border-input bg-card pl-8 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 touch:text-base [&::-webkit-search-cancel-button]:hidden",
+          "h-8 w-full min-w-0 rounded-md border border-input bg-card pl-8 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15 touch:text-base [&::-webkit-search-cancel-button]:hidden",
           filtering ? "pr-32" : "pr-3",
         )}
       />
@@ -235,7 +235,7 @@ const columns =
 
 function SpaceList({ groups }: { groups: Group[] }) {
   return (
-    <div className="@container/list overflow-clip rounded-xl border border-transparent bg-card shadow-(--shadow-border)">
+    <div className="@container/list space-y-8">
       {groups.map((group, index) => (
         <SpaceGroup key={group.key} group={group} first={index === 0} />
       ))}
@@ -250,12 +250,11 @@ function SpaceGroup({ group, first }: { group: Group; first: boolean }) {
       <div
         className={cn(
           columns,
-          "sticky top-0 z-1 h-8 border-b bg-muted/60 px-4 backdrop-blur",
-          !first && "border-t",
+          "sticky top-0 z-1 h-11 border-t border-b border-t-foreground/24 bg-background",
         )}
       >
         <div className="flex min-w-0 items-baseline gap-2 text-xs @min-[40rem]/list:col-span-2">
-          <h2 id={headingId} className="truncate type-column">
+          <h2 id={headingId} className="truncate type-section">
             {group.title}
           </h2>
           <span className="shrink-0 text-muted-foreground tabular-nums">
@@ -283,7 +282,7 @@ function SpaceGroup({ group, first }: { group: Group; first: boolean }) {
           </>
         )}
       </div>
-      <ul className="divide-y divide-border/70">
+      <ul className="divide-y">
         {group.spaces.map((space) => (
           <li key={space.id}>
             <SpaceRow space={space} />
@@ -314,7 +313,7 @@ function SpaceRow({ space }: { space: Space }) {
       href={paths.space(organization.slug, space.slug)}
       className={cn(
         columns,
-        "min-h-13 px-4 py-2.5 focus-ring-inset outline-none hover:bg-muted/50",
+        "-mx-2 min-h-13 rounded-md px-2 py-2.5 focus-ring-inset outline-none hover:bg-muted/50",
       )}
     >
       <span className="flex min-w-0 items-start gap-3 @min-[40rem]/list:items-center">
@@ -406,15 +405,15 @@ function ManagedWithoutAccess() {
     <section aria-labelledby="managed-without-access" className="mt-10">
       <h2
         id="managed-without-access"
-        className="mb-3 px-1 text-sm font-semibold"
+        className="flex h-11 items-center border-t border-foreground/24 type-section"
       >
         {tr("Restricted spaces you administer")}
       </h2>
-      <ul className="divide-y rounded-xl border border-transparent bg-card shadow-(--shadow-border)">
+      <ul className="divide-y border-t">
         {shown.map((space) => (
           <li
             key={space.id}
-            className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-[13px]"
+            className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]"
           >
             <Lock className="size-4 text-muted-foreground" aria-hidden />
             <span className="min-w-0 flex-1 truncate font-medium">

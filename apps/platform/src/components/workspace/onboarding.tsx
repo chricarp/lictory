@@ -9,6 +9,7 @@ import { seedSetupDraft } from "@lictory/platform/components/workspace/onboardin
 import { authClient } from "@lictory/platform/lib/auth-client";
 import { Button } from "@lictory/ui/button";
 import { DotArt } from "@lictory/ui/dot-art";
+import { framePictureClass } from "@lictory/platform/components/auth/auth-layout";
 import { Input } from "@lictory/ui/input";
 import { suggestKey } from "@lictory/core/lib/work-items";
 import {
@@ -35,7 +36,7 @@ import { tr, errorText } from "@lictory/core/i18n/text";
 export function Onboarding({ canCreate = true }: { canCreate?: boolean }) {
   return (
     <OnboardingFrame>
-      <DotArt kind="proposal" />
+      <DotArt kind="proposal" className={framePictureClass} />
       <OnboardingHeading
         title={
           canCreate ? tr("Add a project") : tr("You’re not in a project yet")

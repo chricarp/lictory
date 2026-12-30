@@ -1119,7 +1119,8 @@ export function ThreadComposer({
       aria-busy={sending || undefined}
       className={cn(
         "scroll-mt-16 scroll-mb-4 rounded-xl bg-card ring-1 ring-input transition-shadow",
-        active && "ring-2 ring-brand/25",
+        active &&
+          "shadow-[0_0_0_4px_color-mix(in_srgb,var(--ring)_15%,transparent)] ring-ring",
       )}
       onFocus={() => setFocused(true)}
       onBlur={(e) => {

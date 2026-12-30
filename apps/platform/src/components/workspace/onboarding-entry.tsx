@@ -15,6 +15,7 @@ import { firstName } from "@lictory/platform/lib/session-state";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
 import { DotArt } from "@lictory/ui/dot-art";
+import { framePictureClass } from "@lictory/platform/components/auth/auth-layout";
 import { CreateOrganization } from "@lictory/platform/components/workspace/onboarding";
 import {
   OnboardingFrame,
@@ -231,7 +232,7 @@ export function OnboardingEntry({
               ))
             ) : (
               <div className="rounded-xl border border-dashed p-6">
-                <DotArt kind="inbox" />
+                <DotArt kind="inbox" className={framePictureClass} />
                 <h2 className="type-column">{tr("No invitation yet")}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   {rich("Ask an admin to invite {email}.", {

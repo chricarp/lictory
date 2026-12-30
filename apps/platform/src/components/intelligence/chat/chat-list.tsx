@@ -108,7 +108,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
         </button>
       </div>
       <div className="px-3 pb-2">
-        <label className="flex h-8 items-center gap-2 rounded-md bg-muted/60 px-2 text-[13px] focus-within:ring-2 focus-within:ring-ring/40">
+        <label className="flex h-8 items-center gap-2 rounded-md bg-muted/60 px-2 text-[13px] focus-within:ring-2 focus-within:ring-ring">
           <Search className="size-3.5 text-muted-foreground" aria-hidden />
           <Input
             value={query}
@@ -245,7 +245,7 @@ function ChatRow({
               if (e.key === "Escape") setEditing(false);
             }}
             aria-label={tr("Conversation title")}
-            className="h-7 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring/40 touch:text-base"
+            className="h-7 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring touch:text-base"
           />
         </form>
       ) : (

@@ -55,6 +55,7 @@ void test("words on a colored plane keep 4.5:1", () => {
   for (const { theme, mode, token } of themes)
     for (const [text, plane] of [
       ["primary-foreground", "primary"],
+      ["primary-foreground", "primary-hover"],
       ["destructive-foreground", "destructive"],
       ["accent-foreground", "accent"],
       ["foreground", "accent"],
@@ -69,7 +70,26 @@ void test("words on a colored plane keep 4.5:1", () => {
     }
 });
 
-// Chips and notices: `bg-success/8 text-success-ink`, on any surface.
+void test("an action answers the pointer, and its label stays readable", () => {
+  for (const { theme, mode, token } of themes) {
+    const step = contrast(token("primary"), token("primary-hover"));
+    assert.ok(step >= 1.1, `${theme} ${mode}: primary ${step.toFixed(2)}:1`);
+    const share = /(\d+)%,\s*var\(--foreground\)/.exec(
+      token("destructive-hover"),
+    );
+    assert.ok(share, "--destructive-hover");
+    const hover = over(
+      token("destructive"),
+      Number(share[1]) / 100,
+      token("foreground"),
+    );
+    const ratio = contrast(token("destructive-foreground"), hover);
+    assert.ok(ratio >= 4.5, `${theme} ${mode}: ${ratio.toFixed(2)}:1`);
+  }
+});
+
+// Chips, labels and notices: `bg-success/8 text-success-ink`, on any surface
+// and on a row under the pointer.
 void test("status words on their own tint keep 4.5:1", () => {
   for (const { theme, mode, token } of themes)
     for (const tone of [
@@ -78,16 +98,28 @@ void test("status words on their own tint keep 4.5:1", () => {
       "warning",
       "destructive",
       "merged",
+      "hue-blue",
+      "hue-violet",
+      "hue-pink",
+      "hue-teal",
     ]) {
-      const share = /(\d+)%,\s*var\(--foreground\)/.exec(token(`${tone}-ink`));
-      assert.ok(share, `--${tone}-ink`);
-      const ink = mix(token(tone), Number(share[1]) / 100, token("foreground"));
-      for (const surface of ["background", "card", "popover"]) {
-        const tint = over(
-          token(tone),
-          mode === "dark" ? 0.15 : 0.1,
-          token(surface),
-        );
+      const lean = /(\d+)%,\s*var\(--foreground\)/.exec(token(`${tone}-ink`));
+      assert.ok(lean, `--${tone}-ink`);
+      const ink = mix(token(tone), Number(lean[1]) / 100, token("foreground"));
+      const share = tone.startsWith("hue-")
+        ? 0.12
+        : mode === "dark"
+          ? 0.15
+          : tone === "warning"
+            ? 0.1
+            : 0.08;
+      for (const [surface, color] of [
+        ["background", token("background")],
+        ["card", token("card")],
+        ["popover", token("popover")],
+        ["a hovered row", over(token("muted"), 0.6, token("card"))],
+      ] as const) {
+        const tint = over(token(tone), share, color);
         const ratio = contrast(ink, tint);
         assert.ok(
           ratio >= 4.5,

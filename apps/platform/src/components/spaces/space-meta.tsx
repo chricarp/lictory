@@ -38,15 +38,11 @@ export function SpaceIcon({
     <span
       aria-hidden
       className={cn(
-        "relative grid size-4 shrink-0 place-items-center text-[13px] leading-none",
+        "relative grid size-4 shrink-0 place-items-center text-[13px] leading-none text-muted-foreground",
         className,
       )}
     >
-      {space.icon ? (
-        <span>{space.icon}</span>
-      ) : (
-        <BookOpen className="size-4 text-muted-foreground" />
-      )}
+      {space.icon ? <span>{space.icon}</span> : <BookOpen className="size-4" />}
       {space.accessMode === "restricted" && (
         <Lock className="absolute -right-1 -bottom-1 size-2.5 rounded-sm bg-background text-muted-foreground" />
       )}

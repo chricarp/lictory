@@ -120,7 +120,7 @@ export function SpaceLinkedWork({ spaceId }: { spaceId: string }) {
   const shown = linked.slice(0, visible);
   return (
     <section aria-labelledby="space-work" className="mt-10">
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t border-b border-t-foreground/24 py-1.5">
         <h2 id="space-work" className="type-section">
           {tr("Linked work")}{" "}
           <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
@@ -148,7 +148,7 @@ export function SpaceLinkedWork({ spaceId }: { spaceId: string }) {
             .join(" · ")}
         </span>
       </div>
-      <ul className="rounded-xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
+      <ul className="-mx-2 pt-1.5">
         {shown.map(({ fact, detail }) => (
           <WorkRow key={fact.item.id} fact={fact} detail={detail} showOwner />
         ))}

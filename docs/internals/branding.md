@@ -14,7 +14,7 @@ configuration.
 - **Browser icon** (`icon`): the browser tab's icon while someone works in
   the organization. Without one the logomark is used, then Lictory's icon.
 - **Brand color**: one color that takes cobalt's place on the main action
-  and on marks (the current place, section icons, dot pictures), and the
+  and on marks (the current place, section icons, dot pictures on a light page), and the
   button and links of the organization's email. Links, focus and status colors
   in the application stay as they are.
 

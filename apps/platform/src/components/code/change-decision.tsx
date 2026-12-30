@@ -863,7 +863,7 @@ export function Discussion({
           }}
         >
           {/* The shared composer's frame: the rich editor with its toolbar. */}
-          <div className="rounded-xl border border-input bg-card shadow-xs transition-shadow focus-within:border-ring/60 focus-within:ring-3 focus-within:ring-ring/10">
+          <div className="rounded-xl border border-input bg-card shadow-xs transition-shadow focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/10">
             <MarkdownEditor
               ref={editor}
               value={comment}

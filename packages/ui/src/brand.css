@@ -3,8 +3,9 @@
    ground, near-black type and one cobalt. Colors are named for their use.
 
    `@lictory/core/branding/palette` repeats these for what cannot read a
-   stylesheet: email, the desktop app's windows and error pages. A test
-   (theme.test.ts) keeps the two equal.
+   stylesheet: email and the last-resort error page. A test (theme.test.ts)
+   keeps the two equal. The desktop app is built on its own and repeats a few
+   (apps/desktop: renderer/shell.css, main/shell.ts).
 
    Also applied to any element with a theme, so a preview inside a page never
    inherits the page's mode. */

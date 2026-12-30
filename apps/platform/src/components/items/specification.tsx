@@ -732,7 +732,7 @@ function SaveRevision({
         placeholder={tr("What changed? (optional)")}
         aria-label={tr("Change summary")}
         maxLength={500}
-        className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-ring/60 touch:text-base"
+        className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-ring touch:text-base"
       />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {controls.uncommitted &&
@@ -897,7 +897,7 @@ function Editor({ onDone }: { onDone: () => void }) {
           onValueChange={setSummary}
           placeholder={tr("What changed? (optional)")}
           aria-label={tr("Change summary")}
-          className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-ring/60 touch:text-base"
+          className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-ring touch:text-base"
         />
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">

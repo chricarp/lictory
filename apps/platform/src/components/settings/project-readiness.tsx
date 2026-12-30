@@ -1,5 +1,4 @@
 import { Input } from "@ui-sdk/react/input";
-import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   DropdownSelect,
@@ -34,6 +33,7 @@ import {
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { Popover, Picker } from "@lictory/ui/popover";
+import { Switch } from "@lictory/ui/switch";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
@@ -501,7 +501,7 @@ const sortedKinds = (
   groupKinds: ReadinessCheckKind[],
 ) => [...kinds].sort((a, b) => groupKinds.indexOf(a) - groupKinds.indexOf(b));
 
-// The compact switch of a rule row; the shared Switch is one size larger.
+// The switch of a rule row.
 function RuleSwitch({
   on,
   label,
@@ -519,10 +519,8 @@ function RuleSwitch({
       checked={on}
       disabled={disabled}
       onCheckedChange={() => onToggle()}
-      className="relative m-0 inline-flex h-4 w-7 shrink-0 cursor-default items-center rounded-full border-0 bg-input p-0 focus-ring outline-none data-checked:bg-primary data-disabled:opacity-60"
-    >
-      <SwitchThumb className="inline-block size-3 translate-x-0.5 rounded-full bg-white shadow-sm transition-transform duration-150 data-checked:translate-x-3.5" />
-    </Switch>
+      size="sm"
+    />
   );
 }
 
@@ -537,7 +535,7 @@ function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded px-1.5 text-[10.5px] font-semibold uppercase",
+        "shrink-0 rounded-sm px-1.5 text-[11px] font-medium",
         className,
       )}
     >
@@ -639,7 +637,7 @@ function ChipInput({
       onChange={(e) => onChange(e.target.value)}
       className={cn(
         chip,
-        "outline-none focus:border-ring/60 focus:bg-card touch:text-base",
+        "outline-none focus:border-ring focus:bg-card touch:text-base",
       )}
     />
   );
@@ -1129,7 +1127,7 @@ function Review({
             maxLength={500}
             placeholder={tr("Why is this changing?")}
             aria-label={tr("Change summary")}
-            className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-ring/60 touch:text-base"
+            className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-ring touch:text-base"
           />
           <Button variant="ghost" size="md" onClick={onBack}>
             {tr("Back")}

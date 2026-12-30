@@ -27,7 +27,7 @@ export function Badge({
       className={cn(
         // Soft status labels: a tint, a hairline of the same hue, no fill.
         "inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset",
-        // Text leans a fifth toward the foreground: darker in light themes,
+        // Text leans toward the foreground (`-ink`): darker in light themes,
         // lighter in dark ones, so 11px labels keep 4.5:1 on their tint and
         // on hovered rows in every theme.
         tone === "good" && "bg-success/8 text-success-ink ring-success/20",

@@ -51,18 +51,18 @@ drawing something new.
 
 - **Color by job.** A component names the job, never a color:
 
-  | Token                                             | Job                                                                                |
-  | ------------------------------------------------- | ---------------------------------------------------------------------------------- |
-  | `primary`                                         | the main action, and only that: one per place                                      |
-  | `link`                                            | words that lead somewhere or can be pressed                                        |
-  | `brand`                                           | marks: the current place, a section's icon, unread, a drop line. Not text          |
-  | `accent`                                          | the tint under what is selected, with `accent-foreground` on it                    |
-  | `info` `success` `warning` `destructive` `merged` | the status tones. On their own tint, their `-ink`: `bg-success/8 text-success-ink` |
-  | `hue-*`                                           | colors a team picked for its statuses, labels and types, where no tone fits        |
-  | `input`                                           | the edge of a control                                                              |
-  | `ring`                                            | focus, never a state                                                               |
-  | `field`                                           | the plane behind sign-in, with white on it                                         |
-  | `art`                                             | dot pictures                                                                       |
+  | Token                                             | Job                                                                                          |
+  | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+  | `primary`                                         | the main action, and only that: one per place                                                |
+  | `link`                                            | words that lead somewhere or can be pressed                                                  |
+  | `brand`                                           | marks: the current place, a section's icon, unread, a drop line. Not text                    |
+  | `accent`                                          | the tint under what is selected, with `accent-foreground` on it                              |
+  | `info` `success` `warning` `destructive` `merged` | the status tones. On their own tint, their `-ink`: `bg-success/8 text-success-ink`           |
+  | `hue-*`                                           | colors a team picked for its statuses, labels and types; words on the tint take their `-ink` |
+  | `input`                                           | the edge of a control, at full strength                                                      |
+  | `ring`                                            | focus, never a state                                                                         |
+  | `field`                                           | the plane behind sign-in, with white on it                                                   |
+  | `art`                                             | dot pictures                                                                                 |
 
   Never Tailwind's palette (`text-amber-600`) or a hex value: it would be right
   in one theme and wrong in the others.
@@ -91,7 +91,9 @@ drawing something new.
   progress. Surfaces separate with hairlines; shadows are for what floats.
 - **Sections.** A `Panel` is a rule, a heading with its icon and count, and rows
   on the section's own edge. It has no box, and its rows no side padding: their
-  highlight reaches 8px past the text.
+  highlight reaches 8px past the text. What keeps a box is one object, not a
+  section: a form saved or changed as a unit (settings), a sprint in the backlog
+  that work is dropped into, a card, a table with its own columns.
 - **Current and selected.** The current place in the sidebar is a raised row with
   a `brand` icon. The open row of a list has a `brand` edge, a checked one the
   `accent` tint, a chosen option card a 2px `brand` outline. Never color alone.

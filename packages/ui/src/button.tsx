@@ -52,7 +52,7 @@ export const buttonClass = ({ variant = "primary", size = "md" }: Look = {}) =>
     variant === "outline" &&
       "border bg-transparent text-foreground hover:bg-muted",
     variant === "danger" &&
-      "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+      "bg-destructive text-destructive-foreground hover:bg-(--destructive-hover)",
     variant === "ghost" &&
       "bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
   );

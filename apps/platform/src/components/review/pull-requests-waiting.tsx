@@ -54,7 +54,7 @@ export function PullRequestsWaiting() {
             <Link
               href={hrefFor(pr.id)}
               scroll={false}
-              className="group flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-accent"
+              className="group flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-foreground/8"
             >
               <GitPullRequest
                 aria-hidden

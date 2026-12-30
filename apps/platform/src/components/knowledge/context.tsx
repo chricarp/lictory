@@ -578,9 +578,9 @@ export function IterationContext({
   return (
     <section
       aria-labelledby="iteration-pages"
-      className="rounded-xl bg-card p-3 shadow-(--shadow-border)"
+      className="border-t border-foreground/24"
     >
-      <h2 id="iteration-pages" className="mb-1 px-1 type-column">
+      <h2 id="iteration-pages" className="flex h-11 items-center type-section">
         {tr("Pages")}
       </h2>
       <ContextSection

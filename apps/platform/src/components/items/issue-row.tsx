@@ -196,7 +196,7 @@ export const IssueRow = memo(function IssueRow({
       >
         <Link
           href={href}
-          className="line-clamp-2 leading-snug font-medium break-words outline-none after:absolute after:inset-0 after:content-[''] focus-visible:text-link"
+          className="line-clamp-2 leading-snug font-medium break-words outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
           aria-current={selected ? "page" : undefined}
           onFocus={
             preview &&
@@ -301,7 +301,7 @@ export const IssueRow = memo(function IssueRow({
       />
       <Link
         href={href}
-        className="min-w-0 flex-1 truncate py-2 font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:text-link"
+        className="min-w-0 flex-1 truncate py-2 font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
         aria-current={selected ? "page" : undefined}
       >
         <span className="block truncate">{item.title}</span>

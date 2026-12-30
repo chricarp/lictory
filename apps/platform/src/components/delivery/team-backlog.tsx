@@ -297,7 +297,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 aria-label={tr("Team backlog")}
                 className={cn(
                   "rounded-xl bg-card shadow-(--shadow-border)",
-                  over !== undefined && "ring-1 ring-brand/40",
+                  over !== undefined && "ring-1 ring-brand",
                 )}
                 onDragOver={(e) => {
                   if (!drag) return;

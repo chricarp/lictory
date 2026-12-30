@@ -336,7 +336,10 @@ function LogoFallback({ kind }: { kind: LogoKind }) {
       ) : kind === "mark" || organization.logos.mark ? (
         <OrganizationMark organization={organization} className="size-7" />
       ) : (
-        <LogoMark className="size-7" />
+        // The application's own browser icon.
+        <span className="grid size-7 place-items-center rounded-sm bg-(--lictory-cobalt) text-white">
+          <LogoMark className="size-5" />
+        </span>
       )}
     </span>
   );
@@ -463,8 +466,18 @@ function BrandPreview({ color }: { color: string }) {
           { light, dark },
         );
   const tones = [
-    { link: tr("Light link"), surface: "#ffffff", tone: palette.light },
-    { link: tr("Dark link"), surface: "#13161f", tone: palette.dark },
+    {
+      name: tr("Light"),
+      ink: "#0c0e16",
+      surface: "#ffffff",
+      tone: palette.light,
+    },
+    {
+      name: tr("Dark"),
+      ink: "#f1f2f6",
+      surface: "#13161f",
+      tone: palette.dark,
+    },
   ];
   return (
     <div
@@ -472,7 +485,7 @@ function BrandPreview({ color }: { color: string }) {
       role="group"
       aria-label={tr("Brand color preview")}
     >
-      {tones.map(({ link, surface, tone }) => (
+      {tones.map(({ name, ink, surface, tone }) => (
         <div
           key={surface}
           className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
@@ -484,8 +497,16 @@ function BrandPreview({ color }: { color: string }) {
           >
             {tr("Button")}
           </span>
-          <span className="text-xs font-medium" style={{ color: tone.color }}>
-            {link}
+          <span
+            className="inline-flex items-center gap-1.5 text-xs font-medium"
+            style={{ color: ink }}
+          >
+            <Building2
+              aria-hidden
+              className="size-4"
+              style={{ color: tone.color }}
+            />
+            {name}
           </span>
         </div>
       ))}

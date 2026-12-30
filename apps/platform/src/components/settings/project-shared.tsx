@@ -98,7 +98,7 @@ export function ChoiceMark({ className }: { className?: string }) {
     <span
       aria-hidden
       className={cn(
-        "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border border-input bg-background group-data-checked/choice:border-primary",
+        "mt-0.5 grid size-4 shrink-0 place-items-center rounded-full border border-input bg-background group-data-checked/choice:border-brand",
         className,
       )}
     >

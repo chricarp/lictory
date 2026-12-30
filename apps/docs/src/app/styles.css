@@ -34,6 +34,7 @@
   /* Black is the reading page's main color; cobalt is its links. */
   --primary: var(--site-text);
   --primary-foreground: var(--site-ground);
+  --accent-foreground: var(--site-text);
   --radius: 0.75rem;
   --color-fd-secondary: var(--muted);
   --color-fd-secondary-foreground: var(--foreground);

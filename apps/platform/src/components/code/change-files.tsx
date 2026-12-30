@@ -332,7 +332,7 @@ export function SendBackBar({
       }}
     >
       <div className="mx-auto max-w-6xl">
-        <div className="flex items-end gap-2 rounded-xl border border-input bg-card p-1.5 pl-3 shadow-xs transition-shadow focus-within:border-ring/60 focus-within:ring-3 focus-within:ring-ring/10">
+        <div className="flex items-end gap-2 rounded-xl border border-input bg-card p-1.5 pl-3 shadow-xs transition-shadow focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/10">
           <label htmlFor={id} className="sr-only">
             {tr("What should change?")}
           </label>

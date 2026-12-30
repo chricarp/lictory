@@ -5,7 +5,7 @@ import {
   identityColor,
   identityPalette,
 } from "@lictory/ui/identity-color";
-import { contrast, mix, over, themes } from "@lictory/ui/tokens";
+import { contrast, mix, themes } from "@lictory/ui/tokens";
 import { personColor } from "@lictory/platform/components/spaces/editor/colors";
 
 void test("a person's color is the same every time it is asked for", () => {
@@ -65,24 +65,11 @@ void test("an agent tile's glyph keeps 4.5:1 on its tile in every theme", () => 
 });
 
 // A placeholder is often the only thing saying what a field is for, so it
-// holds 4.5:1 like any text on every surface a field sits on. Dark mode
-// draws it as muted text at partial opacity, blended over the surface.
+// holds 4.5:1 like any text on every surface a field sits on.
 void test("placeholders keep 4.5:1 on every field surface in every theme", () => {
   for (const { theme, mode, token } of themes) {
-    const muted = token("muted-foreground");
-    const value = token("placeholder");
-    const opacity = value.startsWith("#")
-      ? 1
-      : parseFloat(
-          /var\(--muted-foreground\)\s+(\d+)%,\s*transparent/.exec(
-            value,
-          )?.[1] ?? "NaN",
-        ) / 100;
-    assert.ok(opacity > 0 && opacity <= 1, `${mode} placeholder: ${value}`);
-    for (const surface of ["background", "card", "popover"]) {
-      const under = token(surface);
-      const shown = over(muted, opacity, under);
-      const ratio = contrast(shown, under);
+    for (const surface of ["background", "card", "popover", "muted"]) {
+      const ratio = contrast(token("placeholder"), token(surface));
       assert.ok(
         ratio >= 4.5,
         `${theme} ${mode} on ${surface}: ${ratio.toFixed(2)}:1`,

@@ -909,7 +909,7 @@ function Footer({
                         type="button"
                         {...props}
                         aria-label={tr("Show the selected text")}
-                        className="inline-flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                        className="inline-flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <Quote className="size-3 shrink-0" aria-hidden />
                         <span className="max-w-[240px] truncate">

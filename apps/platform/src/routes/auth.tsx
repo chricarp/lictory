@@ -8,6 +8,7 @@ import {
   AuthHeading,
   AuthLayout,
   AuthLink,
+  framePictureClass,
 } from "@lictory/platform/components/auth/auth-layout";
 import { ForgotPasswordForm } from "@lictory/platform/components/auth/forgot-password-form";
 import { AccountLegalNotice } from "@lictory/platform/components/auth/legal-notice";
@@ -178,7 +179,7 @@ function SignUpClosed({ callbackURL }: { callbackURL: string }) {
   return (
     <>
       <PageTitle title={tr("Accounts are managed by your administrator")} />
-      <DotArt kind="inbox" />
+      <DotArt kind="inbox" className={framePictureClass} />
       <AuthHeading
         title={tr("Ask your administrator for an account")}
         description={tr(
@@ -296,7 +297,7 @@ export function AuthErrorPage() {
   return (
     <>
       <PageTitle title={tr("Sign-in interrupted")} />
-      <DotArt kind="recovery" />
+      <DotArt kind="recovery" className={framePictureClass} />
       <AuthHeading title={tr("Sign-in interrupted")} description={message} />
       <Button size="lg" className="w-full" render={<Link href="/sign-in" />}>
         {tr("Try again")}

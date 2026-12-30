@@ -28,7 +28,7 @@ export function LabelChip({
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center gap-1 rounded px-1.5 text-[11px] font-medium whitespace-nowrap",
+        "inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium whitespace-nowrap",
         color.chip,
       )}
     >
@@ -169,7 +169,7 @@ export function LabelPicker({
               onValueChange={setName}
               placeholder={tr("Label name")}
               aria-label={tr("Label name")}
-              className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring/60 touch:text-base"
+              className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring touch:text-base"
             />
             <RadioGroup<LabelColor>
               className="flex flex-row flex-wrap gap-1"
@@ -184,7 +184,7 @@ export function LabelPicker({
                   key={c}
                   value={c}
                   aria-label={tr(colorNames[c])}
-                  className="grid size-6 place-items-center rounded-md hover:bg-muted data-checked:ring-2 data-checked:ring-ring/60"
+                  className="grid size-6 place-items-center rounded-md hover:bg-muted data-checked:ring-2 data-checked:ring-brand"
                 >
                   <ColorDot color={c} />
                 </Radio>
@@ -308,14 +308,14 @@ export function MilestonePicker({
             onValueChange={setName}
             placeholder={tr("Milestone name")}
             aria-label={tr("Milestone name")}
-            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring/60 touch:text-base"
+            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring touch:text-base"
           />
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
             aria-label={tr("Target date")}
-            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring/60 touch:text-base"
+            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring touch:text-base"
           />
           <div className="flex justify-end gap-1">
             <Button

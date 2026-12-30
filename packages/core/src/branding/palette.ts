@@ -1,5 +1,5 @@
-// Lictory's colors for what cannot read a stylesheet: email, the desktop
-// app's windows, the last-resort error page. The source is
+// Lictory's colors for what cannot read a stylesheet: email and the
+// last-resort error page. The source is
 // packages/ui/src/brand.css; its test (theme.test.ts) keeps the two equal.
 export const palette = {
   light: {

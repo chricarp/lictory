@@ -450,6 +450,8 @@ h3 {
 }
 .settings > h1 {
   font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
   margin-bottom: 20px;
 }
 /* Section captions as in the web app's settings: 12px semibold, muted. */

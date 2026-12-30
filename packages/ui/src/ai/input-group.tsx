@@ -16,7 +16,7 @@ export function InputGroup({ className, ...props }: ComponentProps<"div">) {
       role="group"
       className={cn(
         "group/input-group relative flex w-full min-w-0 flex-col rounded-xl bg-card inset-ring inset-ring-input transition-shadow duration-200",
-        "has-[[data-slot=textarea]:focus-visible]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent),0_0_0_4px_color-mix(in_srgb,var(--foreground)_5%,transparent)]",
+        "has-[[data-slot=textarea]:focus-visible]:ring-3 has-[[data-slot=textarea]:focus-visible]:ring-ring/15 has-[[data-slot=textarea]:focus-visible]:inset-ring-ring",
         "has-[[data-slot=textarea]:disabled]:bg-muted/40",
         className,
       )}
@@ -83,7 +83,8 @@ export function InputGroupButton({
       className={cn(
         buttonClass,
         variant === "ghost" && ghostClass,
-        variant === "primary" && "bg-primary text-primary-foreground",
+        variant === "primary" &&
+          "bg-primary text-primary-foreground hover:bg-(--primary-hover)",
         variant === "muted" && "bg-muted text-muted-foreground",
         className,
       )}

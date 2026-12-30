@@ -344,7 +344,7 @@ function Compared({
                         aria-hidden
                         className={cn(
                           "size-3.5 shrink-0 rounded-full border-muted-foreground",
-                          pressed ? "border-4 border-primary" : "border",
+                          pressed ? "border-4 border-brand" : "border",
                         )}
                       />
                       <AgentAvatar

@@ -28,6 +28,9 @@ export const frameCardClass = "rounded-xl bg-card px-6 py-8 shadow-xl sm:px-8";
 export const frameLinkClass =
   "rounded-sm text-xs text-white outline-none underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
+// A card's own picture gives way where the hand is drawn: one per screen.
+export const framePictureClass = "min-[1100px]:hidden";
+
 export function FrameArt() {
   return (
     <span

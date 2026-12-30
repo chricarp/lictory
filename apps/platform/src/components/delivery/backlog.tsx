@@ -315,7 +315,7 @@ function ProjectBacklog({ project }: { project: Project }) {
         aria-label={id === "backlog" ? tr("Backlog") : tr("Sprint")}
         className={cn(
           "rounded-xl bg-card shadow-(--shadow-border)",
-          over?.section === id && "ring-1 ring-brand/40",
+          over?.section === id && "ring-1 ring-brand",
         )}
         onDragOver={(e) => {
           if (!drag) return;

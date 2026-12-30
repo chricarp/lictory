@@ -1082,7 +1082,7 @@ const BoardColumn = memo(function BoardColumn({
         // Phones: one column per screen, snapping, with the next one showing
         // at the edge so the flow reads as a row of columns.
         "max-sm:max-w-none max-sm:min-w-[calc(100vw-5.5rem)] max-sm:snap-start",
-        target && "bg-accent ring-1 ring-brand/30",
+        target && "bg-accent ring-1 ring-brand",
       )}
       onDragOver={(e) => {
         const { drag: dragged, over } = dragStore.get();

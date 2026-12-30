@@ -488,38 +488,20 @@ export const labelColorClasses: Record<
   LabelColor,
   { dot: string; chip: string }
 > = {
-  gray: {
-    dot: "bg-zinc-400",
-    chip: "bg-zinc-500/12 text-zinc-700 dark:text-zinc-300",
-  },
-  blue: {
-    dot: "bg-blue-500",
-    chip: "bg-blue-500/12 text-blue-700 dark:text-blue-300",
-  },
-  green: {
-    dot: "bg-emerald-500",
-    chip: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-  },
-  amber: {
-    dot: "bg-amber-500",
-    chip: "bg-amber-500/14 text-amber-800 dark:text-amber-300",
-  },
+  gray: { dot: "bg-muted-foreground", chip: "bg-muted text-muted-foreground" },
+  blue: { dot: "bg-hue-blue", chip: "bg-hue-blue/12 text-hue-blue-ink" },
+  green: { dot: "bg-success", chip: "bg-success/12 text-success-ink" },
+  amber: { dot: "bg-warning", chip: "bg-warning/12 text-warning-ink" },
   red: {
-    dot: "bg-red-500",
-    chip: "bg-red-500/12 text-red-700 dark:text-red-300",
+    dot: "bg-destructive",
+    chip: "bg-destructive/12 text-destructive-ink",
   },
   purple: {
-    dot: "bg-violet-500",
-    chip: "bg-violet-500/12 text-violet-700 dark:text-violet-300",
+    dot: "bg-hue-violet",
+    chip: "bg-hue-violet/12 text-hue-violet-ink",
   },
-  pink: {
-    dot: "bg-pink-500",
-    chip: "bg-pink-500/12 text-pink-700 dark:text-pink-300",
-  },
-  teal: {
-    dot: "bg-teal-500",
-    chip: "bg-teal-500/12 text-teal-700 dark:text-teal-300",
-  },
+  pink: { dot: "bg-hue-pink", chip: "bg-hue-pink/12 text-hue-pink-ink" },
+  teal: { dot: "bg-hue-teal", chip: "bg-hue-teal/12 text-hue-teal-ink" },
 };
 export const milestoneStatusMeta: Record<MilestoneStatus, Message> = {
   planned: msg("Planned"),

@@ -151,7 +151,8 @@ export function RootError({ error, reset }: ErrorComponentProps) {
         .dot-art { display: block; width: 208px; height: 120px; margin: 0 auto; background: light-dark(${palette.light.primary}, ${palette.dark.text}); mask: var(--dots) center / contain no-repeat; }
         .recovery-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 24px; }
         .recovery-actions button, .recovery-actions a { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid #7777; color: inherit; background: transparent; cursor: pointer; text-decoration: none; }
-        .recovery-actions button { background: ${palette.light.primary}; color: ${palette.light.onPrimary}; border-color: ${palette.light.primary}; }
+        .recovery-actions button { background: light-dark(${palette.light.primary}, ${palette.dark.primary}); color: ${palette.light.onPrimary}; border-color: transparent; }
+        @media (prefers-color-scheme: dark) { .dot-art { mask-image: var(--dots-dark); } }
       `}</style>
       <main className="recovery-page">
         <div className="recovery-content">

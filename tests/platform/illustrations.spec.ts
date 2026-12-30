@@ -52,15 +52,23 @@ async function expectArtwork(artwork: Locator, kind: string) {
   await expect(artwork).toHaveAttribute("aria-hidden", "true");
   await expect
     .poll(() =>
-      artwork.evaluate((element) => {
+      artwork.evaluate(async (element) => {
         const probe = document.createElement("span");
         probe.style.backgroundColor = "var(--art)";
         element.append(probe);
         const art = getComputedStyle(probe).backgroundColor;
         probe.remove();
         const style = getComputedStyle(element);
+        // A mask that fails to load draws nothing and reports nothing: load
+        // the same file as an image.
+        const file = /^url\("(.+)"\)$/.exec(style.maskImage)?.[1];
+        const image = new Image();
+        image.src = file ?? "";
         return {
-          drawn: style.maskImage.startsWith("url("),
+          drawn: await image.decode().then(
+            () => element.clientWidth > 0 && element.clientHeight > 0,
+            () => false,
+          ),
           color: style.backgroundColor === art,
         };
       }),
@@ -209,6 +217,8 @@ test("missing pages and sign-in recovery stay readable on narrow light and dark 
 // A theme is a person's own choice on this device (`lictory-theme`): the same
 // files take its color.
 test("pictures follow the selected theme", async ({ page }) => {
+  // Wider, the framed screens draw the open hand instead.
+  await page.setViewportSize({ width: 900, height: 740 });
   const color = async (theme: string) => {
     await page.addInitScript(
       (name) => localStorage.setItem("lictory-theme", name),

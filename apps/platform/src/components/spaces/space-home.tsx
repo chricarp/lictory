@@ -191,7 +191,7 @@ export function SpaceHome() {
           >
             <div className="min-w-0">
               <section aria-labelledby="space-pages">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
+                <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-b border-t-foreground/24 py-1.5">
                   <h2 id="space-pages" className="type-section">
                     {rich("Pages {count}", {
                       count: (
@@ -206,7 +206,7 @@ export function SpaceHome() {
                   )}
                 </div>
                 {pages.length === 0 ? (
-                  <div className="rounded-xl bg-card shadow-(--shadow-border)">
+                  <div>
                     <EmptyState
                       illustration="knowledge"
                       title={tr("No pages yet")}
@@ -221,7 +221,7 @@ export function SpaceHome() {
                     />
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
+                  <div className="-mx-2 pt-1.5">
                     {needle ? (
                       <FoundPages
                         pages={found}
@@ -242,11 +242,11 @@ export function SpaceHome() {
               <section aria-labelledby="space-recent" className="min-w-0">
                 <h2
                   id="space-recent"
-                  className="mb-2 flex min-h-8 items-center px-1 text-sm font-semibold"
+                  className="flex min-h-11 items-center border-t border-b border-t-foreground/24 py-1.5 type-section"
                 >
                   {trc("feminine", "Recently updated")}
                 </h2>
-                <ul className="divide-y divide-border/70 overflow-hidden rounded-xl border border-transparent bg-card shadow-(--shadow-border)">
+                <ul className="divide-y">
                   {recent.map((page) => (
                     <RecentPage key={page.id} page={page} byId={byId} />
                   ))}
@@ -283,7 +283,7 @@ function RecentPage({
     <li>
       <Link
         href={paths.spacePage(organization.slug, space.slug, page.id)}
-        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-2.5 text-[13px] focus-ring-inset outline-none hover:bg-muted/60"
+        className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-2.5 text-[13px] focus-ring-inset outline-none hover:bg-muted/60"
       >
         <FileText
           className="size-3.5 shrink-0 text-muted-foreground"
@@ -351,7 +351,7 @@ function PageFinder({
               ?.click();
           }
         }}
-        className="h-8 w-full min-w-0 rounded-md border border-input bg-card pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 max-sm:h-10 touch:h-10 touch:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="h-8 w-full min-w-0 rounded-md border border-input bg-card pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15 max-sm:h-10 touch:h-10 touch:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button

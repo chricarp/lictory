@@ -180,8 +180,6 @@ function SelectTrigger({
           "border border-input bg-card font-normal hover:bg-muted/50 aria-invalid:border-destructive",
         variant === "secondary" &&
           "bg-card font-medium shadow-(--shadow-border) hover:bg-muted",
-        // Form fields share the input's shape; every other trigger is a pill
-        // like the buttons beside it.
         "rounded-md",
         size === "sm" && "h-7 px-2.5 text-xs",
         size === "default" && "h-8 px-3 text-[13px]",

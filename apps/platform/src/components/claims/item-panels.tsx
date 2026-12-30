@@ -179,7 +179,7 @@ function StartingSession({ sessionId }: { sessionId: string }) {
 }
 
 const textareaClass =
-  "w-full resize-y rounded-xl border bg-card px-3 py-2 text-[13px] shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/15";
+  "w-full resize-y rounded-md border border-input bg-card px-3 py-2 text-[13px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15";
 
 // Who holds the item (an agent acting for a person), what the lease says
 // and whether it waits on people; or, unclaimed, whether agents may claim it
