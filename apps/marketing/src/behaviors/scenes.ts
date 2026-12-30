@@ -72,7 +72,11 @@ function sceneFrames(
   const fade = 150;
   function enterPart(part: HTMLElement) {
     if (part.hasAttribute("data-crossfade")) {
-      part.animate({ opacity: [0, 1] }, { duration: fade, easing: travel });
+      // The old label clears first: the two are not the same width.
+      part.animate(
+        { opacity: [0, 1] },
+        { duration: fade, delay: 120, easing: travel, fill: "backwards" },
+      );
       return;
     }
     if (part.hasAttribute("data-slide")) {

@@ -117,8 +117,11 @@
   }
   & [data-stage="now"] i,
   & [data-stage="next"] i {
-    background: var(--app-text);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-text) 15%, transparent);
+    background: var(--app-cobalt);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-cobalt) 15%, transparent);
+  }
+  & :not([data-stage="later"]) > hr {
+    border-color: color-mix(in srgb, var(--app-cobalt) 40%, transparent);
   }
   & [data-stage="next"] {
     color: var(--app-text);
@@ -146,6 +149,9 @@
     & [data-stage="next"] {
       color: inherit;
       font-weight: 400;
+      & hr {
+        border-color: var(--app-border);
+      }
       & i {
         background: color-mix(in srgb, var(--app-text-quiet) 30%, transparent);
         box-shadow: none;

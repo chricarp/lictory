@@ -6,6 +6,7 @@ import {
   CircleCheck,
   CircleDashed,
   Plus,
+  ShieldCheck,
   X,
 } from "lucide-react";
 import { Agent, Avatar, Button, Chip, Still } from "./kit";
@@ -67,7 +68,7 @@ export function Approval() {
         </div>
         <div className="s-thread s-review">
           <div className="s-row">
-            <CircleCheck className="s-passed" />
+            <ShieldCheck className="s-passed" />
             <b>Engineering</b>
             <span className="s-end s-small s-quiet">Approved</span>
           </div>

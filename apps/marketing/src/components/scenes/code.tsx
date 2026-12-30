@@ -70,7 +70,9 @@ const Diff = () => (
     <div data-k="add">
       <span />
       <span>12</span>
-      <code>{"+   "}if (!isTemporary(failure)) return failure;</code>
+      <code>
+        {"+   "}if (n === maxAttempts || !isTemporary(failure)) return failure;
+      </code>
     </div>
   </div>
 );
