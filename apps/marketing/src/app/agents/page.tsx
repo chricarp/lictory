@@ -54,10 +54,8 @@ export default function AgentsPage() {
           <div className="page-prompt">
             <div className="product-view">
               <Still name="prompt">
-                <div className="s-box">
-                  <p id="agent-prompt">{agentPrompt}</p>
-                  <CopyButton source="agent-prompt">Copy prompt</CopyButton>
-                </div>
+                <p id="agent-prompt">{agentPrompt}</p>
+                <CopyButton source="agent-prompt">Copy prompt</CopyButton>
               </Still>
             </div>
             <Dots art={palm} phone={palmPhone} first />

@@ -2,6 +2,11 @@
   display: flex;
 }
 .s-files {
+  /* The conversation or the merge box sets the crop, as in a split pane. */
+  contain: size;
+  min-height: 0;
+  overflow: clip;
+  grid-auto-rows: max-content;
   flex: 1;
   min-width: 0;
   display: grid;
@@ -11,8 +16,8 @@
 .s-side {
   min-width: 0;
   padding: 16px;
-  border-left: 1px solid var(--app-line);
-  background: var(--app-shell);
+  border-left: 1px solid var(--app-border);
+  background: var(--app-paper);
   display: grid;
   gap: 14px;
   align-content: start;
@@ -21,25 +26,25 @@
   width: 12px;
 }
 .s-file {
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 1px var(--app-line);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--app-border);
   overflow: hidden;
   & > .s-row {
-    height: 38px;
+    height: 36px;
     padding-inline: 12px;
   }
 }
 .s-num {
   font: 500 12px var(--font-mono);
   & span:first-child {
-    color: var(--app-good);
+    color: var(--app-passed);
   }
   & span:last-child:not(:first-child) {
     color: var(--app-danger);
   }
 }
 .s-code {
-  border-top: 1px solid var(--app-line);
+  border-top: 1px solid var(--app-border);
   padding-bottom: 4px;
   & > div {
     display: flex;
@@ -50,7 +55,7 @@
     width: 34px;
     padding-right: 8px;
     text-align: right;
-    color: var(--app-quiet);
+    color: var(--app-text-quiet);
     font: 400 11px/22px var(--font-mono);
   }
   & code {
@@ -61,19 +66,18 @@
   }
   & [data-k="at"] {
     background: var(--app-muted);
-    color: var(--app-quiet);
+    color: var(--app-text-quiet);
   }
   & [data-k="del"] {
-    background: color-mix(in srgb, var(--app-danger) 12%, white);
+    background: color-mix(in srgb, var(--app-danger) 12%, var(--app-paper));
   }
   & [data-k="add"] {
-    background: color-mix(in srgb, var(--app-good) 12%, white);
+    background: color-mix(in srgb, var(--app-passed) 12%, var(--app-paper));
   }
 }
-.s-merge,
-.s-acceptance {
-  border-radius: 16px;
-  background: var(--app-card);
+.s-merge {
+  border-radius: 14px;
+  background: var(--app-paper);
   box-shadow: var(--app-shadow);
 }
 .s-merge {
@@ -84,7 +88,7 @@
     inset: 0;
     border-radius: inherit;
     box-shadow: inset 0 0 0 1px
-      color-mix(in srgb, var(--app-good) 42%, transparent);
+      color-mix(in srgb, var(--app-passed) 42%, transparent);
   }
 }
 .s-mergehead {
@@ -92,7 +96,8 @@
   gap: 12px;
   padding: 14px 14px 12px;
   & b {
-    font-size: 14px;
+    font: 600 14.5px/1.3 var(--site-display);
+    letter-spacing: -0.02em;
   }
 }
 .s-mergeicon {
@@ -102,18 +107,18 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--app-good);
-  color: var(--app-card);
+  background: var(--app-passed);
+  color: var(--app-paper);
 }
 .s-check {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 38px;
+  height: 42px;
   padding-inline: 16px;
-  border-top: 1px solid var(--app-line);
+  border-top: 1px solid var(--app-border);
   & svg {
-    color: var(--app-good);
+    color: var(--app-passed);
     width: 16px;
     height: 16px;
   }
@@ -123,9 +128,9 @@
   gap: 8px;
   padding: 14px;
   justify-content: space-between;
-  border-top: 1px solid var(--app-line);
-  background: var(--app-muted);
-  border-radius: 0 0 16px 16px;
+  border-top: 1px solid var(--app-border);
+  background: color-mix(in srgb, var(--app-muted) 30%, var(--app-paper));
+  border-radius: 0 0 14px 14px;
 }
 .s-select {
   display: inline-flex;
@@ -133,20 +138,28 @@
   gap: 8px;
   height: 28px;
   padding-inline: 11px;
-  border-radius: 14px;
-  background: var(--app-card);
+  border-radius: 8px;
+  background: var(--app-paper);
   box-shadow: inset 0 0 0 1px var(--app-input);
   font-size: 12px;
 }
 .s-acceptance {
+  border-top: 1px solid var(--app-border);
+  padding-top: 14px;
   & > .s-row {
-    height: 38px;
-    padding-inline: 14px;
-    border-bottom: 1px solid var(--app-line);
+    & svg {
+      color: var(--app-cobalt);
+      width: 16px;
+      height: 16px;
+    }
+    & b {
+      font: 580 17px/1.3 var(--site-display);
+      letter-spacing: -0.03em;
+    }
   }
   & ul {
     margin: 0;
-    padding: 10px 14px 14px 30px;
+    padding: 10px 0 4px 18px;
     list-style: disc;
     display: grid;
     gap: 6px;
@@ -155,14 +168,14 @@
 .s-talk {
   position: relative;
   width: 46%;
-  border-right: 1px solid var(--app-line);
+  border-right: 1px solid var(--app-border);
   display: flex;
   flex-direction: column;
 }
 .s-paneltop {
   height: 44px;
   padding-inline: 14px;
-  border-bottom: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-border);
 }
 .s-pick {
   display: inline-flex;
@@ -170,8 +183,8 @@
   gap: 6px;
   height: 28px;
   padding-inline: 8px;
-  border-radius: 14px;
-  background: rgb(17 18 20 / 0.05);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--app-text) 5%, transparent);
   font-weight: 500;
 }
 .s-talkbody {
@@ -193,13 +206,6 @@
     font-weight: 500;
   }
 }
-.s-you {
-  justify-self: end;
-  max-width: 82%;
-  padding: 8px 14px;
-  border-radius: 16px;
-  background: var(--app-muted);
-}
 .s-talk > .s-box {
   margin: 0 24px 18px;
 }
@@ -208,6 +214,7 @@
   min-width: 0;
   display: grid;
   align-content: start;
+  grid-template-rows: auto auto 1fr;
   & > .s-files {
     margin: 0 14px;
   }
@@ -217,13 +224,13 @@
   padding-inline: 14px;
 }
 .s-check.s-two {
-  height: 54px;
+  height: 58px;
   line-height: 18px;
 }
 .s-keep {
   height: 42px;
   padding-inline: 14px;
-  border-bottom: 1px solid var(--app-line);
+  border-bottom: 1px solid var(--app-border);
   font-size: 12px;
 }
 
@@ -240,22 +247,22 @@
   padding-top: 1px;
   & .s-frame {
     overflow: visible;
-    border-radius: 16px 15px 15px 0;
+    border-radius: 14px 15px 15px 0;
   }
   & .s-bar {
-    border-radius: 16px 15px 0 0;
+    border-radius: 14px 15px 0 0;
   }
   & .s-cols {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 316px;
     grid-template-rows: auto 1fr;
-    border-top: 1px solid var(--app-line);
+    border-top: 1px solid var(--app-border);
   }
   & .s-pr {
     padding: 18px 20px 12px;
   }
   & .s-files {
-    margin: 0 20px 20px;
+    margin: 0 20px;
   }
   & .s-side {
     grid-column: 2;
@@ -339,6 +346,8 @@
   }
   .s-changes .s-files {
     order: 2;
+    contain: none;
+    margin-bottom: 20px;
   }
   .s-changes .s-code {
     height: 92px;

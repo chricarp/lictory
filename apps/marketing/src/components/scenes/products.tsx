@@ -1,13 +1,13 @@
 import {
   Bookmark,
   BookOpen,
-  FileText,
+  Server,
   Hash,
   Boxes,
   Columns3,
-  GitBranch,
+  Loader,
   MessagesSquare,
-  Server,
+  SquareTerminal,
 } from "lucide-react";
 import { Dots } from "@lictory/ui/dots/dots";
 import grip from "@lictory/ui/dots/grip.webp";
@@ -15,63 +15,113 @@ import gripPhone from "@lictory/ui/dots/grip-phone.webp";
 import place from "@lictory/ui/dots/place.webp";
 import placePhone from "@lictory/ui/dots/place-phone.webp";
 import { replaces } from "@lictory/marketing/components/landing/content";
-import { Agent } from "./kit";
+import { Agent, Avatar } from "./kit";
 import { tasks } from "./crew";
 import { Channel } from "./channels";
 import { Board, Space } from "./tools";
 import "./products.css";
 
 const sheets = [
-  ["Channels", MessagesSquare, "payments"],
-  ["Spaces", BookOpen, "Payments handbook"],
-  ["Work", Columns3, "BIL-42"],
-  ["Factory", Boxes, "Working"],
-] as const;
+  {
+    name: "Channels",
+    Icon: MessagesSquare,
+    detail: (
+      <>
+        <Hash />
+        payments
+      </>
+    ),
+    content: (
+      <>
+        <Avatar name="Lena" size={20} />
+        <b>Lena Ortiz</b> Can we retry automatically?
+      </>
+    ),
+  },
+  {
+    name: "Spaces",
+    Icon: BookOpen,
+    detail: "Payments handbook",
+    content: (
+      <>
+        <b>Retries</b> The fourth try blocks the card.
+      </>
+    ),
+  },
+  {
+    name: "Work",
+    Icon: Columns3,
+    detail: (
+      <>
+        <Loader />
+        In Progress
+      </>
+    ),
+    content: (
+      <>
+        <span className="s-type">
+          <Bookmark />
+        </span>
+        <code>BIL-42</code> <b>Retry failed payments</b>
+      </>
+    ),
+  },
+  {
+    name: "Factory",
+    Icon: Boxes,
+    detail: (
+      <>
+        <i className="s-dot" data-tone="info" />
+        Working
+      </>
+    ),
+    content: (
+      <div className="s-job">
+        <div className="s-row">
+          <Agent size={24} />
+          <b>Forge</b>
+          <span className="s-quiet">via Dev</span>
+          <span className="s-row s-end">
+            <Server />
+            studio-01
+          </span>
+        </div>
+        <div className="s-row">
+          <SquareTerminal />
+          <code>$ bun test retry</code>
+          <span className="s-quiet s-small">exit 0</span>
+        </div>
+        {(["Reviewer", "Tester"] as const).map((name) => (
+          <div className="s-row" key={name}>
+            <Agent name={name} />
+            <span>
+              <span className="s-quiet">Handed to </span>
+              <b>{name}</b>
+            </span>
+          </div>
+        ))}
+      </div>
+    ),
+  },
+];
 
 export function Deck() {
   return (
     <div
       className="deck"
       role="img"
-      aria-label="One hand holds #payments, the payments handbook, BIL-42 and Forge working on the retry limit."
+      aria-label="Lena asks #payments about retries. The handbook gives the bank’s limit. Forge runs tests for BIL-42 with Reviewer and Tester."
     >
       <Dots art={grip} phone={gripPhone} first />
-      {sheets.map(([name, Icon, detail]) => (
+      {sheets.map(({ name, Icon, detail, content }) => (
         <div key={name} className="sheet product-view">
           <div className="scene s-sheet">
             <div className="s-bar">
               <Icon />
               <b>{name}</b>
-              <span className="s-row s-quiet s-end">
-                {name === "Factory" && <i className="s-dot" data-tone="info" />}
-                {name === "Work" && (
-                  <span className="s-type">
-                    <Bookmark />
-                  </span>
-                )}
-                {name === "Spaces" && <FileText />}
-                {name === "Channels" && <Hash />}
-                {name === "Work" ? <code>{detail}</code> : detail}
-              </span>
+              <span className="s-row s-quiet s-end">{detail}</span>
             </div>
-            {name === "Factory" && (
-              <div className="s-job">
-                <b>Retry failed payments</b>
-                <div className="s-row">
-                  <Agent />
-                  <b>Forge</b>
-                  <span className="s-quiet">via Dev</span>
-                </div>
-                <div className="s-row s-quiet">
-                  <Server />
-                  studio-01
-                </div>
-                <div className="s-row s-quiet">
-                  <GitBranch />
-                  <code>lictory/bil-42</code>
-                </div>
-              </div>
-            )}
+            <div className="s-row s-strip">{content}</div>
           </div>
         </div>
       ))}

@@ -208,7 +208,7 @@ function Decision() {
           ))}
         </div>
       </div>
-      <Part as="div" from={ready} className="s-card-foot">
+      <Part as="div" from={ready} className="s-card-foot" data-payoff>
         <Button look="primary">Accept revision 3 for delivery</Button>
       </Part>
     </div>

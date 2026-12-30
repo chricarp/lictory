@@ -114,7 +114,7 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
             ? { transform: ["none", "translateY(100%)"] }
             : { opacity: 0 },
           {
-            duration: part.hasAttribute("data-slide") ? 260 : 150,
+            duration: part.hasAttribute("data-slide") ? 310 : 150,
             easing: travel,
           },
         )
@@ -139,7 +139,12 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
       }
       part.animate(
         { opacity: [0, 1], transform: ["translateY(6px)", "none"] },
-        { duration: enter, delay: 100, easing: arrive, fill: "backwards" },
+        {
+          duration: enter,
+          delay: part.hasAttribute("data-payoff") ? 220 : 100,
+          easing: arrive,
+          fill: "backwards",
+        },
       );
     }
     const grown = growers.map((grower) => grower.offsetHeight);

@@ -2,7 +2,6 @@ import {
   ArrowUpRight,
   Brain,
   ChevronDown,
-  ChevronRight,
   CircleCheck,
   CircleStop,
   ClipboardCheck,
@@ -76,6 +75,23 @@ const Diff = () => (
   </div>
 );
 
+const tests = [
+  'test("third try succeeds", async () => {',
+  '  const bank = fakeBank("busy", "busy", "ok");',
+  "  await pay(bank);",
+  "  expect(bank.attempts).toBe(3);",
+  "  expect(bank.charges).toBe(1);",
+  "});",
+  "",
+  'test("stolen cards fail fast", async () => {',
+  '  const bank = fakeBank("stolen");',
+  "  const failure = await pay(bank);",
+  '  expect(failure).toBe("stolen");',
+  "  expect(bank.attempts).toBe(1);",
+  "  expect(bank.charges).toBe(0);",
+  "});",
+];
+
 function Files() {
   return (
     <div className="s-files">
@@ -91,11 +107,25 @@ function Files() {
       </div>
       <div className="s-file">
         <div className="s-row">
-          <ChevronRight />
+          <ChevronDown />
           <code>payments/retry.test.ts</code>
           <span className="s-end s-num">
-            <span>+14</span>
+            <span>+{tests.length}</span>
           </span>
+        </div>
+        <div className="s-code">
+          <div data-k="at">
+            <span />
+            <span />
+            <code>@@ -21,0 +22,{tests.length} @@</code>
+          </div>
+          {tests.map((line, i) => (
+            <div key={i} data-k="add">
+              <span />
+              <span>{22 + i}</span>
+              <code>+ {line}</code>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -222,6 +252,7 @@ export function Workspace() {
             </div>
             <div className="s-talkbody">
               <div className="s-you">
+                <b>Dev Patel</b>
                 Wait one minute between attempts. Test with a fake clock.
               </div>
               <p>

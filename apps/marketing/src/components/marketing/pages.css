@@ -118,7 +118,6 @@ h1 + .page-lead {
 .page-prompt > .product-view {
   position: relative;
   z-index: 1;
-  padding: 10px;
 }
 .page-prompt p {
   margin-bottom: 22px;
@@ -175,7 +174,6 @@ h1 + .page-lead {
   }
   .page-prompt > .product-view {
     width: min(520px, 100%);
-    padding: 14px;
   }
   .page-prompt p {
     font-size: 19px;
@@ -1325,11 +1323,9 @@ ul.download-files {
   }
 }
 .page-prompt .s-prompt {
-  background: var(--app-card);
+  background: var(--app-paper);
   user-select: text;
-  & .s-box {
-    padding: clamp(16px, 4cqw, 24px);
-  }
+  padding: clamp(20px, 5cqw, 28px);
   & .btn {
     font-family: var(--site-display);
   }

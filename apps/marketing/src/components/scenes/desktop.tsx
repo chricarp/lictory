@@ -1,4 +1,11 @@
-import { Bell, ChevronDown, CircleCheck, Inbox } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  GitPullRequest,
+  Inbox,
+} from "lucide-react";
 import { Agent, Button, Rail, Still } from "./kit";
 import { question } from "./item";
 import "./desktop.css";
@@ -15,10 +22,14 @@ export function DesktopWindow() {
           <i />
           <i />
           <i />
-          <span>lictory.example.com</span>
+          <ChevronLeft />
+          <ChevronRight />
+          <b>
+            Inbox<span> · Northwind · Lictory</span>
+          </b>
         </div>
         <Still name="inbox">
-          <Rail />
+          <Rail inbox />
           <div className="s-frame">
             <div className="s-bar">
               <Inbox />
@@ -49,15 +60,15 @@ export function DesktopWindow() {
                 </Button>
               </div>
               <div className="s-row s-quiet">
-                <b>Your work</b>1
+                <b>Reviews</b>1
               </div>
               <div className="s-row s-inbox-item">
-                <CircleCheck />
+                <GitPullRequest />
                 <div>
-                  <code>BIL-42</code> Retry failed payments
+                  <code>BIL-41</code> Send a receipt
                   <div className="s-small">
-                    Ready for delivery{" "}
-                    <span className="s-quiet">· 4/4 checks pass</span>
+                    Review requested{" "}
+                    <span className="s-quiet">· Lena Ortiz</span>
                   </div>
                 </div>
               </div>

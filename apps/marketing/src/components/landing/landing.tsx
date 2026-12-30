@@ -261,7 +261,11 @@ function Story() {
         <Moment
           stage="agent"
           tag={<ForgeTag />}
-          title="Forge asks before retrying."
+          title={
+            <>
+              Forge asks <span>instead of guessing.</span>
+            </>
+          }
           body="Tester and Reviewer help Forge on the team’s machine. Dev tells Forge which failures to retry."
           description="Forge asks about a card reported stolen. Dev says to retry only temporary failures. Forge adds a test."
         >

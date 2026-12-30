@@ -64,7 +64,7 @@ export function Thread({
         <span className="s-end">
           <Button>
             <Bell />
-            {done ? "Following" : "Follow"}
+            Follow
           </Button>
           <span className="s-tool">
             <X />

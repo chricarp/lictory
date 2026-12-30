@@ -9,14 +9,14 @@
 }
 .s-decision {
   position: relative;
-  border-radius: 18px;
+  border-radius: 14px;
 }
 /* What is drawn behind a card, so it can grow without moving the card. */
 .s-back {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--app-card);
+  background: var(--app-paper);
   box-shadow: var(--app-shadow);
 }
 .s-card > :not(.s-back),
@@ -26,20 +26,20 @@
 /* The tray around a card with an action below it. */
 .s-back.s-tray {
   inset: -4px -4px 0;
-  border-radius: 20px;
+  border-radius: 14px;
   background: var(--app-muted);
   transition: opacity calc(var(--enter-ms) * 1ms) var(--arrive);
 }
 .s-card {
   position: relative;
   padding: 14px 16px 16px;
-  border-radius: 16px;
+  border-radius: 10px;
 }
 .s-card-foot {
   position: relative;
   display: flex;
   justify-content: flex-end;
-  padding: 12px 12px 12px;
+  padding: 12px;
 }
 .s-card-title {
   display: flex;
@@ -77,7 +77,7 @@
   flex-wrap: wrap;
   margin-top: 14px;
   white-space: nowrap;
-  color: var(--app-quiet);
+  color: var(--app-text-quiet);
   font-size: 12px;
   & > span {
     display: flex;
@@ -100,13 +100,13 @@
   & svg {
     width: 12px;
     height: 12px;
-    color: var(--app-good);
+    color: var(--app-passed);
   }
   & i {
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: rgb(99 102 110 / 0.3);
+    background: color-mix(in srgb, var(--app-text-quiet) 30%, transparent);
   }
 }
 /* Which stage it is at: in review until the last beat, then ready. */
@@ -118,7 +118,7 @@
   & [data-stage="now"] i,
   & [data-stage="next"] i {
     background: var(--app-text);
-    box-shadow: 0 0 0 3px rgb(17 18 20 / 0.15);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-text) 15%, transparent);
   }
   & [data-stage="next"] {
     color: var(--app-text);
@@ -147,7 +147,7 @@
       color: inherit;
       font-weight: 400;
       & i {
-        background: rgb(99 102 110 / 0.3);
+        background: color-mix(in srgb, var(--app-text-quiet) 30%, transparent);
         box-shadow: none;
       }
     }
@@ -183,11 +183,11 @@
     position: absolute;
     inset: 2px 0 1px;
     border-radius: 3px;
-    background: #d9efe0;
+    background: var(--app-mark);
     transition: opacity var(--fade) var(--arrive);
   }
   &::before {
-    background: #f7e0d3;
+    background: var(--app-highlight);
     box-shadow: inset 0 -2px 0 var(--app-danger);
     opacity: 0;
   }
@@ -240,21 +240,13 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 1px rgb(200 30 30 / 0.34);
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--app-danger) 34%, transparent);
     opacity: 0;
     transition: opacity var(--fade) var(--arrive);
   }
   & .s-by {
     min-height: 28px;
-  }
-  & .s-chip {
-    height: 20px;
-    padding-inline: 8px;
-    font-size: 11px;
-    & svg {
-      width: 12px;
-      height: 12px;
-    }
   }
 }
 .s-specification:is(
@@ -269,15 +261,15 @@
 }
 .s-changed {
   padding-bottom: 6px;
-  color: var(--app-warning);
+  color: var(--app-warning-ink);
   font-size: 12px;
   font-weight: 500;
   line-height: 16px;
 }
 .s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
   .s-quote {
-  border-color: rgb(200 30 30 / 0.5);
-  background: rgb(200 30 30 / 0.06);
+  border-color: color-mix(in srgb, var(--app-danger) 50%, transparent);
+  background: color-mix(in srgb, var(--app-danger) 6%, transparent);
   font-style: normal;
 }
 .s-toggle {
@@ -290,7 +282,7 @@
     height: 540px;
   }
 }
-@media (max-width: 639px) {
+@media (360px <= width < 600px) {
   .s-specification {
     height: 500px;
   }
@@ -307,8 +299,8 @@
     width: auto;
     height: 322px;
     border: 0;
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -12px 40px -8px rgb(17 18 20 / 0.24);
+    border-radius: 14px 14px 0 0;
+    box-shadow: var(--app-sheet);
     transition:
       transform calc(var(--move-ms) * 1ms) var(--travel),
       visibility calc(var(--move-ms) * 1ms);
@@ -328,7 +320,7 @@
       }
       & .s-tool[data-pressed] {
         background: none;
-        color: var(--app-quiet);
+        color: var(--app-text-quiet);
       }
     }
     &:is([data-beat="1"], [data-beat="2"], [data-beat="3"]) .s-page {
@@ -377,4 +369,10 @@
   .s-ask .s-button[data-look="secondary"] {
     display: none;
   }
+}
+/* The suggestion is the outstanding decision until it is accepted. */
+.s-specification[data-beat="2"] [data-press="approve"] {
+  color: var(--app-text);
+  background: var(--app-paper);
+  box-shadow: var(--app-shadow);
 }

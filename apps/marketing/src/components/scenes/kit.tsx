@@ -77,7 +77,7 @@ export function Button({
   );
 }
 
-export type Tone = "neutral" | "good" | "warning" | "danger";
+type Tone = "neutral" | "good" | "danger";
 
 export function Chip({
   tone = "neutral",
@@ -126,7 +126,7 @@ export function Scene({
   );
 }
 
-export function Rail() {
+export function Rail({ inbox = false }: { inbox?: boolean }) {
   return (
     <div className="s-rail">
       <span className="s-logo">N</span>
@@ -137,7 +137,13 @@ export function Rail() {
       <Search />
       <hr />
       <House />
-      <Inbox />
+      {inbox ? (
+        <span className="s-current">
+          <Inbox />
+        </span>
+      ) : (
+        <Inbox />
+      )}
       <hr />
       <span className="s-project">BIL</span>
       <hr />

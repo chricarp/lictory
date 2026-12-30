@@ -54,7 +54,8 @@
 .home-hero .deck {
   position: relative;
   width: 77.5%;
-  height: 113.5cqw;
+  --strip: max(62px, 17cqw);
+  height: calc(3 * var(--strip) + 77cqw);
   margin-top: 37px;
   container-type: inline-size;
 }
@@ -62,7 +63,7 @@
   position: absolute;
   width: 140%;
   left: 45%;
-  top: 53.5cqw;
+  top: calc(3 * var(--strip) + 16cqw);
 }
 /* The thumb crosses the sheets. The other fingers grip them from behind. The
    24px outside are for dots that move (behaviors/dots.ts). */
@@ -72,8 +73,11 @@
     32% -24px,
     39.2% 10.1%,
     46% 18%,
-    47% 22%,
-    25% 24%,
+    55% 40%,
+    28% 42%,
+    24% 29%,
+    22% 21%,
+    19% 16%,
     11% 11%
   );
 }
@@ -81,7 +85,8 @@
   position: absolute;
   width: 100%;
   font-size: clamp(11px, 5cqw, 18px);
-  border-radius: 4cqw;
+  height: max(164px, 53cqw);
+  border-radius: 14px;
   /* A layer of its own from the start, like .plant and .swap-factory: the hand's dots get one when they
      move (behaviors/dots.ts), which would redraw the text on top of it. */
   will-change: transform;
@@ -95,16 +100,16 @@
   }
   &:nth-of-type(2) {
     left: 7%;
-    top: 12.5cqw;
+    top: var(--strip);
     rotate: 5deg;
   }
   &:nth-of-type(3) {
     left: 3%;
-    top: 25cqw;
+    top: calc(2 * var(--strip));
     rotate: 2.5deg;
   }
   &:nth-of-type(4) {
-    top: 37.5cqw;
+    top: calc(3 * var(--strip));
   }
 }
 .home > .hero-field {
@@ -226,8 +231,9 @@
     gap: 8px;
     height: 40px;
     padding-inline: 12px 15px;
-    background: var(--site-blue);
-    color: var(--site-on-blue);
+    background: var(--app-paper);
+    color: var(--app-cobalt);
+    border: 1px solid var(--app-border);
     box-shadow: 0 0 0 5px var(--site-ground);
     border-radius: 24px;
     font-size: 15px;
@@ -449,12 +455,12 @@
   .home .home-hero .deck {
     margin-top: 56px;
     width: 61%;
-    height: 80cqw;
+    height: 88cqw;
   }
   .home .deck .dots {
     width: 155%;
     left: 44%;
-    top: 52cqw;
+    top: calc(3 * var(--strip) + 15cqw);
   }
   .home .home-intro p,
   .home .moment-copy p {
@@ -585,20 +591,20 @@
     top: 55cqw;
   }
   .home .sheet {
-    height: 48cqw;
-    border-radius: 3.5cqw;
+    height: max(181px, 48cqw);
     &:nth-of-type(1) {
       left: 18%;
+      top: calc(39cqw - 3 * var(--strip));
       rotate: 12deg;
     }
     &:nth-of-type(2) {
       left: 10.5%;
-      top: 13cqw;
+      top: calc(39cqw - 2 * var(--strip));
       rotate: 8deg;
     }
     &:nth-of-type(3) {
       left: 4.6%;
-      top: 26cqw;
+      top: calc(39cqw - var(--strip));
       rotate: 4deg;
     }
     &:nth-of-type(4) {
@@ -962,7 +968,10 @@
 /* Keep the item number still as the agent asks and resumes. */
 .agent .story-tag .s-swap:last-child {
   min-width: 7em;
-  text-align: center;
+  text-align: left;
+}
+.agent .moment-copy h3 span {
+  display: inline-block;
 }
 .agent .scene-button {
   left: 16px;

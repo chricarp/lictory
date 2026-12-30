@@ -108,8 +108,10 @@ are in `apps/marketing/src/app/styles.css`.
   `THIRD_PARTY_NOTICES.md`.
 - **Product scenes** follow one item from a message to a merge. Draw them with
   the shared parts in `apps/marketing/src/components/scenes`. Match the app’s
-  screens and compose the phone view separately. People, agents and work are
-  made up. Never name a model beside scripted output.
+  screens and compose the phone view separately. Keep the app colors together
+  in `scenes.css`. The words “three times” stay green after the review so the
+  edit is clear even in a still. People, agents and work are made up. Never
+  name a model beside scripted output.
 - **Two scenes play** once as they come into view. A person reviews a
   specification and answers an agent’s question. Both can pause and replay.
   The server renders the last frame, which stays put without script or with

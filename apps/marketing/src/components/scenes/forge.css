@@ -1,5 +1,5 @@
 .s-forge {
-  background: var(--app-card);
+  background: var(--app-paper);
   & .s-wide,
   & .s-tabicon {
     display: none;
@@ -52,10 +52,44 @@
   font-size: 13px;
   line-height: 20px;
 }
-.s-record .s-line span:not([class]) {
-  font-size: 15px;
+.s-record .s-line:first-child > svg {
+  color: var(--app-cobalt);
+}
+.s-decision-line {
+  color: var(--app-text-quiet);
+  & strong {
+    display: block;
+    color: var(--app-text);
+    font-size: 16px;
+    font-weight: 550;
+    letter-spacing: -0.02em;
+    line-height: 24px;
+  }
+}
+.s-transcript {
+  clip-path: inset(0 0 -255px);
+  --lift: 204px;
+}
+.s-earlier {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  display: grid;
+  gap: 14px;
+  padding-inline: inherit;
+}
+.s-transcript .s-log {
+  font-size: 13px;
   line-height: 24px;
 }
+.s-forge[data-beat="0"] .s-transcript .s-log {
+  transform: translateY(var(--lift));
+}
+.s-forge[data-running][data-beat="1"] .s-transcript .s-log {
+  transition: transform calc(var(--move-ms) * 1ms) var(--travel);
+}
+
 .s-reply {
   position: relative;
   height: 330px;
@@ -64,12 +98,13 @@
   position: absolute;
   inset: auto 0 0;
   padding: 12px 16px 36px;
-  border-top: 2px solid color-mix(in srgb, var(--app-warning) 62%, white);
-  background: color-mix(in srgb, var(--app-warning) 6%, white);
+  border-top: 2px solid
+    color-mix(in srgb, var(--app-warning) 60%, var(--app-paper));
+  background: color-mix(in srgb, var(--app-warning) 5%, var(--app-paper));
 }
 .s-hand {
   padding: 0 4px 8px;
-  color: var(--app-warning);
+  color: var(--app-warning-ink);
   font-size: 12px;
   font-weight: 600;
 }
@@ -77,8 +112,8 @@
   display: grid;
   gap: 12px;
   padding: 16px;
-  border-radius: 16px;
-  background: var(--app-card);
+  border-radius: 14px;
+  background: var(--app-paper);
   box-shadow: var(--app-shadow);
 }
 .s-askhead {
@@ -99,22 +134,22 @@
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: var(--app-line);
+  background: var(--app-border);
 }
 .s-answer {
   min-height: 62px;
   padding: 10px 12px;
-  border-radius: 12px;
+  border-radius: 8px;
   box-shadow: inset 0 0 0 1px var(--app-input);
   font-size: 14px;
   &:has(span:empty)::before {
     content: "Answer Forge…";
-    color: var(--app-quiet);
+    color: var(--app-text-quiet);
   }
   &:has(span:not(:empty)) {
     box-shadow:
-      inset 0 0 0 1px var(--app-text),
-      0 0 0 3px var(--app-line);
+      inset 0 0 0 1px var(--app-cobalt),
+      0 0 0 3px var(--app-accent);
   }
   & span:not(:empty) {
     padding-right: 1px;
@@ -123,12 +158,18 @@
 }
 .s-askcard:has(.s-answer span:empty) .s-button[data-press] {
   background: var(--app-muted);
-  color: var(--app-quiet);
+  color: var(--app-text-quiet);
   box-shadow: var(--app-shadow);
 }
 @container scene (max-width:400px) {
   .s-log {
     padding: 12px 14px;
+    gap: 10px;
+  }
+  .s-transcript {
+    --lift: 238px;
+  }
+  .s-earlier {
     gap: 10px;
   }
   .s-reply {
@@ -153,6 +194,12 @@
   .s-askcard .s-button {
     padding-inline: 9px;
   }
+  .s-transcript {
+    --lift: 248px;
+  }
+  .s-earlier .s-end {
+    display: none;
+  }
   .s-reply {
     height: 358px;
   }
@@ -171,7 +218,7 @@
     white-space: nowrap;
   }
   & > div > div {
-    color: var(--app-quiet);
+    color: var(--app-text-quiet);
     font-size: 12px;
   }
 }
@@ -204,6 +251,11 @@
   .s-reply .s-box > div {
     margin: 0;
     gap: 12px;
+  }
+}
+@container scene (400px < width <= 480px) {
+  .s-transcript {
+    --lift: 222px;
   }
 }
 @container scene (max-width:480px) {

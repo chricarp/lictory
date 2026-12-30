@@ -19,7 +19,7 @@ const asked = 1,
   typing = 2,
   answered = 3,
   resumed = 4;
-const steps: Steps = [[1450], [1800], [500, "send"], [950]];
+const steps: Steps = [[1730], [1630], [500, "send"], [1160]];
 const Part = (props: Omit<ComponentProps<typeof KitPart>, "last">) => (
   <KitPart {...props} last={resumed} />
 );
@@ -127,29 +127,46 @@ export function Forge() {
         }
       />
       <Session />
-      <div className="s-log">
-        <Subagents />
-        <Test />
-        <div className="s-line">
-          <Agent />
-          The specification leaves one case open.
+      <div className="s-transcript">
+        <div className="s-log">
+          <div className="s-earlier">
+            <div className="s-you">
+              <b>Dev Patel</b>
+              Wait one minute between attempts. Test with a fake clock.
+            </div>
+            <div className="s-line">
+              <Agent />
+              I’ll use the same payment ID for all three attempts, so the bank
+              can’t charge twice.
+            </div>
+            <div className="s-line s-small s-quiet">
+              <SquareTerminal />
+              <code>$ cat payments/retry.ts</code>
+              <span className="s-end">exit 0</span>
+            </div>
+          </div>
+          <Subagents />
+          <Test />
+          <div className="s-line">
+            <Agent />
+            The specification leaves one case open.
+          </div>
         </div>
       </div>
       <div className="s-reply">
         <div className="s-log">
-          <Part as="div" from={answered} className="s-record">
+          <Part as="div" from={answered} className="s-record" data-payoff>
             <div className="s-line">
               <MessageCircleQuestionMark />
               <div>
                 Forge asked <b>{question}</b>
               </div>
             </div>
-            <div className="s-line">
+            <div className="s-line s-decision-line">
               <MessageSquareReply />
               <div>
                 <b>Dev Patel</b> answered
-                <br />
-                <span>{answer}</span>
+                <strong>{answer}</strong>
               </div>
             </div>
           </Part>

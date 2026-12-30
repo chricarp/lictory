@@ -1,6 +1,6 @@
 .s-board,
 .s-space {
-  background: var(--app-card);
+  background: var(--app-paper);
 }
 .s-lanes {
   display: flex;
@@ -11,31 +11,28 @@
     flex: 1;
     min-width: 166px;
     padding: 10px 6px 14px;
-    border-radius: 16px;
-    background: var(--app-shell);
+    border-radius: 14px;
+    box-shadow: inset 0 0 0 1px
+      color-mix(in srgb, var(--app-border) 60%, transparent);
+    background: var(--app-ground);
     font-weight: 500;
   }
   & > div > .s-row {
     padding: 0 6px 8px;
+    font: 600 14.5px/1.3 var(--site-display);
+    letter-spacing: -0.02em;
   }
 }
 .s-item {
   display: grid;
   gap: 7px;
   padding: 10px 11px 12px;
-  border-radius: 14px;
-  background: var(--app-card);
+  border-radius: 10px;
+  background: var(--app-paper);
   box-shadow: var(--app-shadow);
   font-weight: 400;
   & b {
     font-weight: 500;
-  }
-  & .s-chip {
-    height: 22px;
-    padding-inline: 7px 9px;
-    & svg {
-      width: 12px;
-    }
   }
 }
 .s-paper {
@@ -43,7 +40,8 @@
   font-size: 15px;
   line-height: 26px;
   & > b:first-child {
-    font-size: 20px;
+    font: 555 25px/1.12 var(--site-display);
+    letter-spacing: -0.045em;
   }
   & p {
     margin: 6px 0 0;

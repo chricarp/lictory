@@ -1,50 +1,65 @@
 .s-sheet {
   height: 100%;
-  background: var(--app-card);
+  background: var(--app-paper);
+  white-space: nowrap;
   & .s-bar {
-    height: 12cqw;
-    padding: 0 5cqw;
-    gap: 2.5cqw;
-    font-size: clamp(12px, 4cqw, 18px);
+    height: clamp(29px, 8.6cqw, 42px);
+    padding: 0 4cqw;
+    gap: 7px;
+  }
+  & .s-bar b,
+  & .s-job > :first-child b {
+    font: 600 clamp(14px, 4.3cqw, 19px)/1.2 var(--site-display);
+    letter-spacing: -0.03em;
   }
   & .s-bar > svg {
-    width: 1.13em;
-    height: 1.13em;
-    color: var(--site-blue);
+    width: clamp(15px, 4cqw, 19px);
+    height: auto;
+    color: var(--app-cobalt);
   }
   & .s-end {
-    font-size: clamp(10px, 3.4cqw, 15px);
-    gap: 6px;
-    white-space: nowrap;
-  }
-  & .s-end code {
-    font-size: inherit;
+    font-size: clamp(11px, 3.2cqw, 14px);
+    gap: 4px;
   }
   & .s-end > svg {
     width: 1em;
     height: 1em;
   }
-  & .s-job {
-    padding: 4cqw 5cqw;
-    display: grid;
-    gap: 2cqw;
-    line-height: 1.2;
-    font-size: clamp(12px, 3.6cqw, 16px);
-  }
-  & .s-job > b {
-    font-size: 5.1cqw;
-    letter-spacing: -0.03em;
-  }
-  & .s-job code {
-    font-size: 0.9em;
-  }
-  & .s-job .s-row {
-    gap: 1.8cqw;
+  & .s-strip {
+    padding: clamp(5px, 1.9cqw, 10px) 4cqw;
+    font-size: clamp(12px, 3.3cqw, 15px);
+    gap: 7px;
   }
 }
-@container scene (max-width:370px) {
-  .s-sheet .s-job > .s-row:last-child {
+.s-job {
+  display: grid;
+  padding-top: 1cqw;
+  gap: clamp(6px, 3cqw, 15px);
+  & .s-row {
+    gap: 8px;
+  }
+  & code {
+    font-size: clamp(11px, 3.3cqw, 14px);
+  }
+  & .s-end {
+    font-size: 12px;
+    color: var(--app-text-quiet);
+    margin-left: 6px;
+  }
+}
+@container scene (width < 410px) {
+  .s-job .s-end {
     display: none;
+  }
+}
+@container scene (width < 325px) {
+  .s-sheet .s-avatar + b,
+  .s-sheet .s-strip > b:first-child,
+  .s-job .s-quiet {
+    display: none;
+  }
+  .s-sheet .s-job .s-row {
+    gap: 5px;
   }
 }
 .workers {
@@ -58,7 +73,7 @@
   }
   & .s-end {
     font-size: 11px;
-    color: var(--app-quiet);
+    color: var(--app-text-quiet);
   }
 }
 .kit-view {
@@ -85,7 +100,7 @@
   }
   .workers > .s-row {
     padding-inline: 1.4cqw;
-    border-left: 1px solid var(--app-line);
+    border-left: 1px solid var(--app-border);
   }
   .workers > .s-row:last-child {
     padding-right: 0;

@@ -62,7 +62,7 @@ export function Board() {
         </div>
         <div>
           <div className="s-row">
-            <Loader style={{ color: "var(--app-info)" }} />
+            <Loader style={{ color: "var(--app-cobalt)" }} />
             Code review <span className="s-quiet">1</span>
           </div>
           {card(

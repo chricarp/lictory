@@ -1,4 +1,5 @@
 .desktop-window {
+  container-type: inline-size;
   position: relative;
   padding-bottom: 58px;
 }
@@ -10,25 +11,43 @@
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding-inline: 16px;
-  border-bottom: 1px solid var(--site-rule);
-  color: var(--site-text-quiet);
-  font-size: 13px;
+  padding-inline: 14px 8px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-ground);
+  color: var(--app-text);
+  font-size: 14px;
   & i {
-    width: 11px;
-    height: 11px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    background: var(--site-line);
+    background: var(--app-close);
+    &:nth-child(2) {
+      background: var(--app-minimize);
+    }
+    &:nth-child(3) {
+      background: var(--app-expand);
+    }
   }
-  & span {
-    margin-left: 10px;
+  & svg {
+    width: 16px;
+    height: 16px;
+    margin-inline: 3px;
+  }
+  & svg + svg {
+    color: var(--app-text-quiet);
+    opacity: 0.5;
+  }
+  & b {
+    flex: 1;
+    text-align: center;
+    font-weight: 500;
   }
 }
 .s-inbox {
   border-radius: 0;
   & .s-rail {
     display: flex;
-    gap: 12px;
+    gap: 14px;
   }
   & .s-rail > :nth-child(n + 8) {
     display: none;
@@ -40,6 +59,10 @@
   }
   & .s-bar {
     gap: 10px;
+    & b {
+      font: 600 18px/1.3 var(--site-display);
+      letter-spacing: -0.03em;
+    }
   }
 }
 .s-inbox-list {
@@ -53,10 +76,10 @@
 .s-inbox-item {
   gap: 10px;
   & code {
-    color: var(--app-quiet);
+    color: var(--app-text-quiet);
   }
   & > svg {
-    color: var(--app-good);
+    color: var(--app-cobalt);
     width: 22px;
     height: 16px;
   }
@@ -81,10 +104,10 @@
     width: 17px;
     height: 17px;
     margin-top: 2px;
-    color: var(--site-blue);
+    color: var(--app-cobalt);
   }
   & p {
-    color: var(--site-text-quiet);
+    color: var(--app-text-quiet);
   }
 }
 @container scene (max-width:470px) {
@@ -95,6 +118,11 @@
   .s-inbox .s-frame {
     margin: 0;
     border-radius: 0;
+  }
+}
+@container (max-width: 350px) {
+  .desktop-bar b span {
+    display: none;
   }
 }
 @container scene (max-width:320px) {
