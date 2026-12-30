@@ -1,49 +1,46 @@
-export function enhanceHeader(root: Document) {
-  // Let the browser resolve view timelines at the initial scroll position
-  // before enabling transitions, or the button fades in from the wrong color.
-  const body = root.body;
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() =>
-      body.setAttribute("data-header-ready", ""),
-    );
-  });
-  const cleanup = () => {
-    cancelAnimationFrame(frame);
-    body.removeAttribute("data-header-ready");
-  };
-  if (CSS.supports("timeline-scope: --footer")) return cleanup;
-
-  // Older browsers only need to observe the buttons and footer. CSS always
-  // handles the split at a field's edge.
+export function enhanceHeader({ body }: Document) {
+  const main = body.querySelector("main")!;
+  const footer = body.querySelector(".site-footer")!;
+  const trials = [...main.querySelectorAll('.btn[data-cta="get_started"]')];
   const visible = new Set<Element>();
-  const buttons = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) visible.add(entry.target);
-        else visible.delete(entry.target);
-      }
-      body.toggleAttribute("data-try-visible", visible.size > 0);
-    },
-    { rootMargin: "-60px 0px 0px" },
-  );
-  for (const button of root.querySelectorAll(
-    'main .btn[data-cta="get_started"]',
-  ))
-    buttons.observe(button);
+  let frame = 0;
 
-  const footer = root.querySelector(".site-footer");
-  const end = new IntersectionObserver(
-    ([entry]) => {
-      body.toggleAttribute("data-at-footer", entry!.isIntersecting);
-    },
-    { rootMargin: "0px 0px -8%" },
-  );
-  if (footer) end.observe(footer);
+  // Enable motion one frame after both observers have reported.
+  const update: IntersectionObserverCallback = (entries, observer) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) visible.add(entry.target);
+      else visible.delete(entry.target);
+    }
+    const atFooter = scrollY > 0 && visible.has(footer);
+    const tryVisible = trials.some((button) => visible.has(button));
+    body.toggleAttribute("data-try-visible", tryVisible);
+    body.toggleAttribute("data-at-footer", atFooter);
+    if (pending.delete(observer) && !pending.size)
+      frame = requestAnimationFrame(() => {
+        body.dataset.headerReady = "";
+      });
+  };
+
+  const buttons = new IntersectionObserver(update, {
+    rootMargin: "-60px 0px 0px",
+  });
+  // On tall screens main leaves full view as soon as scrolling starts.
+  const end = new IntersectionObserver(update, {
+    rootMargin: "0px 0px -8%",
+    threshold: [0, 1],
+  });
+  const pending = new Set([end]);
+  if (trials.length) pending.add(buttons);
+  for (const trial of trials) buttons.observe(trial);
+  end.observe(footer);
+  end.observe(main);
+
   return () => {
-    cleanup();
+    cancelAnimationFrame(frame);
     buttons.disconnect();
     end.disconnect();
-    body.removeAttribute("data-try-visible");
-    body.removeAttribute("data-at-footer");
+    delete body.dataset.headerReady;
+    delete body.dataset.tryVisible;
+    delete body.dataset.atFooter;
   };
 }

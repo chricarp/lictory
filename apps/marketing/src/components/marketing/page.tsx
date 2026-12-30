@@ -54,7 +54,7 @@ export function MarketingPage({
         <div className="site-width page">{children}</div>
         {closing ? <TryLictory page={page} title={closing} /> : null}
       </main>
-      <MarketingFooter field={closing ? "blue" : undefined} />
+      <MarketingFooter cobaltPage={closing ? page : undefined} />
     </>
   );
 }

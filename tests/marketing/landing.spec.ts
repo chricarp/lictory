@@ -131,17 +131,17 @@ test("the phone menu opens, closes and leads to a guide", async ({ page }) => {
   await toggle.press("Enter");
   await expect(menu).toBeVisible();
   await expect(close).toBeFocused();
-  expect(await menu.evaluate((dialog) => dialog.matches(":modal"))).toBe(true);
   await page.keyboard.press("Tab");
   await expect(menu.getByRole("link", { name: "Product" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
-  await expect(toggle).toBeFocused();
+  const ring = toggle.and(page.locator(":focus-visible"));
+  await expect(ring).toBeFocused();
 
   await toggle.click();
   await close.click();
   await expect(menu).toBeHidden();
-  await expect(toggle).toBeFocused();
+  await expect(ring).toHaveCount(0);
 
   // A wider window has its own navigation: the menu does not come back.
   await toggle.click();

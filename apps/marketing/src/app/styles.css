@@ -1,8 +1,5 @@
-/* What every page of the website shares: color names, type, buttons, the
-   header and the footer. Colors, the display type and the dot pictures come
-   from packages/ui/src/sites.css. The home page's own styles are in
-   components/landing, every other page's in components/marketing/pages.css.
-   One deliberate look, in both system themes. */
+/* Shared type, buttons and footer. The header is in header.css. Colors,
+   display type and dot pictures come from packages/ui/src/sites.css. */
 @layer ui-sdk;
 @import "tailwindcss";
 @import "../../../../packages/ui/src/sites.css";
@@ -217,7 +214,7 @@
     gap: 40px 32px;
   }
   .site-footer-links > .site-logo {
-    align-self: start;
+    place-self: start;
   }
   .site-footer-links ul {
     display: grid;
@@ -318,17 +315,20 @@
   .site-logo {
     padding-block: 10px;
   }
+  .site-footer .site-logo > span {
+    height: 25px;
+  }
   .site-lost {
     grid-template-columns: minmax(0, 1fr);
     align-content: center;
+    min-height: 0;
     padding-block: 28px 64px;
   }
   .site-footer :is(li a, button) {
     padding-block: 11px;
   }
 }
-/* A script opens the menu and copies texts. Without it the footer has the
-   menu's links, and the text can be selected. */
+/* Without the copy behavior the text can still be selected. */
 @media (scripting: none) {
   [data-copy] {
     display: none;

@@ -42,15 +42,17 @@ function HeaderPaint({ page }: HeaderProps) {
             <span
               key={link.href}
               data-current={link.page === page || undefined}
-              data-label={link.label}
-            />
+            >
+              {link.label}
+            </span>
           ))}
         </div>
         <div className="site-header-end">
-          <span data-label={repositoryLabel}>
+          <span>
+            {repositoryLabel}
             <ArrowUpRight />
           </span>
-          <span className="btn" data-label={getStartedLabel} />
+          <span className="btn">{getStartedLabel}</span>
           <span className="menu-toggle">
             <svg
               viewBox="0 0 24 24"
@@ -96,6 +98,7 @@ export function MarketingHeader({ page }: HeaderProps) {
             <HeaderGetStartedLink page={page} />
             <button
               type="button"
+              hidden
               className="menu-toggle"
               aria-label="Open navigation"
               aria-haspopup="dialog"

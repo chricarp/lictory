@@ -3,36 +3,29 @@ export function enhanceMobileNav(root: Document) {
   const menu = root.querySelector<HTMLDialogElement>("#mobile-menu");
   if (!trigger || !menu) return () => undefined;
 
-  const desktop = window.matchMedia("(min-width: 821px)");
   const stop = new AbortController();
   const options = { signal: stop.signal };
-  trigger.addEventListener(
-    "click",
-    () => {
-      // Safari doesn't focus a button when tapped. Give the dialog a return target.
-      trigger.focus({ preventScroll: true });
-      menu.showModal();
-      menu.scrollTop = 0;
-      menu.querySelector("button")?.focus({ preventScroll: true });
-    },
-    options,
-  );
-  menu.addEventListener(
-    "click",
-    (event) => {
-      if (event.target instanceof Element && event.target.closest("a, button"))
-        menu.close();
-    },
-    options,
-  );
-  desktop.addEventListener(
-    "change",
-    (event) => {
-      if (event.matches) menu.close();
-    },
-    options,
-  );
+  const desktop = matchMedia("(min-width: 821px)");
+  const open = (event: MouseEvent) => {
+    const focus = { preventScroll: true, focusVisible: event.detail === 0 };
+    trigger.focus(focus);
+    menu.showModal();
+    menu.scrollTop = 0;
+    menu.querySelector("button")?.focus(focus);
+  };
+  const dismiss = (event: MouseEvent) => {
+    if (!(event.target instanceof Element && event.target.closest("a, button")))
+      return;
+    menu.close();
+    // WebKit can restore a keyboard ring even after a tap.
+    if (event.detail && trigger.matches(":focus-visible")) trigger.blur();
+  };
+  trigger.addEventListener("click", open, options);
+  menu.addEventListener("click", dismiss, options);
+  desktop.addEventListener("change", () => menu.close(), options);
+  trigger.hidden = false;
   return () => {
+    trigger.hidden = true;
     stop.abort();
     menu.close();
   };

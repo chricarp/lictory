@@ -30,7 +30,7 @@
   gap: 24px;
   height: var(--bar-height);
 }
-.site-logo {
+:is(.site-bar, .mobile-menu) .site-logo {
   justify-self: start;
   border-radius: 6px;
 }
@@ -80,9 +80,11 @@
   color: transparent;
   background: transparent;
 }
-.site-header :is(a, button):hover:not(.skip-link) {
-  background: color-mix(in srgb, var(--site-blue) 10%, rgb(255 255 255 / 12%));
-  border-radius: 9px;
+@media (hover: hover) {
+  .header-row :is(a, button):hover {
+    box-shadow: inset 0 0 0 2px rgb(12 14 22 / 0.25);
+    border-radius: 9px;
+  }
 }
 .site-header :is(a, button):focus-visible {
   outline: 3px solid var(--site-focus);
@@ -117,9 +119,6 @@
   --button-fill: var(--site-blue);
   --button-ink: var(--site-on-blue);
   --button-rule: rgb(12 14 22 / 0.26);
-}
-.header-paint [data-label]::before {
-  content: attr(data-label);
 }
 .header-paint .site-logo > span {
   display: block;
@@ -158,7 +157,8 @@
 
 /* Each field covers the pale fringe. The clip moves with the field while
    the white ink inside stays fixed to the viewport. */
-main > [data-field="blue"] {
+main > [data-field="blue"],
+.site-footer[data-field="blue"] {
   position: relative;
   z-index: 35;
 }
@@ -180,14 +180,14 @@ main > [data-field="blue"] {
   opacity: 0.8;
 }
 
-/* View timelines act as visibility switches, including at a restored scroll
-   position before scripts run. Only transitions between states add motion. */
-@supports (timeline-scope: --footer) {
-  body {
-    timeline-scope: --hero-try, --final-try, --footer;
+/* Before the observers take over, follow the buttons and the bottom of
+   main. The exit range starts after scrolling, even on a short page. */
+@supports (timeline-scope: --content) {
+  body:not([data-header-ready]) {
+    timeline-scope: --hero-try, --final-try, --content;
   }
   main .btn[data-cta="get_started"] {
-    view-timeline-inset: var(--bar-height) 0;
+    view-timeline-inset: 60px 0;
   }
   main .btn[data-cta="get_started"][data-cta-placement="hero"] {
     view-timeline-name: --hero-try;
@@ -195,16 +195,20 @@ main > [data-field="blue"] {
   main .btn[data-cta="get_started"][data-cta-placement="final"] {
     view-timeline-name: --final-try;
   }
-  .site-footer {
-    view-timeline-name: --footer;
+  main {
+    view-timeline-name: --content;
     view-timeline-inset: 0 8%;
   }
-  .site-bar {
+  body:not([data-header-ready]) .site-bar {
     animation:
       quiet-try auto linear,
       quiet-try auto linear,
-      leave-header auto linear;
-    animation-timeline: --hero-try, --final-try, --footer;
+      leave-header auto linear forwards;
+    animation-timeline: --hero-try, --final-try, --content;
+    animation-range:
+      normal,
+      normal,
+      exit 1px exit 100%;
   }
 }
 @keyframes quiet-try {
@@ -268,16 +272,9 @@ body:has(.site-header :focus-visible) .site-bar {
   .site-header-end {
     gap: 8px;
   }
-  .menu-toggle:not(a) {
+  .menu-toggle:not(a, [hidden]),
+  [hidden] + a.menu-toggle {
     display: grid;
-  }
-  @media (scripting: none) {
-    button.menu-toggle {
-      display: none;
-    }
-    a.menu-toggle {
-      display: grid;
-    }
   }
 }
 
@@ -298,6 +295,9 @@ html:has(.mobile-menu[open]) {
   overflow: hidden;
 }
 .mobile-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
   width: 100%;
   max-width: none;
   height: 100dvh;

@@ -118,7 +118,7 @@ export function Landing() {
           <CobaltHeader page="home" />
         </section>
       </main>
-      <MarketingFooter field="blue" />
+      <MarketingFooter cobaltPage="home" />
       <StructuredData />
     </>
   );

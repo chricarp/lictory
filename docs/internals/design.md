@@ -111,10 +111,10 @@ product views are in `apps/marketing/src/app/styles.css`, its header in
   soft shadow. People, agents and work in them are made up, and no model is
   named beside output.
 - **The header** stays at the top and takes the color of what is under it. A
-  cobalt field (`data-field="blue"` directly in `main`) ends with
-  `<CobaltHeader />`, a white copy of the header that the field's own edges cut.
-  Copies are paint: the one real header lies above them, transparent, and
-  receives every click, focus and screen reader.
+  cobalt field directly in `main` and a cobalt footer each end with
+  `<CobaltHeader />`, a white copy clipped to the field's edges. The one real
+  header lies above these copies, transparent, and receives every click,
+  focus and screen reader.
 - **Motion** stands still under reduced motion, and a page is complete without it.
   The website's dots part under a pointer and settle back
   (`apps/marketing/src/behaviors/dots.ts`). Until then a picture is an image and

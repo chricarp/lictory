@@ -1056,7 +1056,13 @@ section + .page-table {
   }
   .page-article > nav {
     position: sticky;
-    top: calc(var(--bar-height) + 40px);
+    top: calc(var(--bar-height) + 34px);
+    max-height: calc(100dvh - var(--bar-height) - 46px);
+    overflow: auto;
+    /* Leave room for the links' focus outlines. */
+    scroll-padding-block: 6px;
+    margin: -6px;
+    padding: 6px;
     align-self: start;
   }
 }
