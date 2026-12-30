@@ -34,7 +34,7 @@ export function QuoteBlock({
 }) {
   const content = <span className="line-clamp-4 text-left">{quote}</span>;
   const className = cn(
-    "block w-full rounded-r-md border-l-2 px-2.5 py-1 text-[13px] leading-5 text-foreground/80",
+    "block w-full rounded-r-md border-l-2 px-2.5 py-1 text-[13px] leading-5 text-foreground",
     muted
       ? "border-foreground/15 bg-muted/60 text-muted-foreground italic"
       : blocking

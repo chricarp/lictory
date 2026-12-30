@@ -209,7 +209,7 @@ export function PullRequestTabs({
             {t.icon}
             {t.label}
             {t.count !== undefined && t.count > 0 && (
-              <span className="rounded-full bg-foreground/8 px-1.5 text-[11px] text-muted-foreground tabular-nums">
+              <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">
                 {t.count}
               </span>
             )}

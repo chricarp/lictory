@@ -252,7 +252,7 @@ function SelectItem({
         {typeof children === "number" ? String(children) : children}
       </span>
       <SelectItemIndicator className="absolute right-2 flex size-3.5 items-center justify-center">
-        <CheckIcon aria-hidden />
+        <CheckIcon className="size-3.5 text-brand" aria-hidden />
       </SelectItemIndicator>
     </SelectItemPrimitive>
   );

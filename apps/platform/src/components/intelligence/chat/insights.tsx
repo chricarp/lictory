@@ -27,7 +27,7 @@ const fill: Record<Tone, string> = {
   danger: "bg-destructive",
 };
 const ink: Record<Tone, string> = {
-  neutral: "text-muted-foreground/45",
+  neutral: "text-muted-foreground",
   muted: "text-muted-foreground",
   primary: "text-link",
   warning: "text-warning",
@@ -65,7 +65,7 @@ export function InsightCards({ reports }: { reports: Insights[] }) {
       <header className="flex items-center gap-2 px-3.5 pt-3">
         <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />
         <span className="text-[12px] font-medium">{tr("Insights")}</span>
-        <span className="rounded-full bg-foreground/8 px-1.5 text-[11px] text-muted-foreground tabular-nums">
+        <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">
           {pages.length}
         </span>
         {scope && (

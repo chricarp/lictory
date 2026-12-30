@@ -73,7 +73,7 @@ export function DiscussionsToggle({ controls }: { controls?: string }) {
           "relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] touch:h-9 touch:px-3 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-1",
           panelOpen
             ? "bg-foreground/8 text-foreground"
-            : "bg-card text-foreground/80 shadow-(--shadow-border) hover:bg-muted hover:text-foreground",
+            : "bg-card text-foreground shadow-(--shadow-border) hover:bg-muted",
         )}
       >
         <MessageSquare className="size-3.5" aria-hidden />
@@ -117,7 +117,7 @@ export function CommentsJump() {
           )
           ?.focus({ preventScroll: true });
       }}
-      className="relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-card px-2.5 text-xs font-medium text-foreground/80 shadow-(--shadow-border) focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-9 touch:px-3 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-1"
+      className="relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-card px-2.5 text-xs font-medium text-foreground shadow-(--shadow-border) focus-ring transition-colors outline-none hover:bg-muted touch:h-9 touch:px-3 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-1"
     >
       <MessageSquare className="size-3.5" aria-hidden />
       <span className="tabular-nums max-sm:sr-only">

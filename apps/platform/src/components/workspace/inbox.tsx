@@ -411,7 +411,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           }
           meta={
             <>
-              <span className="shrink-0 font-medium text-foreground/80">
+              <span className="shrink-0 font-medium text-foreground">
                 {agent
                   ? tr("{agent} failed", { agent: agent.name })
                   : tr("The agent failed")}
@@ -480,7 +480,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
         }
         meta={
           <>
-            <span className="shrink-0 font-medium text-foreground/80">
+            <span className="shrink-0 font-medium text-foreground">
               {reason}
             </span>
             <span className="flex min-w-0 items-center gap-1">
@@ -521,7 +521,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
         }
         meta={
           <>
-            <span className="shrink-0 font-medium text-foreground/80">
+            <span className="shrink-0 font-medium text-foreground">
               {reason}
             </span>
             {authorLabel && <span className="shrink-0">{authorLabel}</span>}
@@ -586,9 +586,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
       }
       meta={
         <>
-          <span className="shrink-0 font-medium text-foreground/80">
-            {reason}
-          </span>
+          <span className="shrink-0 font-medium text-foreground">{reason}</span>
           <span className="truncate">{detail}</span>
         </>
       }

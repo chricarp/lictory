@@ -365,6 +365,9 @@ h3 {
   border-radius: 8px;
   background: var(--background);
 }
+.input::placeholder {
+  color: var(--muted-foreground);
+}
 .input[aria-invalid="true"] {
   border-color: var(--destructive);
 }

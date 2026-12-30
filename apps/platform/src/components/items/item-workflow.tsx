@@ -721,7 +721,7 @@ function Pill({
       className={cn(
         "inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 font-medium whitespace-nowrap ring-1 ring-inset",
         mono && "font-mono text-[11px] tracking-[0.02em]",
-        tone === "neutral" && "bg-muted text-foreground/80 ring-foreground/8",
+        tone === "neutral" && "bg-muted text-foreground ring-foreground/8",
         tone === "good" && "bg-success/8 text-success-ink ring-success/20",
         tone === "info" && "bg-info/8 text-info-ink ring-info/20",
         tone === "warning" && "bg-warning/10 text-warning-ink ring-warning/30",

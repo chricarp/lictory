@@ -241,7 +241,7 @@ export function ApprovalRequest({
                 {tr("Question")}
               </span>
             )}
-            <span className="min-w-0 truncate text-foreground/80">
+            <span className="min-w-0 truncate text-foreground">
               {taskBesideKey}
             </span>
             <AgentActor

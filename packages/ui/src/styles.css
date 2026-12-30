@@ -176,7 +176,7 @@
   --sidebar: var(--lictory-ground);
   --sidebar-accent: #1c202d;
   --sidebar-border: #232836;
-  --accent: #1d2547;
+  --accent: #273057;
   --accent-foreground: #b9c6ff;
   --primary: #3f5cff;
   --primary-hover: #3751e0;
@@ -606,6 +606,10 @@
        letters round up, so medium and semibold words run together
        ("BrunoLind"). Other platforms already position glyphs this way. */
     text-rendering: geometricPrecision;
+  }
+  /* Tailwind's own is the text's color at half strength. */
+  ::placeholder {
+    color: var(--placeholder);
   }
   button,
   a {

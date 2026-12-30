@@ -167,7 +167,7 @@ export function SpacePullRequests() {
                         {pullRequestStatusText(p.status)}
                       </span>
                       {p.reviewers.some((r) => r.userId === userId) && (
-                        <span className="shrink-0 font-medium text-foreground/80">
+                        <span className="shrink-0 font-medium text-foreground">
                           {tr("Your review requested")}
                         </span>
                       )}

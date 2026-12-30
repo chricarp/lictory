@@ -820,7 +820,7 @@ export function IssueList({
           onValueChange={setSearch}
           placeholder={tr("Filter…")}
           aria-label={tr("Filter by title or identifier")}
-          className="h-7 w-32 rounded-md bg-muted/70 px-2 text-xs outline-none placeholder:text-placeholder focus:bg-muted max-sm:hidden touch:text-base"
+          className="h-7 w-32 rounded-md border border-input bg-card px-2 text-xs outline-none placeholder:text-placeholder focus:border-ring max-sm:hidden touch:text-base"
         />
       )}
       <Popover
@@ -1077,7 +1077,7 @@ export function IssueList({
             onValueChange={setSearch}
             placeholder={tr("Filter…")}
             aria-label={tr("Filter by title or identifier")}
-            className="h-9 w-full rounded-md bg-muted/70 px-2.5 text-base outline-none placeholder:text-placeholder focus:bg-muted"
+            className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-base outline-none placeholder:text-placeholder focus:border-ring"
           />
         </div>
       )}

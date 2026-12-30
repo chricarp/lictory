@@ -630,7 +630,7 @@ function Row({
           </p>
           {(title ?? body) && (
             <p className="mt-0.5 truncate text-xs leading-4 text-muted-foreground">
-              {title && <span className="text-foreground/80">{title}</span>}
+              {title && <span className="text-foreground">{title}</span>}
               {title && body && " · "}
               {body}
             </p>

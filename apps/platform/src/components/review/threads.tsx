@@ -170,7 +170,7 @@ const ownSections = new Map([
 const iconAction =
   "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring data-open:bg-foreground/8 data-open:text-foreground touch:size-11";
 const textAction =
-  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring touch:h-11 touch:px-3";
+  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground outline-none transition-colors hover:bg-muted focus-ring touch:h-11 touch:px-3";
 
 // One discussion as a card: what it is about (state, section, the quoted
 // passage), its messages, and a reply field. Resolving is the one action
@@ -618,7 +618,7 @@ export function Thread({
             onClick={() => setExpanded(true)}
             className="flex w-full min-w-0 items-baseline gap-1.5 px-3 pb-2.5 text-left text-xs text-muted-foreground focus-ring outline-none hover:text-foreground"
           >
-            <span className="shrink-0 font-medium text-foreground/80">
+            <span className="shrink-0 font-medium text-foreground">
               {author}:
             </span>
             <span className="min-w-0 truncate">
@@ -843,7 +843,7 @@ function ReplyField({
                   : tr("Reply…")}
           </span>
           {!sending && reply.trim() && (
-            <span className="shrink-0 text-[11px] font-medium text-foreground/70">
+            <span className="shrink-0 text-[11px] font-medium text-foreground">
               {tr("Draft")}
             </span>
           )}

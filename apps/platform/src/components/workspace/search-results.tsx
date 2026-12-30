@@ -574,7 +574,7 @@ function ResultRow({ result: r }: { result: KnowledgeResult }) {
           )}
         </p>
         {r.snippet.text && (
-          <p className="mt-1 line-clamp-2 text-xs leading-[1.45] text-foreground/80">
+          <p className="mt-1 line-clamp-2 text-xs leading-[1.45] text-foreground">
             <Highlighted
               text={r.snippet.text}
               highlights={r.snippet.highlights}

@@ -59,6 +59,7 @@ void test("words on a colored plane keep 4.5:1", () => {
       ["destructive-foreground", "destructive"],
       ["accent-foreground", "accent"],
       ["foreground", "accent"],
+      ["muted-foreground", "accent"],
       ["foreground", "sidebar-accent"],
       ["muted-foreground", "sidebar-accent"],
     ] as const) {

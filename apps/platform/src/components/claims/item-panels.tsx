@@ -321,7 +321,7 @@ export function ClaimPanel() {
             <LeaseLine claim={claim} />
           )}
           {claim.lastProgress && (
-            <blockquote className="border-l-2 pl-2 text-xs text-foreground/80">
+            <blockquote className="border-l-2 pl-2 text-xs text-foreground">
               {trServer(claim.lastProgress)}
               {claim.lastProgressAt && (
                 <span className="block text-muted-foreground">

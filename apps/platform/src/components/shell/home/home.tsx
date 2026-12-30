@@ -640,7 +640,7 @@ function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
             className={
               failed
                 ? "shrink-0 font-medium text-destructive"
-                : "shrink-0 font-medium text-foreground/80"
+                : "shrink-0 font-medium text-foreground"
             }
           >
             {failed ? trc("session", "Failed") : trc("session", "Finished")}

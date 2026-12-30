@@ -571,7 +571,7 @@ function PageRow({
           : {}),
       }}
       className={cn(
-        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground/85 focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/60 data-current:bg-muted data-current:font-medium data-current:text-foreground max-sm:text-sm touch:text-sm",
+        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/60 data-current:bg-muted data-current:font-medium data-current:text-foreground max-sm:text-sm touch:text-sm",
         touchRow,
         archived && "text-muted-foreground data-current:text-muted-foreground",
         dragging && "opacity-50",
@@ -634,7 +634,7 @@ function PageRow({
           onKeyDown={(event) => event.stopPropagation()}
           render={<button type="button" tabIndex={-1} />}
           className={cn(
-            "grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-sm:size-11 max-sm:text-muted-foreground/70 touch:size-11 touch:text-muted-foreground/70",
+            "grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-sm:size-11 touch:size-11",
             // Touch has no hover to reveal it.
             menuOpen
               ? "opacity-100"

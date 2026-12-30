@@ -799,7 +799,7 @@ export function FindingCard({
                 {f.evidence.map((e) => (
                   <blockquote
                     key={e}
-                    className="border-l-2 border-foreground/15 pl-2.5 text-[13px] leading-relaxed text-foreground/80"
+                    className="border-l-2 border-foreground/15 pl-2.5 text-[13px] leading-relaxed text-foreground"
                   >
                     {e}
                   </blockquote>

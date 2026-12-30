@@ -525,9 +525,15 @@ function RuleSwitch({
 }
 
 const changeTags: Record<ReadinessChange["change"], [Message, string]> = {
-  added: [msg("New"), "bg-success/15 text-success-ink"],
-  changed: [msg("Changed"), "bg-warning/15 text-warning-ink"],
-  removed: [msg("Removed"), "bg-destructive/15 text-destructive-ink"],
+  added: [msg("New"), "bg-success/8 text-success-ink dark:bg-success/14"],
+  changed: [
+    msg("Changed"),
+    "bg-warning/10 text-warning-ink dark:bg-warning/15",
+  ],
+  removed: [
+    msg("Removed"),
+    "bg-destructive/8 text-destructive-ink dark:bg-destructive/14",
+  ],
 };
 
 function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
@@ -637,7 +643,7 @@ function ChipInput({
       onChange={(e) => onChange(e.target.value)}
       className={cn(
         chip,
-        "outline-none focus:border-ring focus:bg-card touch:text-base",
+        "border-input outline-none focus:border-ring focus:bg-card touch:text-base",
       )}
     />
   );

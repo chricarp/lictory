@@ -305,11 +305,7 @@ function RecentPage({
           {relativeTime(page.updatedAt)}
         </time>
         <span className="col-start-2 col-end-4 mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <Actor
-            userId={who}
-            size={16}
-            className="shrink-0 text-foreground/80"
-          />
+          <Actor userId={who} size={16} className="shrink-0 text-foreground" />
           <span aria-hidden>·</span>
           <span className="truncate">{what}</span>
         </span>

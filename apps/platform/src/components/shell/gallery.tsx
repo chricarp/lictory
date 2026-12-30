@@ -222,7 +222,7 @@ export function DesignGallery() {
             </Section>
             <Section
               title="Identity"
-              rule="People are circles in their own color, photos when they have one; under 20px a dot with a tooltip. Agents are rounded squares (a robot badge from 24px), always named via their owner's first name. Automated acts name the policy and who set it."
+              rule="People are circles in their own color, photos when they have one; one initial at 16px, with the name on hover. Agents are rounded squares (a robot badge from 24px), always named via their owner's first name. Automated acts name the policy and who set it."
             >
               <IdentityExamples />
             </Section>

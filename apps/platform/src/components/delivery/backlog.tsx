@@ -1138,7 +1138,7 @@ const BacklogRowView = memo(function BacklogRowView({
               },
               { count: item.blockingThreads },
             )}
-            className="inline-flex items-center gap-1 font-medium text-destructive"
+            className="inline-flex items-center gap-1 font-medium text-destructive-ink"
           >
             <CircleAlert aria-hidden className="size-3.5" />
             {tr(

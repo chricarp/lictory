@@ -275,7 +275,7 @@ function PublishForm({
         onChange={(e) => setMessage(e.target.value)}
         submitShortcut="mod+enter"
         placeholder={tr("What changed?")}
-        className="w-full resize-none rounded-md border bg-background px-2 py-1.5 text-[13px] focus-ring outline-none"
+        className="w-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-[13px] focus-ring outline-none"
       />
       {offerReview && (
         <>

@@ -160,11 +160,11 @@ export function SyncStatus() {
           className={cn(
             "flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md focus-ring transition-[background-color,color] duration-150 ease-out outline-none hover:bg-sidebar-accent",
             word ? "px-2 text-xs font-medium" : "w-7",
-            presentation === "idle" && "text-muted-foreground/70",
+            presentation === "idle" && "text-muted-foreground",
             recovering && "text-muted-foreground",
-            presentation === "offline" && "text-warning",
+            presentation === "offline" && "text-warning-ink",
             (presentation === "attention" || presentation === "access") &&
-              "text-destructive",
+              "text-destructive-ink",
             word &&
               (presentation === "offline"
                 ? "bg-warning/10"

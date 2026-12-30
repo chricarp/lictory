@@ -54,7 +54,7 @@ export function Panel({
         className,
       )}
     >
-      <div className="flex h-11 shrink-0 items-center gap-2">
+      <div className="flex min-h-11 shrink-0 items-center gap-2">
         {icon && (
           <span
             aria-hidden
@@ -63,13 +63,21 @@ export function Panel({
             {icon}
           </span>
         )}
-        {/* One line at every width: the title keeps its words, the link to
-            all of them gives way (truncates) on a phone. */}
-        <Heading id={id} className="shrink-0 type-section whitespace-nowrap">
+        {/* Beside a link the title keeps one line and the link gives way
+            (truncates) on a phone; alone, a long title wraps. */}
+        <Heading
+          id={id}
+          className={cn(
+            "type-section",
+            actions || (more && hasRows)
+              ? "shrink-0 whitespace-nowrap"
+              : "min-w-0 py-2.5",
+          )}
+        >
           {title}
         </Heading>
         {count !== undefined && count > 0 && (
-          <span className="shrink-0 rounded-full bg-foreground/8 px-1.5 text-[11px] leading-[18px] font-medium text-muted-foreground tabular-nums">
+          <span className="shrink-0 rounded-full bg-muted px-1.5 text-[11px] leading-[18px] font-medium text-muted-foreground tabular-nums">
             {count}
           </span>
         )}

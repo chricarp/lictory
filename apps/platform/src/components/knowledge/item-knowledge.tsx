@@ -372,9 +372,7 @@ export function ItemKnowledge({
                     <span className="block text-xs text-muted-foreground">
                       {change && (
                         <>
-                          <span className="text-foreground/80">
-                            {pageTitle}
-                          </span>
+                          <span className="text-foreground">{pageTitle}</span>
                           {" · "}
                         </>
                       )}
@@ -458,7 +456,7 @@ function SourceQuote({
         </Link>
       </figcaption>
       {source.quote && (
-        <blockquote className="mt-2 line-clamp-4 border-l-2 border-foreground/15 pl-3 whitespace-pre-line text-foreground/85">
+        <blockquote className="mt-2 line-clamp-4 border-l-2 border-foreground/15 pl-3 whitespace-pre-line text-foreground">
           {source.quote}
         </blockquote>
       )}
@@ -651,7 +649,7 @@ function KnowledgeRow({
           </p>
         )}
         {block?.excerpt && (
-          <p className="mt-1 line-clamp-2 text-xs text-foreground/75">
+          <p className="mt-1 line-clamp-2 text-xs text-foreground">
             {olderPin && (
               <span className="font-medium text-muted-foreground">
                 {tr("Latest mention:")}{" "}
@@ -661,7 +659,7 @@ function KnowledgeRow({
           </p>
         )}
         {pinnedExcerpt && (
-          <p className="mt-1 line-clamp-2 text-xs text-foreground/75">
+          <p className="mt-1 line-clamp-2 text-xs text-foreground">
             <span className="font-medium text-muted-foreground">
               {targetVersion
                 ? tr("v{version} (pinned):", { version: targetVersion })

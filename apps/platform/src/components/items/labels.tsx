@@ -39,7 +39,7 @@ export function LabelChip({
           type="button"
           aria-label={tr("Remove label {name}", { name: label.name })}
           onClick={onRemove}
-          className="ml-0.5 opacity-60 hover:opacity-100"
+          className="ml-0.5 hover:underline"
         >
           ×
         </button>

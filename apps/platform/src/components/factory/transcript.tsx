@@ -601,7 +601,7 @@ function Fold({
             "min-w-0 flex-1 truncate",
             sans
               ? "text-[13px] text-muted-foreground"
-              : "font-mono text-[12px] text-foreground/85",
+              : "font-mono text-[12px] text-foreground",
           )}
         >
           {title}

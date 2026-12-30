@@ -257,7 +257,7 @@ export const ItemCard = memo(function ItemCard({
               // Color only when it needs attention: blockers carry it.
               item.refinementState === "ready"
                 ? "bg-success/8 text-success-ink ring-success/20"
-                : "bg-muted text-foreground/80 ring-foreground/8",
+                : "bg-muted text-foreground ring-foreground/8",
             )}
             title={
               item.refinementState !== "ready"

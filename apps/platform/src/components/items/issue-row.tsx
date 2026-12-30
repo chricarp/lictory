@@ -171,7 +171,7 @@ export const IssueRow = memo(function IssueRow({
         measure={measure}
         className={cn(
           "group relative border-b px-3 py-1.5 text-[13px] last:border-b-0",
-          menuTarget && "ring-2 ring-ring ring-inset",
+          menuTarget && "ring-2 ring-brand ring-inset",
           selected
             ? "bg-card shadow-(--shadow-border) before:absolute before:inset-y-0 before:left-0 before:w-[2.5px] before:bg-brand before:content-['']"
             : checked && focused
@@ -266,7 +266,7 @@ export const IssueRow = memo(function IssueRow({
       measure={measure}
       className={cn(
         "group relative flex items-center gap-2 border-b px-3 text-[13px] last:border-b-0",
-        menuTarget && "ring-2 ring-ring ring-inset",
+        menuTarget && "ring-2 ring-brand ring-inset",
         hint ? "min-h-14" : "h-10",
         selected
           ? "bg-card shadow-(--shadow-border) before:absolute before:inset-y-0 before:left-0 before:w-[2.5px] before:bg-brand before:content-['']"

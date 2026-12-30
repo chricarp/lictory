@@ -171,7 +171,7 @@ function Change({
     const folded = change.blocks.length - head.length - tail.length;
     if (view === "full" || folded < 2)
       return (
-        <div className="px-4 py-1 text-foreground/80">
+        <div className="px-4 py-1 text-foreground">
           <Markdown source={change.source} />
         </div>
       );
@@ -262,7 +262,7 @@ function Change({
 
 function Context({ block }: { block: DiffBlock }) {
   return (
-    <div className="px-4 py-1 text-foreground/80">
+    <div className="px-4 py-1 text-foreground">
       <Markdown source={block.source} />
     </div>
   );

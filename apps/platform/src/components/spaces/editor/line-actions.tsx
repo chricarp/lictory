@@ -123,7 +123,7 @@ export function CommentsToggle({
           touchTarget,
           open
             ? "bg-foreground/8 text-foreground"
-            : "bg-card text-foreground/80 shadow-(--shadow-border) hover:bg-muted hover:text-foreground",
+            : "bg-card text-foreground shadow-(--shadow-border) hover:bg-muted",
         )}
       >
         <MessageSquare className="size-3.5" aria-hidden />
@@ -274,7 +274,7 @@ function StartBranchForm({
         autoFocus
         value={name}
         onChange={(e) => setName(sanitizeBranchNameInput(e.target.value))}
-        className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] focus-ring outline-none"
+        className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-[13px] focus-ring outline-none"
       />
       {error && (
         <p role="alert" className="text-xs text-destructive">
