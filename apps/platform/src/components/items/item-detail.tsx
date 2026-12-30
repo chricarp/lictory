@@ -1166,7 +1166,7 @@ export function ItemDetail({
                               }
                             />
                             {/* Shares the row with priority instead of taking a line. */}
-                            <div className="min-w-40 flex-1 text-[13px]">
+                            <div className="min-w-40 flex-1">
                               <OwnerField
                                 itemId={item.id}
                                 projectId={item.projectId}
