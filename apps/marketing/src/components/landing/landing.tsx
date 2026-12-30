@@ -203,20 +203,20 @@ function Moment({
         aria-label={`BIL-42, ${status}. ${description}`}
       >
         {children}
-        <div className="story-tag" data-moves={tag ? "" : undefined}>
-          {tag ?? (
-            <>
-              <Icon />
-              <code>BIL-42</code> {status}
-            </>
-          )}
-        </div>
+        {tag ?? (
+          <div className="story-tag">
+            <Icon />
+            <code>BIL-42</code> {status}
+          </div>
+        )}
       </div>
       {tag && (
         <button
           type="button"
           className="scene-button"
-          data-scene-button={`the ${stage} scene`}
+          data-scene-button={
+            stage === "agent" ? "Forge asks" : "“A few” becomes three"
+          }
           hidden
         >
           <Pause />
@@ -244,7 +244,7 @@ function Story() {
               to a pull request.
             </>
           }
-          body="Dev turns Lena’s message into a proposal. It keeps a link to the thread."
+          body="Dev turns Lena’s message into a proposal. The thread links to it."
           description="In #payments, Lena asks if failed payments can be retried automatically."
         >
           <Thread />
@@ -305,7 +305,7 @@ function Factory() {
         <div
           className="workspace product-view"
           role="img"
-          aria-label="Forge reuses one payment ID. Reviewer checks for double charges and Tester tests the third failure."
+          aria-label="Forge reuses one payment ID. Reviewer checks for double charges and Tester tests the third try."
         >
           <Workspace />
         </div>

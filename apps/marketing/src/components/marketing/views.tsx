@@ -19,7 +19,7 @@ const views = {
     <Question key="question" />,
   ],
   approval: [
-    "Engineering approved revision 3 of BIL-42. QA’s approval of revision 2 is outdated.",
+    "BIL-41, Send a receipt. Engineering approved revision 2. QA’s approval of revision 1 is outdated.",
     <Approval key="approval" />,
   ],
   ready: [

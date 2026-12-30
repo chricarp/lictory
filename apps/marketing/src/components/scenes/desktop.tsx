@@ -79,8 +79,8 @@ export function DesktopWindow() {
       <div className="product-view desktop-notice">
         <Bell />
         <div>
-          <b>Forge has a question</b>
-          <p>{question}</p>
+          <b>Forge asks: {question}</b>
+          <p>Retry failed payments</p>
         </div>
       </div>
     </div>

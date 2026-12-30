@@ -4,7 +4,7 @@ import { Agent } from "./kit";
 export const tasks = {
   Forge: "Retry failed payments",
   Reviewer: "Check for double charges",
-  Tester: "Test the third failure",
+  Tester: "Test the third try",
 };
 
 export function Subagents({ done = false }: { done?: boolean }) {

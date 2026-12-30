@@ -4,36 +4,19 @@
 
 import type { Steps } from "@lictory/marketing/components/scenes/kit";
 
-function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
-  // The label on the view changes with the scene, but hangs outside it.
-  const view = scene.parentElement!;
+function timing(scene: HTMLElement) {
   const style = getComputedStyle(scene);
   const travel = style.getPropertyValue("--travel");
   const arrive = style.getPropertyValue("--arrive");
   const move = Number(style.getPropertyValue("--move-ms"));
   const enter = Number(style.getPropertyValue("--enter-ms"));
   const pressTime = 200;
-  const field = scene.querySelector<HTMLElement>("[data-type]");
-  const cursor = scene.querySelector<SVGElement>("[data-cursor]")!;
-  const parts = [
-    ...view.querySelectorAll<HTMLElement>("[data-from], [data-until]"),
-  ];
-  const movers = [
-    ...view.querySelectorAll<HTMLElement | SVGElement>("[data-moves]"),
-  ];
-  const growers = [...scene.querySelectorAll<HTMLElement>("[data-grows]")];
-  const last = Number(scene.dataset.beat);
-  /** The run that is playing; a new one ends the one before. */
-  let run = 0;
-  let playing = false;
-  /** What the button offers between runs: the first one, or another. */
-  let rest: "paused" | "done" = "done";
-  /** Whether it is rewound, for when it comes into view. */
-  let waiting = false;
-  let paused = false;
-  let visible = false;
-  let at = { x: 0, y: 0 };
+  return { travel, arrive, move, enter, pressTime };
+}
+type Timing = ReturnType<typeof timing>;
 
+function sceneClock(scene: HTMLElement, held: () => boolean) {
+  const view = scene.parentElement!;
   // A wait has no painted effect. Keep it even when the browser omits
   // a paused wait from getAnimations() at a frame boundary.
   let delay: Animation | undefined;
@@ -42,9 +25,6 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     if (delay && !active.includes(delay)) active.push(delay);
     return active;
   }
-  const onPhone = () =>
-    getComputedStyle(cursor).getPropertyValue("--finger") === "1";
-  const held = () => paused || !visible || document.hidden;
   async function wait(ms: number) {
     const clock = scene.animate(null, ms);
     delay = clock;
@@ -56,40 +36,108 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     }
   }
 
-  function label() {
-    const state = playing ? (paused ? "paused" : "playing") : rest;
-    const name = button.dataset.sceneButton;
-    button.dataset.state = state;
-    button.setAttribute(
-      "aria-label",
-      state === "playing"
-        ? `Pause ${name}`
-        : state === "paused"
-          ? `Play ${name}`
-          : `Play ${name} again`,
-    );
-  }
-
   function hold() {
     const still = held();
     for (const animation of animations())
       if (still) animation.pause();
       else if (animation.playState === "paused") animation.play();
-    label();
   }
 
-  /** Shows a beat. Moving there, what stays makes room for what comes. */
-  function show(beat: number, moving = true) {
-    if (!beat && field) field.textContent = "";
-    const before = moving
-      ? movers.map((mover) => mover.getBoundingClientRect())
-      : [];
-    const heights = moving ? growers.map((grower) => grower.offsetHeight) : [];
+  function cancel() {
+    for (const animation of animations()) animation.cancel();
+  }
+
+  return { wait, hold, cancel };
+}
+
+function onStage(part: HTMLElement, beat: number) {
+  const { from = 0, until = Infinity } = part.dataset;
+  return Number(from) <= beat && beat < Number(until);
+}
+
+function sceneFrames(
+  scene: HTMLElement,
+  { travel, arrive, move, enter }: Timing,
+  onError: (error: unknown) => void,
+) {
+  const view = scene.parentElement!;
+  const parts = [
+    ...view.querySelectorAll<HTMLElement>("[data-from], [data-until]"),
+  ];
+  const movers = [
+    ...view.querySelectorAll<HTMLElement | SVGElement>("[data-moves]"),
+  ];
+  const growers = [...scene.querySelectorAll<HTMLElement>("[data-grows]")];
+
+  const fade = 150;
+  function enterPart(part: HTMLElement) {
+    if (part.hasAttribute("data-crossfade")) {
+      part.animate({ opacity: [0, 1] }, { duration: fade, easing: travel });
+      return;
+    }
+    if (part.hasAttribute("data-slide")) {
+      part.animate(
+        { transform: ["translateY(100%)", "none"] },
+        { duration: move, easing: arrive },
+      );
+      return;
+    }
+    part.animate(
+      { opacity: [0, 1], transform: ["translateY(6px)", "none"] },
+      {
+        duration: enter,
+        delay: part.hasAttribute("data-payoff") ? 220 : 100,
+        easing: arrive,
+        fill: "backwards",
+      },
+    );
+  }
+
+  function leavePart(
+    part: HTMLElement,
+    left: number,
+    top: number,
+    width: number,
+  ) {
+    if (!width) {
+      part.hidden = true;
+      return;
+    }
+    const slide = part.hasAttribute("data-slide");
+    if (!slide)
+      part.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;margin:0`;
+    part
+      .animate(
+        slide ? { transform: ["none", "translateY(100%)"] } : { opacity: 0 },
+        { duration: slide ? 310 : fade, easing: travel },
+      )
+      .finished.then(
+        () => {
+          part.hidden = true;
+          part.style.cssText = "";
+        },
+        (error) => {
+          part.style.cssText = "";
+          onError(error);
+        },
+      );
+  }
+
+  return function show(beat: number, moving = true) {
+    if (!moving) {
+      for (const part of parts) {
+        part.hidden = !onStage(part, beat);
+        part.style.cssText = "";
+      }
+      scene.dataset.beat = String(beat);
+      return;
+    }
+    const before = movers.map((mover) => mover.getBoundingClientRect());
+    const heights = growers.map((grower) => grower.offsetHeight);
     const leaving: HTMLElement[] = [];
     const arriving: HTMLElement[] = [];
     for (const part of parts) {
-      const { from = 0, until = Infinity } = part.dataset;
-      const on = Number(from) <= beat && beat < Number(until);
+      const on = onStage(part, beat);
       if (on !== part.hidden) continue;
       (on ? arriving : leaving).push(part);
     }
@@ -102,51 +150,11 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     }));
     leaving.forEach((part, i) => {
       const { left, top, width } = boxes[i]!;
-      if (!moving || !width) {
-        part.hidden = true;
-        return;
-      }
-      if (!part.hasAttribute("data-slide"))
-        part.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;margin:0`;
-      part
-        .animate(
-          part.hasAttribute("data-slide")
-            ? { transform: ["none", "translateY(100%)"] }
-            : { opacity: 0 },
-          {
-            duration: part.hasAttribute("data-slide") ? 310 : 150,
-            easing: travel,
-          },
-        )
-        .finished.then(
-          () => {
-            part.hidden = true;
-            part.style.cssText = "";
-          },
-          () => (part.style.cssText = ""),
-        );
+      leavePart(part, left, top, width);
     });
     for (const part of arriving) part.hidden = false;
     scene.dataset.beat = String(beat);
-    if (!moving) return;
-    for (const part of arriving) {
-      if (part.hasAttribute("data-slide")) {
-        part.animate(
-          { transform: ["translateY(100%)", "none"] },
-          { duration: move, easing: arrive },
-        );
-        continue;
-      }
-      part.animate(
-        { opacity: [0, 1], transform: ["translateY(6px)", "none"] },
-        {
-          duration: enter,
-          delay: part.hasAttribute("data-payoff") ? 220 : 100,
-          easing: arrive,
-          fill: "backwards",
-        },
-      );
-    }
+    arriving.forEach(enterPart);
     const grown = growers.map((grower) => grower.offsetHeight);
     growers.forEach((grower, i) => {
       if (heights[i] === grown[i]) return;
@@ -182,9 +190,21 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
       part.style.left = `${left + shown.x - places[i]!.x - (mover?.x ?? 0)}px`;
       part.style.top = `${top + shown.y - places[i]!.y - (mover?.y ?? 0)}px`;
     });
-  }
+  };
+}
 
-  async function press(name: string) {
+function scenePointer(
+  scene: HTMLElement,
+  { travel, arrive, pressTime }: Timing,
+) {
+  const cursor = scene.querySelector<SVGElement>("[data-cursor]")!;
+  let at = { x: 0, y: 0 };
+
+  const onPhone = () =>
+    getComputedStyle(cursor).getPropertyValue("--finger") === "1";
+
+  const place = ({ x, y }: typeof at) => `translate(${x}px, ${y}px)`;
+  function locate(name: string) {
     const target = [
       ...scene.querySelectorAll<HTMLElement>(`[data-press="${name}"]`),
     ].find((element) => element.offsetWidth);
@@ -198,7 +218,13 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
       x: box.x - stage.x + (finger ? box.width / 2 : box.width - 8),
       y: box.y - stage.y + (finger ? box.height / 2 : box.height - 7),
     };
-    const place = ({ x, y }: typeof to) => `translate(${x}px, ${y}px)`;
+    return { target, stage, finger, to };
+  }
+
+  async function press(name: string) {
+    const start = locate(name);
+    if (!start) return;
+    const { stage, finger, to } = start;
     if (cursor.style.opacity !== "1") {
       at = finger
         ? to
@@ -220,14 +246,18 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
         easing: travel,
       },
     ).finished;
-    at = to;
-    target.animate(
+    // The target may have moved or switched to the phone layout during travel.
+    const end = locate(name);
+    if (!end) return leaveCursor();
+    at = end.to;
+    cursor.style.transform = place(at);
+    end.target.animate(
       { scale: [1, 0.96, 1] },
       { duration: pressTime, easing: arrive },
     );
     // Individual scale would also scale the distance from the scene's corner.
     await cursor.animate(
-      { transform: [place(to), `${place(to)} scale(.86)`, place(to)] },
+      { transform: [place(at), `${place(at)} scale(.86)`, place(at)] },
       pressTime,
     ).finished;
   }
@@ -238,43 +268,91 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     cursor.animate({ opacity: [1, 0] }, pressTime);
   }
 
+  function reset() {
+    cursor.style.cssText = "";
+    delete cursor.dataset.tap;
+  }
+
+  return { onPhone, press, leaveCursor, reset };
+}
+
+function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
+  const field = scene.querySelector<HTMLElement>("[data-type]");
+  const last = Number(scene.dataset.beat);
+  /** The run that is playing; a new one ends the one before. */
+  let run = 0;
+  let playing = false;
+  /** What the button offers between runs: the first one, or another. */
+  let rest: "paused" | "done" = "done";
+  /** Whether it is rewound, for when it comes into view. */
+  let waiting = false;
+  let paused = false;
+  let visible = false;
+  let disposed = false;
+  const motion = timing(scene);
+  const show = sceneFrames(scene, motion, onError);
+  const pointer = scenePointer(scene, motion);
+  const clock = sceneClock(scene, () => paused || !visible || document.hidden);
+
+  function onError(error: unknown) {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    if (disposed) return;
+    console.error("Could not play scene", button.dataset.sceneButton, error);
+    cleanup();
+  }
+
+  function label() {
+    const state = playing ? (paused ? "paused" : "playing") : rest;
+    const name = button.dataset.sceneButton;
+    button.dataset.state = state;
+    button.setAttribute(
+      "aria-label",
+      state === "playing"
+        ? `Pause: ${name}`
+        : state === "paused"
+          ? `Play: ${name}`
+          : `Replay: ${name}`,
+    );
+  }
+
+  function hold() {
+    clock.hold();
+    label();
+  }
+
   async function play() {
     const mine = ++run;
-    for (const animation of animations()) animation.cancel();
+    clock.cancel();
     playing = true;
     paused = waiting = false;
     rest = "done";
     label();
-    cursor.style.opacity = "0";
+    pointer.reset();
+    if (field) field.textContent = "";
     show(0, false);
     scene.dataset.running = "";
-    try {
-      for (let beat = 0; beat < last; beat++) {
-        // Read at every beat: a window can be made narrower on the way.
-        const phone = onPhone();
-        const steps = JSON.parse(
-          scene.dataset[phone ? "phoneSteps" : "steps"]!,
-        ) as Steps;
-        const [ms, target] = steps[beat]!;
-        if (field && Number(field.dataset.type) === beat) {
-          for (const letter of field.dataset.text!) {
-            field.textContent += letter;
-            await wait(letter === "." ? 165 : letter === " " ? 78 : 42);
-            if (mine !== run) return;
-          }
+    for (let beat = 0; beat < last; beat++) {
+      // Read at every beat: a window can be made narrower on the way.
+      const phone = pointer.onPhone();
+      const steps = JSON.parse(
+        scene.dataset[phone ? "phoneSteps" : "steps"]!,
+      ) as Steps;
+      const [ms, target] = steps[beat]!;
+      if (field && Number(field.dataset.type) === beat) {
+        for (const letter of field.dataset.text!) {
+          field.textContent += letter;
+          await clock.wait(letter === "." ? 165 : letter === " " ? 78 : 42);
+          if (mine !== run) return;
         }
-        await wait(ms);
-        if (mine !== run) return;
-        if (target) await press(target);
-        if (mine !== run) return;
-        show(beat + 1);
-        if (phone || !steps[beat + 1]?.[1]) leaveCursor();
       }
-      await wait(600);
-    } catch {
-      // Cancelled: another run began, or the page is gone.
-      return;
+      await clock.wait(ms);
+      if (mine !== run) return;
+      if (target) await pointer.press(target);
+      if (mine !== run) return;
+      show(beat + 1);
+      if (phone || !steps[beat + 1]?.[1]) pointer.leaveCursor();
     }
+    await clock.wait(600);
     if (mine !== run) return;
     delete scene.dataset.running;
     playing = false;
@@ -297,7 +375,7 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
           rest = "paused";
           show(0, false);
         }
-      } else if (waiting && enough) void play();
+      } else if (waiting && enough) void play().catch(onError);
       hold();
     },
     { threshold: Array.from({ length: 21 }, (_, i) => i / 20) },
@@ -305,25 +383,28 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
   observer.observe(scene);
   const toggle = () => {
     if (playing) paused = !paused;
-    else void play();
+    else void play().catch(onError);
     hold();
   };
   button.addEventListener("click", toggle);
   document.addEventListener("visibilitychange", hold);
 
-  return () => {
+  function cleanup() {
+    if (disposed) return;
+    disposed = true;
     run++;
     observer.disconnect();
     button.removeEventListener("click", toggle);
     document.removeEventListener("visibilitychange", hold);
-    for (const animation of animations()) animation.cancel();
+    clock.cancel();
     delete scene.dataset.running;
     show(last, false);
-    cursor.style.cssText = "";
-    delete cursor.dataset.tap;
+    pointer.reset();
     button.hidden = true;
     delete button.dataset.state;
-  };
+  }
+
+  return cleanup;
 }
 
 export function enhanceScenes(root: Document) {

@@ -301,7 +301,7 @@ export const comparisons: readonly Comparison[] = [
       {
         view: "approval",
         title: "An approval names a version",
-        body: "QA approves revision 2. When the text becomes revision 3, that approval needs another look. In Jira the description can change at any time.",
+        body: "QA approves revision 1 of “Send a receipt”. When the text becomes revision 2, that approval needs another look. In Jira the description can change at any time.",
       },
       {
         view: "question",

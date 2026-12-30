@@ -78,9 +78,9 @@
 .s-merge {
   border-radius: 14px;
   background: var(--app-paper);
-  box-shadow: var(--app-shadow);
-}
-.s-merge {
+  box-shadow:
+    var(--app-shadow),
+    0 8px 20px -12px color-mix(in srgb, var(--app-text) 26%, transparent);
   position: relative;
   &::after {
     content: "";
@@ -269,11 +269,6 @@
     grid-row: 1/3;
     border-bottom-right-radius: 15px;
   }
-}
-.s-merge {
-  box-shadow:
-    var(--app-shadow),
-    0 8px 20px -12px color-mix(in srgb, var(--app-text) 26%, transparent);
 }
 .s-press {
   position: relative;

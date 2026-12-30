@@ -26,27 +26,24 @@ const Part = (props: Omit<ComponentProps<typeof KitPart>, "last">) => (
 const answer = "No. Only retry temporary failures.";
 
 export function ForgeTag() {
+  const working = (
+    <>
+      <CirclePlay />
+      <code>BIL-42</code> In progress
+    </>
+  );
   return (
     <>
-      <span className="s-swap">
-        <Part until={asked}>
-          <CirclePlay />
-        </Part>
-        <Part from={asked} until={answered}>
-          <Hand />
-        </Part>
-        <Part from={answered}>
-          <CirclePlay />
-        </Part>
-      </span>
-      <code>BIL-42</code>
-      <span className="s-swap">
-        <Part until={asked}>In progress</Part>
-        <Part from={asked} until={answered}>
-          Waiting on you
-        </Part>
-        <Part from={answered}>In progress</Part>
-      </span>
+      <Part className="story-tag" data-crossfade until={asked}>
+        {working}
+      </Part>
+      <Part className="story-tag" data-crossfade from={asked} until={answered}>
+        <Hand />
+        <code>BIL-42</code> Waiting on you
+      </Part>
+      <Part className="story-tag" data-crossfade from={answered}>
+        {working}
+      </Part>
     </>
   );
 }

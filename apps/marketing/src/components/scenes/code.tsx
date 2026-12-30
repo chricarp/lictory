@@ -237,7 +237,7 @@ export function Workspace() {
           <Button>Keep open for an hour</Button>
           <span className="s-end s-quiet s-row">
             <ArrowUpRight />
-            Open full size
+            Open in its own tab
           </span>
         </div>
         <div className="s-cols">
@@ -267,7 +267,7 @@ export function Workspace() {
               <Subagents />
               <p>
                 The delay is in and the tests pass. <b>Reviewer</b> checks the
-                charges and <b>Tester</b> covers the last try.
+                charges and <b>Tester</b> tests the third try.
               </p>
               <div className="s-row s-quiet">
                 <Brain />

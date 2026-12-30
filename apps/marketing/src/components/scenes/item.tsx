@@ -12,7 +12,13 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Agent } from "./kit";
-export function Bar({ back = false }: { back?: boolean }) {
+export function Bar({
+  back = false,
+  itemKey = "BIL-42",
+}: {
+  back?: boolean;
+  itemKey?: string;
+}) {
   return (
     <div className="s-bar">
       {back ? (
@@ -27,7 +33,7 @@ export function Bar({ back = false }: { back?: boolean }) {
       <span className="s-type">
         <Bookmark />
       </span>
-      <code>BIL-42</code>
+      <code>{itemKey}</code>
       <span className="s-end">
         <span className="s-tool s-wide">
           <Bell />

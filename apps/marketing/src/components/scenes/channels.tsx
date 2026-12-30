@@ -130,7 +130,7 @@ export function Channel() {
 
       <div className="s-chat">
         <Message name="Dev" time="9:02">
-          <p>The receipt email is ready for review.</p>
+          <p>I’ll review the receipt email today.</p>
         </Message>
         <Request>
           <div className="s-row s-small">

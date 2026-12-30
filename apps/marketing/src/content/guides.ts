@@ -57,7 +57,7 @@ Someone drags the card to *Ready*, and it stays there whatever happens next. The
 
 Treat the column as a summary. The checks are the evidence.
 
-## Example: is BIL-42 ready?
+## Example: is the story ready?
 
 The story is “Retry failed payments”. The product manager moved it to *Ready* on Monday.
 
@@ -142,13 +142,13 @@ The specification “Retry failed payments” says, in version 2:
 
 > A payment is tried a few times before it fails.
 
-**QA asks, blocking:** “How many is a few? And if the bank answers late, do we charge twice?”
+**Lena from QA asks** “How many is a few?” and marks the question as blocking.
 
-**Engineering suggests** new wording, and the author accepts it. Version 3 says:
+Lena suggests “three” because the bank blocks a card after the fourth attempt. Dev, the author, accepts the change. Version 3 says:
 
 > A payment is tried three times before it fails. The customer is charged only once.
 
-QA resolves the question. Product approved version 2, so product gets a short diff to read: two sentences. It takes a minute, and everybody has now agreed to the same text.
+Dev resolves the question and approves version 3 for engineering. Lena approves it for QA.
 
 The conclusion is worth keeping apart from the thread: *Three attempts: the bank blocks a card after the fourth.* Write it down as a decision, with the reason. In six months somebody will ask.
 
@@ -210,7 +210,7 @@ Go through this list for every story. Most answers are “does not apply”, and
 - [ ] **Twice at once.** What if two people do it together, or the same request arrives twice?
 - [ ] **What exists.** Do old data, old clients and integrations keep working?
 
-## Example: BIL-42, retry failed payments
+## Example: retrying failed payments
 
 The story started with one criterion: *failed payments are retried*. After ten minutes with engineering and QA it had six.
 
@@ -271,7 +271,7 @@ Two days for a review is enough. After that, ask someone else instead of waiting
 
 If one is missing, you get the usual failure: a comment feed nobody can follow, and a meeting to sort it out.
 
-## Example: BIL-42 without a meeting
+## Example: refining a story without a meeting
 
 **Monday.** Product writes four lines under “Retry failed payments”. It does not say how often to retry.
 
@@ -361,7 +361,7 @@ The team has approved BIL-42, “Retry failed payments”.
 
 1. A person gives the task to one agent. The build server picks it up and starts a clean container.
 2. The agent reads the specification, changes the code and runs the payment tests.
-3. After two minutes, someone watching writes: “Keep the retry limit in the settings.” That is cheaper than a rejected change.
+3. After two minutes, someone watching writes: “Wait one minute between attempts.” That is cheaper than a rejected change.
 4. A second agent looks only for double charges, and finds none.
 5. The machine pushes the branch and opens a pull request. The tests run again in CI.
 6. A person compares the change with what was asked, and merges it.

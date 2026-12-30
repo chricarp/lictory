@@ -171,9 +171,9 @@ for (const stage of ["specification", "agent"]) {
     const control = moment.getByRole("button");
     await expect(control).toBeVisible();
     await moment.getByRole("img").scrollIntoViewIfNeeded();
-    await expect(control).toHaveAccessibleName(/^Pause /);
+    await expect(control).toHaveAccessibleName(/^Pause\b/);
     await control.press("Space");
-    await expect(control).toHaveAccessibleName(/^Play /);
+    await expect(control).toHaveAccessibleName(/^Play\b/);
     const scene = moment.locator("[data-scene]");
     await expect
       .poll(() =>
@@ -185,9 +185,11 @@ for (const stage of ["specification", "agent"]) {
       )
       .toBe(true);
     await control.press("Enter");
-    await expect(control).toHaveAccessibleName(/again$/, { timeout: 25_000 });
+    await expect(control).toHaveAccessibleName(/^Replay\b/, {
+      timeout: 25_000,
+    });
     await control.press("Enter");
-    await expect(control).toHaveAccessibleName(/^Pause /);
+    await expect(control).toHaveAccessibleName(/^Pause\b/);
     if (stage === "agent")
       await expect(scene.locator("[data-type]")).not.toBeEmpty();
     await page.emulateMedia({ reducedMotion: "reduce" });

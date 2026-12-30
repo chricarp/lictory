@@ -368,7 +368,7 @@ function Discussions() {
 /** The label on the view: the item, and what it is at. */
 export function SpecificationTag() {
   return (
-    <>
+    <div className="story-tag" data-moves>
       <span className="s-swap">
         <Part until={ready}>
           <CircleDot />
@@ -382,7 +382,7 @@ export function SpecificationTag() {
         <Part until={ready}>In review</Part>
         <Part from={ready}>Ready</Part>
       </span>
-    </>
+    </div>
   );
 }
 

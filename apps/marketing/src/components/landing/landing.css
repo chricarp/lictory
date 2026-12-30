@@ -965,11 +965,6 @@
     height: max(650px, 39vw);
   }
 }
-/* Keep the item number still as the agent asks and resumes. */
-.agent .story-tag .s-swap:last-child {
-  min-width: 7em;
-  text-align: left;
-}
 .agent .moment-copy h3 span {
   display: inline-block;
 }

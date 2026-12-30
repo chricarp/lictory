@@ -38,8 +38,15 @@
   & .s-row {
     gap: 8px;
   }
-  & code {
-    font-size: clamp(11px, 3.3cqw, 14px);
+  & strong {
+    font: 580 clamp(14px, 5.5cqw, 26px)/1.2 var(--site-display);
+    letter-spacing: -0.035em;
+  }
+  & > :nth-child(n + 3) {
+    color: var(--app-text-quiet);
+  }
+  & > :nth-child(n + 3) b {
+    font-weight: 500;
   }
   & .s-end {
     font-size: 12px;
@@ -55,7 +62,7 @@
 @container scene (width < 325px) {
   .s-sheet .s-avatar + b,
   .s-sheet .s-strip > b:first-child,
-  .s-job .s-quiet {
+  .s-job > :first-child .s-quiet {
     display: none;
   }
   .s-sheet .s-job .s-row {

@@ -7,7 +7,6 @@ import {
   Columns3,
   Loader,
   MessagesSquare,
-  SquareTerminal,
 } from "lucide-react";
 import { Dots } from "@lictory/ui/dots/dots";
 import grip from "@lictory/ui/dots/grip.webp";
@@ -86,11 +85,7 @@ const sheets = [
             studio-01
           </span>
         </div>
-        <div className="s-row">
-          <SquareTerminal />
-          <code>$ bun test retry</code>
-          <span className="s-quiet s-small">exit 0</span>
-        </div>
+        <strong>The third try works.</strong>
         {(["Reviewer", "Tester"] as const).map((name) => (
           <div className="s-row" key={name}>
             <Agent name={name} />
@@ -110,7 +105,7 @@ export function Deck() {
     <div
       className="deck"
       role="img"
-      aria-label="Lena asks #payments about retries. The handbook gives the bank’s limit. Forge runs tests for BIL-42 with Reviewer and Tester."
+      aria-label="Lena asks #payments about retries. The handbook gives the bank’s limit. Forge reports that the third try works and hands work to Reviewer and Tester."
     >
       <Dots art={grip} phone={gripPhone} first />
       {sheets.map(({ name, Icon, detail, content }) => (
@@ -162,7 +157,7 @@ export function Products() {
         <div
           className="s-crew workers"
           role="img"
-          aria-label="Forge works on payment retries. Reviewer checks for double charges and Tester tests the third failure."
+          aria-label="Forge works on payment retries. Reviewer checks for double charges and Tester tests the third try."
         >
           {(["Forge", "Reviewer", "Tester"] as const).map((name) => (
             <div className="s-row" key={name}>

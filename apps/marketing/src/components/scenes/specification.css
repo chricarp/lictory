@@ -309,6 +309,9 @@
     transition: transform calc(var(--move-ms) * 1ms) var(--travel);
   }
   .s-specification {
+    &[data-beat="2"] .s-question {
+      visibility: hidden;
+    }
     /* Lower with only the question in it: the text has more room. */
     &:is([data-beat="1"], [data-beat="3"]) .s-panel {
       transform: translateY(var(--lower, 92px));
@@ -369,10 +372,4 @@
   .s-ask .s-button[data-look="secondary"] {
     display: none;
   }
-}
-/* The suggestion is the outstanding decision until it is accepted. */
-.s-specification[data-beat="2"] [data-press="approve"] {
-  color: var(--app-text);
-  background: var(--app-paper);
-  box-shadow: var(--app-shadow);
 }

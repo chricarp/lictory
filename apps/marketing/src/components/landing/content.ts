@@ -23,7 +23,7 @@ export const replaces = {
 } as const;
 
 export const factoryLead =
-  "Dev asks Forge to wait a minute between tries. Reviewer checks for double charges and Tester checks the last try.";
+  "Dev asks Forge to wait a minute between tries. Reviewer checks for double charges and Tester tests the third try.";
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [

@@ -56,10 +56,10 @@ export function Question() {
 export function Approval() {
   return (
     <Still name="excerpt">
-      <Bar back />
+      <Bar back itemKey="BIL-41" />
       <div className="s-excerpt-body">
         <div className="s-row s-quiet">
-          <b>Review</b> · Revision 3
+          <b>Review</b> · Revision 2
           <span className="s-row s-end s-small">
             <Plus />
             Request
@@ -90,7 +90,7 @@ export function Approval() {
             Lena Ortiz
           </div>
           <div className="s-small s-quiet">
-            Lena Ortiz approved revision 2 · outdated
+            Lena Ortiz approved revision 1 · outdated
           </div>
         </div>
         <div className="s-row s-small s-quiet">
