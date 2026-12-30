@@ -192,10 +192,7 @@ export function ChannelBrowser() {
               </div>
             )}
             {!loaded && !list.length ? null : shown ? (
-              <ul
-                aria-label={tr("Channels")}
-                className="divide-y border-t"
-              >
+              <ul aria-label={tr("Channels")} className="divide-y border-t">
                 {channels.map((c) => (
                   <ListRow
                     key={c.id}

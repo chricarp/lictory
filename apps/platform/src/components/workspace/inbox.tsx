@@ -631,11 +631,7 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
         >
           {groupRows(rows.slice(0, shown)).map(({ group, rows: inGroup }) => (
             <li key={group} className="pt-4 first:pt-2">
-              <SectionCaption
-                as="h2"
-                count={inGroup.length}
-                className="mb-1"
-              >
+              <SectionCaption as="h2" count={inGroup.length} className="mb-1">
                 {tr(waitingGroupLabels[group])}
               </SectionCaption>
               <ul
