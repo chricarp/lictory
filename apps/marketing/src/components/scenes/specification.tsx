@@ -12,29 +12,26 @@ import {
   Ellipsis,
   FileDiff,
   GitCompareArrows,
-  House,
-  Inbox,
   LayoutList,
   MessageSquare,
-  PanelLeftOpen,
   PanelRight,
   Pencil,
-  Plus,
   RotateCcw,
-  Search,
-  Server,
   X,
 } from "lucide-react";
 import type { ComponentProps } from "react";
 
 import {
   Avatar,
+  Rail,
   Button,
   Chip,
   Part as KitPart,
   Scene,
   type Steps,
 } from "@lictory/marketing/components/scenes/kit";
+
+import "./specification.css";
 
 // The review of BIL-42's specification: Lena asks how many "a few" is and
 // suggests three, Dev accepts and approves the new revision, and Lena's
@@ -50,18 +47,18 @@ const steps: Steps = [
   [1100],
   [1400],
   [2700, "accept"],
-  [1400, "resolve"],
-  [800, "approve"],
-  [1700],
+  [1450, "resolve"],
+  [940, "approve"],
+  [1650],
 ];
 /** On a phone the discussions are a sheet over the text: Dev opens it first. */
 const phoneSteps: Steps = [
   [1100, "passage"],
   [1900],
   [2700, "accept"],
-  [1400, "resolve"],
+  [1450, "resolve"],
   [900, "approve"],
-  [1700],
+  [1650],
 ];
 
 const Part = (props: Omit<ComponentProps<typeof KitPart>, "last">) => (
@@ -78,28 +75,6 @@ function Revision() {
   );
 }
 
-function Rail() {
-  return (
-    <div className="s-rail">
-      <span className="s-logo">N</span>
-      <PanelLeftOpen />
-      <span className="s-new">
-        <Plus />
-      </span>
-      <Search />
-      <hr />
-      <House />
-      <Inbox />
-      <hr />
-      <span className="s-project">BIL</span>
-      <hr />
-      <Bot />
-      <Server />
-      <Avatar name="Dev" size={26} />
-    </div>
-  );
-}
-
 function Bar() {
   return (
     <div className="s-bar">
@@ -110,9 +85,9 @@ function Bar() {
         <Bookmark />
       </span>
       <code>BIL-42</code>
-      <span className="s-end">
+      <span className="s-end" data-moves>
         <span className="s-tool" data-pressed>
-          <MessageSquare data-moves />
+          <MessageSquare />
           <span className="s-swap">
             <Part until={resolved}>
               1<span className="s-wide"> discussion</span>
@@ -420,7 +395,7 @@ export function SpecificationScene() {
         <div className="s-page">
           <div className="s-title">
             <b>Retry failed payments</b>
-            <span className="s-end s-row">
+            <span className="s-end s-row" data-moves>
               <i className="s-dot" />
               <span className="s-swap">
                 <Part until={ready}>In review</Part>

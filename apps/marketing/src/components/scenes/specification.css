@@ -1,0 +1,380 @@
+/* The review of a specification. */
+.s-specification {
+  height: 640px;
+}
+.s-document {
+  position: relative;
+  margin-right: 376px;
+  padding: 28px 24px;
+}
+.s-decision {
+  position: relative;
+  border-radius: 18px;
+}
+/* What is drawn behind a card, so it can grow without moving the card. */
+.s-back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--app-card);
+  box-shadow: var(--app-shadow);
+}
+.s-card > :not(.s-back),
+.s-question > :not(.s-back) {
+  position: relative;
+}
+/* The tray around a card with an action below it. */
+.s-back.s-tray {
+  inset: -4px -4px 0;
+  border-radius: 20px;
+  background: var(--app-muted);
+  transition: opacity calc(var(--enter-ms) * 1ms) var(--arrive);
+}
+.s-card {
+  position: relative;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+}
+.s-card-foot {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 12px 12px;
+}
+.s-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  line-height: 20px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  & .s-dot {
+    width: 8px;
+    height: 8px;
+  }
+}
+.s-stack {
+  position: relative;
+}
+.s-under {
+  margin-left: 16px;
+}
+.s-ask .s-under {
+  margin-top: 6px;
+}
+.s-facts {
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 12px;
+  & > .s-quiet {
+    width: 60px;
+    font-weight: 500;
+  }
+}
+.s-stages {
+  flex-wrap: wrap;
+  margin-top: 14px;
+  white-space: nowrap;
+  color: var(--app-quiet);
+  font-size: 12px;
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & hr {
+    width: 12px;
+  }
+}
+.s-mark {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  & > * {
+    grid-area: 1 / 1;
+    transition: opacity var(--fade) var(--arrive);
+  }
+  & svg {
+    width: 12px;
+    height: 12px;
+    color: var(--app-good);
+  }
+  & i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgb(99 102 110 / 0.3);
+  }
+}
+/* Which stage it is at: in review until the last beat, then ready. */
+.s-stages {
+  & [data-stage="past"] i,
+  & :is([data-stage="next"], [data-stage="later"]) svg {
+    opacity: 0;
+  }
+  & [data-stage="now"] i,
+  & [data-stage="next"] i {
+    background: var(--app-text);
+    box-shadow: 0 0 0 3px rgb(17 18 20 / 0.15);
+  }
+  & [data-stage="next"] {
+    color: var(--app-text);
+    font-weight: 500;
+  }
+  & [data-stage="now"] i {
+    opacity: 0;
+  }
+}
+.s-specification:not([data-beat="6"]) {
+  & .s-tray {
+    opacity: 0;
+  }
+  & .s-stages {
+    & [data-stage="now"] {
+      color: var(--app-text);
+      font-weight: 500;
+      & svg {
+        opacity: 0;
+      }
+      & i {
+        opacity: 1;
+      }
+    }
+    & [data-stage="next"] {
+      color: inherit;
+      font-weight: 400;
+      & i {
+        background: rgb(99 102 110 / 0.3);
+        box-shadow: none;
+      }
+    }
+  }
+}
+.s-text {
+  margin-top: 24px;
+  font-size: 15px;
+  line-height: 28px;
+  letter-spacing: -0.006em;
+  & > p {
+    margin: 6px 0 0;
+  }
+  & ul {
+    margin: 4px 0 0;
+    padding-left: 24px;
+    list-style: disc;
+  }
+}
+.s-text-bar + .s-heading {
+  margin-top: 8px;
+}
+.s-text [data-moves] {
+  display: inline-block;
+  white-space: nowrap;
+}
+.s-passage {
+  position: relative;
+  display: inline-block;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 2px 0 1px;
+    border-radius: 3px;
+    background: #d9efe0;
+    transition: opacity var(--fade) var(--arrive);
+  }
+  &::before {
+    background: #f7e0d3;
+    box-shadow: inset 0 -2px 0 var(--app-danger);
+    opacity: 0;
+  }
+  & > * {
+    position: relative;
+    z-index: 1;
+  }
+}
+/* The words under discussion, then the new ones. The app does not mark the
+   new ones; here they stay marked, for whoever only sees the last picture. */
+.s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
+  .s-passage {
+  &::before {
+    opacity: 1;
+  }
+  &::after {
+    opacity: 0;
+  }
+}
+.s-panel-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.s-suggestion {
+  display: grid;
+  gap: 8px;
+  & .s-thread {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    & > p {
+      margin: 0;
+    }
+  }
+}
+.s-label {
+  font-size: 12px;
+  line-height: 16px;
+}
+.s-question {
+  z-index: 1;
+  padding: 6px 6px 12px 12px;
+  background: none;
+  box-shadow: none;
+  & > .s-back::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(200 30 30 / 0.34);
+    opacity: 0;
+    transition: opacity var(--fade) var(--arrive);
+  }
+  & .s-by {
+    min-height: 28px;
+  }
+  & .s-chip {
+    height: 20px;
+    padding-inline: 8px;
+    font-size: 11px;
+    & svg {
+      width: 12px;
+      height: 12px;
+    }
+  }
+}
+.s-specification:is(
+    [data-beat="0"],
+    [data-beat="1"],
+    [data-beat="2"],
+    [data-beat="3"]
+  )
+  .s-question
+  > .s-back::after {
+  opacity: 1;
+}
+.s-changed {
+  padding-bottom: 6px;
+  color: var(--app-warning);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
+  .s-quote {
+  border-color: rgb(200 30 30 / 0.5);
+  background: rgb(200 30 30 / 0.06);
+  font-style: normal;
+}
+.s-toggle {
+  margin-top: 10px;
+}
+
+/* The widths at which a view of 80% is that narrow. */
+@media (max-width: 1124px) {
+  .s-specification {
+    height: 540px;
+  }
+}
+@media (max-width: 639px) {
+  .s-specification {
+    height: 500px;
+  }
+}
+/* Narrower, the discussions are a sheet over the text, as in the app. */
+@container scene (width < 800px) {
+  .s-document {
+    margin: 0;
+    padding: 24px;
+  }
+  .s-panel {
+    z-index: 2;
+    inset: auto 0 0;
+    width: auto;
+    height: 322px;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px -8px rgb(17 18 20 / 0.24);
+    transition:
+      transform calc(var(--move-ms) * 1ms) var(--travel),
+      visibility calc(var(--move-ms) * 1ms);
+  }
+  .s-page {
+    transition: transform calc(var(--move-ms) * 1ms) var(--travel);
+  }
+  .s-specification {
+    /* Lower with only the question in it: the text has more room. */
+    &:is([data-beat="1"], [data-beat="3"]) .s-panel {
+      transform: translateY(var(--lower, 92px));
+    }
+    &:not([data-beat="1"], [data-beat="2"], [data-beat="3"]) {
+      & .s-panel {
+        transform: translateY(110%);
+        visibility: hidden;
+      }
+      & .s-tool[data-pressed] {
+        background: none;
+        color: var(--app-quiet);
+      }
+    }
+    &:is([data-beat="1"], [data-beat="2"], [data-beat="3"]) .s-page {
+      transform: translateY(var(--scroll, -286px));
+    }
+  }
+}
+@container scene (width < 560px) {
+  .s-page {
+    --scroll: -240px;
+  }
+  .s-panel {
+    --lower: 126px;
+    height: 350px;
+  }
+  .s-facts > .s-quiet {
+    width: auto;
+    margin-right: 6px;
+  }
+  .s-specification .s-tabs,
+  .s-stages {
+    display: none;
+  }
+  .s-document {
+    padding: 16px;
+  }
+}
+@container scene (max-width: 319px) {
+  .s-facts > .s-quiet {
+    display: none;
+  }
+}
+@container scene (width < 400px) {
+  .s-page {
+    --scroll: -278px;
+  }
+}
+@container scene (width < 344px) {
+  .s-page {
+    --scroll: -290px;
+  }
+  .s-text-bar > .s-quiet:not(.s-end) {
+    white-space: nowrap;
+  }
+  .s-text-bar > .s-end,
+  .s-ask .s-button[data-look="secondary"] {
+    display: none;
+  }
+}

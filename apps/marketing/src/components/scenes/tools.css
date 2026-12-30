@@ -1,0 +1,70 @@
+.s-board,
+.s-space {
+  background: var(--app-card);
+}
+.s-lanes {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  overflow: hidden;
+  & > div {
+    flex: 1;
+    min-width: 166px;
+    padding: 10px 6px 14px;
+    border-radius: 16px;
+    background: var(--app-shell);
+    font-weight: 500;
+  }
+  & > div > .s-row {
+    padding: 0 6px 8px;
+  }
+}
+.s-item {
+  display: grid;
+  gap: 7px;
+  padding: 10px 11px 12px;
+  border-radius: 14px;
+  background: var(--app-card);
+  box-shadow: var(--app-shadow);
+  font-weight: 400;
+  & b {
+    font-weight: 500;
+  }
+  & .s-chip {
+    height: 22px;
+    padding-inline: 7px 9px;
+    & svg {
+      width: 12px;
+    }
+  }
+}
+.s-paper {
+  padding: 22px 24px;
+  font-size: 15px;
+  line-height: 26px;
+  & > b:first-child {
+    font-size: 20px;
+  }
+  & p {
+    margin: 6px 0 0;
+  }
+}
+
+.s-lanes {
+  height: calc(100% - 44px);
+}
+.s-item .s-row {
+  font-size: 12px;
+  white-space: nowrap;
+}
+@container scene (max-width:365px) {
+  .s-lanes > div {
+    min-width: 76%;
+  }
+  .s-paper {
+    padding: 16px;
+  }
+  .s-space .s-bar > :is(.s-quiet, svg) {
+    display: none;
+  }
+}

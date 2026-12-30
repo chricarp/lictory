@@ -1,0 +1,152 @@
+.s-threadview,
+.s-channel {
+  background: var(--app-card);
+}
+.s-chat {
+  padding: 20px;
+  display: grid;
+  gap: 16px;
+  font-size: 14px;
+  line-height: 23px;
+  align-content: start;
+}
+.s-msg {
+  display: flex;
+  gap: 10px;
+  & p {
+    margin: 0;
+  }
+  & > div {
+    min-width: 0;
+    flex: 1;
+  }
+}
+.s-replies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-quiet);
+  font-size: 12px;
+  & hr {
+    flex: 1;
+  }
+}
+.s-promoted {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 12px 11px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--app-line);
+  & > svg {
+    margin-top: 5px;
+  }
+}
+.s-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding-inline: 6px 8px;
+  border-radius: 12px;
+  background: var(--app-muted);
+  box-shadow: inset 0 0 0 1px var(--app-line);
+  font-size: 13px;
+  & b {
+    font-weight: 500;
+  }
+  & code,
+  & svg {
+    color: var(--app-quiet);
+  }
+  &[data-done] svg {
+    color: var(--app-good);
+  }
+}
+.s-end-down {
+  margin-top: auto;
+}
+.s-format {
+  gap: 16px;
+  color: var(--app-quiet);
+  & i {
+    width: 1px;
+    height: 14px;
+    background: var(--app-line);
+  }
+}
+
+.s-threadview .s-chat {
+  display: flex;
+  flex-direction: column;
+}
+.moment .s-chat {
+  min-height: 374px;
+  padding-bottom: 38px;
+  gap: 20px;
+}
+.s-format {
+  border-top: 1px solid var(--app-line);
+  padding: 6px 0 0 4px;
+}
+.s-promoted .s-ref {
+  margin-top: 3px;
+}
+.s-promoted .s-ref[data-done] {
+  background: color-mix(in srgb, var(--app-good) 7%, white);
+}
+@container scene (max-width:390px) {
+  .s-chat {
+    padding: 16px;
+  }
+  .s-threadview .s-bar {
+    padding-inline: 12px 4px;
+  }
+  .s-promoted {
+    padding: 9px;
+    gap: 5px;
+  }
+  .s-promoted > svg {
+    display: none;
+  }
+  .s-ref {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .s-channel .s-bar .s-quiet:last-child,
+  .s-channel .s-sep {
+    display: none;
+  }
+}
+@container scene (max-width:345px) {
+  .s-chat {
+    padding: 12px;
+    gap: 12px;
+  }
+  .s-msg {
+    gap: 7px;
+  }
+  .s-promoted {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .s-promoted .s-ref {
+    height: auto;
+    line-height: 16px;
+    padding: 5px 7px;
+    border-radius: 9px;
+  }
+  .s-threadview .s-button svg,
+  .s-threadview .s-sep {
+    display: none;
+  }
+  .s-threadview .s-tool {
+    padding-inline: 5px;
+  }
+  .s-format {
+    gap: 12px;
+  }
+}
+.s-ref code {
+  white-space: nowrap;
+}

@@ -95,8 +95,8 @@ primary actions and accents; see [organization branding](./branding.md).
 
 lictory.com and docs.lictory.com have their own look: large type, one cobalt and
 pictures made of dots. Colors, the heading style and the fonts are in
-`packages/ui/src/sites.css`; the marketing site's header, buttons, footer and
-product views are in `apps/marketing/src/app/styles.css`.
+`packages/ui/src/sites.css`; the marketing site's header, buttons and footer
+are in `apps/marketing/src/app/styles.css`.
 
 - **One color.** Cobalt is links, the main button and whole fields with white on
   them. The rest is ink on a pale ground.
@@ -106,9 +106,14 @@ product views are in `apps/marketing/src/app/styles.css`.
   redrawn in dots: a hand, a scale, a server. A phone has its own drawing, with
   dots the right size. A picture says something about the page. Sources are in
   `THIRD_PARTY_NOTICES.md`.
-- **Product views** are simplified from the application, on white paper with a
-  soft shadow. People, agents and work in them are made up, and no model is
-  named beside output.
+- **Product scenes** follow one item from a message to a merge. Draw them with
+  the shared parts in `apps/marketing/src/components/scenes`. Match the app’s
+  screens and compose the phone view separately. People, agents and work are
+  made up. Never name a model beside scripted output.
+- **Two scenes play** once as they come into view. A person reviews a
+  specification and answers an agent’s question. Both can pause and replay.
+  The server renders the last frame, which stays put without script or with
+  reduced motion.
 - **Motion** stands still under reduced motion, and a page is complete without it.
   The website's dots part under a pointer and settle back
   (`apps/marketing/src/behaviors/dots.ts`). Until then a picture is an image and

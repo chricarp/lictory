@@ -14,7 +14,7 @@ import {
   PageHeading,
   PageSection,
 } from "@lictory/marketing/components/marketing/page";
-import { DesktopWindow } from "@lictory/marketing/components/marketing/views";
+import { DesktopWindow } from "@lictory/marketing/components/scenes/desktop";
 import {
   checksumFiles,
   desktopDownloads,

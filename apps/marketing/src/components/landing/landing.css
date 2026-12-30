@@ -80,7 +80,6 @@
 .home .sheet {
   position: absolute;
   width: 100%;
-  height: 43cqw;
   font-size: clamp(11px, 5cqw, 18px);
   border-radius: 4cqw;
   /* A layer of its own from the start, like .plant and .swap-factory: the hand's dots get one when they
@@ -107,34 +106,6 @@
   &:nth-of-type(4) {
     top: 37.5cqw;
   }
-  & > .row {
-    height: 12.5cqw;
-    padding: 0 5.5cqw;
-    gap: 3cqw;
-  }
-  &:last-of-type > .row {
-    height: 14.5cqw;
-    border-bottom: 1px solid var(--site-rule);
-  }
-  & > .row svg {
-    color: var(--site-blue);
-    width: 1.23em;
-    height: 1.23em;
-  }
-  & .deck-task {
-    padding: 2.7cqw 5.5cqw;
-  }
-  & .deck-task b {
-    font-size: 5.5cqw;
-    letter-spacing: -0.034em;
-  }
-  & .deck-task .row {
-    margin-top: 2cqw;
-  }
-  & .avatar {
-    width: 6.7cqw;
-    height: 6.7cqw;
-  }
 }
 .home > .hero-field {
   overflow: clip;
@@ -142,80 +113,14 @@
   padding-inline: max(var(--side), calc((100% - 1280px) / 2));
 }
 
-/* Shared parts of the product views. */
-.home {
-  & .row,
-  & .right,
-  & .working {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  & .right {
-    margin-left: auto;
-  }
-  & .working::before {
-    content: "";
-    width: 0.44em;
-    height: 0.44em;
-    background: var(--site-blue);
-    border-radius: 50%;
-  }
-  & .quiet {
-    color: var(--site-text-quiet);
-  }
-  & .passed {
-    color: var(--site-passed);
-  }
-  & .removed {
-    color: #ac2020;
-  }
-  & :is(.product-view, .kits) svg:not(.scene *) {
-    width: 1.12em;
-    height: 1.12em;
-    stroke-width: 1.8;
-    flex: none;
-  }
-  & b,
-  & dt {
-    font-weight: 620;
-  }
-  & .avatar {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    width: 1.85em;
-    height: 1.85em;
-    background: var(--site-added);
-    color: #114731;
-    font-weight: 600;
-    font-size: 0.84em;
-    border-radius: 5px;
-    &[data-name="Dev"],
-    &[data-name="Lena"] {
-      border-radius: 50%;
-      background: #386485;
-      color: white;
-    }
-    &[data-name="Lena"] {
-      background: #7351cd;
-    }
-    &[data-name="Reviewer"] {
-      background: #ebe7ff;
-      color: #44378c;
-    }
-    &[data-name="Tester"] {
-      background: #e2edff;
-      color: #264ea6;
-    }
-  }
+.home dt {
+  font-weight: 620;
 }
-@media (width < 900px) {
-  .home :is(.wide, .row.wide, .right.wide) {
-    display: none;
-  }
+.story-tag svg {
+  width: 1.12em;
+  height: 1.12em;
+  stroke-width: 1.8;
 }
-
 /* The Factory rests on Work, Spaces and Channels. */
 .home #product {
   padding: 43px 0;
@@ -248,10 +153,6 @@
     width: 0.84em;
     height: 0.84em;
   }
-  & .narrow {
-    font: 440 clamp(12px, 3.7vw, 15px)/1 var(--font-ui);
-    letter-spacing: -0.02em;
-  }
 }
 .home .plant {
   position: relative;
@@ -262,19 +163,6 @@
   will-change: transform;
   & h3 {
     font-size: 26px;
-  }
-}
-.workers {
-  margin-top: 12px;
-  font-size: 14px;
-  & .row {
-    gap: 12px;
-  }
-  & .right svg {
-    color: var(--site-blue);
-  }
-  & .avatar {
-    font-size: 16px;
   }
 }
 .kits {
@@ -299,47 +187,7 @@
     font-size: 0.81em;
     letter-spacing: -0.01em;
   }
-  & .right .avatar + .avatar {
-    margin-left: -13px;
-    box-shadow: 0 0 0 2px var(--site-paper);
-  }
 }
-.kit-view {
-  font: 440 clamp(13px, 3.72vw, 16px)/1.4 var(--font-ui);
-  letter-spacing: -0.015em;
-  & .handbook {
-    display: block;
-    font-size: 1.22em;
-    letter-spacing: -0.03em;
-  }
-  & .message {
-    margin-top: 6px;
-  }
-}
-.lanes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  font-size: 0.98em;
-  & > div + div .working::before {
-    background: #a33daa;
-  }
-  & .slip {
-    border-radius: 8px;
-    border: 1px solid var(--site-line);
-    padding: 8px;
-    margin-top: 6px;
-  }
-  & .slip .row {
-    margin-bottom: 4px;
-  }
-  & .slip b {
-    font-weight: 540;
-    display: block;
-    min-height: 2.8em;
-  }
-}
-
 /* Each stretch of river is attached to the space between two views.
    Its ends run behind the paper, even as the caption wraps. */
 .home #story {
@@ -426,29 +274,6 @@
   top: -20px;
   bottom: auto;
 }
-.merge .mock-bar {
-  padding-block: 38px 14px;
-}
-.merge-button {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 10px 38px 10px 16px;
-  border-radius: 9px;
-  background: var(--site-ink);
-  color: white;
-  font-size: 16px;
-  font-weight: 560;
-  & .dots {
-    position: absolute;
-    width: clamp(400px, 134vw, 650px);
-    left: calc(100% - 22px);
-    top: 55%;
-    transform: translate(-12%, -14%);
-  }
-}
 .done {
   & .moment-copy {
     padding-top: clamp(185px, 58vw, 286px);
@@ -464,153 +289,6 @@
   }
 }
 
-/* Chat, a revision, an agent session and a pull request. */
-.home .moment .product-view,
-.home .workspace {
-  font-size: clamp(13px, 3.83vw, 16px);
-}
-.mock-bar {
-  min-height: 53px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--site-rule);
-  & .right {
-    font-size: 0.94em;
-  }
-}
-.mock-body {
-  padding: 18px 16px;
-  & + .mock-body {
-    border-top: 1px solid var(--site-rule);
-  }
-  & > p {
-    margin-block: 12px;
-  }
-  & .review {
-    margin-top: 10px;
-  }
-  & .mock-title {
-    display: block;
-    font-size: 1.45em;
-    letter-spacing: -0.035em;
-    margin-bottom: 12px;
-  }
-  & .mock-subtitle {
-    display: block;
-    font-size: 1.05em;
-    letter-spacing: -0.025em;
-    margin-top: 20px;
-  }
-  & :is(ins, del) {
-    color: inherit;
-    padding-inline: 2px;
-    background: var(--site-added);
-    text-decoration: none;
-  }
-  & del {
-    background: var(--site-removed);
-    text-decoration: line-through;
-  }
-}
-.message {
-  display: flex;
-  gap: 10px;
-  & > .avatar {
-    font-size: 0.96em;
-  }
-  & + .message {
-    margin-top: 20px;
-  }
-  & .quiet {
-    font-size: 0.94em;
-  }
-  & .row {
-    margin-bottom: 2px;
-  }
-}
-.reply-count {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-block: 17px;
-  font-size: 0.92em;
-}
-.reply-count::after {
-  content: "";
-  height: 1px;
-  background: var(--site-rule);
-  flex: 1;
-}
-.home :is(.ticket, .citation, .helpers, .diff, .composer) {
-  border: 1px solid var(--site-rule);
-  padding: 12px;
-  border-radius: 10px;
-}
-.home :is(.ticket, .citation) {
-  background: #fafafa;
-  margin-top: 12px;
-  & .row {
-    margin-bottom: 6px;
-  }
-}
-.ticket {
-  width: fit-content;
-}
-.citation {
-  font-size: 0.95em;
-}
-.home .composer {
-  margin-top: 26px;
-  padding: 12px 14px;
-  & .right {
-    border-radius: 6px;
-    background: var(--site-ink);
-    color: white;
-    padding: 6px;
-  }
-}
-.home .helpers {
-  font-size: 0.93em;
-  margin-block: 16px;
-  & .row + .row {
-    margin-top: 10px;
-  }
-  & .avatar {
-    border-radius: 4px;
-  }
-}
-.mock-answer {
-  width: fit-content;
-  margin-inline-start: auto;
-  border-radius: 12px;
-  background: var(--site-field);
-  padding: 9px 13px;
-}
-.home .diff {
-  padding: 0;
-  overflow: hidden;
-  & .row {
-    padding: 10px 12px;
-    background: #fafafa;
-  }
-  & code {
-    display: block;
-    padding: 5px 12px;
-    font-size: 0.94em;
-    white-space: pre-wrap;
-  }
-  & code.removed {
-    background: #fbeaeb;
-  }
-  & code.passed {
-    background: #e1f7e9;
-  }
-}
-/* The last words end above the tag. */
-.home :is(.proposal, .agent, .done) .mock-body,
-.home .specification .mock-body:last-child {
-  padding-bottom: 44px;
-}
-
 /* Live workspace, setup and closing */
 .home :is(#factory, #set-up) {
   padding-block: 43px;
@@ -618,48 +296,6 @@
 }
 .workspace {
   margin-top: 25px;
-  & .mock-answer {
-    margin-bottom: 22px;
-  }
-  & .mock-body > .row + .row {
-    margin-top: 16px;
-  }
-  & .diff {
-    margin-block: 20px;
-  }
-  & .budget {
-    padding-top: 20px;
-    border-top: 1px solid var(--site-rule);
-  }
-  & .meter {
-    margin-top: 14px;
-    height: 5px;
-    border-radius: 5px;
-    background: linear-gradient(
-      to right,
-      var(--site-blue) 32%,
-      var(--site-rule) 32%
-    );
-  }
-}
-.console {
-  margin-top: 12px;
-  background: #11141c;
-  color: white;
-  border-radius: 9px;
-  padding: 13px 15px;
-  font: 430 0.91em/1.7 var(--font-mono);
-  letter-spacing: -0.035em;
-  & .row:first-child {
-    color: #c1cadb;
-    margin-bottom: 4px;
-  }
-  & svg {
-    color: #92e7b6;
-  }
-  & .row:last-child svg {
-    color: #b0bfff;
-  }
 }
 .compatibility {
   font-size: 16px;
@@ -838,20 +474,6 @@
   .home .plant {
     padding: 22px;
   }
-  .workers {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
-    margin-top: 18px;
-  }
-  .home .workers > .row {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-  .home .workers .right {
-    display: none;
-  }
   .home .kits {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -864,14 +486,8 @@
   .kits .kit:first-child {
     grid-column: 1/-1;
   }
-  .kits .slip b {
-    min-height: 0;
-  }
   .kits .kit > p {
     margin-block: 7px 15px;
-  }
-  .kits .kit:not(:first-child) .narrow {
-    display: none;
   }
   .home #story {
     padding-block: 74px 30px;
@@ -894,44 +510,6 @@
   }
   .moment h3 {
     max-width: 78%;
-  }
-  .home .mock-columns {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-  }
-  .home .mock-columns .mock-body + .mock-body {
-    border-left: 1px solid var(--site-rule);
-    border-top: none;
-  }
-  .home .mock-body {
-    padding: 22px;
-  }
-  .home .mock-bar {
-    padding-inline: 22px;
-  }
-  .home :is(.specification, .merge, .workspace) .mock-body {
-    font-size: clamp(14px, 1.96vw, 16px);
-    padding-inline: 16px;
-  }
-  .home .specification .mock-body > :is(b, div:not(.row)).wide,
-  .home .workspace .mock-body.wide {
-    display: block;
-  }
-  .home .specification .message {
-    margin-top: 15px;
-  }
-  .home .diff + .row.wide,
-  .home .diff .right.wide {
-    display: flex;
-  }
-  .home .diff code.wide {
-    display: block;
-  }
-  .home .merge .diff {
-    margin-bottom: 16px;
-  }
-  .merge-button .dots {
-    width: 78cqw;
   }
   .done .moment-copy {
     padding-top: 26cqw;
@@ -956,9 +534,6 @@
   .home {
     font-size: clamp(18px, 1.46vw, 21px);
     line-height: 1.45;
-    & .narrow {
-      display: none;
-    }
     & h2 {
       font-size: clamp(46px, 4.7vw, 72px);
       line-height: 1.04;
@@ -1012,7 +587,6 @@
   .home .sheet {
     height: 48cqw;
     border-radius: 3.5cqw;
-    font-size: min(3.9cqw, 18px);
     &:nth-of-type(1) {
       left: 18%;
       rotate: 12deg;
@@ -1029,27 +603,6 @@
     }
     &:nth-of-type(4) {
       top: 39cqw;
-    }
-    & > .row {
-      height: 12cqw;
-      gap: 2.5cqw;
-    }
-    &:last-of-type > .row {
-      height: 13.5cqw;
-    }
-    & .deck-task {
-      padding: 5cqw 5.5cqw;
-    }
-    & .deck-task b {
-      font-size: 5.1cqw;
-    }
-    & .deck-task .row {
-      margin-top: 2.5cqw;
-      font-size: 0.89em;
-    }
-    & .avatar {
-      width: 5.2cqw;
-      height: 5.2cqw;
     }
   }
   .home #product {
@@ -1087,27 +640,6 @@
     & h3 {
       font-size: clamp(28px, 2.65vw, 38px);
     }
-    & .working {
-      margin-top: 6px;
-      font-size: clamp(13px, 1.1vw, 16px);
-    }
-  }
-  .workers {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    flex: 1;
-    margin: 0 0 0 2cqw;
-    font-size: clamp(12px, 1.03vw, 15px);
-    & .row {
-      padding-inline: 1.6cqw;
-      border-left: 1px solid var(--site-rule);
-    }
-    & .row:last-child {
-      padding-right: 0;
-    }
-    & .avatar {
-      font-size: 1.2em;
-    }
   }
   .kits {
     display: grid;
@@ -1140,34 +672,6 @@
       font-size: 0.55em;
       line-height: 1.3;
     }
-  }
-  .kit-view {
-    flex: 1;
-    background: white;
-    border-radius: 0 0 15px 15px;
-    padding: 1.4cqw 1.8cqw;
-    min-height: 16.5cqw;
-    font-size: clamp(13px, 1.11vw, 16px);
-    & .handbook {
-      margin: 1cqw 0 0.45cqw;
-      font-size: 1.36em;
-    }
-    & > .row:last-child {
-      margin-top: 1.15cqw;
-    }
-    & .message {
-      margin-top: 1.25cqw;
-    }
-    & .message + .row {
-      padding-left: 2.6em;
-    }
-  }
-  .lanes {
-    margin-top: 1.15cqw;
-    font-size: 0.94em;
-  }
-  .lanes .slip {
-    padding: 10px;
   }
   .home #story {
     padding-block: min(8.05vw, 116px) min(4.5vw, 65px);
@@ -1271,25 +775,12 @@
       top: -21px;
       bottom: auto;
     }
-    & .mock-bar {
-      padding-block: 38px 19px;
-    }
     & .river {
       width: 70%;
       right: -6cqw;
       top: -26cqw;
       height: calc(26cqw + 218px);
     }
-  }
-  .merge-button {
-    font-size: 18px;
-    margin-top: 24px;
-    padding: 12px 50px 12px 20px;
-  }
-  .merge-button .dots {
-    width: 68cqw;
-    left: calc(100% - 33px);
-    top: 56%;
   }
   .done {
     margin-top: 21cqw;
@@ -1317,64 +808,6 @@
       left: 29cqw;
     }
   }
-  .home .moment .product-view,
-  .home .workspace {
-    font-size: clamp(14px, 1.19vw, 17px);
-  }
-  .mock-bar {
-    min-height: 60px;
-    padding: 12px 1.8cqw;
-  }
-  .mock-body {
-    padding: 2cqw;
-    & > p {
-      margin-block: 18px;
-    }
-    & .mock-title {
-      font-size: 1.7em;
-      margin-bottom: 16px;
-    }
-    & .mock-subtitle {
-      font-size: 1.2em;
-      margin-top: 28px;
-    }
-  }
-  .home .mock-columns {
-    display: grid;
-    grid-template-columns: 57% 43%;
-  }
-  .home .mock-columns .mock-body + .mock-body {
-    border-left: 1px solid var(--site-rule);
-    border-top: none;
-  }
-  .home .specification {
-    & .message {
-      margin-block: 18px;
-    }
-    & .citation {
-      padding: 18px;
-      margin-top: 24px;
-    }
-  }
-  .home .merge .mock-columns {
-    grid-template-columns: 60% 40%;
-  }
-  .home .merge .diff {
-    margin-block: 18px;
-  }
-  .home .merge .mock-body:last-child {
-    padding-bottom: 3cqw;
-  }
-  .home .ticket {
-    padding: 15px 17px;
-  }
-  .home .helpers {
-    padding: 17px;
-    margin-block: 22px;
-  }
-  .home .reply-count {
-    margin-block: 22px;
-  }
   .home :is(#factory, #set-up) {
     padding-block: clamp(64px, 6.1vw, 88px);
   }
@@ -1390,27 +823,6 @@
   }
   .workspace {
     margin-top: 50px;
-    container-type: inline-size;
-    & .tabs {
-      height: 57px;
-      gap: 26px;
-      border-bottom: 1px solid var(--site-rule);
-      padding: 0 2cqw;
-    }
-    & .tabs b {
-      color: var(--site-text);
-      line-height: 56px;
-      border-bottom: 2px solid currentColor;
-    }
-    & .mock-body > .row + .row {
-      margin-top: 23px;
-    }
-    & .mock-body:first-child {
-      padding: 2cqw 4cqw;
-    }
-    & .mock-body:last-child {
-      font-size: 0.96em;
-    }
   }
   .compatibility {
     display: grid;
@@ -1511,12 +923,6 @@
     top: 54cqw;
     left: 33%;
   }
-  .home .sheet .deck-task b {
-    font-size: 4.9cqw;
-  }
-  .home .mock-body {
-    padding: 18px;
-  }
   .moment.merge .river {
     top: -27cqw;
   }
@@ -1525,24 +931,6 @@
   }
   .home .proposal .moment-copy p {
     max-width: 88%;
-  }
-  .home .mock-columns .mock-body > .row {
-    gap: 6px;
-  }
-  .home .kits .kit-view {
-    padding: 16px 13px;
-  }
-  .home .lanes {
-    gap: 6px;
-  }
-  .home .lanes .slip {
-    padding: 6px;
-  }
-  .home .workers .row {
-    gap: 8px;
-  }
-  .home .workers .avatar {
-    font-size: 13px;
   }
 }
 @media (min-width: 1500px) {
@@ -1569,5 +957,38 @@
   }
   .home-end .site-width {
     height: max(650px, 39vw);
+  }
+}
+/* Keep the item number still as the agent asks and resumes. */
+.agent .story-tag .s-swap:last-child {
+  min-width: 7em;
+  text-align: center;
+}
+.agent .scene-button {
+  left: 16px;
+}
+@media (min-width: 900px) {
+  .agent .scene-button {
+    left: calc(8% + 20px);
+  }
+}
+@media (max-width: 370px) {
+  .moment .story-tag {
+    right: 10px;
+    font-size: 13px;
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .moment .scene-button {
+    left: 10px;
+  }
+}
+.merge .s-bar {
+  height: 56px;
+  padding-top: 12px;
+}
+@media (max-width: 899px) {
+  .done .moment-copy {
+    padding-top: 96px;
   }
 }

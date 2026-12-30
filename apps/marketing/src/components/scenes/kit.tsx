@@ -1,3 +1,12 @@
+import {
+  Bot,
+  House,
+  Inbox,
+  PanelLeftOpen,
+  Plus,
+  Search,
+  Server,
+} from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import "./scenes.css";
@@ -15,7 +24,11 @@ export function Avatar({ name, size = 20 }: { name: Person; size?: number }) {
     <span
       className="s-avatar"
       data-name={name}
-      style={{ width: size, height: size, fontSize: Math.max(9, size * 0.4) }}
+      style={{
+        width: size,
+        height: size,
+        fontSize: Math.min(12, Math.max(9, size * 0.4)),
+      }}
     >
       {size < 20 ? initials[0] : initials}
     </span>
@@ -110,5 +123,55 @@ export function Scene({
         <path d="M3 2v15.2l4.1-3.6 2.5 5.7 3-1.3-2.5-5.6 5.5-.5z" />
       </svg>
     </div>
+  );
+}
+
+export function Rail() {
+  return (
+    <div className="s-rail">
+      <span className="s-logo">N</span>
+      <PanelLeftOpen />
+      <span className="s-new">
+        <Plus />
+      </span>
+      <Search />
+      <hr />
+      <House />
+      <Inbox />
+      <hr />
+      <span className="s-project">BIL</span>
+      <hr />
+      <Bot />
+      <Server />
+      <Avatar name="Dev" size={26} />
+    </div>
+  );
+}
+
+export function Still({
+  name,
+  children,
+}: {
+  name: string;
+  children: ReactNode;
+}) {
+  return <div className={`scene s-${name}`}>{children}</div>;
+}
+
+export function Agent({
+  name = "Forge",
+  size = 20,
+}: {
+  name?: "Forge" | "Tester" | "Reviewer";
+  size?: number;
+}) {
+  return (
+    <span
+      className="s-agent"
+      data-name={name}
+      style={{ width: size, height: size }}
+    >
+      {name === "Forge" ? "F" : name.slice(0, 2).toUpperCase()}
+    </span>
   );
 }

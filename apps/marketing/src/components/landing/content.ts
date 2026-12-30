@@ -23,7 +23,7 @@ export const replaces = {
 } as const;
 
 export const factoryLead =
-  "Run one agent or a crew. Set a budget, watch live and answer questions as they come up.";
+  "Dev asks Forge to wait a minute between tries. Reviewer checks for double charges and Tester checks the last try.";
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [

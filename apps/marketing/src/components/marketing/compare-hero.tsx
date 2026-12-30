@@ -1,3 +1,4 @@
+import { Agent } from "../scenes/kit";
 import place from "@lictory/ui/dots/place.webp";
 import placePhone from "@lictory/ui/dots/place-phone.webp";
 import { Dots } from "@lictory/ui/dots/dots";
@@ -42,12 +43,10 @@ export function CompareHero({ item }: { item: Comparison }) {
           <p>
             <b>Comes on top.</b> {factoryOnTop}
           </p>
-          <ul aria-hidden>
-            {["Forge", "Tester", "Reviewer"].map((name) => (
+          <ul className="s-crew" aria-hidden>
+            {(["Forge", "Tester", "Reviewer"] as const).map((name) => (
               <li key={name}>
-                <i className="view-agent" data-name={name}>
-                  {name[0]}
-                </i>
+                <Agent name={name} size={24} />
                 {name}
               </li>
             ))}

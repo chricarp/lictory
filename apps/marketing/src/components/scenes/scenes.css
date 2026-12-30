@@ -1,7 +1,8 @@
-/* The website's product scenes, drawn with the app's own look. The names and
-   values below are the app's (packages/ui/src/styles.css): when the app's
-   design changes, change them here and every scene follows. */
-.scene {
+/* The website's product scenes, drawn with the app's own look. Follow
+   packages/ui/src/styles.css here, with a deeper green for small text
+   on tinted chips. */
+.scene,
+.s-crew {
   --app-shell: #f2f3f5;
   --app-card: #ffffff;
   --app-text: #111214;
@@ -9,17 +10,25 @@
   --app-muted: #f4f4f6;
   --app-line: #e7e8eb;
   --app-input: #898a8e;
-  --app-good: #15803d;
+  --app-good: #14783a;
   --app-warning: #b45309;
   --app-danger: #c81e1e;
   --app-story: #059669;
   --app-lena: #7048e8;
   --app-dev: #0b7285;
   --app-forge: #087f5b;
+  --app-reviewer: #4f46b8;
+  --app-tester: #9a4b0d;
+  --app-info: #4169e1;
   --app-shadow:
     inset 0 0 0 1px rgb(17 18 20 / 0.07), 0 1px 2px -1px rgb(17 18 20 / 0.06);
   --app-raised:
     0 0 0 1px rgb(17 18 20 / 0.06), 0 16px 36px -14px rgb(17 18 20 / 0.28);
+}
+.scene {
+  --move-ms: 460;
+  --enter-ms: 340;
+  --fade: 240ms;
   --travel: cubic-bezier(0.45, 0, 0.1, 1);
   --arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
 
@@ -386,173 +395,221 @@
   }
 }
 
-/* The review of a specification. */
-.s-specification {
-  height: 640px;
+.s-dot[data-tone="info"] {
+  background: var(--app-info);
 }
-.s-document {
-  position: relative;
-  margin-right: 376px;
-  padding: 28px 24px;
-}
-.s-decision {
-  position: relative;
-  border-radius: 18px;
-}
-/* What is drawn behind a card, so it can grow without moving the card. */
-.s-back {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: var(--app-card);
-  box-shadow: var(--app-shadow);
-}
-.s-card > :not(.s-back),
-.s-question > :not(.s-back) {
-  position: relative;
-}
-/* The tray around a card with an action below it. */
-.s-back.s-tray {
-  inset: -4px -4px 0;
-  border-radius: 20px;
-  background: var(--app-muted);
-  transition: opacity 340ms var(--arrive);
-}
-.s-card {
-  position: relative;
-  padding: 14px 16px 16px;
-  border-radius: 16px;
-}
-.s-card-foot {
-  position: relative;
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px 12px 12px;
-}
-.s-card-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 28px;
-  line-height: 20px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.015em;
-  & .s-dot {
-    width: 8px;
-    height: 8px;
-  }
-}
-.s-stack {
-  position: relative;
-}
-.s-under {
-  margin-left: 16px;
-}
-.s-ask .s-under {
-  margin-top: 6px;
-}
-.s-facts {
-  flex-wrap: wrap;
-  margin-top: 14px;
+.s-small {
   font-size: 12px;
-  & > .s-quiet {
-    width: 60px;
-    font-weight: 500;
-  }
 }
-.s-stages {
-  flex-wrap: wrap;
-  margin-top: 14px;
-  white-space: nowrap;
-  color: var(--app-quiet);
-  font-size: 12px;
-  & > span {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  & hr {
-    width: 12px;
-  }
+.s-h {
+  font-size: 14px;
 }
-.s-mark {
+.s-sep {
+  width: 1px;
+  height: 18px;
+  margin-inline: 6px;
+  background: var(--app-line);
+}
+.s-count {
   display: grid;
   place-items: center;
-  width: 12px;
-  height: 12px;
-  & > * {
-    grid-area: 1 / 1;
-    transition: opacity 240ms var(--arrive);
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: rgb(17 18 20 / 0.08);
+  font-size: 11px;
+}
+.s-box {
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--app-input);
+  & > div {
+    margin-top: 14px;
+  }
+}
+.s-send,
+.s-stop {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--app-muted);
+}
+.s-stop {
+  background: var(--app-danger);
+  color: var(--app-card);
+  & svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+}
+.s-session {
+  height: 40px;
+  padding-inline: 18px;
+  border-bottom: 1px solid var(--app-line);
+  font-size: 12px;
+}
+
+.s-agent {
+  --agent: var(--app-forge);
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--agent) 15%, white);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 38%, transparent);
+  color: var(--agent);
+  font: 600 10px/1 var(--font-ui);
+  letter-spacing: 0;
+  &[data-name="Reviewer"] {
+    --agent: var(--app-reviewer);
+    font-size: 9px;
+  }
+  &[data-name="Tester"] {
+    --agent: var(--app-tester);
+    font-size: 9px;
+  }
+}
+@container scene (width < 560px) {
+  .s-tabicon {
+    display: none;
+  }
+  .s-tabs {
+    padding-inline: 10px;
+    gap: 0;
+  }
+  .s-tabs > span {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+}
+@container scene (max-width:330px) {
+  .s-tabs > span {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .s-session {
+    padding-inline: 12px;
+  }
+  .s-session svg {
+    display: none;
+  }
+}
+@container scene (width < 800px) {
+  .s-rail,
+  .s-frame .s-wide,
+  .s-composer,
+  .s-criteria,
+  .s-toast {
+    display: none;
+  }
+  .s-frame .s-phone {
+    display: block;
+  }
+  .s-frame {
+    inset: 0;
+    border-radius: 0;
+  }
+
+  .s-specification .s-cursor {
+    --finger: 1;
+  }
+}
+@media (max-width: 899px) {
+  .s-forge .s-cursor {
+    --finger: 1;
+  }
+}
+.scene .s-cursor[data-tap] {
+  top: -15px;
+  left: -15px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgb(17 18 20 / 0.22);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7);
+  filter: none;
+  transform-origin: center;
+  & path {
+    display: none;
+  }
+}
+@container scene (width < 560px) {
+  .s-title {
+    height: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 14px 16px 0;
+    & .s-end {
+      margin: 0;
+    }
+  }
+}
+/* The first frame and replays rewind without a transition. */
+[data-scene]:not([data-running]) :is(.s-panel, .s-page, .s-tray, .s-mark > *),
+[data-scene]:not([data-running]) :is(.s-passage, .s-back)::before,
+[data-scene]:not([data-running]) :is(.s-passage, .s-back)::after {
+  transition: none;
+}
+
+/* Stops a scene that plays, and plays it again. */
+.scene-button {
+  position: absolute;
+  z-index: 3;
+  bottom: -20px;
+  left: 84px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--site-paper);
+  box-shadow:
+    0 0 0 5px var(--site-ground),
+    inset 0 0 0 1px var(--site-line);
+  color: var(--site-text);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
   }
   & svg {
-    width: 12px;
-    height: 12px;
-    color: var(--app-good);
+    grid-area: 1 / 1;
+    width: 16px;
+    height: 16px;
+    visibility: hidden;
   }
-  & i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: rgb(99 102 110 / 0.3);
-  }
-}
-/* Which stage it is at: in review until the last beat, then ready. */
-.s-stages {
-  & [data-stage="past"] i,
-  & :is([data-stage="next"], [data-stage="later"]) svg {
-    opacity: 0;
-  }
-  & [data-stage="now"] i,
-  & [data-stage="next"] i {
-    background: var(--app-text);
-    box-shadow: 0 0 0 3px rgb(17 18 20 / 0.15);
-  }
-  & [data-stage="next"] {
-    color: var(--app-text);
-    font-weight: 500;
-  }
-  & [data-stage="now"] i {
-    opacity: 0;
+  &[data-state="playing"] svg:nth-child(1),
+  &[data-state="paused"] svg:nth-child(2),
+  &[data-state="done"] svg:nth-child(3) {
+    visibility: visible;
   }
 }
-.s-specification:not([data-beat="6"]) {
-  & .s-tray {
-    opacity: 0;
-  }
-  & .s-stages {
-    & [data-stage="now"] {
-      color: var(--app-text);
-      font-weight: 500;
-      & svg {
-        opacity: 0;
-      }
-      & i {
-        opacity: 1;
-      }
-    }
-    & [data-stage="next"] {
-      color: inherit;
-      font-weight: 400;
-      & i {
-        background: rgb(99 102 110 / 0.3);
-        box-shadow: none;
-      }
-    }
+@media (max-width: 1124px) {
+  .scene-button {
+    left: 16px;
   }
 }
-.s-text {
-  margin-top: 24px;
-  font-size: 15px;
-  line-height: 28px;
-  letter-spacing: -0.006em;
-  & > p {
-    margin: 6px 0 0;
+.s-delegate {
+  padding: 8px 10px;
+  gap: 9px;
+  border-radius: 12px;
+  box-shadow: var(--app-shadow);
+  font-size: 13px;
+  & .s-agent {
+    align-self: flex-start;
   }
-  & ul {
-    margin: 4px 0 0;
-    padding-left: 24px;
-    list-style: disc;
+  & .s-end {
+    font-size: 11px;
+  }
+}
+@container scene (max-width:375px) {
+  .s-delegate .s-end {
+    display: none;
   }
 }
 .s-text-bar {
@@ -567,69 +624,6 @@
   font-size: 16px;
   line-height: 24px;
   letter-spacing: -0.015em;
-}
-.s-text-bar + .s-heading {
-  margin-top: 8px;
-}
-.s-text [data-moves] {
-  display: inline-block;
-  white-space: nowrap;
-}
-.s-passage {
-  position: relative;
-  display: inline-block;
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    inset: 2px 0 1px;
-    border-radius: 3px;
-    background: #d9efe0;
-    transition: opacity 240ms var(--arrive);
-  }
-  &::before {
-    background: #f7e0d3;
-    box-shadow: inset 0 -2px 0 var(--app-danger);
-    opacity: 0;
-  }
-  & > * {
-    position: relative;
-    z-index: 1;
-  }
-}
-/* The words under discussion, then the new ones. The app does not mark the
-   new ones; here they stay marked, for whoever only sees the last picture. */
-.s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
-  .s-passage {
-  &::before {
-    opacity: 1;
-  }
-  &::after {
-    opacity: 0;
-  }
-}
-.s-panel-body {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 14px 16px;
-}
-.s-suggestion {
-  display: grid;
-  gap: 8px;
-  & .s-thread {
-    display: grid;
-    gap: 8px;
-    padding: 12px;
-    & > p {
-      margin: 0;
-    }
-  }
-}
-.s-label {
-  font-size: 12px;
-  line-height: 16px;
 }
 .s-diff {
   overflow: hidden;
@@ -667,50 +661,6 @@
     text-underline-offset: 3px;
   }
 }
-.s-question {
-  z-index: 1;
-  padding: 6px 6px 12px 12px;
-  background: none;
-  box-shadow: none;
-  & > .s-back::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    box-shadow: inset 0 0 0 1px rgb(200 30 30 / 0.34);
-    opacity: 0;
-    transition: opacity 240ms var(--arrive);
-  }
-  & .s-by {
-    min-height: 28px;
-  }
-  & .s-chip {
-    height: 20px;
-    padding-inline: 8px;
-    font-size: 11px;
-    & svg {
-      width: 12px;
-      height: 12px;
-    }
-  }
-}
-.s-specification:is(
-    [data-beat="0"],
-    [data-beat="1"],
-    [data-beat="2"],
-    [data-beat="3"]
-  )
-  .s-question
-  > .s-back::after {
-  opacity: 1;
-}
-.s-changed {
-  padding-bottom: 6px;
-  color: var(--app-warning);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 16px;
-}
 .s-quote {
   margin-right: 6px;
   padding: 4px 10px;
@@ -720,12 +670,6 @@
   color: rgb(17 18 20 / 0.8);
   font-style: italic;
 }
-.s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
-  .s-quote {
-  border-color: rgb(200 30 30 / 0.5);
-  background: rgb(200 30 30 / 0.06);
-  font-style: normal;
-}
 .s-message {
   display: flex;
   gap: 8px;
@@ -734,172 +678,5 @@
   & .s-by {
     min-height: 0;
     line-height: 20px;
-  }
-}
-.s-toggle {
-  margin-top: 10px;
-}
-
-/* Narrower, the discussions are a sheet over the text, as in the app. */
-@container scene (max-width: 799px) {
-  .s-rail,
-  .s-frame .s-wide,
-  .s-composer,
-  .s-criteria,
-  .s-toast {
-    display: none;
-  }
-  .s-frame .s-phone {
-    display: block;
-  }
-  .s-frame {
-    inset: 0;
-    border-radius: 0;
-  }
-  .s-document {
-    margin: 0;
-    padding: 24px;
-  }
-  .s-panel {
-    z-index: 2;
-    inset: auto 0 0;
-    width: auto;
-    height: 322px;
-    border: 0;
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -12px 40px -8px rgb(17 18 20 / 0.24);
-    transition:
-      transform 460ms var(--travel),
-      visibility 460ms;
-  }
-  .s-page {
-    transition: transform 460ms var(--travel);
-  }
-  .s-specification {
-    /* Lower with only the question in it: the text has more room. */
-    &:is([data-beat="1"], [data-beat="3"]) .s-panel {
-      transform: translateY(var(--lower, 92px));
-    }
-    &:not([data-beat="1"], [data-beat="2"], [data-beat="3"]) {
-      & .s-panel {
-        transform: translateY(110%);
-        visibility: hidden;
-      }
-      & .s-tool[data-pressed] {
-        background: none;
-        color: var(--app-quiet);
-      }
-    }
-    &:is([data-beat="1"], [data-beat="2"], [data-beat="3"]) .s-page {
-      transform: translateY(var(--scroll, -286px));
-    }
-  }
-  .scene .s-cursor {
-    --finger: 1;
-    top: -15px;
-    left: -15px;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
-    background: rgb(17 18 20 / 0.22);
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7);
-    filter: none;
-    transform-origin: center;
-    & path {
-      display: none;
-    }
-  }
-}
-@container scene (max-width: 559px) {
-  .s-page {
-    --scroll: -240px;
-  }
-  .s-panel {
-    --lower: 126px;
-    height: 350px;
-  }
-  .s-facts > .s-quiet {
-    width: auto;
-    margin-right: 6px;
-  }
-  .s-tabs,
-  .s-stages {
-    display: none;
-  }
-  .s-title {
-    height: auto;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    padding: 14px 16px 0;
-    & .s-end {
-      margin: 0;
-    }
-  }
-  .s-document {
-    padding: 16px;
-  }
-}
-@container scene (max-width: 319px) {
-  .s-ask .s-button[data-look="secondary"] {
-    display: none;
-  }
-  .s-facts > .s-quiet {
-    display: none;
-  }
-  .s-text-bar > .s-quiet:not(.s-end) {
-    white-space: nowrap;
-  }
-}
-/* The widths at which a view of 80% is that narrow. */
-@media (max-width: 1124px) {
-  .s-specification {
-    height: 540px;
-  }
-}
-@media (max-width: 639px) {
-  .s-specification {
-    height: 500px;
-  }
-}
-
-/* Stops a scene that plays, and plays it again. */
-.scene-button {
-  position: absolute;
-  z-index: 3;
-  bottom: -20px;
-  left: 84px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: var(--site-paper);
-  box-shadow:
-    0 0 0 5px var(--site-ground),
-    inset 0 0 0 1px var(--site-line);
-  color: var(--site-text);
-  &::after {
-    content: "";
-    position: absolute;
-    inset: -4px;
-  }
-  & svg {
-    grid-area: 1 / 1;
-    width: 16px;
-    height: 16px;
-  }
-  & svg {
-    visibility: hidden;
-  }
-  &[data-state="playing"] svg:nth-child(1),
-  &[data-state="paused"] svg:nth-child(2),
-  &[data-state="done"] svg:nth-child(3) {
-    visibility: visible;
-  }
-}
-@media (max-width: 1124px) {
-  .scene-button {
-    left: 16px;
   }
 }

@@ -1,22 +1,25 @@
-// The product scenes (components/scenes) play their steps once when they come
-// into view. The server renders the last beat, so without this script, with
-// reduced motion, or once a scene has played, the finished picture is what is
-// there. Every wait and move is an animation of the scene, so pausing them
-// pauses the scene; nothing runs while it is out of sight.
+// The server renders the last beat. Play once on entry, unless the visitor
+// prefers reduced motion. Even the waits use the scene’s animation clock
+// so pausing it off screen also stops the time between beats.
 
-const travel = "cubic-bezier(0.45, 0, 0.1, 1)";
-const arrive = "cubic-bezier(0.25, 0.8, 0.25, 1)";
-type Steps = [wait: number, press?: string][];
+import type { Steps } from "@lictory/marketing/components/scenes/kit";
 
 function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
   // The label on the view changes with the scene, but hangs outside it.
   const view = scene.parentElement!;
+  const style = getComputedStyle(scene);
+  const travel = style.getPropertyValue("--travel");
+  const arrive = style.getPropertyValue("--arrive");
+  const move = Number(style.getPropertyValue("--move-ms"));
+  const enter = Number(style.getPropertyValue("--enter-ms"));
+  const pressTime = 200;
+  const field = scene.querySelector<HTMLElement>("[data-type]");
   const cursor = scene.querySelector<SVGElement>("[data-cursor]")!;
   const parts = [
     ...view.querySelectorAll<HTMLElement>("[data-from], [data-until]"),
   ];
   const movers = [
-    ...scene.querySelectorAll<HTMLElement | SVGElement>("[data-moves]"),
+    ...view.querySelectorAll<HTMLElement | SVGElement>("[data-moves]"),
   ];
   const growers = [...scene.querySelectorAll<HTMLElement>("[data-grows]")];
   const last = Number(scene.dataset.beat);
@@ -31,10 +34,27 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
   let visible = false;
   let at = { x: 0, y: 0 };
 
-  const animations = () => view.getAnimations({ subtree: true });
+  // A wait has no painted effect. Keep it even when the browser omits
+  // a paused wait from getAnimations() at a frame boundary.
+  let delay: Animation | undefined;
+  function animations() {
+    const active = view.getAnimations({ subtree: true });
+    if (delay && !active.includes(delay)) active.push(delay);
+    return active;
+  }
   const onPhone = () =>
     getComputedStyle(cursor).getPropertyValue("--finger") === "1";
-  const wait = (ms: number) => scene.animate(null, ms).finished;
+  const held = () => paused || !visible || document.hidden;
+  async function wait(ms: number) {
+    const clock = scene.animate(null, ms);
+    delay = clock;
+    if (held()) clock.pause();
+    try {
+      await clock.finished;
+    } finally {
+      if (delay === clock) delay = undefined;
+    }
+  }
 
   function label() {
     const state = playing ? (paused ? "paused" : "playing") : rest;
@@ -51,7 +71,7 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
   }
 
   function hold() {
-    const still = paused || !visible || document.hidden;
+    const still = held();
     for (const animation of animations())
       if (still) animation.pause();
       else if (animation.playState === "paused") animation.play();
@@ -60,6 +80,7 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
 
   /** Shows a beat. Moving there, what stays makes room for what comes. */
   function show(beat: number, moving = true) {
+    if (!beat && field) field.textContent = "";
     const before = moving
       ? movers.map((mover) => mover.getBoundingClientRect())
       : [];
@@ -85,9 +106,18 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
         part.hidden = true;
         return;
       }
-      part.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;margin:0`;
+      if (!part.hasAttribute("data-slide"))
+        part.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${width}px;margin:0`;
       part
-        .animate({ opacity: 0 }, { duration: 160, easing: "ease-out" })
+        .animate(
+          part.hasAttribute("data-slide")
+            ? { transform: ["none", "translateY(100%)"] }
+            : { opacity: 0 },
+          {
+            duration: part.hasAttribute("data-slide") ? 260 : 150,
+            easing: travel,
+          },
+        )
         .finished.then(
           () => {
             part.hidden = true;
@@ -99,17 +129,25 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     for (const part of arriving) part.hidden = false;
     scene.dataset.beat = String(beat);
     if (!moving) return;
-    for (const part of arriving)
+    for (const part of arriving) {
+      if (part.hasAttribute("data-slide")) {
+        part.animate(
+          { transform: ["translateY(100%)", "none"] },
+          { duration: move, easing: arrive },
+        );
+        continue;
+      }
       part.animate(
         { opacity: [0, 1], transform: ["translateY(6px)", "none"] },
-        { duration: 340, delay: 90, easing: arrive, fill: "backwards" },
+        { duration: enter, delay: 100, easing: arrive, fill: "backwards" },
       );
+    }
     const grown = growers.map((grower) => grower.offsetHeight);
     growers.forEach((grower, i) => {
       if (heights[i] === grown[i]) return;
       grower.animate(
         { height: [`${heights[i]}px`, `${grown[i]}px`] },
-        { duration: 460, easing: travel },
+        { duration: move, easing: travel },
       );
     });
     const moved = new Map<
@@ -128,13 +166,13 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
       if (!after[i]!.width || Math.abs(dx) + Math.abs(dy) < 0.5) return;
       mover.animate(
         { transform: [`translate(${dx}px, ${dy}px)`, "none"] },
-        { duration: 460, easing: travel },
+        { duration: move, easing: travel },
       );
     });
     // What leaves does so from where it was, wherever its box went.
     leaving.forEach((part, i) => {
       const { left, top, width, shown } = boxes[i]!;
-      if (!width) return;
+      if (!width || part.hasAttribute("data-slide")) return;
       const mover = moved.get(part.closest("[data-moves]"));
       part.style.left = `${left + shown.x - places[i]!.x - (mover?.x ?? 0)}px`;
       part.style.top = `${top + shown.y - places[i]!.y - (mover?.y ?? 0)}px`;
@@ -148,8 +186,8 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     if (!target) return;
     const box = target.getBoundingClientRect();
     const stage = scene.getBoundingClientRect();
-    const finger =
-      getComputedStyle(cursor).getPropertyValue("--finger") === "1";
+    const finger = onPhone();
+    cursor.toggleAttribute("data-tap", finger);
     // A mouse stops beside the words it clicks; a finger lands on them.
     const to = {
       x: box.x - stage.x + (finger ? box.width / 2 : box.width - 8),
@@ -157,28 +195,42 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     };
     const place = ({ x, y }: typeof to) => `translate(${x}px, ${y}px)`;
     if (cursor.style.opacity !== "1") {
-      at = finger ? to : { x: to.x + 120, y: to.y + 150 };
+      at = finger
+        ? to
+        : {
+            x: Math.min(stage.width - 26, to.x + 130),
+            y: Math.min(stage.height - 32, to.y + 110),
+          };
       cursor.style.opacity = "1";
-      cursor.animate({ opacity: [0, 1] }, 200);
+      cursor.animate({ opacity: [0, 1] }, pressTime);
     }
     const way = Math.hypot(to.x - at.x, to.y - at.y);
     cursor.style.transform = place(to);
+    const bend = Math.min(32, way * 0.1);
+    const mid = { x: (at.x + to.x) / 2, y: (at.y + to.y) / 2 + bend };
     await cursor.animate(
-      { transform: [place(at), place(to)] },
+      { transform: [place(at), place(mid), place(to)] },
       {
-        duration: finger ? 200 : Math.min(900, 420 + way * 0.8),
+        duration: finger ? pressTime : Math.min(810, 380 + way * 0.8),
         easing: travel,
       },
     ).finished;
     at = to;
-    target.animate({ scale: [1, 0.96, 1] }, { duration: 220, easing: arrive });
-    await cursor.animate({ scale: [1, 0.86, 1] }, 220).finished;
+    target.animate(
+      { scale: [1, 0.96, 1] },
+      { duration: pressTime, easing: arrive },
+    );
+    // Individual scale would also scale the distance from the scene's corner.
+    await cursor.animate(
+      { transform: [place(to), `${place(to)} scale(.86)`, place(to)] },
+      pressTime,
+    ).finished;
   }
 
   function leaveCursor() {
     if (cursor.style.opacity !== "1") return;
     cursor.style.opacity = "0";
-    cursor.animate({ opacity: [1, 0] }, 220);
+    cursor.animate({ opacity: [1, 0] }, pressTime);
   }
 
   async function play() {
@@ -190,6 +242,7 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     label();
     cursor.style.opacity = "0";
     show(0, false);
+    scene.dataset.running = "";
     try {
       for (let beat = 0; beat < last; beat++) {
         // Read at every beat: a window can be made narrower on the way.
@@ -198,7 +251,15 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
           scene.dataset[phone ? "phoneSteps" : "steps"]!,
         ) as Steps;
         const [ms, target] = steps[beat]!;
+        if (field && Number(field.dataset.type) === beat) {
+          for (const letter of field.dataset.text!) {
+            field.textContent += letter;
+            await wait(letter === "." ? 165 : letter === " " ? 78 : 42);
+            if (mine !== run) return;
+          }
+        }
         await wait(ms);
+        if (mine !== run) return;
         if (target) await press(target);
         if (mine !== run) return;
         show(beat + 1);
@@ -209,6 +270,8 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
       // Cancelled: another run began, or the page is gone.
       return;
     }
+    if (mine !== run) return;
+    delete scene.dataset.running;
     playing = false;
     label();
   }
@@ -249,8 +312,10 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
     button.removeEventListener("click", toggle);
     document.removeEventListener("visibilitychange", hold);
     for (const animation of animations()) animation.cancel();
+    delete scene.dataset.running;
     show(last, false);
     cursor.style.cssText = "";
+    delete cursor.dataset.tap;
     button.hidden = true;
     delete button.dataset.state;
   };
@@ -258,14 +323,25 @@ function enhanceScene(scene: HTMLElement, button: HTMLButtonElement) {
 
 export function enhanceScenes(root: Document) {
   const cleanups: (() => void)[] = [];
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function reset() {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+  }
+  function update() {
+    reset();
+    if (reduced.matches) return;
     for (const scene of root.querySelectorAll<HTMLElement>("[data-scene]")) {
       const button = scene
         .closest(".moment")
         ?.querySelector<HTMLButtonElement>("[data-scene-button]");
       if (button) cleanups.push(enhanceScene(scene, button));
     }
+  }
+  update();
+  reduced.addEventListener("change", update);
   return () => {
-    for (const cleanup of cleanups) cleanup();
+    reduced.removeEventListener("change", update);
+    reset();
   };
 }

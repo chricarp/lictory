@@ -1,3 +1,4 @@
+import { Still } from "@lictory/marketing/components/scenes/kit";
 import { Dots } from "@lictory/ui/dots/dots";
 import palm from "@lictory/ui/dots/palm.webp";
 import palmPhone from "@lictory/ui/dots/palm-phone.webp";
@@ -52,8 +53,12 @@ export default function AgentsPage() {
         picture={
           <div className="page-prompt">
             <div className="product-view">
-              <p id="agent-prompt">{agentPrompt}</p>
-              <CopyButton source="agent-prompt">Copy prompt</CopyButton>
+              <Still name="prompt">
+                <div className="s-box">
+                  <p id="agent-prompt">{agentPrompt}</p>
+                  <CopyButton source="agent-prompt">Copy prompt</CopyButton>
+                </div>
+              </Still>
             </div>
             <Dots art={palm} phone={palmPhone} first />
           </div>

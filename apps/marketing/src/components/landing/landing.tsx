@@ -36,14 +36,13 @@ import {
   headline,
   heroLead,
 } from "@lictory/marketing/components/landing/content";
+import { Deck, Products } from "@lictory/marketing/components/scenes/products";
+import { Forge, ForgeTag } from "@lictory/marketing/components/scenes/forge";
 import {
-  Deck,
-  Forge,
-  Products,
   PullRequest,
-  Thread,
   Workspace,
-} from "@lictory/marketing/components/landing/mocks";
+} from "@lictory/marketing/components/scenes/code";
+import { Thread } from "@lictory/marketing/components/scenes/channels";
 import {
   SpecificationScene,
   SpecificationTag,
@@ -204,7 +203,7 @@ function Moment({
         aria-label={`BIL-42, ${status}. ${description}`}
       >
         {children}
-        <div className="story-tag">
+        <div className="story-tag" data-moves={tag ? "" : undefined}>
           {tag ?? (
             <>
               <Icon />
@@ -261,24 +260,25 @@ function Story() {
         </Moment>
         <Moment
           stage="agent"
-          title="Forge gets to work."
-          body="Forge and two helpers build the change on the team’s machine. Forge asks Dev which failures to retry."
-          description="Dev tells Forge to retry only temporary failures."
+          tag={<ForgeTag />}
+          title="Forge asks before retrying."
+          body="Tester and Reviewer help Forge on the team’s machine. Dev tells Forge which failures to retry."
+          description="Forge asks about a card reported stolen. Dev says to retry only temporary failures. Forge adds a test."
         >
           <Forge />
         </Moment>
         <Moment
           stage="merge"
           title="A person merges."
-          body="Dev reads the pull request beside the agreed sentence, then merges it."
-          description="The code changes the attempt limit from one to three. Checks passed. Dev presses Merge."
+          body="Dev checks the change from one try to three. Once the tests pass and Lena approves, Dev can merge."
+          description="Pull request #128 is ready for Dev to merge. The checks passed, Lena approved and there are no conflicts."
         >
           <PullRequest />
         </Moment>
         <Moment
           stage="done"
           title="Back in #payments."
-          body="Lena sees the original card change to Done, right in the thread."
+          body="The link in the thread now shows Done. Lena confirms the second try worked."
           description="Lena tests the change. The second try works and there is only one charge."
         >
           <Thread done />
@@ -298,7 +298,13 @@ function Factory() {
           </h2>
           <p>{factoryLead}</p>
         </div>
-        <Workspace />
+        <div
+          className="workspace product-view"
+          role="img"
+          aria-label="Forge reuses one payment ID. Reviewer checks for double charges and Tester tests the third failure."
+        >
+          <Workspace />
+        </div>
         <dl className="compatibility">
           <div>
             <dt>Agents</dt>
