@@ -155,8 +155,9 @@ empty state's picture keeps its size.
 
 lictory.com and docs.lictory.com have the language at its loudest: large type, whole
 fields of cobalt and pictures made of dots. The colors come from `brand.css`
-through `packages/ui/src/sites.css`, which also has the heading style; the marketing site's header, buttons, footer and
-product views are in `apps/marketing/src/app/styles.css`.
+through `packages/ui/src/sites.css`, which also has the heading style; the
+marketing site's buttons, footer and product views are in
+`apps/marketing/src/app/styles.css`, its header in `header.css` beside it.
 
 - **One color.** Cobalt is links, the main button and whole fields with white on
   them. The rest is ink on a pale ground.
@@ -169,6 +170,11 @@ product views are in `apps/marketing/src/app/styles.css`.
 - **Product views** are simplified from the application, on white paper with a
   soft shadow. People, agents and work in them are made up, and no model is
   named beside output.
+- **The header** stays at the top and takes the color of what is under it. A
+  cobalt field directly in `main` and a cobalt footer each end with
+  `<CobaltHeader />`, a white copy clipped to the field's edges. The one real
+  header lies above these copies, transparent, and receives every click,
+  focus and screen reader.
 - **Motion** stands still under reduced motion, and a page is complete without it.
   The website's dots part under a pointer and settle back
   (`apps/marketing/src/behaviors/dots.ts`). Until then a picture is an image and

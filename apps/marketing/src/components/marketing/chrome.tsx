@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Children, type ReactNode } from "react";
 
 import { Logo } from "@lictory/ui/logo";
+import { CobaltHeader } from "@lictory/marketing/components/marketing/header";
 import { PrivacyPreferencesButton } from "@lictory/marketing/components/consent/site-consent";
 import {
   compareIndexPath,
@@ -9,6 +10,7 @@ import {
   comparisons,
 } from "@lictory/marketing/content/comparisons";
 import { roundups } from "@lictory/marketing/content/roundups";
+import type { CtaPageType } from "@lictory/marketing/lib/cta-analytics";
 import {
   docsUrl,
   downloadLabel,
@@ -39,14 +41,15 @@ function Column({
   );
 }
 
-/** The footer of every page; `field` continues a cobalt section above it. */
-export function MarketingFooter({ field }: { field?: "blue" }) {
+/** A cobalt footer continues the last field, including its header. */
+export function MarketingFooter({ cobaltPage }: { cobaltPage?: CtaPageType }) {
   return (
-    <footer className="site-footer" data-field={field}>
+    <footer className="site-footer" data-field={cobaltPage && "blue"}>
       <div className="site-width">
-        <nav aria-label="Footer" className="site-footer-links">
+        <nav id="site-links" aria-label="Footer" className="site-footer-links">
           <Logo className="site-logo site-footer-wide" />
           <Column title="Lictory">
+            <Link href="/#product">Product</Link>
             <a href={docsUrl}>Docs</a>
             <Link href="/guides">Guides</Link>
             <Link href={downloadPath}>{downloadLabel}</Link>
@@ -95,6 +98,7 @@ export function MarketingFooter({ field }: { field?: "blue" }) {
           </nav>
         </div>
       </div>
+      {cobaltPage && <CobaltHeader page={cobaltPage} />}
     </footer>
   );
 }
