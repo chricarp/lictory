@@ -17,8 +17,12 @@ export function enhanceMobileNav(root: Document) {
     if (!(event.target instanceof Element && event.target.closest("a, button")))
       return;
     menu.close();
-    // WebKit can restore a keyboard ring even after a tap.
-    if (event.detail && trigger.matches(":focus-visible")) trigger.blur();
+    // WebKit restores focus with a keyboard ring even after a tap.
+    if (event.detail && trigger.matches(":focus-visible")) {
+      trigger.blur();
+      const focus = { preventScroll: true, focusVisible: false };
+      trigger.focus(focus);
+    }
   };
   trigger.addEventListener("click", open, options);
   menu.addEventListener("click", dismiss, options);
