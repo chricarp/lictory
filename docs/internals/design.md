@@ -79,7 +79,7 @@ drawing something new.
 - **Type.** Titles and headings use one of the `type-*` utilities, which carry
   family, size, weight and spacing together: `type-hero` (one greeting per
   screen), `type-title` (the item, page or pull request a screen is about),
-  `type-empty`, `type-page` (the bar above a module's page, a dialog),
+  `type-empty`, `type-figure` (the number a report is about), `type-page` (the bar above a module's page, a dialog),
   `type-section`, `type-column` (board columns) and `type-doc-1` to `-3`
   (headings inside a document). Everything else is Geist, 13px for rows and
   controls, 12px for facts beside them. Geist Mono is only for identifiers (keys,

@@ -991,8 +991,8 @@ function ThemePreview({ theme, dark }: { theme: Theme; dark?: boolean }) {
         <span className="h-1 w-4/5 rounded-full bg-foreground/70" />
         <span className="h-1 w-1/2 rounded-full bg-muted-foreground/50" />
         <span className="mt-auto flex gap-1">
-          <span className="h-2 w-5 rounded-full bg-primary" />
-          <span className="h-2 w-3 rounded-full bg-muted" />
+          <span className="h-2 w-5 rounded-[2px] bg-primary" />
+          <span className="h-2 w-3 rounded-[2px] bg-muted" />
         </span>
       </span>
     </span>

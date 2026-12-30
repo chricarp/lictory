@@ -870,6 +870,15 @@
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
+@utility type-figure {
+  /* The number a report or a summary is about. */
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
 @utility type-page {
   /* The bar above a module's page, and a dialog's title. */
   font-family: var(--font-display);

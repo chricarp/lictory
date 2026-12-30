@@ -84,6 +84,7 @@ const type: [name: string, sample: string, className?: string][] = [
   ["type-hero", "Good morning, Ada", "type-hero"],
   ["type-title", "Duplicate charge on a timeout", "type-title"],
   ["type-empty", "No agents yet", "type-empty"],
+  ["type-figure", "$1,284.50", "type-figure"],
   ["type-page", "Channels", "type-page"],
   ["type-section", "Waiting on you", "type-section"],
   ["type-column", "In progress", "type-column"],

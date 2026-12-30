@@ -222,9 +222,7 @@ function Distribution({
   return (
     <div>
       <p className="flex items-baseline gap-1.5">
-        <span className="text-[22px] leading-none font-semibold tracking-tight tabular-nums">
-          {card.value}
-        </span>
+        <span className="type-figure">{card.value}</span>
         <span className="text-[13px] font-medium">
           {insightLabel(card.unit)}
         </span>

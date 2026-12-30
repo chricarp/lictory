@@ -280,7 +280,7 @@ export function ChannelBrowser() {
                       }
                       chips={
                         c.unread > 0 ? (
-                          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-[18px] font-semibold text-white tabular-nums">
+                          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-[18px] font-semibold text-destructive-foreground tabular-nums">
                             {c.unread}
                             <span className="sr-only">
                               {" "}

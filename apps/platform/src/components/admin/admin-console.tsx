@@ -176,9 +176,7 @@ function Stat({
   return (
     <div className="rounded-xl bg-card px-4 py-3 shadow-(--shadow-border)">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
-        {value}
-      </p>
+      <p className="mt-1 type-figure">{value}</p>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
