@@ -233,7 +233,7 @@ function DefinitionOfReady({
                 <TabsTab
                   key={t.id}
                   value={t.id}
-                  className="inline-block h-auto cursor-default rounded-md px-2.5 py-1 text-[13px] font-medium text-muted-foreground not-data-selected:hover:bg-muted not-data-selected:hover:text-foreground data-selected:bg-primary/10 data-selected:text-primary"
+                  className="inline-block h-auto cursor-default rounded-md px-2.5 py-1 text-[13px] font-medium text-muted-foreground not-data-selected:hover:bg-muted not-data-selected:hover:text-foreground data-selected:bg-accent data-selected:text-accent-foreground"
                 >
                   {t.name}
                   {changes.some((c) => c.type.id === t.id) && (
@@ -527,9 +527,9 @@ function RuleSwitch({
 }
 
 const changeTags: Record<ReadinessChange["change"], [Message, string]> = {
-  added: [msg("New"), "bg-success/15 text-success"],
-  changed: [msg("Changed"), "bg-warning/15 text-warning"],
-  removed: [msg("Removed"), "bg-red-500/15 text-red-700 dark:text-red-400"],
+  added: [msg("New"), "bg-success/15 text-success-ink"],
+  changed: [msg("Changed"), "bg-warning/15 text-warning-ink"],
+  removed: [msg("Removed"), "bg-destructive/15 text-destructive-ink"],
 };
 
 function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
@@ -567,7 +567,7 @@ function Rule({
         "-mx-5 flex min-h-9 items-center gap-3 px-5 py-1 text-[13px]",
         change === "added" && "bg-success/6",
         change === "changed" && "bg-warning/6",
-        change === "removed" && "bg-red-500/6",
+        change === "removed" && "bg-destructive/6",
       )}
     >
       <RuleSwitch
@@ -593,7 +593,7 @@ function RemovedRule({
 }) {
   const { disciplineName } = useWorkspace();
   return (
-    <div className="-mx-5 flex min-h-9 items-center gap-3 bg-red-500/6 px-5 py-1 text-[13px]">
+    <div className="-mx-5 flex min-h-9 items-center gap-3 bg-destructive/6 px-5 py-1 text-[13px]">
       <span className="w-7 shrink-0" />
       <span className="min-w-0 flex-1 text-muted-foreground line-through">
         {checkLabel(check, disciplineName)}
@@ -639,7 +639,7 @@ function ChipInput({
       onChange={(e) => onChange(e.target.value)}
       className={cn(
         chip,
-        "outline-none focus:border-primary/60 focus:bg-card touch:text-base",
+        "outline-none focus:border-ring/60 focus:bg-card touch:text-base",
       )}
     />
   );
@@ -876,7 +876,7 @@ function AddRule({
           key={kind}
           type="button"
           onClick={() => onAdd(kind)}
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"
         >
           <Plus className="size-3" /> {tr(text)}
         </button>
@@ -1129,7 +1129,7 @@ function Review({
             maxLength={500}
             placeholder={tr("Why is this changing?")}
             aria-label={tr("Change summary")}
-            className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-primary/60 touch:text-base"
+            className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-ring/60 touch:text-base"
           />
           <Button variant="ghost" size="md" onClick={onBack}>
             {tr("Back")}

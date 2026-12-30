@@ -70,7 +70,7 @@ export function DiscussionsToggle({ controls }: { controls?: string }) {
         aria-label={holding ? `${label}, ${holding}` : label}
         onClick={() => setPanelOpen(!panelOpen)}
         className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] touch:h-11 touch:px-3",
+          "relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] touch:h-9 touch:px-3 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-1",
           panelOpen
             ? "bg-foreground/8 text-foreground"
             : "bg-card text-foreground/80 shadow-(--shadow-border) hover:bg-muted hover:text-foreground",
@@ -117,7 +117,7 @@ export function CommentsJump() {
           )
           ?.focus({ preventScroll: true });
       }}
-      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-card px-2.5 text-xs font-medium text-foreground/80 shadow-(--shadow-border) focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-11 touch:px-3"
+      className="relative inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-card px-2.5 text-xs font-medium text-foreground/80 shadow-(--shadow-border) focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-9 touch:px-3 touch:after:absolute touch:after:inset-x-0 touch:after:-inset-y-1"
     >
       <MessageSquare className="size-3.5" aria-hidden />
       <span className="tabular-nums max-sm:sr-only">

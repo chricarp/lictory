@@ -130,7 +130,7 @@ export function MergeBox({
             waiting || unproven
               ? "bg-muted text-muted-foreground"
               : isBlocked
-                ? "bg-warning/12 text-warning"
+                ? "bg-warning/12 text-warning-ink"
                 : "bg-success text-white",
           )}
         >
@@ -141,7 +141,7 @@ export function MergeBox({
           )}
         </span>
         <div className="min-w-0">
-          <Heading id={id} className="text-sm leading-5 font-semibold">
+          <Heading id={id} className="type-column">
             {waiting
               ? words.waiting
               : isBlocked

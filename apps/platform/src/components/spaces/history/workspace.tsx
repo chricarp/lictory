@@ -146,7 +146,7 @@ export function SpacePullRequests() {
             </p>
           )}
           {open.length > 0 && (
-            <ul className="divide-y divide-border/70 overflow-hidden rounded-xl bg-card shadow-(--shadow-border)">
+            <ul className="divide-y border-t">
               {open.map((p) => (
                 <ListRow
                   key={p.id}

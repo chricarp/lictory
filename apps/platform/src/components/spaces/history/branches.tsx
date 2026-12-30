@@ -65,7 +65,7 @@ export function Branches({ pageId }: { pageId: string }) {
   );
   return (
     <section className="space-y-6">
-      <h2 className="font-semibold">{tr("Branches")}</h2>
+      <h2 className="type-section">{tr("Branches")}</h2>
       <ActionError error={action.error} />
       {/* One scannable row per line: its name, who started it, whether a
           review is open, and the actions on it. */}
@@ -272,7 +272,7 @@ export function Branches({ pageId }: { pageId: string }) {
             );
           }}
         >
-          <h3 id="new-branch-heading" className="text-sm font-medium">
+          <h3 id="new-branch-heading" className="type-column">
             {tr("Start a branch")}
           </h3>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">

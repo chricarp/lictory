@@ -695,14 +695,14 @@ function Group({
     <Panel title={title} icon={icon} count={count}>
       {rows.length > 0 && shown}
       {rows.length > shown.length && (
-        <li className="px-3.5 py-2">
+        <li className="py-2">
           <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
             {tr("Show all {count}", { count: rows.length })}
           </Button>
         </li>
       )}
       {note && rows.length > 0 && (
-        <li className="px-3.5 py-2 text-xs text-muted-foreground">{note}</li>
+        <li className="py-2 text-xs text-muted-foreground">{note}</li>
       )}
     </Panel>
   );

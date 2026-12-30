@@ -305,7 +305,7 @@ function Compared({
             </div>
           ) : (
             <div className="space-y-2">
-              <h2 className="text-[13px] font-semibold">
+              <h2 className="type-column">
                 {rich("Solutions {count}", {
                   count: (
                     <span className="ml-1 text-muted-foreground">

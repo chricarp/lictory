@@ -389,7 +389,7 @@ function StartSessionForm({
               {noRepository && (
                 <p
                   data-no-repository
-                  className="flex items-start gap-1.5 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]"
+                  className="flex items-start gap-1.5 text-xs font-medium text-warning-ink"
                 >
                   <TriangleAlert
                     aria-hidden

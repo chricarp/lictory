@@ -208,7 +208,7 @@ export function QuickCreate({
         >
           <div className="flex shrink-0 items-start gap-3 px-4 pt-4 pb-3">
             <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-semibold">
+              <h2 className="type-column">
                 {options.intent === "proposal"
                   ? tr("New proposal")
                   : tr("New work item")}

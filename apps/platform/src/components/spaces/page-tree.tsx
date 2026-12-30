@@ -497,7 +497,7 @@ export function PageTree({
           <Toggle
             pressed={showArchived}
             onPressedChange={setShowArchived}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
           >
             <Archive className="size-3.5" aria-hidden />
             {showArchived
@@ -575,19 +575,19 @@ function PageRow({
         touchRow,
         archived && "text-muted-foreground data-current:text-muted-foreground",
         dragging && "opacity-50",
-        dropPosition === "inside" && "bg-primary/8 ring-1 ring-primary/40",
+        dropPosition === "inside" && "bg-accent ring-1 ring-brand/40",
       )}
     >
       {dropPosition === "before" && (
         <span
           aria-hidden
-          className="absolute -top-px right-1 left-2 h-0.5 rounded-full bg-primary"
+          className="absolute -top-px right-1 left-2 h-0.5 rounded-full bg-brand"
         />
       )}
       {dropPosition === "after" && (
         <span
           aria-hidden
-          className="absolute right-1 -bottom-px left-2 h-0.5 rounded-full bg-primary"
+          className="absolute right-1 -bottom-px left-2 h-0.5 rounded-full bg-brand"
         />
       )}
       <TreeItemLabel

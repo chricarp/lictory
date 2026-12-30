@@ -154,13 +154,13 @@ export function SegmentedChoice<T extends string>({
           disabled={disabled}
           aria-labelledby={labelId}
           aria-describedby={chosen?.description ? descriptionId : undefined}
-          className="inline-flex gap-0 rounded-full bg-muted p-0.5"
+          className="inline-flex gap-0 rounded-md bg-muted p-0.5"
         >
           {options.map((option) => (
             <SegmentedControlItem
               key={option.value}
               value={option.value}
-              className="inline-flex h-7 flex-none cursor-pointer items-center rounded-full border-0 bg-transparent px-3 text-xs font-medium text-muted-foreground focus-ring transition-[background-color,color,box-shadow] duration-150 ease-out outline-none hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:shadow-(--shadow-border) data-disabled:cursor-default"
+              className="inline-flex h-7 flex-none cursor-pointer items-center rounded-sm border-0 bg-transparent px-3 text-xs font-medium text-muted-foreground focus-ring transition-[background-color,color,box-shadow] duration-150 ease-out outline-none hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:shadow-(--shadow-border) data-disabled:cursor-default"
             >
               {option.label}
             </SegmentedControlItem>

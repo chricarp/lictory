@@ -83,7 +83,7 @@ const bubbleVariant = {
   default: "bg-primary text-primary-foreground",
   muted: "bg-muted text-foreground",
   outline: "border-border bg-background text-foreground",
-  destructive: "bg-destructive/10 text-destructive dark:bg-destructive/20",
+  destructive: "bg-destructive/10 text-destructive-ink dark:bg-destructive/20",
 };
 
 export function Bubble({

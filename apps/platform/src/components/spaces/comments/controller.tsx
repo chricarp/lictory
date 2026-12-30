@@ -50,7 +50,7 @@ import { tr } from "@lictory/core/i18n/text";
 
 // The secondary actions of the selection toolbar.
 const toolbarAction =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium outline-none hover:bg-muted focus-ring";
+  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium outline-none hover:bg-muted focus-ring";
 
 // The live editor's Mod+Alt+M and toolbar ask for a comment on the selection.
 export const COMMENT_SELECTION_EVENT = "lictory:comment-selection";
@@ -541,7 +541,7 @@ export function PageComments({
               top: selection.top,
               left: selection.left,
             }}
-            className="fixed z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-0.5 rounded-full bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
+            className="fixed z-40 flex max-w-[calc(100vw-16px)] -translate-x-1/2 items-center gap-0.5 rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10"
           >
             {canComment && (
               <button
@@ -549,7 +549,7 @@ export function PageComments({
                 // Keeps the selection: the button acts on what is selected.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => startComment(selection)}
-                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
               >
                 <MessageSquarePlus className="size-3.5" aria-hidden />{" "}
                 {tr("Comment")}

@@ -27,6 +27,8 @@
    - `art`       dot pictures. `field` the plane behind sign-in, with white
                  on it.
    - `ring`      focus.
+   - `hue-*`     what a person chose for a status, a label or a type, where
+                 no status tone fits. Icons and tiles, not text.
 
    Also applied to any element carrying a theme so a nested preview never
    inherits the surrounding page's mode. */
@@ -70,6 +72,17 @@
   --brand: var(--link);
   --info: var(--link);
   --art: var(--brand);
+  /* A status word on its own tint (`bg-success/8 text-success-ink`): leaning
+     toward the text color, so it stays readable there in every theme. */
+  --info-ink: color-mix(in oklab, var(--info) 72%, var(--foreground));
+  --success-ink: color-mix(in oklab, var(--success) 72%, var(--foreground));
+  --warning-ink: color-mix(in oklab, var(--warning) 72%, var(--foreground));
+  --destructive-ink: color-mix(
+    in oklab,
+    var(--destructive) 72%,
+    var(--foreground)
+  );
+  --merged-ink: color-mix(in oklab, var(--merged) 72%, var(--foreground));
   /* The primary action under the pointer. */
   --primary-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
   /* The shell around the work, and recessed groups that hold raised cards. */
@@ -122,6 +135,13 @@
     0 20px 46px -14px rgb(21 25 67 / 0.2);
   --tracking-normal: -0.006em;
   --spacing: 0.25rem;
+  /* Colors people pick for their statuses, labels and types, beside the
+     status tones. >= 3:1 on every surface of every theme. */
+  --hue-blue: #1971b5;
+  --hue-violet: #7048e8;
+  --hue-pink: #c2255c;
+  --hue-teal: #0b7285;
+  --hue-orange: #c2410c;
   /* Tinted identity tiles (agent avatars): how much of the identity color
      the tile, its glyph and its edge take, and what the glyph leans toward.
      The glyph keeps >= 4.5:1 on its tile in every theme. */
@@ -153,6 +173,12 @@
   --merged: #a78bfa;
   --border: #2c3242;
   --input: #6f7587;
+
+  --hue-blue: #6cb2f0;
+  --hue-violet: #a893fb;
+  --hue-pink: #f783ac;
+  --hue-teal: #4fc3d9;
+  --hue-orange: #ff9f5a;
 
   /* Drawn in light on the dark page, as in the documentation. */
   --art: var(--foreground);
@@ -489,6 +515,16 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-merged: var(--merged);
+  --color-info-ink: var(--info-ink);
+  --color-success-ink: var(--success-ink);
+  --color-warning-ink: var(--warning-ink);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-merged-ink: var(--merged-ink);
+  --color-hue-blue: var(--hue-blue);
+  --color-hue-violet: var(--hue-violet);
+  --color-hue-pink: var(--hue-pink);
+  --color-hue-teal: var(--hue-teal);
+  --color-hue-orange: var(--hue-orange);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);

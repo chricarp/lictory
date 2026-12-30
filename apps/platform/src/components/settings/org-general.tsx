@@ -464,7 +464,7 @@ function BrandPreview({ color }: { color: string }) {
         );
   const tones = [
     { link: tr("Light link"), surface: "#ffffff", tone: palette.light },
-    { link: tr("Dark link"), surface: "#141518", tone: palette.dark },
+    { link: tr("Dark link"), surface: "#13161f", tone: palette.dark },
   ];
   return (
     <div
@@ -479,7 +479,7 @@ function BrandPreview({ color }: { color: string }) {
           style={{ backgroundColor: surface }}
         >
           <span
-            className="rounded-full px-3 py-1 text-xs font-medium"
+            className="rounded-md px-3 py-1 text-xs font-medium"
             style={{ backgroundColor: tone.color, color: tone.foreground }}
           >
             {tr("Button")}

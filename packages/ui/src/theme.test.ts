@@ -4,6 +4,8 @@ import { palette } from "@lictory/core/branding/palette";
 import { THEMES } from "@lictory/core/lib/appearance";
 import {
   contrast,
+  mix,
+  over,
   personalThemes,
   themeContract,
   themes,
@@ -67,6 +69,34 @@ void test("words on a colored plane keep 4.5:1", () => {
     }
 });
 
+// Chips and notices: `bg-success/8 text-success-ink`, on any surface.
+void test("status words on their own tint keep 4.5:1", () => {
+  for (const { theme, mode, token } of themes)
+    for (const tone of [
+      "info",
+      "success",
+      "warning",
+      "destructive",
+      "merged",
+    ]) {
+      const share = /(\d+)%,\s*var\(--foreground\)/.exec(token(`${tone}-ink`));
+      assert.ok(share, `--${tone}-ink`);
+      const ink = mix(token(tone), Number(share[1]) / 100, token("foreground"));
+      for (const surface of ["background", "card", "popover"]) {
+        const tint = over(
+          token(tone),
+          mode === "dark" ? 0.15 : 0.1,
+          token(surface),
+        );
+        const ratio = contrast(ink, tint);
+        assert.ok(
+          ratio >= 4.5,
+          `${theme} ${mode}: ${tone} on its tint on ${surface} ${ratio.toFixed(2)}:1`,
+        );
+      }
+    }
+});
+
 void test("the sign-in field carries white in every theme", () => {
   for (const { theme, mode, token } of themes) {
     const ratio = contrast("#ffffff", token("field"));
@@ -76,9 +106,18 @@ void test("the sign-in field carries white in every theme", () => {
 
 // WCAG 1.4.11: a person must be able to find where a field starts and ends,
 // where they are and what has the focus.
-void test("control edges, marks and focus keep 3:1 on every surface", () => {
+void test("control edges, marks, chosen colors and focus keep 3:1 on every surface", () => {
   for (const { theme, mode, token } of themes)
-    for (const name of ["input", "ring", "brand"])
+    for (const name of [
+      "input",
+      "ring",
+      "brand",
+      "hue-blue",
+      "hue-violet",
+      "hue-pink",
+      "hue-teal",
+      "hue-orange",
+    ])
       for (const surface of [...surfaces, "sidebar-accent"]) {
         if (name === "input" && surface === "sidebar-accent") continue;
         const ratio = contrast(token(name), token(surface));

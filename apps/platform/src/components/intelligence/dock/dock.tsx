@@ -635,14 +635,14 @@ function Panel({
       className={cn(
         "flex flex-col overflow-hidden bg-background",
         // Small screens: a sheet over the page, anchored to the bottom.
-        "fixed inset-x-2 bottom-2 z-40 max-h-[min(640px,calc(100dvh-4rem))] rounded-[1.25rem] shadow-(--shadow-panel)",
+        "fixed inset-x-2 bottom-2 z-40 max-h-[min(640px,calc(100dvh-4rem))] rounded-xl shadow-(--shadow-panel)",
         // A conversation takes the phone's height: the page behind is inert.
         chat && "h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)]",
         // Wide screens: a second framed surface beside the page, as wide as
         // the person dragged it or the default for the window. The default
         // tiers use `min-[…]` alone: Tailwind orders those by value, but
         // emits `lg:` after them, so a `lg:` width would win at every size.
-        "min-[1440px]:rounded-[20px] lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:max-h-none lg:shrink-0 lg:rounded-2xl lg:shadow-(--shadow-border) lg:dark:shadow-(--shadow-border-hover)",
+        "lg:relative lg:inset-auto lg:z-auto lg:h-auto lg:max-h-none lg:shrink-0 lg:rounded-xl lg:shadow-(--shadow-border) lg:dark:shadow-(--shadow-border-hover)",
         resize.pane.sized
           ? "lg:w-(--pane-w)"
           : "min-[1024px]:w-[360px] min-[1440px]:w-[400px] min-[2200px]:w-[420px]",
@@ -661,7 +661,7 @@ function Panel({
           <p className="text-[13px] font-semibold">{tr("Litto")}</p>
           {/* What Litto is looking at, so answers are read in context. */}
           {item && (
-            <p className="truncate font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
+            <p className="truncate text-xs font-medium text-muted-foreground">
               {item.key}
             </p>
           )}
@@ -752,7 +752,7 @@ function DockMark({
   return (
     <IntelligenceMark
       mood={reviewing ? "working" : "idle"}
-      className="size-4 shrink-0 text-primary"
+      className="size-4 shrink-0 text-brand"
     />
   );
 }
@@ -768,7 +768,7 @@ function ChatMark({
   return (
     <IntelligenceMark
       mood={reviewing && mood === "idle" ? "working" : mood}
-      className="size-4 shrink-0 text-primary"
+      className="size-4 shrink-0 text-brand"
     />
   );
 }
@@ -884,7 +884,7 @@ function Footer({
         attachments={
           <>
             <span
-              className="inline-flex h-6 max-w-[60%] min-w-0 items-center gap-1.5 rounded-full bg-muted px-2 text-[11px] text-muted-foreground"
+              className="inline-flex h-6 max-w-[60%] min-w-0 items-center gap-1.5 rounded-sm bg-muted px-2 text-[11px] text-muted-foreground"
               title={tr("Sent with your next message")}
             >
               <LocateFixed className="size-3 shrink-0" aria-hidden />
@@ -899,7 +899,7 @@ function Footer({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
                   transition={{ type: "spring", duration: 0.3, bounce: 0 }}
-                  className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-full bg-primary/10 pr-0.5 pl-2 text-[11px] text-primary"
+                  className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-sm bg-accent pr-0.5 pl-2 text-[11px] text-accent-foreground"
                 >
                   <Popover
                     side="top"
@@ -909,7 +909,7 @@ function Footer({
                         type="button"
                         {...props}
                         aria-label={tr("Show the selected text")}
-                        className="inline-flex min-w-0 items-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        className="inline-flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                       >
                         <Quote className="size-3 shrink-0" aria-hidden />
                         <span className="max-w-[240px] truncate">
@@ -930,7 +930,7 @@ function Footer({
                     type="button"
                     onClick={onDetach}
                     aria-label={tr("Remove the selection from the message")}
-                    className="relative grid size-5 place-items-center rounded-full after:absolute after:-inset-2.5 after:content-[''] hover:bg-primary/15"
+                    className="relative grid size-5 place-items-center rounded-sm after:absolute after:-inset-2.5 after:content-[''] hover:bg-foreground/10"
                   >
                     <X className="size-3" />
                   </button>
@@ -1017,7 +1017,7 @@ function ReviewCard({
             aria-live="polite"
             className="flex items-start gap-2.5 pr-6 text-[13px]"
           >
-            <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" />
+            <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-brand motion-reduce:animate-none" />
             <div className="min-w-0">
               <p className="font-medium">
                 {latest?.status === "running"
@@ -1039,7 +1039,7 @@ function ReviewCard({
                 <IntelligenceMark className="size-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="mb-0.5 font-mono text-[10px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
+                <p className="mb-0.5 text-xs font-medium text-muted-foreground">
                   {tr("AI assessment · proposal")}
                 </p>
                 <p className="text-[13px] font-medium">
@@ -1056,10 +1056,10 @@ function ReviewCard({
                 <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                   <span
                     className={cn(
-                      "inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-1.5 text-[11px] font-medium ring-1 ring-inset",
+                      "inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium ring-1 ring-inset",
                       shown.staleAt
-                        ? "bg-warning/8 text-warning ring-warning/25"
-                        : "bg-success/8 text-success ring-success/20",
+                        ? "bg-warning/8 text-warning-ink ring-warning/25"
+                        : "bg-success/8 text-success-ink ring-success/20",
                     )}
                   >
                     {shown.staleAt ? tr("Outdated") : tr("Current")}
@@ -1147,7 +1147,7 @@ function ReviewCard({
             exit={{ opacity: 0 }}
             className="flex flex-wrap items-center gap-3 pr-6"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
               <Sparkles className="size-4" />
             </span>
             <div className="min-w-0 flex-1">

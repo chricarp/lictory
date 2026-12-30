@@ -92,7 +92,7 @@ export function RecommendationCard({
     >
       <ItemMedia
         variant="icon"
-        className="bg-warning/12 text-warning"
+        className="bg-warning/12 text-warning-ink"
         aria-hidden
       >
         <Lightbulb />

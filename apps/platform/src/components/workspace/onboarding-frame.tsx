@@ -82,7 +82,7 @@ function Progress({ labels, stage }: { labels: Message[]; stage: number }) {
             <span className="sr-only">{tr(label)}</span>
             <motion.span
               aria-hidden
-              className="absolute inset-0 origin-left rounded-full bg-primary"
+              className="absolute inset-0 origin-left rounded-full bg-brand"
               initial={false}
               animate={{ scaleX: i <= stage ? 1 : 0 }}
               transition={{ duration: 0.4, ease }}

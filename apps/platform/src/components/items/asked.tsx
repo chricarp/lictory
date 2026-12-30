@@ -23,7 +23,7 @@ export function WhatWasAsked() {
       data-what-was-asked
       className="rounded-xl bg-card shadow-(--shadow-border)"
     >
-      <h2 className="flex h-10 items-center gap-2 border-b px-3.5 text-[13px] font-semibold [&_svg]:size-4 [&_svg]:text-muted-foreground">
+      <h2 className="flex h-10 items-center gap-2 border-b px-3.5 type-column [&_svg]:size-4 [&_svg]:text-muted-foreground">
         {criteria ? <ClipboardCheck aria-hidden /> : <FileText aria-hidden />}
         {criteria ? tr("Acceptance criteria") : tr("What was asked")}
       </h2>

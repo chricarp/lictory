@@ -387,7 +387,7 @@ export function AiReviewView({
       <BackButton onClose={onClose} />
       {/* The review is evidence, not a decision: it reads as a proposal in a
           tray, with its provenance named before its verdict. */}
-      <header className="rounded-[1.375rem] bg-tray p-1 ring-1 ring-border/70 ring-inset">
+      <header className="rounded-xl bg-tray p-1 ring-1 ring-border/70 ring-inset">
         <div className="flex flex-wrap items-center gap-2 px-3.5 pt-2 pb-2.5 text-xs font-semibold text-muted-foreground">
           <IntelligenceMark className="size-3.5 text-foreground" />
           {tr("Lictory Intelligence · review")}
@@ -395,7 +395,7 @@ export function AiReviewView({
             {tr("Proposal · people decide")}
           </StatusChip>
         </div>
-        <div className="rounded-[1.125rem] bg-card p-4 shadow-(--shadow-border)">
+        <div className="rounded-lg bg-card p-4 shadow-(--shadow-border)">
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
               {/* The headline is what needs a human, not a grade. */}
@@ -424,16 +424,16 @@ export function AiReviewView({
               current, how much context, which model. */}
           <ul className="mt-3.5 flex flex-wrap items-center gap-1.5 border-t pt-3 text-[11.5px]">
             {assessed != null && (
-              <li className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 font-mono text-[11px] ring-1 ring-foreground/8 ring-inset">
+              <li className="inline-flex h-6 items-center rounded-sm bg-muted px-2.5 font-mono text-[11px] ring-1 ring-foreground/8 ring-inset">
                 {tr("Read revision {number}", { number: assessed })}
               </li>
             )}
             <li
               className={cn(
-                "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-medium ring-1 ring-inset",
+                "inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 font-medium ring-1 ring-inset",
                 run.staleAt
-                  ? "bg-warning/8 text-warning ring-warning/25"
-                  : "bg-success/8 text-success ring-success/20",
+                  ? "bg-warning/8 text-warning-ink ring-warning/25"
+                  : "bg-success/8 text-success-ink ring-success/20",
               )}
             >
               <span
@@ -451,7 +451,7 @@ export function AiReviewView({
                   ? tr("Model: {model}", { model: run.model })
                   : undefined
               }
-              className="inline-flex h-6 items-center rounded-full bg-muted px-2.5 ring-1 ring-foreground/8 ring-inset"
+              className="inline-flex h-6 items-center rounded-sm bg-muted px-2.5 ring-1 ring-foreground/8 ring-inset"
             >
               {tr(
                 { one: "{count} item read", other: "{count} items read" },
@@ -465,7 +465,7 @@ export function AiReviewView({
                 title={tr(
                   "How complete and unambiguous the model finds the text",
                 )}
-                className="inline-flex h-6 items-center gap-1 rounded-full bg-muted px-2.5 ring-1 ring-foreground/8 ring-inset"
+                className="inline-flex h-6 items-center gap-1 rounded-sm bg-muted px-2.5 ring-1 ring-foreground/8 ring-inset"
               >
                 {rich("AI text assessment {score}", {
                   score: (
@@ -482,7 +482,7 @@ export function AiReviewView({
       <GroundedIn context={run.intelligenceContext} />
       {run.staleAt && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-[13px]">
-          <AlertTriangle className="size-4 text-amber-600" />
+          <AlertTriangle className="size-4 text-warning" />
           <span className="min-w-0 flex-1">
             {tr("Outdated: {reason}.", {
               reason: trServer(run.staleReason ?? ""),
@@ -512,7 +512,7 @@ export function AiReviewView({
       {run.strengths.length > 0 && (
         // Reassurance on demand; the concerns come first.
         <Collapsible>
-          <CollapsibleTrigger className="group/works flex w-full cursor-pointer items-center gap-1.5 text-left font-mono text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase select-none hover:text-foreground">
+          <CollapsibleTrigger className="group/works flex w-full cursor-pointer items-center gap-1.5 text-left text-xs font-medium text-muted-foreground select-none hover:text-foreground">
             <ChevronRight
               aria-hidden
               className="size-3 transition-transform group-data-open/works:rotate-90"
@@ -580,7 +580,7 @@ export function AiReviewView({
               {pr && (
                 <Link
                   href={hrefOf(g.id, pr) ?? "#"}
-                  className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs text-primary hover:underline"
+                  className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs text-link hover:underline"
                 >
                   <GitPullRequest className="size-3.5" />{" "}
                   {tr("Corrective pull request")}
@@ -735,7 +735,7 @@ export function FindingCard({
   return (
     <article
       className={cn(
-        "rounded-2xl bg-card p-4 shadow-(--shadow-border) transition-shadow duration-100",
+        "rounded-lg bg-card p-4 shadow-(--shadow-border) transition-shadow duration-100",
         selected && "shadow-[0_0_0_1.5px_var(--color-foreground)]",
       )}
     >
@@ -757,7 +757,7 @@ export function FindingCard({
             <Badge tone={severityMeta[f.severity].tone}>
               {tr(proposedSeverity[f.severity])}
             </Badge>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Kind className="size-3.5" /> {tr(kindMeta[f.kind].label)} ·{" "}
               {tr(categoryLabels[f.category])}
             </span>
@@ -782,7 +782,7 @@ export function FindingCard({
             // What the finding is grounded in, on demand: quoted text from
             // the item.
             <Collapsible className="rounded-xl bg-muted/70 px-3 py-2">
-              <CollapsibleTrigger className="group/evidence flex w-full cursor-pointer items-center gap-1.5 text-left font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase select-none hover:text-foreground">
+              <CollapsibleTrigger className="group/evidence flex w-full cursor-pointer items-center gap-1.5 text-left text-xs font-medium text-muted-foreground select-none hover:text-foreground">
                 <ChevronRight
                   aria-hidden
                   className="size-3 transition-transform group-data-open/evidence:rotate-90"
@@ -865,9 +865,7 @@ function FindingRow({
 }) {
   return (
     <p className="grid grid-cols-[5.5rem_1fr] items-baseline gap-2 text-[13px] leading-relaxed">
-      <span className="font-mono text-[10.5px] font-medium tracking-[0.06em] text-muted-foreground uppercase">
-        {label}
-      </span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span>{children}</span>
     </p>
   );
@@ -1029,8 +1027,8 @@ export function ActionChecksPanel({
       <SectionLabel>{tr("Checks")}</SectionLabel>
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <IntelligenceMark className="size-4 text-primary" />{" "}
+          <h2 className="flex items-center gap-2 type-column">
+            <IntelligenceMark className="size-4 text-brand" />{" "}
             {tr("Lictory Intelligence review")}
             {policy === "required" && (
               <Badge tone="info">{tr("Required")}</Badge>
@@ -1160,7 +1158,7 @@ function RunDetail({
       <div className="flex items-start gap-3">
         <CheckIcon state={state} className="mt-0.5 size-5" />
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold">
+          <h3 className="type-column">
             {tr("Lictory Intelligence review · Run #{number}", { number })}
           </h3>
           <p className="text-xs text-muted-foreground">{statusLabel}</p>
@@ -1205,7 +1203,7 @@ function RunDetail({
       {r.status === "failed" && (
         <p
           role="alert"
-          className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive-ink"
         >
           {r.error ? trServer(r.error) : tr("The run failed.")}
         </p>

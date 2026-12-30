@@ -255,7 +255,7 @@ export function ViewPage({
       emptyBody={
         overview && !hasSpecificationTypes ? (
           <Link
-            className="block text-primary hover:underline"
+            className="block text-link hover:underline"
             href={paths.items(organization.slug, project.key)}
           >
             {tr("Browse and create work →")}

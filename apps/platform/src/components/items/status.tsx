@@ -26,13 +26,13 @@ import { tr } from "@lictory/core/i18n/text";
 
 const tint: Record<LabelColor, string> = {
   gray: "text-muted-foreground",
-  blue: "text-blue-600 dark:text-blue-400",
+  blue: "text-hue-blue",
   green: "text-success",
   amber: "text-warning",
   red: "text-destructive",
-  purple: "text-violet-600 dark:text-violet-400",
-  pink: "text-pink-600 dark:text-pink-400",
-  teal: "text-teal-600 dark:text-teal-400",
+  purple: "text-hue-violet",
+  pink: "text-hue-pink",
+  teal: "text-hue-teal",
 };
 
 // The glyph shape comes from the fixed category so every project's workflow
@@ -153,7 +153,7 @@ export function RefinementIcon({
         <CircleDotDashed className={cn(base, "text-warning")} aria-hidden />
       );
     case "in_review":
-      return <Eye className={cn(base, "text-primary")} aria-hidden />;
+      return <Eye className={cn(base, "text-info")} aria-hidden />;
     case "ready":
       return <CircleCheck className={cn(base, "text-success")} aria-hidden />;
   }

@@ -121,7 +121,7 @@ export function SpaceLinkedWork({ spaceId }: { spaceId: string }) {
   return (
     <section aria-labelledby="space-work" className="mt-10">
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-1">
-        <h2 id="space-work" className="text-sm font-semibold">
+        <h2 id="space-work" className="type-section">
           {tr("Linked work")}{" "}
           <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
             {linked.length}
@@ -148,7 +148,7 @@ export function SpaceLinkedWork({ spaceId }: { spaceId: string }) {
             .join(" · ")}
         </span>
       </div>
-      <ul className="rounded-2xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
+      <ul className="rounded-xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
         {shown.map(({ fact, detail }) => (
           <WorkRow key={fact.item.id} fact={fact} detail={detail} showOwner />
         ))}

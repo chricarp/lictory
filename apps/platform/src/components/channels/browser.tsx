@@ -194,7 +194,7 @@ export function ChannelBrowser() {
             {!loaded && !list.length ? null : shown ? (
               <ul
                 aria-label={tr("Channels")}
-                className="divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border)"
+                className="divide-y border-t"
               >
                 {channels.map((c) => (
                   <ListRow
@@ -258,7 +258,7 @@ export function ChannelBrowser() {
                 <SectionCaption as="h2" count={direct.length}>
                   <span id={directId}>{tr("Direct messages")}</span>
                 </SectionCaption>
-                <ul className="divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border)">
+                <ul className="divide-y border-t">
                   {direct.map((c) => (
                     <ListRow
                       key={c.id}
@@ -464,7 +464,7 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
             {memberIds.map((id) => (
               <span
                 key={id}
-                className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
+                className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
               >
                 <Actor userId={id} size={20} label="none" />
                 {memberName(id)}
@@ -553,7 +553,7 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
             {people.map((id) => (
               <span
                 key={id}
-                className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
+                className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
               >
                 <Actor userId={id} size={20} label="none" />
                 {memberName(id)}

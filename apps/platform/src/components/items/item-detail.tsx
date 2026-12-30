@@ -834,7 +834,7 @@ export function ItemDetail({
                 <Link
                   href={origin.href}
                   title={origin.label}
-                  className="shrink-0 hover:text-foreground max-sm:grid max-sm:size-8 max-sm:place-items-center max-sm:rounded-full max-sm:hover:bg-muted"
+                  className="shrink-0 hover:text-foreground max-sm:grid max-sm:size-8 max-sm:place-items-center max-sm:rounded-md max-sm:hover:bg-muted"
                 >
                   <ChevronLeft className="size-4 sm:hidden" aria-hidden />
                   <span className="max-sm:sr-only">{origin.label}</span>
@@ -1166,7 +1166,7 @@ export function ItemDetail({
                               }
                             />
                             {/* Shares the row with priority instead of taking a line. */}
-                            <div className="min-w-40 flex-1">
+                            <div className="min-w-40 flex-1 text-[13px]">
                               <OwnerField
                                 itemId={item.id}
                                 projectId={item.projectId}
@@ -1517,8 +1517,8 @@ function ChangedSince({
   const mine = useMyReview();
   if (mine.review && mine.staleRevision) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-[13px]">
-      <GitCompareArrows className="size-4 text-primary" />
+    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-md border border-brand/20 bg-accent px-3 py-2 text-[13px]">
+      <GitCompareArrows className="size-4 text-brand" />
       <span>
         {rich(
           "Changed since you last looked: revision {from} → {to} · {added} {removed} lines",

@@ -225,7 +225,7 @@ export function ContextSection({
       {heading && (
         <h3
           id={headingId}
-          className="px-2 pt-2 pb-1 font-mono text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase"
+          className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
         >
           {list.label}
         </h3>
@@ -337,7 +337,7 @@ function IconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+      className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
     >
       {children}
     </button>
@@ -499,7 +499,7 @@ export function IterationNotesForm({
         if (!busy) void create();
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Notes for {label}", { label })}
       </h2>
       {spaces.length === 0 ? (
@@ -580,7 +580,7 @@ export function IterationContext({
       aria-labelledby="iteration-pages"
       className="rounded-xl bg-card p-3 shadow-(--shadow-border)"
     >
-      <h2 id="iteration-pages" className="mb-1 px-1 text-sm font-semibold">
+      <h2 id="iteration-pages" className="mb-1 px-1 type-column">
         {tr("Pages")}
       </h2>
       <ContextSection

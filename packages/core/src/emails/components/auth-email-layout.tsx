@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { activeLocale, tr } from "@lictory/core/i18n/text";
+import { palette } from "@lictory/core/branding/palette";
 import { platformUrl } from "@lictory/core/lib/auth-base-url";
 import {
   Body,
@@ -43,8 +44,9 @@ type AuthEmailLayoutProps = {
   brand?: EmailBrand;
 };
 
-// Lictory's own emails use the product's near-black primary, like its buttons.
-export const defaultEmailLinkColor = "#171717";
+// The application's light colors: mail clients recolor for dark on their own.
+const colors = palette.light;
+export const defaultEmailLinkColor = colors.primary;
 export const emailLinkColor = (brand?: EmailBrand) =>
   brand?.tone?.color ?? defaultEmailLinkColor;
 
@@ -139,15 +141,15 @@ export function authEmailLayout({
 }
 
 export const emailParagraph = {
-  color: "#52525b",
+  color: colors.textQuiet,
   fontSize: "15px",
   lineHeight: "24px",
   margin: "0 0 12px",
 };
 
 const body = {
-  backgroundColor: "#f4f4f5",
-  color: "#18181b",
+  backgroundColor: colors.ground,
+  color: colors.text,
   fontFamily:
     "-apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif",
   margin: "0",
@@ -155,10 +157,9 @@ const body = {
 };
 
 const container = {
-  backgroundColor: "#ffffff",
-  border: "1px solid #e4e4e7",
-  borderRadius: "16px",
-  boxShadow: "0 8px 24px rgba(0, 0, 0, 0.06)",
+  backgroundColor: colors.paper,
+  border: `1px solid ${colors.rule}`,
+  borderRadius: "14px",
   margin: "0 auto",
   maxWidth: "520px",
   padding: "32px",
@@ -167,7 +168,7 @@ const container = {
 const brandRow = { height: "34px", marginBottom: "28px" };
 
 const brandName = {
-  color: "#18181b",
+  color: colors.text,
   fontSize: "17px",
   fontWeight: "600",
   letterSpacing: "-0.2px",
@@ -176,10 +177,13 @@ const brandName = {
 };
 
 const headingStyle = {
-  color: "#18181b",
+  color: colors.text,
+  // The website's type where the reader has it, the system's elsewhere.
+  fontFamily:
+    "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif",
   fontSize: "26px",
-  fontWeight: "700",
-  letterSpacing: "-0.6px",
+  fontWeight: "600",
+  letterSpacing: "-0.9px",
   lineHeight: "32px",
   margin: "0 0 14px",
 };
@@ -188,8 +192,8 @@ const buttonRow = { margin: "26px 0" };
 
 const button = {
   backgroundColor: defaultEmailLinkColor,
-  borderRadius: "10px",
-  color: "#ffffff",
+  borderRadius: "8px",
+  color: colors.onPrimary,
   fontSize: "14px",
   fontWeight: "600",
   lineHeight: "20px",
@@ -198,7 +202,7 @@ const button = {
 };
 
 const fallbackText = {
-  color: "#71717a",
+  color: colors.textQuiet,
   fontSize: "12px",
   lineHeight: "18px",
   margin: "0 0 4px",
@@ -206,16 +210,15 @@ const fallbackText = {
 
 const fallbackLink = {
   fontSize: "12px",
-  // Near-black links stay recognizable as links.
   textDecoration: "underline",
   lineHeight: "18px",
   overflowWrap: "anywhere" as const,
 };
 
-const divider = { borderColor: "#e4e4e7", margin: "28px 0 20px" };
+const divider = { borderColor: colors.rule, margin: "28px 0 20px" };
 
 const footer = {
-  color: "#71717a",
+  color: colors.textQuiet,
   fontSize: "12px",
   lineHeight: "18px",
   margin: "0",

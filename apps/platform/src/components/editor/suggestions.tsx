@@ -369,7 +369,7 @@ export function SuggestionMenu({ store }: { store: MenuStore }) {
                         e.stopPropagation();
                         store.choose(index, true);
                       }}
-                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] text-muted-foreground ring-1 ring-foreground/10 hover:bg-background hover:text-foreground"
+                      className="inline-flex h-6 shrink-0 items-center gap-1 rounded-sm px-2 text-[11px] text-muted-foreground ring-1 ring-foreground/10 hover:bg-background hover:text-foreground"
                     >
                       <Pin className="size-3" aria-hidden />
                       {tr("Pin")}

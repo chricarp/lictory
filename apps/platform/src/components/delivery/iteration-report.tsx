@@ -109,7 +109,7 @@ export function IterationReportPage() {
             <>
               <Totals report={report} usePoints={usePoints} />
               <section className="rounded-xl bg-card p-4 shadow-(--shadow-border)">
-                <h2 className="mb-3 text-sm font-semibold">{tr("Burndown")}</h2>
+                <h2 className="mb-3 type-section">{tr("Burndown")}</h2>
                 <Burndown
                   report={report}
                   usePoints={usePoints}
@@ -133,9 +133,7 @@ export function IterationReportPage() {
               {iteration && <IterationItems iterationId={iteration.id} />}
               {report.velocity.length > 0 && scaled && (
                 <section className="rounded-xl bg-card p-4 shadow-(--shadow-border)">
-                  <h2 className="mb-3 text-sm font-semibold">
-                    {tr("Velocity")}
-                  </h2>
+                  <h2 className="mb-3 type-section">{tr("Velocity")}</h2>
                   <Velocity report={report} />
                 </section>
               )}
@@ -261,11 +259,11 @@ function Burndown({
         className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
       >
         <li className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-primary" />
+          <span className="h-0.5 w-4 rounded-full bg-brand" />
           {tr("Remaining")}
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-amber-500" />
+          <span className="h-0.5 w-4 rounded-full bg-warning" />
           {tr("Scope")}
         </li>
         <li className="flex items-center gap-1.5">
@@ -318,13 +316,13 @@ function Burndown({
         <path
           d={path("scope")}
           fill="none"
-          className="stroke-amber-500"
+          className="stroke-warning"
           strokeWidth={1.5}
         />
         <path
           d={path("remaining")}
           fill="none"
-          className="stroke-primary"
+          className="stroke-brand"
           strokeWidth={2}
         />
         {[new Date(t0), lastDay].map((at, i) => (
@@ -368,7 +366,7 @@ function Velocity({ report }: { report: IterationReport }) {
               })}
             />
             <span
-              className="w-3 rounded-t bg-primary"
+              className="w-3 rounded-t bg-brand"
               style={{ height: `${(v.completed / max) * 100}%` }}
               title={tr("Completed {points} pts", {
                 points: v.completed,
@@ -411,7 +409,7 @@ function IterationItems({ iterationId }: { iterationId: string }) {
     >
       <h2
         id="iteration-items"
-        className="flex items-baseline gap-2 px-4 pt-4 pb-2 text-sm font-semibold"
+        className="flex items-baseline gap-2 px-4 pt-4 pb-2 type-section"
       >
         {tr("Items")}
         <span className="text-xs font-normal text-muted-foreground tabular-nums">

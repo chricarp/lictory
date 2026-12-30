@@ -93,9 +93,7 @@ export function ChatList({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-1 px-3 pt-3 pb-2">
-        <h2 className="flex-1 text-[13px] font-semibold">
-          {tr("Conversations")}
-        </h2>
+        <h2 className="flex-1 type-column">{tr("Conversations")}</h2>
         <button
           type="button"
           onClick={() => {
@@ -392,7 +390,7 @@ function ActivityIndicator({ activity }: { activity: SidebarActivity }) {
       {activity === "working" ? (
         <span
           aria-hidden
-          className="size-3 animate-spin rounded-full border-[1.5px] border-primary/25 border-t-primary [animation-duration:0.9s] motion-reduce:animate-none"
+          className="size-3 animate-spin rounded-full border-[1.5px] border-brand/25 border-t-brand [animation-duration:0.9s] motion-reduce:animate-none"
         />
       ) : (
         <span
@@ -405,7 +403,7 @@ function ActivityIndicator({ activity }: { activity: SidebarActivity }) {
                 ? "bg-muted-foreground/50"
                 : activity === "failed"
                   ? "bg-destructive"
-                  : "bg-primary",
+                  : "bg-brand",
           )}
         />
       )}

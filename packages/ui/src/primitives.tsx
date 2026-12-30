@@ -30,14 +30,11 @@ export function Badge({
         // Text leans a fifth toward the foreground: darker in light themes,
         // lighter in dark ones, so 11px labels keep 4.5:1 on their tint and
         // on hovered rows in every theme.
-        tone === "good" &&
-          "bg-success/8 text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))] ring-success/20",
-        tone === "warning" &&
-          "bg-warning/8 text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))] ring-warning/25",
+        tone === "good" && "bg-success/8 text-success-ink ring-success/20",
+        tone === "warning" && "bg-warning/8 text-warning-ink ring-warning/25",
         tone === "danger" &&
-          "bg-destructive/8 text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] ring-destructive/20",
-        tone === "info" &&
-          "bg-info/8 text-[color-mix(in_oklab,var(--info)_80%,var(--foreground))] ring-info/25",
+          "bg-destructive/8 text-destructive-ink ring-destructive/20",
+        tone === "info" && "bg-info/8 text-info-ink ring-info/25",
         tone === "neutral" &&
           "bg-muted text-muted-foreground ring-foreground/8",
         className,

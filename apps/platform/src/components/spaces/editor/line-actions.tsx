@@ -119,7 +119,7 @@ export function CommentsToggle({
         aria-label={label}
         onClick={onToggle}
         className={cn(
-          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-transparent px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] max-sm:px-3 touch:px-3",
+          "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-transparent px-2.5 text-xs font-medium focus-ring transition-[background-color,color,box-shadow,scale] duration-150 ease-out outline-none enabled:active:scale-[0.96] max-sm:px-3 touch:px-3",
           touchTarget,
           open
             ? "bg-foreground/8 text-foreground"
@@ -263,7 +263,7 @@ function StartBranchForm({
         if (!busy) void submit();
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Start a branch")}
       </h2>
       <label htmlFor={inputId} className="text-xs font-medium">

@@ -6,6 +6,7 @@ import {
   emailParagraph,
   type EmailBrand,
 } from "@lictory/core/emails/components/auth-email-layout";
+import { palette } from "@lictory/core/branding/palette";
 import { rich } from "@lictory/core/i18n/rich";
 import { tr } from "@lictory/core/i18n/text";
 
@@ -49,7 +50,11 @@ export function NotificationEmail({
       <>
         {title && (
           <Text
-            style={{ ...emailParagraph, color: "#18181b", fontWeight: 600 }}
+            style={{
+              ...emailParagraph,
+              color: palette.light.text,
+              fontWeight: 600,
+            }}
           >
             {title}
           </Text>

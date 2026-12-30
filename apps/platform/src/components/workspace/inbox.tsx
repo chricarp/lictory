@@ -177,7 +177,7 @@ const attention = lastCall(
           )
             .filter(Boolean)
             .join(" · "),
-          icon: <ShieldAlert className="size-4 text-primary" />,
+          icon: <ShieldAlert className="size-4 text-brand" />,
           weight: 0,
         });
         return found[0] ?? null;
@@ -288,12 +288,12 @@ const pageReasons: Record<
   review_requested: {
     reason: msg("Review requested"),
     detail: msg("A page change awaits your review"),
-    icon: <ShieldAlert className="size-4 text-primary" />,
+    icon: <ShieldAlert className="size-4 text-brand" />,
   },
   review_again: {
     reason: msg("Review again"),
     detail: msg("The page change was updated after your review"),
-    icon: <ShieldAlert className="size-4 text-primary" />,
+    icon: <ShieldAlert className="size-4 text-brand" />,
   },
   changes_requested: {
     reason: msg("Changes requested"),
@@ -313,7 +313,7 @@ const codePullRequestReasons: Record<
 > = {
   review_requested: {
     reason: msg("Review requested"),
-    icon: <GitPullRequest aria-hidden className="size-4 text-primary" />,
+    icon: <GitPullRequest aria-hidden className="size-4 text-brand" />,
   },
   ready_to_merge: {
     reason: msg("Ready to merge"),
@@ -627,14 +627,14 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
         // agents stopped on my answer, reviews others wait on, my own work.
         <ul
           aria-label={tr("Waiting on you")}
-          className="mx-auto w-full max-w-5xl"
+          className="mx-auto w-full max-w-5xl px-4"
         >
           {groupRows(rows.slice(0, shown)).map(({ group, rows: inGroup }) => (
             <li key={group} className="pt-4 first:pt-2">
               <SectionCaption
                 as="h2"
                 count={inGroup.length}
-                className="mb-1 px-3.5"
+                className="mb-1"
               >
                 {tr(waitingGroupLabels[group])}
               </SectionCaption>

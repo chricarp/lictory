@@ -72,8 +72,8 @@ export function StateDot({
         className={cn(
           "size-2 shrink-0 rounded-full",
           tone === "published" && "bg-success",
-          tone === "draft" && "bg-brand",
-          tone === "branch" && "bg-ring",
+          tone === "draft" && "bg-warning",
+          tone === "branch" && "bg-info",
           tone === "neutral" && "bg-muted-foreground/60",
         )}
       />
@@ -179,7 +179,7 @@ export function PageStatement({
             title={tr("Approved by {names}", {
               names: head.approverIds.map(memberName).join(", "),
             })}
-            className="inline-flex h-5 items-center rounded-full bg-success/8 px-2 text-[11px] font-medium text-success ring-1 ring-success/20 ring-inset"
+            className="inline-flex h-5 items-center rounded-sm bg-success/8 px-2 text-[11px] font-medium text-success-ink ring-1 ring-success/20 ring-inset"
           >
             {trc("feminine", "Approved")}
           </span>

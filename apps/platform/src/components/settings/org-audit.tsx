@@ -74,7 +74,7 @@ function query(filters: Filters, projectId: string | undefined) {
 // empty date reads as a placeholder. The calendar button is styled in
 // @lictory/ui's styles.css.
 const dateFilterClass =
-  "mt-1.5 h-8 w-full rounded-full border-0 px-3 text-[13px] font-medium shadow-(--shadow-border) hover:bg-muted/60 data-empty:text-muted-foreground/70";
+  "mt-1.5 h-8 w-full rounded-md border-0 px-3 text-[13px] font-medium shadow-(--shadow-border) hover:bg-muted/60 data-empty:text-muted-foreground/70";
 
 export function OrganizationAudit() {
   const { isAdmin } = useWorkspace();

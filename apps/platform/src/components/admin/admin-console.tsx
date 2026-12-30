@@ -262,7 +262,7 @@ function AdminOverview() {
             >
               <CircleAlert
                 aria-hidden
-                className="mt-0.5 size-4 shrink-0 text-amber-600"
+                className="mt-0.5 size-4 shrink-0 text-warning"
               />
               {notice}
             </p>
@@ -1308,7 +1308,7 @@ function OrganizationRow({
       <div className="flex flex-wrap items-center gap-3 px-5 py-3">
         <span
           aria-hidden
-          className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-sm font-semibold text-primary"
+          className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-sm font-semibold text-accent-foreground"
         >
           {organization.name.slice(0, 1).toUpperCase()}
         </span>

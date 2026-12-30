@@ -102,7 +102,7 @@ export function ChoiceMark({ className }: { className?: string }) {
         className,
       )}
     >
-      <span className="size-2 rounded-full bg-primary opacity-0 group-data-checked/choice:opacity-100" />
+      <span className="size-2 rounded-full bg-brand opacity-0 group-data-checked/choice:opacity-100" />
     </span>
   );
 }

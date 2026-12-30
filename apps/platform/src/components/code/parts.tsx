@@ -315,7 +315,7 @@ export function PullRequestChip({
     <span
       data-pull-request-chip
       title={spoken}
-      className="inline-flex h-5 items-center gap-1 rounded-full bg-muted px-1.5 text-foreground/80"
+      className="inline-flex h-5 items-center gap-1 rounded-sm bg-muted px-1.5 text-foreground/80"
     >
       <span className="sr-only">{spoken}</span>
       <span aria-hidden className="inline-flex items-center gap-1">

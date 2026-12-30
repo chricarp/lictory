@@ -21,7 +21,7 @@ import {
 const fill: Record<Tone, string> = {
   neutral: "bg-muted-foreground/25",
   muted: "bg-muted-foreground/55",
-  primary: "bg-primary",
+  primary: "bg-brand",
   warning: "bg-warning",
   success: "bg-success",
   danger: "bg-destructive",
@@ -29,7 +29,7 @@ const fill: Record<Tone, string> = {
 const ink: Record<Tone, string> = {
   neutral: "text-muted-foreground/45",
   muted: "text-muted-foreground",
-  primary: "text-primary",
+  primary: "text-link",
   warning: "text-warning",
   success: "text-success",
   danger: "text-destructive",
@@ -63,7 +63,7 @@ export function InsightCards({ reports }: { reports: Insights[] }) {
       className="activity-enter max-w-xl overflow-hidden rounded-xl bg-card shadow-[0_0_0_1px_var(--border),0_8px_24px_-16px_oklch(0_0_0/0.2)]"
     >
       <header className="flex items-center gap-2 px-3.5 pt-3">
-        <Sparkles className="size-3.5 shrink-0 text-primary" aria-hidden />
+        <Sparkles className="size-3.5 shrink-0 text-brand" aria-hidden />
         <span className="text-[12px] font-medium">{tr("Insights")}</span>
         <span className="rounded-full bg-foreground/8 px-1.5 text-[11px] text-muted-foreground tabular-nums">
           {pages.length}

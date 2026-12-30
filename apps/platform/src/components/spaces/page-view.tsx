@@ -374,9 +374,7 @@ function PageArticle({
             <header className="flex flex-col gap-3">
               {!editing && (
                 <div>
-                  <p className="text-[1.75rem] leading-tight font-semibold tracking-tight break-words">
-                    {title}
-                  </p>
+                  <p className="type-title break-words">{title}</p>
                   <div className="mt-2.5 text-[13px] text-muted-foreground">
                     <PageStatement
                       space={space}

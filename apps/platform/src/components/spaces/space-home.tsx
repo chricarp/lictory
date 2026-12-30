@@ -192,7 +192,7 @@ export function SpaceHome() {
             <div className="min-w-0">
               <section aria-labelledby="space-pages">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
-                  <h2 id="space-pages" className="text-sm font-semibold">
+                  <h2 id="space-pages" className="type-section">
                     {rich("Pages {count}", {
                       count: (
                         <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
@@ -206,7 +206,7 @@ export function SpaceHome() {
                   )}
                 </div>
                 {pages.length === 0 ? (
-                  <div className="rounded-2xl bg-card shadow-(--shadow-border)">
+                  <div className="rounded-xl bg-card shadow-(--shadow-border)">
                     <EmptyState
                       illustration="knowledge"
                       title={tr("No pages yet")}
@@ -221,7 +221,7 @@ export function SpaceHome() {
                     />
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
+                  <div className="rounded-xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
                     {needle ? (
                       <FoundPages
                         pages={found}
@@ -246,7 +246,7 @@ export function SpaceHome() {
                 >
                   {trc("feminine", "Recently updated")}
                 </h2>
-                <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-transparent bg-card shadow-(--shadow-border)">
+                <ul className="divide-y divide-border/70 overflow-hidden rounded-xl border border-transparent bg-card shadow-(--shadow-border)">
                   {recent.map((page) => (
                     <RecentPage key={page.id} page={page} byId={byId} />
                   ))}
@@ -351,14 +351,14 @@ function PageFinder({
               ?.click();
           }
         }}
-        className="h-8 w-full min-w-0 rounded-full border border-input bg-card pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 max-sm:h-10 touch:h-10 touch:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="h-8 w-full min-w-0 rounded-md border border-input bg-card pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 max-sm:h-10 touch:h-10 touch:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
           type="button"
           aria-label={tr("Clear")}
           onClick={() => onChange("")}
-          className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+          className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
           <X className="size-3.5" aria-hidden />
         </button>

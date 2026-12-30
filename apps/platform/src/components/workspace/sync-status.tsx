@@ -239,10 +239,10 @@ export function PhoneSyncNotice() {
           data-phone-sync-notice={presentation}
           className={cn(
             "flex min-h-9 w-full shrink-0 items-center gap-2 border-b px-4 py-1.5 text-left text-xs font-medium focus-ring-inset outline-none lg:hidden",
-            presentation === "offline" && "bg-warning/10 text-warning",
+            presentation === "offline" && "bg-warning/10 text-warning-ink",
             presentation === "recovering" && "bg-muted text-muted-foreground",
             (presentation === "attention" || presentation === "access") &&
-              "bg-destructive/10 text-destructive",
+              "bg-destructive/10 text-destructive-ink",
           )}
         >
           <Icon
@@ -305,7 +305,7 @@ function SyncPanel({
   return (
     <div className="flex flex-col gap-4 overflow-y-auto p-4 text-[13px]">
       <div className="flex flex-col gap-1.5">
-        <h2 id={popover?.labelId} className="font-semibold">
+        <h2 id={popover?.labelId} className="type-column">
           {tr("Workspace sync")}
         </h2>
         <p

@@ -401,7 +401,7 @@ function PersonCombobox({
                 </span>
               )}
               <ComboboxItemIndicator className="flex shrink-0">
-                <Check className="size-3.5 text-primary" aria-hidden />
+                <Check className="size-3.5 text-brand" aria-hidden />
               </ComboboxItemIndicator>
             </ComboboxItem>
           ))}

@@ -140,7 +140,7 @@ export function OnboardingEntry({
               onClick={() => choose("join")}
             >
               {pending.length > 0 ? (
-                <span className="font-medium text-primary">
+                <span className="font-medium text-link">
                   {tr(
                     {
                       one: "{count} invitation waiting",
@@ -232,9 +232,7 @@ export function OnboardingEntry({
             ) : (
               <div className="rounded-xl border border-dashed p-6">
                 <DotArt kind="inbox" />
-                <h2 className="text-sm font-medium">
-                  {tr("No invitation yet")}
-                </h2>
+                <h2 className="type-column">{tr("No invitation yet")}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   {rich("Ask an admin to invite {email}.", {
                     email: (

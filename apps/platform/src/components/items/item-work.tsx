@@ -340,7 +340,7 @@ function WorkHeader({
       >
         <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-1">
           <div className="flex min-h-10 min-w-0 flex-[1_1_20rem] items-center *:min-w-0">
-            <InlineTitle compact />
+            <InlineTitle />
           </div>
           <div className="flex min-h-10 max-w-full min-w-0 items-center gap-3 max-sm:w-full">
             <p
@@ -781,7 +781,7 @@ function GiveToAgent({ work }: { work: ItemWork }) {
                       : engineLabel(agent, runners)}
                   </span>
                 </span>
-                <span className="text-xs font-medium text-primary">
+                <span className="text-xs font-medium text-link">
                   {tr("Start…")}
                 </span>
               </button>

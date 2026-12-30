@@ -353,8 +353,8 @@ function Ask({
         className={cn(
           "grid size-8 shrink-0 place-items-center rounded-lg",
           question
-            ? "bg-primary/10 text-primary"
-            : "bg-warning/10 text-warning",
+            ? "bg-accent text-accent-foreground"
+            : "bg-warning/10 text-warning-ink",
         )}
       >
         {question ? (
@@ -840,7 +840,7 @@ export function Decide({
               ? tr("Answer {name}…", { name: agentName })
               : tr("Answer the agent…")
           }
-          className="min-h-16 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-[13px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/20 touch:text-base"
+          className="min-h-16 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-[13px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/20 touch:text-base"
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button

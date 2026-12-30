@@ -197,7 +197,7 @@ export function Highlighted({
     parts.push(
       <mark
         key={`m${i}`}
-        className="rounded-[3px] bg-primary/15 px-px text-foreground"
+        className="rounded-[3px] bg-warning/20 px-px text-foreground"
       >
         {text.slice(h.start, h.end)}
       </mark>,

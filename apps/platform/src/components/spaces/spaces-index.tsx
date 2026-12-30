@@ -143,7 +143,7 @@ export function SpacesIndex() {
               ) : null}
               {archived.length > 0 && (
                 <Collapsible open={showArchived} onOpenChange={setShowArchived}>
-                  <CollapsibleTrigger className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground">
+                  <CollapsibleTrigger className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground">
                     <Archive className="size-3.5" aria-hidden />
                     {showArchived
                       ? tr("Hide archived spaces")
@@ -199,7 +199,7 @@ function SpaceFilter({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => e.key === "Escape" && value && onChange("")}
         className={cn(
-          "h-8 w-full min-w-0 rounded-full border border-input bg-card pl-8 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 touch:text-base [&::-webkit-search-cancel-button]:hidden",
+          "h-8 w-full min-w-0 rounded-md border border-input bg-card pl-8 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 touch:text-base [&::-webkit-search-cancel-button]:hidden",
           filtering ? "pr-32" : "pr-3",
         )}
       />
@@ -216,7 +216,7 @@ function SpaceFilter({
             aria-label={tr("Clear filter")}
             title={tr("Clear filter")}
             onClick={() => onChange("")}
-            className="pointer-events-auto grid size-6 place-items-center rounded-full text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+            className="pointer-events-auto grid size-6 place-items-center rounded-sm text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
           >
             <X className="size-3.5" aria-hidden />
           </button>
@@ -255,7 +255,7 @@ function SpaceGroup({ group, first }: { group: Group; first: boolean }) {
         )}
       >
         <div className="flex min-w-0 items-baseline gap-2 text-xs @min-[40rem]/list:col-span-2">
-          <h2 id={headingId} className="truncate font-medium">
+          <h2 id={headingId} className="truncate type-column">
             {group.title}
           </h2>
           <span className="shrink-0 text-muted-foreground tabular-nums">

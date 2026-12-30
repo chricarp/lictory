@@ -364,7 +364,7 @@ export function SearchResults() {
               e.preventDefault();
               navigate({ q: draft.trim() });
             }}
-            className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/10"
+            className="flex items-center gap-2 rounded-lg border border-input bg-card px-3 focus-within:border-ring/60 focus-within:ring-2 focus-within:ring-ring/10"
           >
             <Search
               className="size-4 shrink-0 text-muted-foreground"
@@ -392,7 +392,7 @@ export function SearchResults() {
                 <Radio
                   key={f.id}
                   value={f.id}
-                  className="inline-flex h-7 items-center rounded-full px-3 text-[13px] text-muted-foreground ring-1 ring-foreground/10 focus-ring outline-none hover:text-foreground data-checked:bg-foreground data-checked:text-background data-checked:ring-0 data-checked:hover:text-background"
+                  className="inline-flex h-7 items-center rounded-md px-3 text-[13px] text-muted-foreground ring-1 ring-foreground/10 focus-ring outline-none hover:text-foreground data-checked:bg-accent data-checked:font-medium data-checked:text-accent-foreground data-checked:ring-0"
                 >
                   {tr(f.label)}
                 </Radio>

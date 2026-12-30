@@ -863,7 +863,7 @@ export function Discussion({
           }}
         >
           {/* The shared composer's frame: the rich editor with its toolbar. */}
-          <div className="rounded-xl border border-input bg-card shadow-xs transition-shadow focus-within:border-primary/60 focus-within:ring-3 focus-within:ring-primary/10">
+          <div className="rounded-xl border border-input bg-card shadow-xs transition-shadow focus-within:border-ring/60 focus-within:ring-3 focus-within:ring-ring/10">
             <MarkdownEditor
               ref={editor}
               value={comment}
@@ -962,7 +962,7 @@ export function Reviews({ pr }: { pr: CodePullRequestEntity }) {
       {pr.reviews.map((review) => {
         const agent = review.agentId ? agentById.get(review.agentId) : null;
         return (
-          <li key={review.id} className="px-3.5 py-2.5 text-[13px] leading-5">
+          <li key={review.id} className="py-2.5 text-[13px] leading-5">
             <p className="flex min-w-0 flex-wrap items-center gap-x-1.5">
               {agent ? (
                 <AgentActor

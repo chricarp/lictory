@@ -14,7 +14,7 @@
 :root {
   --font-sans: Geist, ui-sans-serif, system-ui, sans-serif !important;
   --font-mono: "Geist Mono", ui-monospace, monospace !important;
-  --control-radius: 999px;
+  --control-radius: 8px;
 }
 
 [data-chat-header] {
@@ -30,7 +30,7 @@
     [data-slot="sidebar-inset"] {
     height: calc(100dvh - 16px);
     margin: 8px 8px 8px 0;
-    border-radius: 16px;
+    border-radius: 14px;
     box-shadow: 0 0 0 1px var(--border);
   }
 }
@@ -44,7 +44,7 @@
   height: 20px;
   border-radius: 28%;
   background: color-mix(in oklab, var(--tile-color) 22%, var(--background));
-  color: color-mix(in oklab, var(--tile-color) 85%, var(--foreground));
+  color: color-mix(in oklab, var(--tile-color) 80%, var(--foreground));
   box-shadow: inset 0 0 0 1px
     color-mix(in oklab, var(--tile-color) 45%, transparent);
   font-size: 10px;

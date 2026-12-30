@@ -884,7 +884,7 @@ export function IssueList({
         )}
       >
         <div className="p-1">
-          <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
+          <p className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
             {tr("Sort by")}
           </p>
           <RadioGroup<SortKey>
@@ -909,7 +909,7 @@ export function IssueList({
                 value={key}
                 className={cn(
                   dropdownItemClass,
-                  "data-checked:font-medium data-checked:text-primary",
+                  "data-checked:font-medium data-checked:text-link",
                 )}
               >
                 {
@@ -991,7 +991,7 @@ export function IssueList({
                 compact && searchOpen && "pointer-events-none opacity-0",
               )}
             >
-              <h2 className="truncate text-sm font-semibold">{title}</h2>
+              <h2 className="truncate type-page">{title}</h2>
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {visible.length}
               </span>
@@ -1620,7 +1620,7 @@ function FilterPanel({
   };
   return (
     <div className="p-1">
-      <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
+      <p className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
         {tr("Filter by")}
       </p>
       {(

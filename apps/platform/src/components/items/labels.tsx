@@ -169,7 +169,7 @@ export function LabelPicker({
               onValueChange={setName}
               placeholder={tr("Label name")}
               aria-label={tr("Label name")}
-              className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-primary/60 touch:text-base"
+              className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring/60 touch:text-base"
             />
             <RadioGroup<LabelColor>
               className="flex flex-row flex-wrap gap-1"
@@ -308,14 +308,14 @@ export function MilestonePicker({
             onValueChange={setName}
             placeholder={tr("Milestone name")}
             aria-label={tr("Milestone name")}
-            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-primary/60 touch:text-base"
+            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring/60 touch:text-base"
           />
           <input
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}
             aria-label={tr("Target date")}
-            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-primary/60 touch:text-base"
+            className="h-8 w-full rounded-md border border-input bg-card px-2 text-sm outline-none focus:border-ring/60 touch:text-base"
           />
           <div className="flex justify-end gap-1">
             <Button

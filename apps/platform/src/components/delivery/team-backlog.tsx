@@ -297,7 +297,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 aria-label={tr("Team backlog")}
                 className={cn(
                   "rounded-xl bg-card shadow-(--shadow-border)",
-                  over !== undefined && "ring-1 ring-primary/40",
+                  over !== undefined && "ring-1 ring-brand/40",
                 )}
                 onDragOver={(e) => {
                   if (!drag) return;
@@ -325,7 +325,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
               >
                 <div className="flex flex-wrap items-center gap-2 px-4 py-3">
                   <ListTodo className="size-3.5 text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">{tr("Backlog")}</h2>
+                  <h2 className="type-section">{tr("Backlog")}</h2>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {tr(
                       { one: "{count} item", other: "{count} items" },
@@ -344,7 +344,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                     {backlog.map((item, index) => (
                       <li key={item.id}>
                         {over === index && drag && (
-                          <div className="h-0.5 bg-primary" aria-hidden />
+                          <div className="h-0.5 bg-brand" aria-hidden />
                         )}
                         <BacklogRow
                           item={item}
@@ -408,7 +408,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                       </li>
                     ))}
                     {over !== undefined && over >= backlog.length && drag && (
-                      <div className="h-0.5 bg-primary" aria-hidden />
+                      <div className="h-0.5 bg-brand" aria-hidden />
                     )}
                   </ul>
                 )}
@@ -418,7 +418,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                 <section className="rounded-xl bg-card shadow-(--shadow-border)">
                   <div className="flex items-center gap-2 px-4 py-3">
                     <CalendarClock className="size-3.5 text-muted-foreground" />
-                    <h2 className="text-sm font-semibold">{tr("Planned")}</h2>
+                    <h2 className="type-section">{tr("Planned")}</h2>
                     <Link
                       href={paths.backlog(org, project.key, team.id)}
                       className="ml-auto text-xs text-muted-foreground underline-offset-2 hover:underline"
@@ -436,7 +436,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
                           {iterationLabel(iteration, project?.iterationMode)}
                         </span>
                         {iteration.state === "active" && (
-                          <span className="inline-flex h-5 items-center gap-1 rounded-full bg-success/8 px-2 font-mono text-[10.5px] font-medium tracking-[0.06em] text-success uppercase ring-1 ring-success/20 ring-inset">
+                          <span className="inline-flex h-5 items-center gap-1 rounded-sm bg-success/8 px-2 text-xs font-medium text-success-ink ring-1 ring-success/20 ring-inset">
                             <span
                               aria-hidden
                               className="size-1.5 rounded-full bg-success"
@@ -467,7 +467,7 @@ function TeamBacklogView({ project, team }: { project: Project; team: Team }) {
               >
                 <div className="flex flex-wrap items-center gap-2 px-4 py-3">
                   <Inbox className="size-3.5 text-muted-foreground" />
-                  <h2 className="text-sm font-semibold">{tr("No team yet")}</h2>
+                  <h2 className="type-section">{tr("No team yet")}</h2>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {tr(
                       { one: "{count} item", other: "{count} items" },

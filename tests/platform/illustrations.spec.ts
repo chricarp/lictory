@@ -45,27 +45,30 @@ test.beforeAll(async () => {
   }
 });
 
-/** The accent stroke's color and the theme's interactive color (--ring). */
-function accentColors(artwork: Locator) {
-  return artwork.evaluate((element) => {
-    const path = element.querySelector(".illo-accent");
-    const probe = document.createElement("span");
-    probe.style.color = "var(--ring)";
-    element.append(probe);
-    const ring = getComputedStyle(probe).color;
-    probe.remove();
-    return { stroke: path && getComputedStyle(path).stroke, ring };
-  });
-}
-
-/** One animation per illustration: switching kinds replaces the previous one. */
+/** One picture per state, decorative, drawn in the theme's color for it. */
 async function expectArtwork(artwork: Locator, kind: string) {
+  await expect(artwork).toHaveCount(1);
   await expect(artwork).toHaveAttribute("data-illustration", kind);
   await expect(artwork).toHaveAttribute("aria-hidden", "true");
-  await expect(artwork.locator("svg")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      artwork.evaluate((element) => {
+        const probe = document.createElement("span");
+        probe.style.backgroundColor = "var(--art)";
+        element.append(probe);
+        const art = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        const style = getComputedStyle(element);
+        return {
+          drawn: style.maskImage.startsWith("url("),
+          color: style.backgroundColor === art,
+        };
+      }),
+    )
+    .toEqual({ drawn: true, color: true });
 }
 
-test("empty states show theme-aware artwork that reacts to the pointer and stays actionable", async ({
+test("empty states show a picture in the theme's color and stay actionable", async ({
   page,
 }) => {
   await page.goto("/sign-in");
@@ -87,26 +90,17 @@ test("empty states show theme-aware artwork that reacts to the pointer and stays
     page.getByRole("heading", { name: "Start with a proposal" }),
   ).toBeVisible();
   await expectArtwork(artwork, "proposal");
-  // The scene assembles once and rests; hovering plays its reaction, which
-  // returns to the same resting frame.
-  await expect(artwork).toHaveAttribute("data-state", "rest");
-  await artwork.hover();
-  await expect(artwork).toHaveAttribute("data-state", "react");
-  await expect(artwork).toHaveAttribute("data-state", "rest");
-  // The accent follows the theme's interactive color.
-  const colors = await accentColors(artwork);
-  expect(colors.stroke).toBe(colors.ring);
   await page.getByRole("link", { name: "My reviews", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "No reviews waiting for you" }),
   ).toBeVisible();
-  await expectArtwork(artwork, "personalReview");
+  await expectArtwork(artwork, "review");
   for (const [view, label, kind] of [
-    ["needs-review", "Needs review", "teamReview"],
-    ["blocked", "Blocked", "blocked"],
-    ["ready", "Ready for delivery", "ready"],
-    ["drafts", "Proposals", "drafts"],
-    ["updated", "Recently updated", "updated"],
+    ["needs-review", "Needs review", "review"],
+    ["blocked", "Blocked", "access"],
+    ["ready", "Ready for delivery", "work"],
+    ["drafts", "Proposals", "proposal"],
+    ["updated", "Recently updated", "inbox"],
   ] as const) {
     await page.goto(`${workspace}/art/views/${view}`);
     await expect(
@@ -124,7 +118,6 @@ test("empty states show theme-aware artwork that reacts to the pointer and stays
     await filter.fill("");
     await expectArtwork(artwork, kind);
   }
-  await page.screenshot({ path: "/tmp/lictory-views-updated.png" });
   await page.getByRole("link", { name: "Board", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: /^No active (sprint|cycle|iteration)$/ }),
@@ -192,13 +185,6 @@ test("missing pages and sign-in recovery stay readable on narrow light and dark 
     ).toBeVisible();
     const art = page.locator("[data-illustration]");
     await expectArtwork(art, "search");
-    // Reduced motion shows the resting frame at once and never reacts.
-    await expect(art).toHaveAttribute("data-state", "rest");
-    await art.hover();
-    await expect(art).toHaveAttribute("data-state", "rest");
-    // The same artwork takes the light or dark palette.
-    const colors = await accentColors(art);
-    expect(colors.stroke).toBe(colors.ring);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBe(320);
@@ -220,63 +206,22 @@ test("missing pages and sign-in recovery stay readable on narrow light and dark 
   }
 });
 
-test("artwork that cannot load closes its space and leaves the text and actions", async ({
-  page,
-}) => {
-  // A deploy that replaced the player's chunk, or going offline.
-  await page.route(/\/assets\/lottie_light-[^/]*\.js$/, (route) =>
-    route.abort(),
-  );
-  await page.goto("/auth-error");
-  await expect(
-    page.getByRole("heading", { name: "Sign-in interrupted" }),
-  ).toBeVisible();
-  const art = page.locator("[data-illustration]");
-  await expect(art).toHaveAttribute("data-state", "unavailable");
-  // Closed with an inline style, so it holds on pages that set their own
-  // display and cannot rely on the shared stylesheet.
-  await expect(art).toBeHidden();
-  await expect(art).toHaveCSS("display", "none");
-  await expect(page.getByRole("link", { name: "Try again" })).toBeVisible();
-});
-
-test("artwork follows the reduced-motion preference while the page stays open", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/auth-error");
-  const art = page.locator("[data-illustration]");
-  await expect(art).toHaveAttribute("data-state", "rest");
-  // The drawn scene's extent. A scene seeked outside its frames keeps
-  // data-state "rest" but draws nothing, so the pose is checked as well.
-  const pose = async () => {
-    const box = await art.locator("svg > g").first().boundingBox();
-    return (
-      box && [box.x, box.y, box.width, box.height].map((v) => v.toFixed(1))
+// A theme is a person's own choice on this device (`lictory-theme`): the same
+// files take its color.
+test("pictures follow the selected theme", async ({ page }) => {
+  const color = async (theme: string) => {
+    await page.addInitScript(
+      (name) => localStorage.setItem("lictory-theme", name),
+      theme,
     );
+    await page.goto("/auth-error");
+    const art = page.locator("[data-illustration]");
+    await expectArtwork(art, "recovery");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    return art.evaluate((element) => getComputedStyle(element).backgroundColor);
   };
-  const resting = await pose();
-  expect(resting).not.toBeNull();
-  // Turning reduced motion on: hovering no longer plays the reaction.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await art.hover();
-  await page.waitForTimeout(300);
-  await expect(art).toHaveAttribute("data-state", "rest");
-  // Turning it off again allows reactions without reloading.
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.mouse.move(2, 2);
-  await art.hover();
-  await expect(art).toHaveAttribute("data-state", "react");
-  await expect(art).toHaveAttribute("data-state", "rest");
-  // Turning it on after a reaction keeps the scene drawn at its resting pose.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect.poll(pose).toEqual(resting);
-  // Turning it on while a reaction plays stops it at the resting pose.
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.mouse.move(2, 2);
-  await art.hover();
-  await expect(art).toHaveAttribute("data-state", "react");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(art).toHaveAttribute("data-state", "rest");
-  await expect.poll(pose).toEqual(resting);
+  const colors = [];
+  for (const theme of ["lictory", "rose-pine", "nord"])
+    colors.push(await color(theme));
+  expect(new Set(colors).size).toBe(3);
 });

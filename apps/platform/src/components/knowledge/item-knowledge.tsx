@@ -696,7 +696,7 @@ function KnowledgeRow({
           type="button"
           aria-label={tr("Detach “{page}”", { page: page.title })}
           title={tr("Detach")}
-          className="relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
+          className="relative z-10 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
           onClick={onDetach}
         >
           <X className="size-3.5" />
@@ -791,7 +791,7 @@ function AttachForm({
           });
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Attach “{title}” to {itemKey}", {
           title: choice.page.title,
           itemKey,
@@ -1027,7 +1027,7 @@ function ProposeForm({
           });
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Propose an update to “{title}”", { title: choice.page.title })}
       </h2>
       <p id={`${titleId}-hint`} className="text-xs text-muted-foreground">

@@ -498,7 +498,7 @@ function RepositoryRow({
                     repository: repository.fullName,
                     project: project.name,
                   })}
-                  className="-mr-1 rounded-full p-0.5 hover:bg-foreground/10"
+                  className="-mr-1 rounded-sm p-0.5 hover:bg-foreground/10"
                   onClick={() =>
                     call("unlinkCodeRepository", { projectId: id })
                   }

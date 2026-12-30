@@ -143,7 +143,7 @@ export function Specification({
                 type="button"
                 onClick={() => setMode("edit")}
                 title={tr("Open the editor to save them as a revision")}
-                className="inline-flex h-6 items-center gap-1.5 rounded-full bg-warning/10 px-2.5 text-xs font-medium text-warning focus-ring outline-none hover:bg-warning/15"
+                className="inline-flex h-6 items-center gap-1.5 rounded-sm bg-warning/10 px-2.5 text-xs font-medium text-warning-ink focus-ring outline-none hover:bg-warning/15"
               >
                 <span
                   aria-hidden
@@ -591,7 +591,7 @@ function Reader({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => dock.open()}
                 >
-                  <IntelligenceMark className="size-3.5 text-primary" />
+                  <IntelligenceMark className="size-3.5 text-brand" />
                 </ToolbarButton>
               )}
             </Toolbar>
@@ -732,7 +732,7 @@ function SaveRevision({
         placeholder={tr("What changed? (optional)")}
         aria-label={tr("Change summary")}
         maxLength={500}
-        className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary/60 touch:text-base"
+        className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-ring/60 touch:text-base"
       />
       <div className="flex flex-wrap items-center justify-end gap-2">
         {controls.uncommitted &&
@@ -897,7 +897,7 @@ function Editor({ onDone }: { onDone: () => void }) {
           onValueChange={setSummary}
           placeholder={tr("What changed? (optional)")}
           aria-label={tr("Change summary")}
-          className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-primary/60 touch:text-base"
+          className="h-9 w-full rounded-md border border-input bg-card px-3 text-sm outline-none focus:border-ring/60 touch:text-base"
         />
       )}
       <div className="flex flex-wrap items-center justify-end gap-2">

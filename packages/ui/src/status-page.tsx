@@ -7,8 +7,8 @@ type Icon = ComponentType<{ className?: string; strokeWidth?: number }>;
 
 const wells = {
   neutral: "bg-muted text-muted-foreground",
-  warning: "bg-warning/10 text-warning",
-  danger: "bg-destructive/10 text-destructive",
+  warning: "bg-warning/10 text-warning-ink",
+  danger: "bg-destructive/10 text-destructive-ink",
 } as const;
 
 export function StatusPage({

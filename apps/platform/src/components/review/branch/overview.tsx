@@ -173,7 +173,7 @@ export function BranchOverview({
             );
           }}
         >
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <h2 className="flex items-center gap-2 type-section">
             <Plus className="size-4" /> {tr("Start a change")}
           </h2>
           <div className="flex flex-wrap items-start gap-2">

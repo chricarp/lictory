@@ -251,7 +251,7 @@ function PublishForm({
         if (phase === "idle") void submit(offerReview);
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {target.isMain ? tr("Publish this page") : tr("Commit to this branch")}
       </h2>
       {(target.isMain || offerReview) && (

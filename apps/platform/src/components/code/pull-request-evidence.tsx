@@ -125,7 +125,7 @@ function LinkedItem({ item, project }: { item: WorkItem; project: Project }) {
       : undefined;
   const muted = "text-muted-foreground";
   return (
-    <li className="px-3.5 py-3">
+    <li className="py-3">
       <Link
         href={paths.item(organization.slug, project.key, key)}
         className="flex min-w-0 items-baseline gap-2 rounded-sm text-[13px] leading-5 focus-ring outline-none hover:underline"

@@ -6,7 +6,7 @@ import type { RowWork } from "@lictory/platform/components/items/work-states";
 
 export const workDotTone = {
   neutral: "text-muted-foreground",
-  info: "text-ring",
+  info: "text-info",
   attention: "text-warning",
   success: "text-success",
   danger: "text-destructive",

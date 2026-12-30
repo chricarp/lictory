@@ -934,7 +934,7 @@ function PhoneMenuButton({ onMenu }: { onMenu: () => void }) {
         <span
           id={waitingId}
           aria-hidden
-          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
+          className="absolute top-1.5 right-1.5 size-2 rounded-full bg-brand ring-2 ring-background"
         >
           <span className="sr-only">{tr("Something waits on you")}</span>
         </span>

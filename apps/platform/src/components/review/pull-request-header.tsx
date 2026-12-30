@@ -119,10 +119,10 @@ export function PullRequestHeader({
   const merger = state === "merged" ? mergedBy : undefined;
   return (
     <header data-pull-request-header className={cn("min-w-0", className)}>
-      <Heading className="text-xl leading-7 font-semibold tracking-[-0.01em] wrap-break-word">
+      <Heading className="type-title wrap-break-word">
         {title}
         {number !== undefined && (
-          <span className="ml-2 font-normal text-muted-foreground">
+          <span className="ml-2 font-normal text-muted-foreground tabular-nums">
             #{number}
           </span>
         )}

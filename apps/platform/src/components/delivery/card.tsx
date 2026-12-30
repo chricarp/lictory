@@ -176,10 +176,10 @@ export const ItemCard = memo(function ItemCard({
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
       className={cn(
-        "group relative rounded-xl bg-card p-3 text-[13px] shadow-(--shadow-border) transition-shadow hover:shadow-(--shadow-border-hover)",
+        "group relative rounded-lg bg-card p-3 text-[13px] shadow-(--shadow-border) transition-shadow hover:shadow-(--shadow-border-hover)",
         draggable && "cursor-grab active:cursor-grabbing",
         dragging && "opacity-40",
-        selected && "ring-2 ring-primary/60",
+        selected && "ring-2 ring-brand/60",
       )}
     >
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -205,7 +205,7 @@ export const ItemCard = memo(function ItemCard({
           draggable={false}
           aria-current={selected ? true : undefined}
           onClick={onOpen ? (e) => onOpen(e, id) : undefined}
-          className="mt-1 line-clamp-3 block font-medium outline-none after:absolute after:inset-0 focus-visible:text-primary"
+          className="mt-1 line-clamp-3 block font-medium outline-none after:absolute after:inset-0 focus-visible:text-link"
         >
           {item.title}
         </Link>
@@ -232,14 +232,14 @@ export const ItemCard = memo(function ItemCard({
       <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
         {item.priority !== "none" && <PriorityIcon priority={item.priority} />}
         {teamName && (
-          <span className="max-w-28 truncate rounded-full bg-muted px-2">
+          <span className="max-w-28 truncate rounded-sm bg-muted px-1.5 leading-5">
             {teamName}
           </span>
         )}
         {planned && estimate && (
           <span
             title={estimateSpoken(project, estimate)}
-            className="rounded-full bg-muted px-2 text-[11px] font-medium tabular-nums"
+            className="rounded-sm bg-muted px-1.5 leading-5 tabular-nums"
           >
             {/* A unit, so an estimate is not read as a count. */}
             <span aria-hidden>
@@ -253,10 +253,10 @@ export const ItemCard = memo(function ItemCard({
         {planned && item.refinementState && (
           <span
             className={cn(
-              "inline-flex h-5 max-w-full items-center gap-1 rounded-full px-1.5 ring-1 ring-inset",
+              "inline-flex h-5 max-w-full items-center gap-1 rounded-sm px-1.5 ring-1 ring-inset",
               // Color only when it needs attention: blockers carry it.
               item.refinementState === "ready"
-                ? "bg-success/8 text-success ring-success/20"
+                ? "bg-success/8 text-success-ink ring-success/20"
                 : "bg-muted text-foreground/80 ring-foreground/8",
             )}
             title={
@@ -290,7 +290,7 @@ export const ItemCard = memo(function ItemCard({
         )}
         {planned && item.blockingThreads > 0 && (
           <span
-            className="inline-flex h-5 items-center gap-1 rounded-full bg-destructive/8 px-1.5 text-destructive ring-1 ring-destructive/20 ring-inset"
+            className="inline-flex h-5 items-center gap-1 rounded-sm bg-destructive/8 px-1.5 text-destructive-ink ring-1 ring-destructive/20 ring-inset"
             title={tr("Open blocking discussions")}
           >
             <CircleAlert className="size-3" />

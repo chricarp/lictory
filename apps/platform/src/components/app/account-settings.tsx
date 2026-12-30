@@ -847,7 +847,7 @@ function AppearanceSection() {
                   </span>
                   <Check
                     aria-hidden
-                    className="hidden size-3.5 text-primary in-data-checked:block"
+                    className="hidden size-3.5 text-brand in-data-checked:block"
                     strokeWidth={2}
                   />
                 </span>

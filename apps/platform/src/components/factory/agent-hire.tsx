@@ -185,7 +185,7 @@ export function HireFirstAgent({
       className="mx-auto w-full max-w-2xl space-y-4 py-6"
     >
       <div className="space-y-1">
-        <h2 id={headingId} className="text-sm font-medium">
+        <h2 id={headingId} className="type-section">
           {tr("Add your first agent")}
         </h2>
         <p className="text-[13px] text-muted-foreground">
@@ -564,7 +564,7 @@ export function HiredNextSteps({ agent }: { agent: AgentEntity }) {
       {template.needs.map((need) => (
         <li
           key={need.kind === "connector" ? "connector" : need.as}
-          className="flex items-start gap-3 px-3.5 py-3 text-[13px] leading-5"
+          className="flex items-start gap-3 py-3 text-[13px] leading-5"
         >
           {need.kind === "connector" ? (
             <Plug className="mt-0.5 size-4 text-muted-foreground" aria-hidden />

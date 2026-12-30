@@ -317,7 +317,7 @@ export function SuggestionComposer({
             }
           }}
           rows={Math.min(6, Math.max(2, Math.ceil(text.length / 40)))}
-          className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 outline-none focus:border-primary/60 focus:ring-3 focus:ring-primary/10"
+          className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 outline-none focus:border-ring/60 focus:ring-3 focus:ring-ring/10"
         />
       </div>
       <div className="space-y-1">
@@ -333,7 +333,7 @@ export function SuggestionComposer({
           value={why}
           maxLength={2000}
           onChange={(event) => setWhy(event.target.value)}
-          className="h-8 w-full rounded-lg border border-input bg-background px-2.5 outline-none focus:border-primary/60 focus:ring-3 focus:ring-primary/10"
+          className="h-8 w-full rounded-lg border border-input bg-background px-2.5 outline-none focus:border-ring/60 focus:ring-3 focus:ring-ring/10"
         />
       </div>
       {!reviewed && (
@@ -526,7 +526,7 @@ export function SuggestionCard({
       onMouseEnter={() => discussions?.setActiveSuggestion(suggestion.id)}
       className={cn(
         "space-y-2 rounded-xl border bg-card p-3 text-[13px] focus-ring outline-none",
-        active && "border-primary/40 ring-1 ring-primary/20",
+        active && "border-brand/40 ring-1 ring-brand/20",
       )}
     >
       <header className="flex min-w-0 items-center gap-1.5 text-xs">
@@ -672,7 +672,7 @@ export function SuggestionsWaiting() {
       }}
       className="mb-3 flex w-full items-center gap-2 rounded-md border bg-card px-2.5 py-2 text-left text-[13px] focus-ring outline-none hover:bg-muted/50"
     >
-      <PenLine aria-hidden className="size-4 shrink-0 text-primary" />
+      <PenLine aria-hidden className="size-4 shrink-0 text-brand" />
       <span className="min-w-0 flex-1">
         {suggestedChanges(open.length)}
         {mine > 0 && (

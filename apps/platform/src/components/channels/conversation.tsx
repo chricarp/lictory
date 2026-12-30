@@ -555,7 +555,7 @@ function ChannelStart({ channel, label }: { channel: Channel; label: string }) {
         ) : direct && others.length > 1 ? (
           <Facepile people={others} size={36} max={4} />
         ) : (
-          <span className="grid size-10 place-items-center rounded-xl bg-muted text-muted-foreground">
+          <span className="grid size-10 place-items-center rounded-lg bg-muted text-muted-foreground">
             {channel.kind === "private" ? (
               <Lock className="size-5" aria-hidden />
             ) : (
@@ -564,7 +564,7 @@ function ChannelStart({ channel, label }: { channel: Channel; label: string }) {
           </span>
         )}
       </div>
-      <h2 className="text-lg font-semibold">
+      <h2 className="type-title">
         {direct ? label : tr("Welcome to #{channel}", { channel: label })}
       </h2>
       <p className="text-[13px] text-muted-foreground">

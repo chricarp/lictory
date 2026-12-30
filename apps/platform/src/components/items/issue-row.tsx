@@ -173,11 +173,11 @@ export const IssueRow = memo(function IssueRow({
           "group relative border-b px-3 py-1.5 text-[13px] last:border-b-0",
           menuTarget && "ring-2 ring-ring ring-inset",
           selected
-            ? "bg-card shadow-(--shadow-border)"
+            ? "bg-card shadow-(--shadow-border) before:absolute before:inset-y-0 before:left-0 before:w-[2.5px] before:bg-brand before:content-['']"
             : checked && focused
-              ? "bg-primary/10"
+              ? "bg-accent"
               : checked
-                ? "bg-primary/5"
+                ? "bg-accent/60"
                 : focused
                   ? "bg-muted/70"
                   : "hover:bg-muted/50",
@@ -196,7 +196,7 @@ export const IssueRow = memo(function IssueRow({
       >
         <Link
           href={href}
-          className="line-clamp-2 leading-snug font-medium break-words outline-none after:absolute after:inset-0 after:content-[''] focus-visible:text-primary"
+          className="line-clamp-2 leading-snug font-medium break-words outline-none after:absolute after:inset-0 after:content-[''] focus-visible:text-link"
           aria-current={selected ? "page" : undefined}
           onFocus={
             preview &&
@@ -269,11 +269,11 @@ export const IssueRow = memo(function IssueRow({
         menuTarget && "ring-2 ring-ring ring-inset",
         hint ? "min-h-14" : "h-10",
         selected
-          ? "bg-card shadow-(--shadow-border)"
+          ? "bg-card shadow-(--shadow-border) before:absolute before:inset-y-0 before:left-0 before:w-[2.5px] before:bg-brand before:content-['']"
           : checked && focused
-            ? "bg-primary/10"
+            ? "bg-accent"
             : checked
-              ? "bg-primary/5"
+              ? "bg-accent/60"
               : focused
                 ? "bg-muted/70"
                 : "hover:bg-muted/50",
@@ -301,7 +301,7 @@ export const IssueRow = memo(function IssueRow({
       />
       <Link
         href={href}
-        className="min-w-0 flex-1 truncate py-2 font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:text-primary"
+        className="min-w-0 flex-1 truncate py-2 font-medium outline-none after:absolute after:inset-0 after:content-[''] focus-visible:text-link"
         aria-current={selected ? "page" : undefined}
       >
         <span className="block truncate">{item.title}</span>

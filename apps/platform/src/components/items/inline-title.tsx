@@ -1,22 +1,13 @@
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@lictory/core/lib/utils";
 import { useItem } from "@lictory/platform/components/items/item-context";
 import { tr } from "@lictory/core/i18n/text";
 
 // Click or activate the title to edit it. Enter saves, Escape cancels. A title
 // change is part of the revision (approvals go stale), so the intent is shown
 // on hover.
-export function InlineTitle({
-  // In the page's header, above its tabs.
-  compact = false,
-}: {
-  compact?: boolean;
-}) {
+export function InlineTitle() {
   const { item, current, mutate, base, canEdit } = useItem();
-  const look = compact
-    ? "text-xl leading-7 font-semibold tracking-[-0.015em]"
-    : "text-[1.75rem] leading-[1.2] font-semibold tracking-[-0.03em]";
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(item.title);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -66,13 +57,13 @@ export function InlineTitle({
             setEditing(false);
           }
         }}
-        className={cn("w-full resize-none bg-transparent outline-none", look)}
+        className="w-full resize-none bg-transparent type-title outline-none"
       />
     );
   // The heading keeps its role and name; people who may rename it get a
   // button inside, so keyboard and screen reader users can start editing too.
   return (
-    <h1 className={cn(look, "text-balance")}>
+    <h1 className="type-title text-balance">
       {canEdit ? (
         <button
           ref={button}

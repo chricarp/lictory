@@ -122,7 +122,7 @@ export function ResolvedToggle({
     <CollapsibleTrigger
       data-resolved-toggle
       className={cn(
-        "inline-flex h-7 items-center gap-1 rounded-full px-2 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground touch:h-11",
+        "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground touch:h-11",
         className,
       )}
     >
@@ -168,9 +168,9 @@ const ownSections = new Map([
   ["Proposed result", msg("Proposed result")],
 ]);
 const iconAction =
-  "grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring data-open:bg-foreground/8 data-open:text-foreground touch:size-11";
+  "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring data-open:bg-foreground/8 data-open:text-foreground touch:size-11";
 const textAction =
-  "inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring touch:h-11 touch:px-3";
+  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground focus-ring touch:h-11 touch:px-3";
 
 // One discussion as a card: what it is about (state, section, the quoted
 // passage), its messages, and a reply field. Resolving is the one action
@@ -409,7 +409,7 @@ export function Thread({
   const statusBadges = (
     <>
       {!isOpen ? (
-        <CollapsibleTrigger className="inline-flex shrink-0 items-center gap-1 rounded-full focus-ring outline-none">
+        <CollapsibleTrigger className="inline-flex shrink-0 items-center gap-1 rounded-sm focus-ring outline-none">
           <Badge tone="good">
             <CircleCheck className="size-3" aria-hidden />{" "}
             {trc("feminine", "Resolved")}
@@ -1119,7 +1119,7 @@ export function ThreadComposer({
       aria-busy={sending || undefined}
       className={cn(
         "scroll-mt-16 scroll-mb-4 rounded-xl bg-card ring-1 ring-input transition-shadow",
-        active && "ring-2 ring-primary/25",
+        active && "ring-2 ring-brand/25",
       )}
       onFocus={() => setFocused(true)}
       onBlur={(e) => {
@@ -1183,7 +1183,7 @@ export function ThreadComposer({
             <Checkbox
               checked={blocking}
               onCheckedChange={(checked) => setBlocking(checked === true)}
-              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground ring-1 ring-foreground/10 focus-ring transition-colors outline-none select-none hover:text-foreground data-checked:bg-destructive/8 data-checked:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] data-checked:ring-destructive/25 touch:h-11 touch:px-3"
+              className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground ring-1 ring-foreground/10 focus-ring transition-colors outline-none select-none hover:text-foreground data-checked:bg-destructive/8 data-checked:text-destructive-ink data-checked:ring-destructive/25 touch:h-11 touch:px-3"
             >
               <CircleAlert className="size-3.5" aria-hidden />
               {change ? tr("Blocks applying") : tr("Blocks readiness")}

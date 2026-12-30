@@ -208,7 +208,7 @@ export function ItemWorkflow({
   ) : stage === "ready" ? null : (
     <Link
       href={destination}
-      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-primary focus-ring outline-none hover:bg-primary/5 max-sm:-ml-2.5"
+      className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-link focus-ring outline-none hover:bg-accent max-sm:-ml-2.5"
     >
       {delivering ? tr("Open board") : tr("Open backlog")}
       <ArrowRight className="size-3.5" />
@@ -233,7 +233,7 @@ export function ItemWorkflow({
                 aria-hidden
                 className={cn(
                   "h-px w-3 shrink-0",
-                  complete || active ? "bg-primary/40" : "bg-border",
+                  complete || active ? "bg-brand/40" : "bg-border",
                 )}
               />
             )}
@@ -250,7 +250,7 @@ export function ItemWorkflow({
                   className={cn(
                     "size-1.5 shrink-0 rounded-full",
                     active
-                      ? "bg-primary ring-3 ring-primary/15"
+                      ? "bg-brand ring-3 ring-brand/15"
                       : "bg-muted-foreground/30",
                   )}
                 />
@@ -423,7 +423,7 @@ export function ItemWorkflow({
             <button
               type="button"
               onClick={onChanges}
-              className="rounded-full focus-ring outline-none"
+              className="rounded-sm focus-ring outline-none"
             >
               <Pill tone="info">
                 {tr(
@@ -527,13 +527,12 @@ export function ItemWorkflow({
       aria-label={tr("Item workflow")}
       className={cn(
         "mt-5 outline-none",
-        children &&
-          "rounded-[1.25rem] bg-tray p-1 ring-1 ring-border/70 ring-inset",
+        children && "rounded-xl bg-tray p-1 ring-1 ring-border/70 ring-inset",
       )}
     >
       {/* A tray when a decision sits beneath the state card; otherwise the
           card alone, without a second frame. */}
-      <div className="rounded-2xl bg-card px-4 pt-3.5 pb-4 shadow-(--shadow-border)">
+      <div className="rounded-lg bg-card px-4 pt-3.5 pb-4 shadow-(--shadow-border)">
         {/* The decision sits beside the statement while both fit and wraps
             below it on phones and at high zoom, so neither is squeezed
             into a one-word column. */}
@@ -569,7 +568,7 @@ export function ItemWorkflow({
               <button
                 type="button"
                 onClick={() => onCompare(mine.staleRevision!.id, current.id)}
-                className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-primary focus-ring outline-none hover:underline"
+                className="mt-1.5 ml-4 inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-link focus-ring outline-none hover:underline"
               >
                 <GitCompareArrows aria-hidden className="size-3.5" />
                 {tr("What changed since revision {number}", {
@@ -698,7 +697,7 @@ function Opens({
       type="button"
       onClick={to}
       title={hint}
-      className="rounded-full focus-ring outline-none hover:brightness-95"
+      className="rounded-sm focus-ring outline-none hover:brightness-95"
     >
       {children}
       <span className="sr-only">. {hint}</span>
@@ -720,15 +719,14 @@ function Pill({
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 font-medium whitespace-nowrap ring-1 ring-inset",
+        "inline-flex h-6 items-center gap-1.5 rounded-sm px-2.5 font-medium whitespace-nowrap ring-1 ring-inset",
         mono && "font-mono text-[11px] tracking-[0.02em]",
         tone === "neutral" && "bg-muted text-foreground/80 ring-foreground/8",
-        tone === "good" && "bg-success/8 text-success ring-success/20",
-        tone === "info" && "bg-ring/8 text-ring ring-ring/20",
-        tone === "warning" &&
-          "bg-warning/10 text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] ring-warning/30",
+        tone === "good" && "bg-success/8 text-success-ink ring-success/20",
+        tone === "info" && "bg-info/8 text-info-ink ring-info/20",
+        tone === "warning" && "bg-warning/10 text-warning-ink ring-warning/30",
         tone === "danger" &&
-          "bg-destructive/8 text-destructive ring-destructive/20",
+          "bg-destructive/8 text-destructive-ink ring-destructive/20",
       )}
     >
       {children}

@@ -140,7 +140,7 @@ export function PullRequests({
     );
   return (
     <section className="space-y-4">
-      <h2 className="font-semibold">{tr("Pull requests")}</h2>
+      <h2 className="type-section">{tr("Pull requests")}</h2>
       {pullRequests.length === 0 && (
         <p className="text-sm text-muted-foreground">
           {tr("No pull requests")}
@@ -199,7 +199,7 @@ export function PullRequests({
             );
           }}
         >
-          <h3 className="font-medium">{tr("Create pull request")}</h3>
+          <h3 className="type-column">{tr("Create pull request")}</h3>
           <label className="block text-sm">
             {tr("Source branch")}
             <DropdownSelect
@@ -709,7 +709,7 @@ function PullRequestDetail({
               aria-label={tr("Resulting document diff")}
               className="space-y-4"
             >
-              <h3 className="font-semibold">{tr("Resulting changes")}</h3>
+              <h3 className="type-section">{tr("Resulting changes")}</h3>
               {!preview && !error && (
                 <p role="status">{tr("Loading resulting changes…")}</p>
               )}
