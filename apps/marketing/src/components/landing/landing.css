@@ -170,7 +170,7 @@
   & .removed {
     color: #ac2020;
   }
-  & :is(.product-view, .kits) svg {
+  & :is(.product-view, .kits) svg:not(.scene *) {
     width: 1.12em;
     height: 1.12em;
     stroke-width: 1.8;

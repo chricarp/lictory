@@ -3,6 +3,9 @@ import {
   CircleDashed,
   CirclePlay,
   GitPullRequest,
+  Pause,
+  Play,
+  RotateCcw,
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
@@ -38,10 +41,13 @@ import {
   Forge,
   Products,
   PullRequest,
-  Specification,
   Thread,
   Workspace,
 } from "@lictory/marketing/components/landing/mocks";
+import {
+  SpecificationScene,
+  SpecificationTag,
+} from "@lictory/marketing/components/scenes/specification";
 import { StructuredData } from "@lictory/marketing/components/landing/structured-data";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { CopyButton } from "@lictory/marketing/components/marketing/copy-button";
@@ -150,7 +156,7 @@ function Hero() {
 
 const stages = {
   proposal: { status: "Proposal", icon: CircleDashed, river: riverStart },
-  specification: { status: "Approved", icon: CircleCheck, river: riverLoop },
+  specification: { status: "Ready", icon: CircleCheck, river: riverLoop },
   agent: { status: "In progress", icon: CirclePlay, river: riverBend },
   merge: { status: "Ready to merge", icon: GitPullRequest, river: riverWave },
   done: { status: "Done", icon: CircleCheck, river: riverEnd },
@@ -161,12 +167,15 @@ function Moment({
   title,
   body,
   description,
+  tag,
   children,
 }: {
   stage: keyof typeof stages;
   title: ReactNode;
   body: string;
   description: string;
+  /** For a scene that plays: its label, which changes with it. */
+  tag?: ReactNode;
   children: ReactNode;
 }) {
   const { status, icon: Icon, river } = stages[stage];
@@ -196,10 +205,26 @@ function Moment({
       >
         {children}
         <div className="story-tag">
-          <Icon />
-          <code>BIL-42</code> {status}
+          {tag ?? (
+            <>
+              <Icon />
+              <code>BIL-42</code> {status}
+            </>
+          )}
         </div>
       </div>
+      {tag && (
+        <button
+          type="button"
+          className="scene-button"
+          data-scene-button={`the ${stage} scene`}
+          hidden
+        >
+          <Pause />
+          <Play />
+          <RotateCcw />
+        </button>
+      )}
       {stage === "done" && (
         <Dots art={offer} phone={offerPhone} className="offer" />
       )}
@@ -227,11 +252,12 @@ function Story() {
         </Moment>
         <Moment
           stage="specification"
+          tag={<SpecificationTag />}
           title="“A few” becomes three."
-          body="Dev checks the handbook in Spaces. Engineering and QA approve revision 3."
-          description="The bank blocks a card after the fourth attempt, so the specification now says three attempts."
+          body="Lena asks how many, and suggests three. Dev approves for Engineering, Lena for QA."
+          description="Lena asks how many “a few” is and suggests three, because the bank blocks a card after the fourth attempt. Dev accepts the change and approves revision 3, then Lena approves it."
         >
-          <Specification />
+          <SpecificationScene />
         </Moment>
         <Moment
           stage="agent"

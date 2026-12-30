@@ -1,0 +1,905 @@
+/* The website's product scenes, drawn with the app's own look. The names and
+   values below are the app's (packages/ui/src/styles.css): when the app's
+   design changes, change them here and every scene follows. */
+.scene {
+  --app-shell: #f2f3f5;
+  --app-card: #ffffff;
+  --app-text: #111214;
+  --app-quiet: #63666e;
+  --app-muted: #f4f4f6;
+  --app-line: #e7e8eb;
+  --app-input: #898a8e;
+  --app-good: #15803d;
+  --app-warning: #b45309;
+  --app-danger: #c81e1e;
+  --app-story: #059669;
+  --app-lena: #7048e8;
+  --app-dev: #0b7285;
+  --app-forge: #087f5b;
+  --app-shadow:
+    inset 0 0 0 1px rgb(17 18 20 / 0.07), 0 1px 2px -1px rgb(17 18 20 / 0.06);
+  --app-raised:
+    0 0 0 1px rgb(17 18 20 / 0.06), 0 16px 36px -14px rgb(17 18 20 / 0.28);
+  --travel: cubic-bezier(0.45, 0, 0.1, 1);
+  --arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  container: scene / inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--app-shell);
+  color: var(--app-text);
+  font: 400 13px/20px var(--font-ui);
+  letter-spacing: -0.006em;
+  user-select: none;
+
+  & * {
+    border-color: var(--app-line);
+  }
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    stroke-width: 2;
+  }
+  & b {
+    font-weight: 600;
+  }
+  & code {
+    font: 400 12px/20px var(--font-mono);
+  }
+  & hr {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--app-line);
+  }
+}
+
+/* Parts every scene uses. */
+.s-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.s-end {
+  margin-left: auto;
+}
+.s-quiet {
+  color: var(--app-quiet);
+}
+.scene .s-phone {
+  display: none;
+}
+/* What takes another's place, where it was. */
+.s-swap {
+  position: relative;
+  display: inline-block;
+  & > * {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  & > :has(> svg:only-child) {
+    display: block;
+  }
+}
+.s-dot {
+  flex: none;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--app-quiet);
+  &[data-tone="good"] {
+    background: var(--app-good);
+  }
+  &[data-tone="plain"] {
+    background: var(--app-text);
+  }
+  &[data-tone="warning"] {
+    background: var(--app-warning);
+  }
+  &[data-tone="danger"] {
+    background: #d64545;
+  }
+}
+.s-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--app-dev);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  &[data-name="Lena"] {
+    background: var(--app-lena);
+  }
+}
+.s-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 12px;
+  border-radius: 14px;
+  background: var(--app-card);
+  box-shadow: var(--app-shadow);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  &[data-look="primary"] {
+    background: var(--app-text);
+    color: #fff;
+    box-shadow: 0 1px 2px rgb(17 18 20 / 0.2);
+  }
+  &[data-look="ghost"] {
+    padding-inline: 8px;
+    background: none;
+    box-shadow: none;
+    color: rgb(17 18 20 / 0.8);
+  }
+}
+.s-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding-inline: 10px;
+  border-radius: 12px;
+  background: var(--app-muted);
+  box-shadow: inset 0 0 0 1px rgb(17 18 20 / 0.08);
+  color: rgb(17 18 20 / 0.8);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  &[data-tone="good"] {
+    background: color-mix(in srgb, var(--app-good) 9%, white);
+    box-shadow: inset 0 0 0 1px rgb(21 128 61 / 0.24);
+    color: var(--app-good);
+  }
+  &[data-tone="danger"] {
+    background: color-mix(in srgb, var(--app-danger) 8%, white);
+    box-shadow: inset 0 0 0 1px rgb(200 30 30 / 0.2);
+    color: var(--app-danger);
+  }
+}
+.s-toast {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  background: var(--app-card);
+  box-shadow: var(--app-raised);
+  font-weight: 500;
+  white-space: nowrap;
+  & > svg:last-child {
+    margin-left: 14px;
+    color: var(--app-quiet);
+  }
+}
+.scene .s-cursor {
+  --finger: 0;
+  position: absolute;
+  z-index: 5;
+  top: -2px;
+  left: -3px;
+  width: 20px;
+  height: 22px;
+  opacity: 0;
+  fill: #111214;
+  stroke: #fff;
+  stroke-width: 1.4;
+  filter: drop-shadow(0 2px 3px rgb(17 18 20 / 0.3));
+  transform-origin: 3px 2px;
+}
+
+/* The item page: a column of icons, the page, and what is beside it. */
+.s-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 17px;
+  padding-block: 15px 14px;
+  color: var(--app-quiet);
+  & > svg {
+    width: 16px;
+    height: 16px;
+  }
+  & hr {
+    width: 20px;
+  }
+  & .s-avatar {
+    margin-top: auto;
+  }
+}
+.s-logo,
+.s-project,
+.s-new {
+  display: grid;
+  place-items: center;
+}
+.s-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--app-text);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+.s-new {
+  width: 32px;
+  height: 30px;
+  margin-block: -3px;
+  border-radius: 10px;
+  background: var(--app-card);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+}
+.s-project {
+  padding: 1px 4px;
+  border-radius: 8px;
+  background: var(--app-card);
+  box-shadow: var(--app-shadow);
+  font: 500 10px/16px var(--font-mono);
+}
+.s-frame {
+  position: absolute;
+  inset: 8px 0 0 56px;
+  overflow: hidden;
+  border-radius: 16px 0 0 0;
+  background: var(--app-card);
+  box-shadow: 0 0 0 1px rgb(17 18 20 / 0.06);
+}
+.s-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding-inline: 18px 14px;
+  border-bottom: 1px solid var(--app-line);
+  background: var(--app-card);
+  & .s-end {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+}
+.s-type {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--app-story);
+  & svg {
+    width: 10px;
+    height: 10px;
+    color: #fff;
+    fill: currentColor;
+  }
+}
+.s-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: 14px;
+  color: var(--app-quiet);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  &[data-pressed] {
+    background: rgb(17 18 20 / 0.08);
+    color: var(--app-text);
+  }
+  & .s-dot {
+    margin: 0 0 1px 7px;
+  }
+}
+.s-title {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 6px 24px 0;
+  font-weight: 500;
+  & > b {
+    font-size: 20px;
+    letter-spacing: -0.015em;
+  }
+}
+.s-tabs {
+  display: flex;
+  gap: 4px;
+  padding-inline: 20px;
+  border-bottom: 1px solid var(--app-line);
+  color: var(--app-quiet);
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    margin-bottom: -1px;
+    padding-inline: 10px;
+    border-bottom: 2px solid transparent;
+  }
+  & > [data-selected] {
+    border-color: var(--app-text);
+    color: var(--app-text);
+  }
+}
+.s-panel {
+  position: absolute;
+  inset: 131px 0 0 auto;
+  width: 376px;
+  border-left: 1px solid var(--app-line);
+  background: var(--app-card);
+}
+.s-panel-bar {
+  white-space: nowrap;
+  height: 42px;
+  padding-inline: 16px 14px;
+  border-bottom: 1px solid var(--app-line);
+  font-size: 12px;
+  & > b {
+    font-size: 14px;
+  }
+  & > .s-row {
+    font-weight: 500;
+    margin-left: 4px;
+  }
+}
+.s-composer {
+  position: relative;
+  z-index: 1;
+  background: var(--app-card);
+  height: 42px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--app-input);
+  color: var(--app-quiet);
+}
+.s-thread {
+  position: relative;
+  border-radius: 12px;
+  background: var(--app-card);
+  box-shadow: inset 0 0 0 1px rgb(17 18 20 / 0.1);
+}
+.s-by {
+  font-size: 12px;
+  & > b {
+    font-weight: 500;
+  }
+}
+
+/* The review of a specification. */
+.s-specification {
+  height: 640px;
+}
+.s-document {
+  position: relative;
+  margin-right: 376px;
+  padding: 28px 24px;
+}
+.s-decision {
+  position: relative;
+  border-radius: 18px;
+}
+/* What is drawn behind a card, so it can grow without moving the card. */
+.s-back {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--app-card);
+  box-shadow: var(--app-shadow);
+}
+.s-card > :not(.s-back),
+.s-question > :not(.s-back) {
+  position: relative;
+}
+/* The tray around a card with an action below it. */
+.s-back.s-tray {
+  inset: -4px -4px 0;
+  border-radius: 20px;
+  background: var(--app-muted);
+  transition: opacity 340ms var(--arrive);
+}
+.s-card {
+  position: relative;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+}
+.s-card-foot {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 12px 12px;
+}
+.s-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  line-height: 20px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  & .s-dot {
+    width: 8px;
+    height: 8px;
+  }
+}
+.s-stack {
+  position: relative;
+}
+.s-under {
+  margin-left: 16px;
+}
+.s-ask .s-under {
+  margin-top: 6px;
+}
+.s-facts {
+  flex-wrap: wrap;
+  margin-top: 14px;
+  font-size: 12px;
+  & > .s-quiet {
+    width: 60px;
+    font-weight: 500;
+  }
+}
+.s-stages {
+  flex-wrap: wrap;
+  margin-top: 14px;
+  white-space: nowrap;
+  color: var(--app-quiet);
+  font-size: 12px;
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  & hr {
+    width: 12px;
+  }
+}
+.s-mark {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 12px;
+  & > * {
+    grid-area: 1 / 1;
+    transition: opacity 240ms var(--arrive);
+  }
+  & svg {
+    width: 12px;
+    height: 12px;
+    color: var(--app-good);
+  }
+  & i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgb(99 102 110 / 0.3);
+  }
+}
+/* Which stage it is at: in review until the last beat, then ready. */
+.s-stages {
+  & [data-stage="past"] i,
+  & :is([data-stage="next"], [data-stage="later"]) svg {
+    opacity: 0;
+  }
+  & [data-stage="now"] i,
+  & [data-stage="next"] i {
+    background: var(--app-text);
+    box-shadow: 0 0 0 3px rgb(17 18 20 / 0.15);
+  }
+  & [data-stage="next"] {
+    color: var(--app-text);
+    font-weight: 500;
+  }
+  & [data-stage="now"] i {
+    opacity: 0;
+  }
+}
+.s-specification:not([data-beat="6"]) {
+  & .s-tray {
+    opacity: 0;
+  }
+  & .s-stages {
+    & [data-stage="now"] {
+      color: var(--app-text);
+      font-weight: 500;
+      & svg {
+        opacity: 0;
+      }
+      & i {
+        opacity: 1;
+      }
+    }
+    & [data-stage="next"] {
+      color: inherit;
+      font-weight: 400;
+      & i {
+        background: rgb(99 102 110 / 0.3);
+        box-shadow: none;
+      }
+    }
+  }
+}
+.s-text {
+  margin-top: 24px;
+  font-size: 15px;
+  line-height: 28px;
+  letter-spacing: -0.006em;
+  & > p {
+    margin: 6px 0 0;
+  }
+  & ul {
+    margin: 4px 0 0;
+    padding-left: 24px;
+    list-style: disc;
+  }
+}
+.s-text-bar {
+  gap: 8px;
+  color: var(--app-quiet);
+  font-size: 12px;
+  line-height: 20px;
+}
+.s-heading {
+  display: block;
+  margin-top: 18px;
+  font-size: 16px;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+}
+.s-text-bar + .s-heading {
+  margin-top: 8px;
+}
+.s-text [data-moves] {
+  display: inline-block;
+  white-space: nowrap;
+}
+.s-passage {
+  position: relative;
+  display: inline-block;
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 2px 0 1px;
+    border-radius: 3px;
+    background: #d9efe0;
+    transition: opacity 240ms var(--arrive);
+  }
+  &::before {
+    background: #f7e0d3;
+    box-shadow: inset 0 -2px 0 var(--app-danger);
+    opacity: 0;
+  }
+  & > * {
+    position: relative;
+    z-index: 1;
+  }
+}
+/* The words under discussion, then the new ones. The app does not mark the
+   new ones; here they stay marked, for whoever only sees the last picture. */
+.s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
+  .s-passage {
+  &::before {
+    opacity: 1;
+  }
+  &::after {
+    opacity: 0;
+  }
+}
+.s-panel-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.s-suggestion {
+  display: grid;
+  gap: 8px;
+  & .s-thread {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    & > p {
+      margin: 0;
+    }
+  }
+}
+.s-label {
+  font-size: 12px;
+  line-height: 16px;
+}
+.s-diff {
+  overflow: hidden;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgb(17 18 20 / 0.1);
+  line-height: 22px;
+  & > div {
+    position: relative;
+    padding: 7px 10px 7px 28px;
+    border-left: 2px solid var(--app-danger);
+    background: rgb(200 30 30 / 0.05);
+  }
+  & > div::before {
+    content: "−";
+    position: absolute;
+    left: 10px;
+    color: var(--app-quiet);
+    font-family: var(--font-mono);
+  }
+  & > [data-line="added"] {
+    border-color: var(--app-good);
+    background: rgb(21 128 61 / 0.05);
+    &::before {
+      content: "+";
+    }
+  }
+  & :is(ins, del) {
+    border-radius: 3px;
+    background: rgb(200 30 30 / 0.14);
+    text-decoration-color: var(--app-danger);
+  }
+  & ins {
+    background: rgb(21 128 61 / 0.18);
+    text-decoration-color: var(--app-good);
+    text-underline-offset: 3px;
+  }
+}
+.s-question {
+  z-index: 1;
+  padding: 6px 6px 12px 12px;
+  background: none;
+  box-shadow: none;
+  & > .s-back::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgb(200 30 30 / 0.34);
+    opacity: 0;
+    transition: opacity 240ms var(--arrive);
+  }
+  & .s-by {
+    min-height: 28px;
+  }
+  & .s-chip {
+    height: 20px;
+    padding-inline: 8px;
+    font-size: 11px;
+    & svg {
+      width: 12px;
+      height: 12px;
+    }
+  }
+}
+.s-specification:is(
+    [data-beat="0"],
+    [data-beat="1"],
+    [data-beat="2"],
+    [data-beat="3"]
+  )
+  .s-question
+  > .s-back::after {
+  opacity: 1;
+}
+.s-changed {
+  padding-bottom: 6px;
+  color: var(--app-warning);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.s-quote {
+  margin-right: 6px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--app-line);
+  border-radius: 0 6px 6px 0;
+  background: var(--app-muted);
+  color: rgb(17 18 20 / 0.8);
+  font-style: italic;
+}
+.s-specification:is([data-beat="0"], [data-beat="1"], [data-beat="2"])
+  .s-quote {
+  border-color: rgb(200 30 30 / 0.5);
+  background: rgb(200 30 30 / 0.06);
+  font-style: normal;
+}
+.s-message {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  line-height: 21px;
+  & .s-by {
+    min-height: 0;
+    line-height: 20px;
+  }
+}
+.s-toggle {
+  margin-top: 10px;
+}
+
+/* Narrower, the discussions are a sheet over the text, as in the app. */
+@container scene (max-width: 799px) {
+  .s-rail,
+  .s-frame .s-wide,
+  .s-composer,
+  .s-criteria,
+  .s-toast {
+    display: none;
+  }
+  .s-frame .s-phone {
+    display: block;
+  }
+  .s-frame {
+    inset: 0;
+    border-radius: 0;
+  }
+  .s-document {
+    margin: 0;
+    padding: 24px;
+  }
+  .s-panel {
+    z-index: 2;
+    inset: auto 0 0;
+    width: auto;
+    height: 322px;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 40px -8px rgb(17 18 20 / 0.24);
+    transition:
+      transform 460ms var(--travel),
+      visibility 460ms;
+  }
+  .s-page {
+    transition: transform 460ms var(--travel);
+  }
+  .s-specification {
+    /* Lower with only the question in it: the text has more room. */
+    &:is([data-beat="1"], [data-beat="3"]) .s-panel {
+      transform: translateY(var(--lower, 92px));
+    }
+    &:not([data-beat="1"], [data-beat="2"], [data-beat="3"]) {
+      & .s-panel {
+        transform: translateY(110%);
+        visibility: hidden;
+      }
+      & .s-tool[data-pressed] {
+        background: none;
+        color: var(--app-quiet);
+      }
+    }
+    &:is([data-beat="1"], [data-beat="2"], [data-beat="3"]) .s-page {
+      transform: translateY(var(--scroll, -286px));
+    }
+  }
+  .scene .s-cursor {
+    --finger: 1;
+    top: -15px;
+    left: -15px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgb(17 18 20 / 0.22);
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.7);
+    filter: none;
+    transform-origin: center;
+    & path {
+      display: none;
+    }
+  }
+}
+@container scene (max-width: 559px) {
+  .s-page {
+    --scroll: -240px;
+  }
+  .s-panel {
+    --lower: 126px;
+    height: 350px;
+  }
+  .s-facts > .s-quiet {
+    width: auto;
+    margin-right: 6px;
+  }
+  .s-tabs,
+  .s-stages {
+    display: none;
+  }
+  .s-title {
+    height: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 14px 16px 0;
+    & .s-end {
+      margin: 0;
+    }
+  }
+  .s-document {
+    padding: 16px;
+  }
+}
+@container scene (max-width: 319px) {
+  .s-ask .s-button[data-look="secondary"] {
+    display: none;
+  }
+  .s-facts > .s-quiet {
+    display: none;
+  }
+  .s-text-bar > .s-quiet:not(.s-end) {
+    white-space: nowrap;
+  }
+}
+/* The widths at which a view of 80% is that narrow. */
+@media (max-width: 1124px) {
+  .s-specification {
+    height: 540px;
+  }
+}
+@media (max-width: 639px) {
+  .s-specification {
+    height: 500px;
+  }
+}
+
+/* Stops a scene that plays, and plays it again. */
+.scene-button {
+  position: absolute;
+  z-index: 3;
+  bottom: -20px;
+  left: 84px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--site-paper);
+  box-shadow:
+    0 0 0 5px var(--site-ground),
+    inset 0 0 0 1px var(--site-line);
+  color: var(--site-text);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+  & svg {
+    grid-area: 1 / 1;
+    width: 16px;
+    height: 16px;
+  }
+  & svg {
+    visibility: hidden;
+  }
+  &[data-state="playing"] svg:nth-child(1),
+  &[data-state="paused"] svg:nth-child(2),
+  &[data-state="done"] svg:nth-child(3) {
+    visibility: visible;
+  }
+}
+@media (max-width: 1124px) {
+  .scene-button {
+    left: 16px;
+  }
+}
