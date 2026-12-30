@@ -243,7 +243,7 @@ export function ChannelBrowser() {
               </ul>
             ) : (
               <EmptyState
-                illustration="inbox"
+                illustration="channels"
                 title={query ? tr("No channel matches") : tr("No channels yet")}
                 action={
                   <Button onClick={() => setCreating(true)}>

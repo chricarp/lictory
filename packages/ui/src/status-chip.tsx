@@ -18,7 +18,7 @@ export const statusToneClass: Record<StatusTone, string> = {
   // stronger edge: chips stay recognizable at a glance in both modes.
   neutral:
     "bg-muted text-muted-foreground ring-foreground/8 dark:ring-foreground/15",
-  info: "bg-ring/8 text-[color-mix(in_oklab,var(--ring)_80%,var(--foreground))] ring-ring/25 dark:bg-ring/15 dark:ring-ring/40",
+  info: "bg-info/8 text-[color-mix(in_oklab,var(--info)_80%,var(--foreground))] ring-info/25 dark:bg-info/15 dark:ring-info/40",
   attention:
     "bg-warning/10 text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))] ring-warning/30 dark:bg-warning/15 dark:ring-warning/45",
   success:
@@ -52,7 +52,7 @@ export function StatusChip({
       data-status-chip={tone}
       title={title}
       className={cn(
-        "inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md px-1.5 text-xs leading-none font-medium whitespace-nowrap ring-1 ring-inset",
+        "inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs leading-none font-medium whitespace-nowrap ring-1 ring-inset",
         statusToneClass[tone],
         className,
       )}

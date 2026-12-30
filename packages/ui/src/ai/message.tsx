@@ -96,7 +96,7 @@ export function Bubble({
       data-slot="bubble"
       data-variant={variant}
       className={cn(
-        "w-fit max-w-[min(85%,40rem)] min-w-0 overflow-hidden rounded-[1.25rem] border border-transparent px-4 py-2.5 text-[14px] leading-6 wrap-break-word whitespace-pre-wrap group-data-[align=end]/message:self-end group-data-[align=end]/message:rounded-br-md",
+        "w-fit max-w-[min(85%,40rem)] min-w-0 overflow-hidden rounded-xl border border-transparent px-4 py-2.5 text-[14px] leading-6 wrap-break-word whitespace-pre-wrap group-data-[align=end]/message:self-end group-data-[align=end]/message:rounded-br-sm",
         bubbleVariant[variant],
         className,
       )}

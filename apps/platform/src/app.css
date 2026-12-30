@@ -8,6 +8,23 @@
 @source "../../../packages/ui/src";
 @source "../../../packages/core/src/lib";
 
+/* Headings of a page or a draft, live and read-only: the document sizes of
+   the type scale, the same a specification's reader uses (items/markdown). */
+.page-document {
+  & h1 {
+    @apply type-doc-1;
+  }
+  & h2 {
+    @apply type-doc-2;
+  }
+  & :is(h3, h4, h5) {
+    @apply type-doc-3;
+  }
+  & h6 {
+    @apply text-[13px] font-semibold;
+  }
+}
+
 /* Passages a discussion is attached to, in the specification reader: besides
    the tint, a solid 2px line under the text in the thread's colour. The line
    is the mark that does not depend on telling colours apart: it keeps at

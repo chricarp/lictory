@@ -15,7 +15,7 @@ export function InputGroup({ className, ...props }: ComponentProps<"div">) {
       data-slot="prompt-input"
       role="group"
       className={cn(
-        "group/input-group relative flex w-full min-w-0 flex-col rounded-[1.25rem] bg-card inset-ring inset-ring-input transition-shadow duration-200",
+        "group/input-group relative flex w-full min-w-0 flex-col rounded-xl bg-card inset-ring inset-ring-input transition-shadow duration-200",
         "has-[[data-slot=textarea]:focus-visible]:shadow-[0_0_0_1px_color-mix(in_srgb,var(--foreground)_22%,transparent),0_0_0_4px_color-mix(in_srgb,var(--foreground)_5%,transparent)]",
         "has-[[data-slot=textarea]:disabled]:bg-muted/40",
         className,
@@ -66,7 +66,7 @@ export function InputGroupTextarea({
 }
 
 const buttonClass =
-  "relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-full transition-[background-color,color,transform,opacity] duration-150 ease-out outline-none focus-ring active:scale-95 disabled:cursor-not-allowed touch:size-11";
+  "relative grid size-8 shrink-0 place-items-center overflow-hidden rounded-md transition-[background-color,color,transform,opacity] duration-150 ease-out outline-none focus-ring active:scale-95 disabled:cursor-not-allowed touch:size-11";
 const ghostClass =
   "text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50";
 
@@ -83,7 +83,7 @@ export function InputGroupButton({
       className={cn(
         buttonClass,
         variant === "ghost" && ghostClass,
-        variant === "primary" && "bg-foreground text-background",
+        variant === "primary" && "bg-primary text-primary-foreground",
         variant === "muted" && "bg-muted text-muted-foreground",
         className,
       )}

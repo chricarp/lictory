@@ -186,9 +186,9 @@ export function ApprovalRequest({
     <li
       data-approval-request
       data-open={open || undefined}
-      className="group/row [--actor-ring:var(--card)]"
+      className="group/row [--actor-ring:var(--background)]"
     >
-      <div className="flex min-h-12 items-center gap-3 px-3.5 py-2">
+      <div className="flex min-h-12 items-center gap-3 py-2">
         <span className="shrink-0">
           {agent ? (
             <AgentAvatar agent={agent} size={20} />
@@ -286,7 +286,7 @@ export function ApprovalRequest({
         </time>
       </div>
       {open && (
-        <div id={bodyId} className="px-3.5 pb-3.5 pl-[46px]">
+        <div id={bodyId} className="pb-3.5 pl-8">
           <Context
             {...props}
             linkSession={linkSession}

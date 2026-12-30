@@ -1,55 +1,108 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { palette } from "@lictory/core/branding/palette";
+import { THEMES } from "@lictory/core/lib/appearance";
+import {
+  contrast,
+  personalThemes,
+  themeContract,
+  themes,
+} from "@lictory/ui/tokens";
 
-// The theme's color tokens, read from the stylesheet itself: every block that
-// defines a palette (Lictory and each personal theme, light and dark).
-const css = readFileSync(
-  fileURLToPath(new URL("./styles.css", import.meta.url)),
-  "utf8",
-);
-const palettes = [...css.matchAll(/\n([^\n{}@/]+?)\s*\{([^}]*)\}/g)]
-  .map(([, selector, body]) => ({
-    selector: selector!.replace(/\s+/g, " ").trim(),
-    tokens: Object.fromEntries(
-      [...body!.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\s*;/gi)].map(
-        ([, name, value]) => [name!, value!],
-      ),
-    ),
-  }))
-  .filter(({ tokens }) => tokens.foreground && tokens.input);
+const surfaces = ["background", "card", "popover", "muted", "shell", "tray"];
 
-const luminance = (hex: string) => {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-};
-const contrast = (a: string, b: string) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi! + 0.05) / (lo! + 0.05);
-};
-
-void test("every theme defines its palette in light and dark", () => {
-  // Lictory plus five personal themes, each once per mode.
-  assert.equal(palettes.length, 12, palettes.map((p) => p.selector).join());
-});
-
-// WCAG 1.4.11: a person must be able to find where a field starts and ends.
-// `--input` draws the edge of text fields, selects and radios, the off track
-// of a switch and the selected segment, so it needs 3:1 on every surface those
-// controls sit on.
-void test("field and control edges keep 3:1 on every surface, in every theme", () => {
-  for (const { selector, tokens } of palettes)
-    for (const surface of ["background", "card", "popover", "muted"]) {
-      const color = tokens[surface];
-      if (!color) continue;
-      const ratio = contrast(tokens.input!, color);
-      assert.ok(
-        ratio >= 3,
-        `${selector} input on ${surface}: ${ratio.toFixed(2)}:1`,
+void test("every selectable theme sets the same colors in light and dark", () => {
+  for (const theme of THEMES.filter((name) => name !== "lictory"))
+    for (const mode of ["light", "dark"] as const) {
+      const block = personalThemes.find(
+        (t) => t.theme === theme && t.mode === mode,
+      );
+      assert.ok(block, `${theme} has no ${mode} palette`);
+      assert.deepEqual(
+        Object.keys(block.own).sort(),
+        themeContract,
+        `${theme} ${mode}`,
       );
     }
+});
+
+// WCAG 1.4.3. Links, marks and status words sit on any surface, in every
+// theme a person can choose.
+void test("text, links and status colors keep 4.5:1 on every surface", () => {
+  for (const { theme, mode, token } of themes)
+    for (const name of [
+      "foreground",
+      "muted-foreground",
+      "link",
+      "info",
+      "success",
+      "warning",
+      "destructive",
+      "merged",
+    ])
+      for (const surface of surfaces) {
+        const ratio = contrast(token(name), token(surface));
+        assert.ok(
+          ratio >= 4.5,
+          `${theme} ${mode}: ${name} on ${surface} ${ratio.toFixed(2)}:1`,
+        );
+      }
+});
+
+void test("words on a colored plane keep 4.5:1", () => {
+  for (const { theme, mode, token } of themes)
+    for (const [text, plane] of [
+      ["primary-foreground", "primary"],
+      ["destructive-foreground", "destructive"],
+      ["accent-foreground", "accent"],
+      ["foreground", "accent"],
+      ["foreground", "sidebar-accent"],
+      ["muted-foreground", "sidebar-accent"],
+    ] as const) {
+      const ratio = contrast(token(text), token(plane));
+      assert.ok(
+        ratio >= 4.5,
+        `${theme} ${mode}: ${text} on ${plane} ${ratio.toFixed(2)}:1`,
+      );
+    }
+});
+
+void test("the sign-in field carries white in every theme", () => {
+  for (const { theme, mode, token } of themes) {
+    const ratio = contrast("#ffffff", token("field"));
+    assert.ok(ratio >= 4.5, `${theme} ${mode}: ${ratio.toFixed(2)}:1`);
+  }
+});
+
+// WCAG 1.4.11: a person must be able to find where a field starts and ends,
+// where they are and what has the focus.
+void test("control edges, marks and focus keep 3:1 on every surface", () => {
+  for (const { theme, mode, token } of themes)
+    for (const name of ["input", "ring", "brand"])
+      for (const surface of [...surfaces, "sidebar-accent"]) {
+        if (name === "input" && surface === "sidebar-accent") continue;
+        const ratio = contrast(token(name), token(surface));
+        assert.ok(
+          ratio >= 3,
+          `${theme} ${mode}: ${name} on ${surface} ${ratio.toFixed(2)}:1`,
+        );
+      }
+});
+
+void test("the palette outside the stylesheet is the stylesheet's", () => {
+  for (const { mode, token } of themes.slice(0, 2)) {
+    const colors = palette[mode];
+    assert.deepEqual(colors, {
+      primary: token("primary"),
+      onPrimary: token("primary-foreground"),
+      ground: token("lictory-ground"),
+      paper: token("lictory-paper"),
+      field: token("lictory-field"),
+      text: token("lictory-text"),
+      textQuiet: token("lictory-text-quiet"),
+      link: token("lictory-link"),
+      line: token("lictory-line"),
+      rule: token("lictory-rule"),
+    });
+  }
 });

@@ -222,7 +222,7 @@ function NavCount({
           className={cn(
             "rounded-full px-1.5 text-[10.5px] leading-4 font-semibold tabular-nums",
             badge.tone === "strong"
-              ? "bg-foreground text-background"
+              ? "bg-primary text-primary-foreground"
               : "text-muted-foreground",
           )}
         >
@@ -270,11 +270,12 @@ export function SidebarLink({
       title={compact ? children : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative isolate flex items-center rounded-lg text-[13px] focus-ring-inset transition-[background-color,color,box-shadow] duration-150 outline-none motion-reduce:transition-none",
+        "relative isolate flex items-center rounded-md text-[13px] focus-ring-inset transition-[background-color,color,box-shadow] duration-150 outline-none motion-reduce:transition-none",
         compact
           ? "size-8 justify-center"
           : "h-7 gap-2.5 px-2 [@media(pointer:coarse)]:h-8",
-        // The current page is a raised card on the shell.
+        // The current page is a raised card on the shell with a colored
+        // icon: never color alone.
         active
           ? "bg-sidebar-accent font-medium text-foreground shadow-(--shadow-border)"
           : unread
@@ -288,7 +289,7 @@ export function SidebarLink({
           aria-hidden
           className={cn(
             "grid size-4 shrink-0 place-items-center [&_svg]:size-4",
-            active ? "text-foreground" : "text-muted-foreground",
+            active ? "text-brand" : "text-muted-foreground",
           )}
         >
           {icon}

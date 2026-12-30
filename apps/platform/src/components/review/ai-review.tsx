@@ -41,7 +41,7 @@ import type { Command, EntityOf } from "@lictory/core/contracts/protocol";
 import { Button, buttonClass } from "@lictory/ui/button";
 import { Checkbox } from "@lictory/ui/checkbox";
 import { Badge, SectionLabel } from "@lictory/ui/primitives";
-import { StateIllustration } from "@lictory/ui/state-illustration";
+import { DotArt } from "@lictory/ui/dot-art";
 import { RevisionDiff } from "@lictory/ui/diff";
 import { TypeIcon } from "@lictory/platform/components/items/icons";
 import { useItem } from "@lictory/platform/components/items/item-context";
@@ -1049,7 +1049,7 @@ export function ActionChecksPanel({
       )}
       {!runs.length ? (
         <div className="rounded-lg border border-dashed px-6 py-10 text-center">
-          <StateIllustration kind="knowledge" />
+          <DotArt kind="knowledge" />
           <p className="mt-2 text-sm font-medium">{tr("No runs yet")}</p>
         </div>
       ) : (

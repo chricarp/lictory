@@ -326,7 +326,7 @@ function SearchList<T extends string>({
     >
       <OptionRow option={option} />
       {selected.has(option.value) && (
-        <Check className="size-3.5 shrink-0 text-primary" aria-hidden />
+        <Check className="size-3.5 shrink-0 text-link" aria-hidden />
       )}
     </CommandItem>
   );
@@ -424,7 +424,7 @@ function PlainList<T extends string>({
     >
       <OptionRow option={option} />
       <ListboxItemIndicator>
-        <Check className="size-3.5 shrink-0 text-primary" aria-hidden />
+        <Check className="size-3.5 shrink-0 text-link" aria-hidden />
       </ListboxItemIndicator>
     </ListboxItem>
   );

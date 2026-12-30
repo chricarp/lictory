@@ -90,7 +90,7 @@ export function MenuItem({
 function Checked() {
   return (
     <MenuItemIndicator className="ml-auto flex size-3.5 items-center justify-center">
-      <Check className="size-3.5 text-primary" aria-hidden />
+      <Check className="size-3.5 text-link" aria-hidden />
     </MenuItemIndicator>
   );
 }

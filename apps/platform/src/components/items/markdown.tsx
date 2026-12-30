@@ -54,7 +54,7 @@ const diffChip = {
 };
 
 const linkClass =
-  "text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary";
+  "text-link underline decoration-link/40 underline-offset-2 hover:decoration-link";
 
 function MarkdownLink({
   children,
@@ -85,7 +85,7 @@ function MarkdownLink({
     return chip;
   }
   return href?.startsWith("mention:") ? (
-    <span className="rounded bg-primary/10 px-0.5 font-medium text-primary">
+    <span className="rounded bg-accent px-0.5 font-medium text-accent-foreground">
       {children}
     </span>
   ) : (
@@ -99,7 +99,7 @@ const components: Components = {
   h1: ({ children }) => (
     <h2
       data-heading={textContent(children)}
-      className="mt-8 mb-3 text-xl font-semibold tracking-tight first:mt-0"
+      className="mt-8 mb-3 type-doc-1 first:mt-0"
     >
       {children}
     </h2>
@@ -107,7 +107,7 @@ const components: Components = {
   h2: ({ children }) => (
     <h3
       data-heading={textContent(children)}
-      className="mt-7 mb-2 text-base font-semibold tracking-tight first:mt-0"
+      className="mt-7 mb-2 type-doc-2 first:mt-0"
     >
       {children}
     </h3>
@@ -115,7 +115,7 @@ const components: Components = {
   h3: ({ children }) => (
     <h4
       data-heading={textContent(children)}
-      className="mt-5 mb-1.5 text-[15px] font-semibold tracking-tight first:mt-0"
+      className="mt-5 mb-1.5 type-doc-3 first:mt-0"
     >
       {children}
     </h4>
@@ -123,7 +123,7 @@ const components: Components = {
   h4: ({ children }) => (
     <h5
       data-heading={textContent(children)}
-      className="mt-5 mb-1.5 text-[15px] font-semibold tracking-tight first:mt-0"
+      className="mt-5 mb-1.5 type-doc-3 first:mt-0"
     >
       {children}
     </h5>
@@ -131,7 +131,7 @@ const components: Components = {
   h5: ({ children }) => (
     <h6
       data-heading={textContent(children)}
-      className="mt-5 mb-1.5 text-[15px] font-semibold tracking-tight first:mt-0"
+      className="mt-5 mb-1.5 type-doc-3 first:mt-0"
     >
       {children}
     </h6>
@@ -139,7 +139,7 @@ const components: Components = {
   h6: ({ children }) => (
     <h6
       data-heading={textContent(children)}
-      className="mt-5 mb-1.5 text-[13px] font-semibold tracking-wide text-muted-foreground uppercase first:mt-0"
+      className="mt-5 mb-1.5 text-[13px] font-semibold text-muted-foreground first:mt-0"
     >
       {children}
     </h6>

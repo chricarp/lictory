@@ -725,16 +725,13 @@ function GiveToAgent({ work }: { work: ItemWork }) {
   if (readOnly)
     return (
       <Centered>
-        <EmptyState
-          illustration="ready"
-          title={tr("No agent worked on this")}
-        />
+        <EmptyState illustration="work" title={tr("No agent worked on this")} />
       </Centered>
     );
   return (
     <Centered>
       <EmptyState
-        illustration="ready"
+        illustration="work"
         title={
           // Held from outside Lictory.
           state.moving && !state.changeId ? state.label : tr("Start agent")
@@ -873,7 +870,7 @@ function ChangesTab({
       withSolutions(
         <Centered>
           {checkpoint ?? (
-            <EmptyState illustration="drafts" title={tr("No changes yet")}>
+            <EmptyState illustration="proposal" title={tr("No changes yet")}>
               {tr(
                 "An agent's work shows here once it opens a pull request. So does any pull request that names {key}.",
                 { key: identifier(project, item.number) },

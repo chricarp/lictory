@@ -1,9 +1,10 @@
 // A person's or an agent's color: the same everywhere, on every device, for
 // as long as the id lives. Picked from a small palette whose every color keeps
-// white initials at 4.5:1 or more, in light and dark themes alike.
+// white initials at 4.5:1 or more, in light and dark themes alike. None is
+// Lictory's cobalt: a face must not look like a button.
 
 export const identityPalette = [
-  "#3b5bdb", // blue
+  "#1864ab", // blue
   "#0b7285", // teal
   "#087f5b", // green
   "#c2255c", // pink

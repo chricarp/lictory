@@ -322,7 +322,7 @@ function Queue({ project }: { project: Project }) {
           {policy.level === "assist" ? (
             <MissingState
               headingLevel={2}
-              illustration="planning"
+              illustration="work"
               icon={Bot}
               title={tr("Agents work here when asked")}
               action={
@@ -338,7 +338,7 @@ function Queue({ project }: { project: Project }) {
           ) : (
             <MissingState
               headingLevel={2}
-              illustration="planning"
+              illustration="work"
               icon={Bot}
               title={tr("Nothing to dispatch yet")}
               action={

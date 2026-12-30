@@ -3,9 +3,11 @@ import { ArrowRight } from "lucide-react";
 import { cn } from "@lictory/core/lib/utils";
 import { Link } from "@lictory/platform/lib/navigation";
 
-// A card of rows with a heading: a sans title with its count, an optional
-// link to all of them, the rows, or one line saying what will appear. Home's
-// cards, the Factory's blocks, queues and settings groups are all Panels.
+// A section of rows: a rule across the page, a heading in the website's type
+// with its count, an optional link to all of them, the rows, or one line
+// saying what will appear. No box: the rule and the heading hold it together.
+// Rows start at the section's own edge (no side padding), and their hover
+// reaches 8px past it, so a section needs that much room on both sides.
 //
 // Rule: a panel with nothing to show and nothing to teach is not rendered at
 // all (`empty` omitted and no rows renders null), so pages never show empty
@@ -48,30 +50,25 @@ export function Panel({
       aria-labelledby={id}
       data-panel
       className={cn(
-        "flex min-w-0 flex-col rounded-xl bg-card shadow-(--shadow-border)",
+        "flex min-w-0 flex-col border-t border-foreground/24",
         className,
       )}
     >
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3.5">
+      <div className="flex h-11 shrink-0 items-center gap-2">
         {icon && (
           <span
             aria-hidden
-            className="grid size-4 place-items-center text-muted-foreground [&_svg]:size-4"
+            className="grid size-4 place-items-center text-brand [&_svg]:size-4"
           >
             {icon}
           </span>
         )}
         {/* One line at every width: the title keeps its words, the link to
             all of them gives way (truncates) on a phone. */}
-        <Heading
-          id={id}
-          className="shrink-0 text-[13px] font-semibold whitespace-nowrap"
-        >
+        <Heading id={id} className="shrink-0 type-section whitespace-nowrap">
           {title}
         </Heading>
         {count !== undefined && count > 0 && (
-          // A tint of the text colour, not --muted: on a dark card the muted
-          // fill is the card's own colour, and the chip became a bare number.
           <span className="shrink-0 rounded-full bg-foreground/8 px-1.5 text-[11px] leading-[18px] font-medium text-muted-foreground tabular-nums">
             {count}
           </span>
@@ -81,7 +78,7 @@ export function Panel({
           {more && hasRows && (
             <Link
               href={more.href}
-              className="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+              className="inline-flex min-w-0 items-center gap-1 rounded-sm py-0.5 text-xs whitespace-nowrap text-muted-foreground focus-ring outline-none hover:text-foreground"
             >
               <span className="truncate">{more.label}</span>
               <ArrowRight aria-hidden className="size-3 shrink-0" />
@@ -90,9 +87,9 @@ export function Panel({
         </div>
       </div>
       {hasRows ? (
-        <ul className="divide-y divide-border/70">{children}</ul>
+        <ul className="divide-y border-t">{children}</ul>
       ) : (
-        <p className="px-3.5 py-4 text-[13px] leading-5 text-muted-foreground">
+        <p className="border-t py-3 text-[13px] leading-5 text-muted-foreground">
           {empty}
         </p>
       )}

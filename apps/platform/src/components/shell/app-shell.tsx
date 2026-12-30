@@ -767,7 +767,7 @@ function ShellFrame({
           <div className="flex min-w-0 flex-1 min-[1440px]:gap-3 min-[1440px]:py-3 min-[1440px]:pr-3 lg:gap-2 lg:py-2 lg:pr-2">
             <div
               data-app-frame
-              className="@container/frame relative flex min-w-0 flex-1 flex-col overflow-clip bg-background min-[1440px]:rounded-[20px] lg:rounded-2xl lg:shadow-(--shadow-border)"
+              className="@container/frame relative flex min-w-0 flex-1 flex-col overflow-clip bg-background lg:rounded-xl lg:shadow-(--shadow-border)"
             >
               {headers === 0 && (
                 <PhoneBar
@@ -899,7 +899,7 @@ function PhoneBar({
   place: ReactNode;
 }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b px-2 lg:hidden">
+    <div className="flex h-12 shrink-0 items-center gap-2 px-2 lg:hidden">
       <PhoneMenuButton onMenu={onMenu} />
       {place}
       <div className="ml-auto flex items-center gap-1">

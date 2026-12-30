@@ -230,7 +230,7 @@ export function FactoryMachines() {
         <MissingState
           headingLevel={2}
           icon={Server}
-          illustration="planning"
+          illustration="recovery"
           title={tr("No machine connected")}
           action={connect}
         >

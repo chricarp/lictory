@@ -74,7 +74,7 @@ import { toast } from "@lictory/ui/toast";
 import { MutationRejected } from "@lictory/platform/data/mutations";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { EmptyState, Kbd } from "@lictory/ui/primitives";
-import type { IllustrationKind } from "@lictory/ui/state-illustration";
+import type { DotArtKind } from "@lictory/ui/dot-art";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import {
@@ -152,7 +152,7 @@ export function IssueList({
   breadcrumbs?: readonly { label: string; href: string }[];
   emptyTitle?: string;
   emptyBody?: ReactNode;
-  emptyIllustration?: IllustrationKind;
+  emptyIllustration?: DotArtKind;
   createKind?: "epic" | "story";
   showArchivedToggle?: boolean;
   allowEpicFilter?: boolean;

@@ -14,7 +14,7 @@ import { useSessionState } from "@lictory/platform/lib/session";
 import { firstName } from "@lictory/platform/lib/session-state";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
-import { StateIllustration } from "@lictory/ui/state-illustration";
+import { DotArt } from "@lictory/ui/dot-art";
 import { CreateOrganization } from "@lictory/platform/components/workspace/onboarding";
 import {
   OnboardingFrame,
@@ -231,7 +231,7 @@ export function OnboardingEntry({
               ))
             ) : (
               <div className="rounded-xl border border-dashed p-6">
-                <StateIllustration kind="inbox" />
+                <DotArt kind="inbox" />
                 <h2 className="text-sm font-medium">
                   {tr("No invitation yet")}
                 </h2>

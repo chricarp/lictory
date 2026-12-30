@@ -7,6 +7,11 @@ import {
   MetaPart,
 } from "@lictory/platform/components/shell/meta-line";
 
+// A row's highlight: a rounded wash 8px past the text on both sides, so the
+// text keeps the section's edge and the highlight never cuts through it.
+export const rowHoverClass =
+  "isolate before:absolute before:inset-x-[-8px] before:inset-y-0 before:-z-10 before:rounded-md before:bg-muted/70 before:opacity-0 hover:before:opacity-100 has-focus-visible:before:opacity-100";
+
 // One row of a list, everywhere: a leading icon or actor, the title with an
 // optional identifier before it, one line of meta, trailing chips, actions
 // that appear on hover or focus, and the time. The row is one link (its title
@@ -57,7 +62,7 @@ export function ListRow({
   // tell-apart-able.
   const clamp = "min-w-0 sm:truncate";
   const target =
-    "text-left outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring";
+    "text-left outline-none after:absolute after:inset-x-[-8px] after:inset-y-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring";
   const titleNode = href ? (
     <Link
       href={href}
@@ -88,9 +93,9 @@ export function ListRow({
     <li
       data-list-row
       className={cn(
-        "group/row relative flex min-h-12 items-center gap-3 px-3.5 py-2 [--actor-ring:var(--card)]",
-        (href ?? onClick) && "hover:bg-muted/60 has-focus-visible:bg-muted/60",
-        current && "bg-muted/60",
+        "group/row relative flex min-h-12 items-center gap-3 py-2 [--actor-ring:var(--background)]",
+        (href ?? onClick ?? current) && rowHoverClass,
+        current && "before:opacity-100",
         className,
       )}
     >

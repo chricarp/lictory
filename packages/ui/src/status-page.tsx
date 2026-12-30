@@ -1,10 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 
 import { cn } from "@lictory/core/lib/utils";
-import {
-  StateIllustration,
-  type IllustrationKind,
-} from "@lictory/ui/state-illustration";
+import { DotArt, type DotArtKind } from "@lictory/ui/dot-art";
 
 type Icon = ComponentType<{ className?: string; strokeWidth?: number }>;
 
@@ -30,7 +27,7 @@ export function StatusPage({
   tone?: keyof typeof wells;
   kicker?: string;
   title: string;
-  illustration?: IllustrationKind;
+  illustration?: DotArtKind;
   children?: ReactNode;
   actions?: ReactNode;
   detail?: ReactNode;
@@ -46,11 +43,11 @@ export function StatusPage({
         {/* One piece of art: the illustration, or the icon in its well
             where no illustration fits; never both. */}
         {illustration ? (
-          <StateIllustration kind={illustration} />
+          <DotArt kind={illustration} />
         ) : (
           <div
             className={cn(
-              "lictory-enter mx-auto mb-6 grid size-14 place-items-center rounded-2xl",
+              "lictory-enter mx-auto mb-6 grid size-14 place-items-center rounded-xl",
               wells[tone],
             )}
           >
@@ -58,22 +55,22 @@ export function StatusPage({
           </div>
         )}
         {kicker && (
-          <p className="lictory-enter lictory-enter-delay-1 mb-2 text-[11px] font-medium tracking-[0.18em] text-muted-foreground uppercase">
+          <p className="lictory-enter lictory-enter-delay-1 mb-2 text-[13px] font-medium text-muted-foreground">
             {kicker}
           </p>
         )}
-        <h1 className="lictory-enter lictory-enter-delay-1 text-2xl font-semibold tracking-tight">
+        <h1 className="lictory-enter lictory-enter-delay-1 type-hero">
           {title}
         </h1>
         {children && (
-          <div className="lictory-enter lictory-enter-delay-2 mt-2 text-sm leading-6 text-muted-foreground">
+          <div className="lictory-enter lictory-enter-delay-2 mt-3 text-sm leading-6 text-muted-foreground">
             {children}
           </div>
         )}
         {detail && (
           <p
             role="alert"
-            className="lictory-enter lictory-enter-delay-2 mt-4 rounded-xl bg-muted px-3 py-2 text-left text-[13px] leading-5 text-muted-foreground"
+            className="lictory-enter lictory-enter-delay-2 mt-4 rounded-lg bg-muted px-3 py-2 text-left text-[13px] leading-5 text-muted-foreground"
           >
             {detail}
           </p>
@@ -97,9 +94,9 @@ export function MissingState({
   action,
   headingLevel = 1,
 }: (
-  | { icon: Icon; illustration?: IllustrationKind }
+  | { icon: Icon; illustration?: DotArtKind }
   // One piece of art: an illustration needs no icon well.
-  | { icon?: undefined; illustration: IllustrationKind }
+  | { icon?: undefined; illustration: DotArtKind }
 ) & {
   tone?: keyof typeof wells;
   title: string;
@@ -114,12 +111,12 @@ export function MissingState({
     <div className="grid min-h-full place-items-center px-6 py-16">
       <div className="mx-auto max-w-sm text-center">
         {illustration ? (
-          <StateIllustration kind={illustration} />
+          <DotArt kind={illustration} />
         ) : (
           Icon && (
             <div
               className={cn(
-                "mx-auto mb-4 grid size-10 place-items-center rounded-[10px]",
+                "mx-auto mb-4 grid size-10 place-items-center rounded-lg",
                 wells[tone],
               )}
             >
@@ -127,14 +124,14 @@ export function MissingState({
             </div>
           )
         )}
-        <Heading className="text-sm font-medium">{title}</Heading>
+        <Heading className="type-empty">{title}</Heading>
         {children && (
-          <div className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+          <div className="mt-2 text-[13px] leading-5 text-muted-foreground">
             {children}
           </div>
         )}
         {action && (
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
             {action}
           </div>
         )}

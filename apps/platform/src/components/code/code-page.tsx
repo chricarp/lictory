@@ -137,7 +137,7 @@ export function CodePage() {
         {header()}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <EmptyState
-            illustration="planning"
+            illustration="code"
             title={tr("Connect a code host")}
             action={
               isAdmin ? (

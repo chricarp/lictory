@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
-import {
-  StateIllustration,
-  type IllustrationKind,
-} from "@lictory/ui/state-illustration";
+import { DotArt, type DotArtKind } from "@lictory/ui/dot-art";
 import { cn } from "@lictory/core/lib/utils";
 import { Heading } from "@lictory/ui/heading";
 
@@ -10,7 +7,7 @@ export { Avatar } from "@lictory/ui/avatar";
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-md border bg-card px-1 font-mono text-[10px] font-medium text-muted-foreground shadow-xs">
+    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border bg-card px-1 font-mono text-[10px] font-medium text-muted-foreground shadow-xs">
       {children}
     </kbd>
   );
@@ -28,8 +25,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        // Soft status pills: a tint, a hairline of the same hue, no fill.
-        "inline-flex h-5 items-center gap-1 rounded-full px-2 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset",
+        // Soft status labels: a tint, a hairline of the same hue, no fill.
+        "inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-[11px] font-medium whitespace-nowrap ring-1 ring-inset",
         // Text leans a fifth toward the foreground: darker in light themes,
         // lighter in dark ones, so 11px labels keep 4.5:1 on their tint and
         // on hovered rows in every theme.
@@ -40,7 +37,7 @@ export function Badge({
         tone === "danger" &&
           "bg-destructive/8 text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] ring-destructive/20",
         tone === "info" &&
-          "bg-ring/8 text-[color-mix(in_oklab,var(--ring)_80%,var(--foreground))] ring-ring/25",
+          "bg-info/8 text-[color-mix(in_oklab,var(--info)_80%,var(--foreground))] ring-info/25",
         tone === "neutral" &&
           "bg-muted text-muted-foreground ring-foreground/8",
         className,
@@ -57,21 +54,21 @@ export function EmptyState({
   action,
   illustration,
 }: {
-  illustration?: IllustrationKind;
+  illustration?: DotArtKind;
   title: string;
   children?: ReactNode;
   action?: ReactNode;
 }) {
   return (
     <div className="mx-auto max-w-sm px-4 py-12 text-center sm:py-16">
-      {illustration && <StateIllustration kind={illustration} />}
-      <h2 className="text-sm font-medium">{title}</h2>
+      {illustration && <DotArt kind={illustration} />}
+      <h2 className="type-empty">{title}</h2>
       {children && (
-        <div className="mt-1.5 text-[13px] leading-5 text-muted-foreground">
+        <div className="mt-2 text-[13px] leading-5 text-muted-foreground">
           {children}
         </div>
       )}
-      {action && <div className="mt-4 flex justify-center">{action}</div>}
+      {action && <div className="mt-5 flex justify-center">{action}</div>}
     </div>
   );
 }

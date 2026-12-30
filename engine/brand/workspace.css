@@ -36,7 +36,7 @@
 }
 
 .agent-tile {
-  --tile-color: #3b5bdb;
+  --tile-color: #1864ab;
   display: inline-grid;
   place-items: center;
   flex: none;
