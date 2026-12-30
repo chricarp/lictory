@@ -155,7 +155,6 @@ export function CreateSpaceDialog({
               onChange={(e) => setName(e.target.value)}
               placeholder={tr("e.g. Payments handbook")}
               autoComplete="off"
-              className="border-foreground/15"
             />
           </div>
           {/* The address follows the name until someone edits it; it is
@@ -233,7 +232,7 @@ export function CreateSpaceDialog({
             rows={2}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={tr("What belongs in this space?")}
-            className="w-full resize-y rounded-lg border border-input bg-card px-3.5 py-2 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/10 touch:text-base"
+            className="w-full resize-y rounded-md border border-input bg-card px-3.5 py-2 text-[13px] shadow-xs outline-none placeholder:text-placeholder focus:border-ring focus:ring-3 focus:ring-ring/10 touch:text-base"
           />
         </Field>
         <Collapsible

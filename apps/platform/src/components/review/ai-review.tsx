@@ -70,7 +70,7 @@ type Run = EntityOf<"aiRun">;
 // A finding filter: a quiet pill that reads as chosen while pressed.
 const filterClass = cn(
   buttonClass({ variant: "ghost", size: "sm" }),
-  "data-pressed:bg-card data-pressed:text-foreground data-pressed:shadow-(--shadow-border) data-pressed:hover:bg-muted data-pressed:hover:shadow-(--shadow-border-hover)",
+  "data-pressed:bg-card data-pressed:text-foreground data-pressed:inset-ring data-pressed:inset-ring-input data-pressed:hover:bg-muted",
 );
 
 export function useAiRuns(kind: Run["kind"], pullRequestId?: string) {
@@ -736,7 +736,7 @@ export function FindingCard({
     <article
       className={cn(
         "rounded-lg bg-card p-4 shadow-(--shadow-border) transition-shadow duration-100",
-        selected && "shadow-[0_0_0_1.5px_var(--color-foreground)]",
+        selected && "shadow-[0_0_0_2px_var(--color-brand)]",
       )}
     >
       <div className="flex items-start gap-2.5">

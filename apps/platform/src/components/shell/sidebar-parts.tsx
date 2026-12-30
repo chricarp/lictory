@@ -204,7 +204,7 @@ function NavCount({
           "absolute -top-0.5 -right-1 h-4 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-semibold tabular-nums ring-2 ring-sidebar",
           badge.tone === "strong"
             ? "bg-primary text-primary-foreground"
-            : "bg-muted-foreground/80 text-background",
+            : "bg-muted-foreground text-background",
           className,
         )}
       >

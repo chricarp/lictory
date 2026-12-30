@@ -38,9 +38,10 @@
   --border: #e4e6ea;
   --input: #858a96;
   --primary: #1b3df0;
+  --primary-hover: #1431cc;
   --primary-foreground: #ffffff;
   --destructive: #c81e1e;
-  --warning: #a14a06;
+  --warning: #8f5300;
   --ring: #1b3df0;
   /* Scrollbar thumbs, here and in servers' pages (main/scrollbars.ts). */
   --scrollbar: #c9ccd1;
@@ -65,6 +66,7 @@
     --border: #2c3242;
     --input: #6f7587;
     --primary: #3f5cff;
+    --primary-hover: #3751e0;
     --primary-foreground: #ffffff;
     --destructive: #f87171;
     --warning: #fbbf24;
@@ -427,8 +429,8 @@ h3 {
   color: var(--primary-foreground);
 }
 .button.primary:hover:not(:disabled) {
-  opacity: 0.88;
-  background: var(--primary);
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 .button:disabled {
   opacity: 0.5;

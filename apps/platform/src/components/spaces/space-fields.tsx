@@ -81,10 +81,7 @@ export function HomeFields({
   const select = (
     <DropdownSelect
       id={id}
-      className={cn(
-        "border-foreground/15",
-        inline ? "w-full sm:w-64" : "w-full",
-      )}
+      className={inline ? "w-full sm:w-64" : "w-full"}
       disabled={disabled}
       value={encode(value)}
       onValueChange={(next) => onChange(decode(next))}
@@ -208,7 +205,7 @@ export function IconPicker({
           }
           title={tr("Choose an icon")}
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border border-foreground/15 bg-card text-xl shadow-xs focus-ring transition-[background-color,scale] duration-150 ease-out outline-none hover:bg-muted enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60",
+            "grid size-10 shrink-0 place-items-center rounded-md border border-input bg-card text-xl shadow-xs focus-ring transition-[background-color,scale] duration-150 ease-out outline-none hover:bg-muted enabled:active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-60",
             className,
           )}
         >

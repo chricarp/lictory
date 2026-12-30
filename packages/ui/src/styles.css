@@ -126,7 +126,6 @@
      one, `rounded-lg` (10px) a card in a tray, `rounded-xl` (14px) a panel,
      a dialog and the work's frame. */
   --radius: 0.625rem;
-  --shadow-color: var(--lictory-ink);
   --shadow-2xs: 0 1px 1px 0 rgb(18 24 49 / 0.04);
   --shadow-xs: 0 1px 2px 0 rgb(18 24 49 / 0.05);
   --shadow-sm:
@@ -205,7 +204,6 @@
   --identity-ink: 20%;
   --identity-toward: var(--foreground);
   --identity-edge: 60%;
-  --shadow-color: #000000;
   --shadow-2xs: 0 1px 1px 0 rgb(0 0 0 / 0.25);
   --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 0 rgb(0 0 0 / 0.2);
@@ -597,7 +595,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -924,7 +922,7 @@
   letter-spacing: -0.03em;
 }
 @utility type-column {
-  /* A column of the board, a group of a list. */
+  /* A column of the board. */
   font-family: var(--font-display);
   font-size: 0.90625rem;
   font-weight: 600;
@@ -1368,9 +1366,8 @@
   outline: none;
 }
 .toast:focus-visible {
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .toast:not([data-front], [data-expanded]) {
   height: var(--toast-front-height);

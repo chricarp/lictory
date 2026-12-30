@@ -160,7 +160,7 @@ export function SegmentedChoice<T extends string>({
             <SegmentedControlItem
               key={option.value}
               value={option.value}
-              className="inline-flex h-7 flex-none cursor-pointer items-center rounded-sm border-0 bg-transparent px-3 text-xs font-medium text-muted-foreground focus-ring transition-[background-color,color,box-shadow] duration-150 ease-out outline-none hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:shadow-(--shadow-border) data-disabled:cursor-default"
+              className="inline-flex h-7 flex-none cursor-pointer items-center rounded-sm border-0 bg-transparent px-3 text-xs font-medium text-muted-foreground focus-ring transition-[background-color,color,box-shadow] duration-150 ease-out outline-none hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:inset-ring data-checked:inset-ring-input data-disabled:cursor-default"
             >
               {option.label}
             </SegmentedControlItem>

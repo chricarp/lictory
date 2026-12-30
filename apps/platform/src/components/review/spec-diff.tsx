@@ -137,7 +137,7 @@ export function DiffViewToggle({
         <Toggle
           key={id}
           value={id}
-          className="rounded-sm px-2.5 py-0.5 text-muted-foreground focus-ring transition-[background-color,color] duration-150 ease-out outline-none data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:shadow-(--shadow-border)"
+          className="rounded-sm px-2.5 py-0.5 text-muted-foreground focus-ring transition-[background-color,color] duration-150 ease-out outline-none data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:inset-ring data-pressed:inset-ring-input"
         >
           {label}
         </Toggle>

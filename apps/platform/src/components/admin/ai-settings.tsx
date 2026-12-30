@@ -622,7 +622,7 @@ function AiSettingsForm({
             <span className="font-medium">{tr("Timeout (seconds)")}</span>
             <Input
               inputMode="numeric"
-              className="mt-1.5 h-9 rounded-lg text-sm"
+              className="mt-1.5 h-9 text-sm"
               placeholder={tr("Default: 240")}
               value={form.timeoutSeconds}
               onChange={(e) =>
@@ -939,7 +939,7 @@ function Fields({
                 </span>
                 <Input
                   id={`${id}-${f}`}
-                  className="mt-1.5 h-9 rounded-lg font-mono text-sm"
+                  className="mt-1.5 h-9 font-mono text-sm"
                   type={secret ? "password" : "text"}
                   autoComplete="off"
                   spellCheck={false}

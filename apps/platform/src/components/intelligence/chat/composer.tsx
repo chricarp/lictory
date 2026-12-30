@@ -390,7 +390,7 @@ export const Composer = forwardRef<
                   ? tr("Stop dictation ({shortcut})", { shortcut })
                   : tr("Dictate ({shortcut})", { shortcut })
               }
-              className="ml-auto data-pressed:bg-destructive/12 data-pressed:text-destructive data-pressed:hover:bg-destructive/15 data-pressed:hover:text-destructive sm:ml-0"
+              className="ml-auto data-pressed:bg-destructive/12 data-pressed:text-destructive-ink data-pressed:hover:bg-destructive/15 data-pressed:hover:text-destructive-ink sm:ml-0"
             >
               {voice.state === "listening" && (
                 <span

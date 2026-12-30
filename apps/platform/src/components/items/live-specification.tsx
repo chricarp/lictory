@@ -1370,7 +1370,7 @@ function ClosedNotice({
       {snapshot.closed === "signedOut" ? (
         <a
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-          className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
+          className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none hover:bg-(--primary-hover)"
         >
           {tr("Sign in")}
         </a>

@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
+import { cn } from "@lictory/core/lib/utils";
 import type { Project } from "@lictory/core/lib/work-items";
 import {
   iterationLabel,
@@ -156,6 +157,7 @@ export function ContextSection({
   onCreateNotes,
   actions,
   heading = false,
+  flush = false,
 }: {
   project: Project;
   list: ContextList;
@@ -166,6 +168,8 @@ export function ContextSection({
   // Replaces the add buttons (inline lists open their own popovers).
   actions?: React.ReactNode;
   heading?: boolean;
+  // On a page: the words stand on the section's edge, the highlight past it.
+  flush?: boolean;
 }) {
   const { organization, mutateConfirmed } = useWorkspace();
   const headingId = useId();
@@ -221,7 +225,10 @@ export function ContextSection({
       .catch(fail(tr("Page not removed")));
   };
   return (
-    <section aria-labelledby={heading ? headingId : undefined}>
+    <section
+      aria-labelledby={heading ? headingId : undefined}
+      className={cn(flush && "-mx-2")}
+    >
       {heading && (
         <h3
           id={headingId}
@@ -532,7 +539,7 @@ export function IterationNotesForm({
             value={title}
             maxLength={200}
             onValueChange={setTitle}
-            className="h-8 rounded-md border bg-background px-2 text-[13px] focus-ring outline-none touch:text-base"
+            className="h-8 rounded-md border border-input bg-background px-2 text-[13px] focus-ring outline-none touch:text-base"
           />
         </>
       )}
@@ -584,6 +591,7 @@ export function IterationContext({
         {tr("Pages")}
       </h2>
       <ContextSection
+        flush
         project={project}
         list={list}
         links={links}

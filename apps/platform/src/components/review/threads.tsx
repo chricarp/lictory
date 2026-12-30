@@ -511,7 +511,7 @@ export function Thread({
         "group/thread @container/thread scroll-mt-24 rounded-xl bg-card text-[13px] ring-1 ring-foreground/10 focus-ring transition-[box-shadow] duration-150 ease-out outline-none",
         isOpen && thread.blocking && "ring-destructive/30",
         hovered && !active && "ring-foreground/25",
-        active && "ring-2 ring-ring/55",
+        active && "ring-2 ring-brand",
       )}
     >
       <Collapsible open={showMessages} onOpenChange={setExpanded}>

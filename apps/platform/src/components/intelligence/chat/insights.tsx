@@ -168,7 +168,7 @@ function Card({ card }: { card: InsightCard }) {
           {trServer(card.title)}
         </h3>
         {card.kind !== "distribution" && (
-          <span className="truncate text-[11px] text-muted-foreground/80">
+          <span className="truncate text-[11px] text-muted-foreground">
             {trServer(card.caption)}
           </span>
         )}
@@ -246,7 +246,7 @@ function Distribution({
             </dt>
             <dd className="ml-auto tabular-nums">
               {s.value}
-              <span className="ml-1.5 text-muted-foreground/70">
+              <span className="ml-1.5 text-muted-foreground">
                 {percent(s.value, total)}%
               </span>
             </dd>
@@ -446,7 +446,7 @@ function Trend({ card }: { card: Extract<InsightCard, { kind: "trend" }> }) {
           )}
         </svg>
       </div>
-      <div className="mt-1 flex justify-between text-[10.5px] text-muted-foreground/80 tabular-nums">
+      <div className="mt-1 flex justify-between text-[10.5px] text-muted-foreground tabular-nums">
         <span>{card.labels[0]}</span>
         <span>{insightLabel(card.unit)}</span>
         <span>{card.labels.at(-1)}</span>

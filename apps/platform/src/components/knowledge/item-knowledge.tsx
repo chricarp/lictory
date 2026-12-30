@@ -1053,7 +1053,7 @@ function ProposeForm({
         }}
         aria-invalid={error?.field === "title" || undefined}
         aria-describedby={describedBy("title", `${titleId}-hint`)}
-        className="h-8 w-full rounded-md border bg-background px-2 text-[13px] focus-ring outline-none placeholder:text-placeholder touch:text-base"
+        className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] focus-ring outline-none placeholder:text-placeholder touch:text-base"
       />
       <Collapsible
         open={advanced}
@@ -1088,7 +1088,7 @@ function ProposeForm({
             }}
             aria-invalid={error?.field === "name" || undefined}
             aria-describedby={describedBy("name")}
-            className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] focus-ring outline-none touch:text-base"
+            className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-[13px] focus-ring outline-none touch:text-base"
           />
         </CollapsiblePanel>
       </Collapsible>

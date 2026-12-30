@@ -211,9 +211,7 @@ export function ReasoningStep({
             : tr("Thought")}
       </TraceTitle>
       {latest && (
-        <span className="min-w-0 truncate text-muted-foreground/70">
-          {latest}
-        </span>
+        <span className="min-w-0 truncate text-muted-foreground">{latest}</span>
       )}
     </TraceLine>
   );
@@ -371,7 +369,7 @@ function StepDetail({ activity }: { activity: Activity }) {
       {step.outcome.pages && <PageCitations pages={step.outcome.pages} />}
       {step.fields.length > 0 && <Fields fields={step.fields} />}
       <Collapsible>
-        <CollapsibleTrigger className="text-[11.5px] font-normal text-muted-foreground/80 underline decoration-transparent underline-offset-2 transition-colors after:content-none hover:text-foreground hover:decoration-current">
+        <CollapsibleTrigger className="text-[11.5px] font-normal text-muted-foreground underline decoration-transparent underline-offset-2 transition-colors after:content-none hover:text-foreground hover:decoration-current">
           {({ open }) => (open ? tr("Hide raw data") : tr("Show raw data"))}
         </CollapsibleTrigger>
         <CollapsiblePanel className="mt-2 grid gap-2 text-[11px]">

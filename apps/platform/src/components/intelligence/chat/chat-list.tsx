@@ -245,7 +245,7 @@ function ChatRow({
               if (e.key === "Escape") setEditing(false);
             }}
             aria-label={tr("Conversation title")}
-            className="h-7 w-full rounded-md border bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring touch:text-base"
+            className="h-7 w-full rounded-md border border-input bg-background px-2 text-[13px] outline-none focus:ring-2 focus:ring-ring touch:text-base"
           />
         </form>
       ) : (

@@ -317,7 +317,7 @@ export function SuggestionComposer({
             }
           }}
           rows={Math.min(6, Math.max(2, Math.ceil(text.length / 40)))}
-          className="w-full rounded-lg border border-input bg-background px-2.5 py-1.5 outline-none focus:border-ring focus:ring-3 focus:ring-ring/10"
+          className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 outline-none focus:border-ring focus:ring-3 focus:ring-ring/10"
         />
       </div>
       <div className="space-y-1">

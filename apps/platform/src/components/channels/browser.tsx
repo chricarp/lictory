@@ -240,7 +240,7 @@ export function ChannelBrowser() {
               </ul>
             ) : (
               <EmptyState
-                illustration="channels"
+                illustration={direct.length ? undefined : "channels"}
                 title={query ? tr("No channel matches") : tr("No channels yet")}
                 action={
                   <Button onClick={() => setCreating(true)}>

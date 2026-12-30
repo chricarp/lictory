@@ -549,7 +549,7 @@ export function PageComments({
                 // Keeps the selection: the button acts on what is selected.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => startComment(selection)}
-                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
+                className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none hover:bg-(--primary-hover)"
               >
                 <MessageSquarePlus className="size-3.5" aria-hidden />{" "}
                 {tr("Comment")}

@@ -55,7 +55,7 @@ export const workspaceTheme = {
     terminalForeground: "#0c0e16",
     terminalCursor: "#1b3df0",
     error: "#c81e1e",
-    warning: "#a14a06",
+    warning: "#8f5300",
   },
   variants: {
     dark: {

@@ -31,7 +31,7 @@ export function Switch({
           // On, the thumb takes the primary's foreground, whichever theme or
           // organization color the track wears: knob and track always differ
           // by well over 3:1.
-          "inline-block translate-x-0.5 rounded-full bg-white shadow-sm transition-transform duration-150 ease-out data-checked:bg-primary-foreground",
+          "inline-block translate-x-0.5 rounded-full bg-background shadow-sm transition-transform duration-150 ease-out data-checked:bg-primary-foreground",
           size === "md"
             ? "size-4 data-checked:translate-x-4.5"
             : "size-3 data-checked:translate-x-3.5",

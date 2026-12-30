@@ -488,7 +488,7 @@ export const labelColorClasses: Record<
   LabelColor,
   { dot: string; chip: string }
 > = {
-  gray: { dot: "bg-muted-foreground", chip: "bg-muted text-muted-foreground" },
+  gray: { dot: "bg-muted-foreground", chip: "bg-foreground/8 text-foreground" },
   blue: { dot: "bg-hue-blue", chip: "bg-hue-blue/12 text-hue-blue-ink" },
   green: { dot: "bg-success", chip: "bg-success/12 text-success-ink" },
   amber: { dot: "bg-warning", chip: "bg-warning/12 text-warning-ink" },

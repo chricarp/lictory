@@ -53,7 +53,7 @@ drawing something new.
 
   | Token                                             | Job                                                                                          |
   | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-  | `primary`                                         | the main action, and only that: one per place                                                |
+  | `primary`                                         | the main action: one per place. Also the count of what waits on you, in the sidebar          |
   | `link`                                            | words that lead somewhere or can be pressed                                                  |
   | `brand`                                           | marks: the current place, a section's icon, unread, a drop line. Not text                    |
   | `accent`                                          | the tint under what is selected, with `accent-foreground` on it                              |
@@ -93,7 +93,8 @@ drawing something new.
   on the section's own edge. It has no box, and its rows no side padding: their
   highlight reaches 8px past the text. What keeps a box is one object, not a
   section: a form saved or changed as a unit (settings), a sprint in the backlog
-  that work is dropped into, a card, a table with its own columns.
+  that work is dropped into, a card, a table with its own columns, a short list
+  inside the item page's text column (knowledge, relations).
 - **Current and selected.** The current place in the sidebar is a raised row with
   a `brand` icon. The open row of a list has a `brand` edge, a checked one the
   `accent` tint, a chosen option card a 2px `brand` outline. Never color alone.

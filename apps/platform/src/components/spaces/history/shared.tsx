@@ -15,7 +15,7 @@ import {
 import { errorText, tr, trc } from "@lictory/core/i18n/text";
 
 export const field =
-  "w-full rounded-lg border border-muted-foreground bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  "w-full rounded-md border border-input bg-card px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export function useHistoryAction() {
   const { mutateConfirmed } = useWorkspace();

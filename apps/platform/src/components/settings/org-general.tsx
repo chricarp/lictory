@@ -466,18 +466,8 @@ function BrandPreview({ color }: { color: string }) {
           { light, dark },
         );
   const tones = [
-    {
-      name: tr("Light"),
-      ink: "#0c0e16",
-      surface: "#ffffff",
-      tone: palette.light,
-    },
-    {
-      name: tr("Dark"),
-      ink: "#f1f2f6",
-      surface: "#13161f",
-      tone: palette.dark,
-    },
+    { name: tr("Light"), mode: undefined, tone: palette.light },
+    { name: tr("Dark"), mode: "dark", tone: palette.dark },
   ];
   return (
     <div
@@ -485,11 +475,15 @@ function BrandPreview({ color }: { color: string }) {
       role="group"
       aria-label={tr("Brand color preview")}
     >
-      {tones.map(({ name, ink, surface, tone }) => (
+      {tones.map(({ name, mode, tone }) => (
         <div
-          key={surface}
-          className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
-          style={{ backgroundColor: surface }}
+          key={name}
+          // The default theme, which is the one that wears this color.
+          data-theme="lictory"
+          className={cn(
+            "flex items-center gap-3 rounded-lg border bg-background px-3 py-2 text-foreground",
+            mode,
+          )}
         >
           <span
             className="rounded-md px-3 py-1 text-xs font-medium"
@@ -497,10 +491,7 @@ function BrandPreview({ color }: { color: string }) {
           >
             {tr("Button")}
           </span>
-          <span
-            className="inline-flex items-center gap-1.5 text-xs font-medium"
-            style={{ color: ink }}
-          >
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
             <Building2
               aria-hidden
               className="size-4"

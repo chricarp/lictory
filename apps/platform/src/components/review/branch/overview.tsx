@@ -266,7 +266,7 @@ export function BranchOverview({
               <Toggle
                 key={id}
                 value={id}
-                className="rounded-md px-2 py-0.5 text-muted-foreground data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:shadow-(--shadow-border)"
+                className="rounded-md px-2 py-0.5 text-muted-foreground data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:inset-ring data-pressed:inset-ring-input"
               >
                 {label} {list.length}
               </Toggle>

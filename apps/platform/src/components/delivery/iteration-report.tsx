@@ -276,7 +276,7 @@ function Burndown({
           {tr("Remaining")}
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-warning" />
+          <span className="w-4 border-t-2 border-dotted border-warning" />
           {tr("Scope")}
         </li>
         <li className="flex items-center gap-1.5">
@@ -322,7 +322,7 @@ function Burndown({
           y1={y(start.scope)}
           x2={x(new Date(t1))}
           y2={y(0)}
-          className="stroke-muted-foreground/50"
+          className="stroke-muted-foreground"
           strokeDasharray="4 4"
           strokeWidth={1.5}
         />
@@ -330,7 +330,9 @@ function Burndown({
           d={path("scope")}
           fill="none"
           className="stroke-warning"
-          strokeWidth={1.5}
+          strokeDasharray="0 4"
+          strokeLinecap="round"
+          strokeWidth={2}
         />
         <path
           d={path("remaining")}

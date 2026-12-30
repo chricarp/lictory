@@ -45,7 +45,7 @@ export function OnboardingFrame({
         {accountLink && (
           <Link
             href="/account"
-            className={cn("absolute top-5 right-6 sm:right-8", frameLinkClass)}
+            className={cn("absolute top-4 right-4 sm:right-6", frameLinkClass)}
           >
             {tr("Account")}
           </Link>

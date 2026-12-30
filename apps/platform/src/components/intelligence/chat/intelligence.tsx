@@ -482,7 +482,7 @@ function ChatThread({ chat }: { chat: LittoChat }) {
             organizationId={organization.id}
             context={tr("Acts as you · you approve changes")}
           />
-          <p className="mt-2 text-center text-[11px] text-muted-foreground/80">
+          <p className="mt-2 text-center text-[11px] text-muted-foreground">
             {tr("Litto can be wrong; people decide.")}
           </p>
         </motion.div>

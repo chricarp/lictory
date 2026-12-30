@@ -48,7 +48,7 @@ export function ReviewSignal({
           className={cn(
             "inline-flex items-center gap-1 text-destructive",
             !compact &&
-              "rounded-sm bg-destructive/8 py-0.5 pr-2 pl-1.5 font-medium",
+              "rounded-sm bg-destructive/8 py-0.5 pr-2 pl-1.5 font-medium text-destructive-ink",
           )}
           title={tr(
             {

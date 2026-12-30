@@ -255,7 +255,7 @@ export function MessageList({
         <button
           type="button"
           onClick={jumpToUnread}
-          className="absolute top-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-md bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground shadow-(--shadow-panel) focus-ring outline-none"
+          className="absolute top-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-md bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground shadow-(--shadow-panel) focus-ring outline-none hover:bg-(--primary-hover)"
         >
           <ArrowUp className="size-3.5" aria-hidden />
           {tr("Jump to first unread")}
