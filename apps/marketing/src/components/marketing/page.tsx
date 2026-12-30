@@ -12,7 +12,10 @@ import point from "@lictory/ui/dots/point-white.webp";
 import pointPhone from "@lictory/ui/dots/point-white-phone.webp";
 import { Dots } from "@lictory/ui/dots/dots";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
-import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
+import {
+  CobaltHeader,
+  MarketingHeader,
+} from "@lictory/marketing/components/marketing/header";
 import {
   GetStartedCta,
   InstallServerLink,
@@ -40,9 +43,14 @@ export function MarketingPage({
 }) {
   return (
     <>
-      <MarketingHeader page={page} field={field} />
+      <MarketingHeader page={page} />
       <main id="main-content" className="site-main">
-        {hero ? <div data-field={field}>{hero}</div> : null}
+        {hero ? (
+          <div data-field={field}>
+            {hero}
+            {field && <CobaltHeader page={page} />}
+          </div>
+        ) : null}
         <div className="site-width page">{children}</div>
         {closing ? <TryLictory page={page} title={closing} /> : null}
       </main>
@@ -354,6 +362,7 @@ function TryLictory({ page, title }: { page: CtaPageType; title: string }) {
           <InstallServerLink placement="final" page={page} />
         </div>
       </div>
+      <CobaltHeader page={page} />
     </aside>
   );
 }

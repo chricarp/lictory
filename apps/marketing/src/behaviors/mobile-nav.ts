@@ -1,72 +1,39 @@
-// The phone navigation's menu on the server-rendered markup
-// (components/marketing/mobile-nav.tsx): opens from its button, closes on
-// Escape (back to the button), on a press or focus outside, on a link, and
-// when the window grows to the desktop layout. Keyboard use shows focus
-// rings and skips the motion (data-keyboard).
-export function enhanceMobileNav(root: HTMLElement) {
-  const trigger = root.querySelector<HTMLButtonElement>(":scope > button");
-  const panel = root.querySelector<HTMLElement>(":scope > nav");
-  if (!trigger || !panel) return () => undefined;
-  let open = false;
+export function enhanceMobileNav(root: Document) {
+  const trigger = root.querySelector<HTMLButtonElement>("button.menu-toggle");
+  const menu = root.querySelector<HTMLDialogElement>("#mobile-menu");
+  if (!trigger || !menu) return () => undefined;
 
-  const dismiss = (event: PointerEvent) => {
-    if (event.target instanceof Node && !root.contains(event.target))
-      setOpen(false);
-  };
-  function setOpen(next: boolean) {
-    if (next === open) return;
-    open = next;
-    root.toggleAttribute("data-open", open);
-    trigger!.setAttribute(
-      "aria-label",
-      open ? "Close navigation" : "Open navigation",
-    );
-    trigger!.setAttribute("aria-expanded", String(open));
-    panel!.setAttribute("aria-hidden", String(!open));
-    panel!.inert = !open;
-    if (open) document.addEventListener("pointerdown", dismiss);
-    else document.removeEventListener("pointerdown", dismiss);
-  }
-  const setKeyboard = (keyboard: boolean) =>
-    root.toggleAttribute("data-keyboard", keyboard);
-
-  const onKeyDown = (event: KeyboardEvent) => {
-    setKeyboard(true);
-    if (event.key === "Escape" && open) {
-      setOpen(false);
-      trigger.focus();
-    }
-  };
-  const onFocusOut = (event: FocusEvent) => {
-    if (!root.contains(event.relatedTarget as Node | null)) setOpen(false);
-  };
-  const onTrigger = (event: MouseEvent) => {
-    setKeyboard(event.detail === 0);
-    setOpen(!open);
-  };
-  const onLink = (event: MouseEvent) => {
-    if (!(event.target as Element).closest("a")) return;
-    setKeyboard(event.detail === 0);
-    setOpen(false);
-  };
-  // Observe the breakpoint from the start, including a quick trip to desktop
-  // and back. Read the event's value rather than the later viewport size.
   const desktop = window.matchMedia("(min-width: 821px)");
-  const resize = (event: MediaQueryListEvent) => {
-    if (event.matches) setOpen(false);
-  };
-
-  root.addEventListener("keydown", onKeyDown);
-  root.addEventListener("focusout", onFocusOut);
-  trigger.addEventListener("click", onTrigger);
-  panel.addEventListener("click", onLink);
-  desktop.addEventListener("change", resize);
+  const stop = new AbortController();
+  const options = { signal: stop.signal };
+  trigger.addEventListener(
+    "click",
+    () => {
+      // Safari doesn't focus a button when tapped. Give the dialog a return target.
+      trigger.focus({ preventScroll: true });
+      menu.showModal();
+      menu.scrollTop = 0;
+      menu.querySelector("button")?.focus({ preventScroll: true });
+    },
+    options,
+  );
+  menu.addEventListener(
+    "click",
+    (event) => {
+      if (event.target instanceof Element && event.target.closest("a, button"))
+        menu.close();
+    },
+    options,
+  );
+  desktop.addEventListener(
+    "change",
+    (event) => {
+      if (event.matches) menu.close();
+    },
+    options,
+  );
   return () => {
-    root.removeEventListener("keydown", onKeyDown);
-    root.removeEventListener("focusout", onFocusOut);
-    trigger.removeEventListener("click", onTrigger);
-    panel.removeEventListener("click", onLink);
-    desktop.removeEventListener("change", resize);
-    document.removeEventListener("pointerdown", dismiss);
+    stop.abort();
+    menu.close();
   };
 }

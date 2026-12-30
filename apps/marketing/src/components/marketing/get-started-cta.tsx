@@ -21,7 +21,6 @@ export function HeaderGetStartedLink({ page }: { page: CtaPageType }) {
     <CtaLink
       href={tryUrl}
       tracking={{ cta: "get_started", placement: "header", page }}
-      variant="dark"
     >
       {getStartedLabel}
     </CtaLink>

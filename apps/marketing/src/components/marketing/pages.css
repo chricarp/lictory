@@ -1056,7 +1056,7 @@ section + .page-table {
   }
   .page-article > nav {
     position: sticky;
-    top: 28px;
+    top: calc(var(--bar-height) + 40px);
     align-self: start;
   }
 }
@@ -1557,7 +1557,7 @@ ul.download-files {
   .versus thead {
     position: sticky;
     z-index: 1;
-    top: 0;
+    top: var(--bar-height);
     background: var(--site-ground);
   }
   .versus thead td {

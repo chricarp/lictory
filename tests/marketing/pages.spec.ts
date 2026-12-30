@@ -32,3 +32,18 @@ test("a guide's contents lead to its sections", async ({ page }) => {
   for (const target of targets)
     await expect(page.locator(target)).toHaveCount(1);
 });
+
+test("a guide's section links leave the heading below the header", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/guides/definition-of-ready");
+  const contents = page.getByRole("navigation", { name: / contents$/ });
+  const link = contents.getByRole("link").nth(1);
+  const target = page.locator((await link.getAttribute("href"))!);
+  await link.click();
+  const bar = await page.getByRole("banner").boundingBox();
+  await expect(target).toBeInViewport();
+  expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(bar!.height);
+  expect((await contents.boundingBox())!.y).toBeGreaterThanOrEqual(bar!.height);
+});

@@ -1,3 +1,5 @@
+import { ArrowUpRight } from "lucide-react";
+
 import { Logo } from "@lictory/ui/logo";
 import { HeaderGetStartedLink } from "@lictory/marketing/components/marketing/get-started-cta";
 import { MobileNav } from "@lictory/marketing/components/marketing/mobile-nav";
@@ -11,6 +13,7 @@ import {
   docsUrl,
   downloadLabel,
   downloadPath,
+  getStartedLabel,
   repositoryLabel,
   repositoryUrl,
 } from "@lictory/marketing/lib/get-started";
@@ -23,41 +26,92 @@ const navLinks: readonly NavLink[] = [
 ];
 const repositoryLink: NavLink = { label: repositoryLabel, href: repositoryUrl };
 
-/** The header of every page. `overlay` lays it over the page's first screen. */
-export function MarketingHeader({
-  page,
-  overlay = false,
-  field,
-}: {
-  /** Which page it is on, also reported with its calls to action. */
-  page: CtaPageType;
-  overlay?: boolean;
-  /** On cobalt: white. */
-  field?: "blue";
-}) {
+type HeaderProps = { page: CtaPageType };
+
+/** The pale bar and each clipped cobalt bar paint the same grid as the
+ * controls. No links, ids or analytics in these layers, even before JS. */
+function HeaderPaint({ page }: HeaderProps) {
   return (
-    <header
-      className="site-header"
-      data-overlay={overlay || undefined}
-      data-field={field}
-    >
-      <a className="skip-link" href="#main-content">
-        Skip to content
-      </a>
-      <div className="site-width">
-        <Logo className="site-logo" />
-        <nav aria-label="Main" className="site-nav">
+    <div className="site-bar header-paint" aria-hidden inert>
+      <div className="header-row">
+        <span className="site-logo">
+          <span />
+        </span>
+        <div className="site-nav">
           {navLinks.map((link) => (
-            <SiteNavLink key={link.href} link={link} page={page} />
+            <span
+              key={link.href}
+              data-current={link.page === page || undefined}
+              data-label={link.label}
+            />
           ))}
-        </nav>
+        </div>
         <div className="site-header-end">
-          <SiteNavLink link={repositoryLink} page={page} />
-          <HeaderGetStartedLink page={page} />
-          <MobileNav links={[...navLinks, repositoryLink]} page={page} />
+          <span data-label={repositoryLabel}>
+            <ArrowUpRight />
+          </span>
+          <span className="btn" data-label={getStartedLabel} />
+          <span className="menu-toggle">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            >
+              <path d="M4 8h16M4 16h16" />
+            </svg>
+          </span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Place inside a cobalt field. Its edges cut the bar as the page scrolls. */
+export function CobaltHeader({ page }: HeaderProps) {
+  return (
+    <div className="header-cut" aria-hidden inert>
+      <HeaderPaint page={page} />
+    </div>
+  );
+}
+
+export function MarketingHeader({ page }: HeaderProps) {
+  return (
+    <>
+      <header className="site-header site-bar">
+        <a className="skip-link" href="#main-content">
+          Skip to content
+        </a>
+        <div className="header-row">
+          <Logo className="site-logo" />
+          <nav aria-label="Main" className="site-nav">
+            {navLinks.map((link) => (
+              <SiteNavLink key={link.href} link={link} page={page} />
+            ))}
+          </nav>
+          <div className="site-header-end">
+            <SiteNavLink link={repositoryLink} page={page} />
+            <HeaderGetStartedLink page={page} />
+            <button
+              type="button"
+              className="menu-toggle"
+              aria-label="Open navigation"
+              aria-haspopup="dialog"
+              aria-controls="mobile-menu"
+            />
+            <a
+              className="menu-toggle"
+              href="#site-links"
+              aria-label="Navigation"
+            />
+          </div>
+        </div>
+      </header>
+      <HeaderPaint page={page} />
+      <MobileNav links={navLinks} page={page} />
       <SiteBehaviors />
-    </header>
+    </>
   );
 }

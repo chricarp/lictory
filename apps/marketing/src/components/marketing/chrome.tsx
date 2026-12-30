@@ -44,9 +44,12 @@ export function MarketingFooter({ field }: { field?: "blue" }) {
   return (
     <footer className="site-footer" data-field={field}>
       <div className="site-width">
-        <nav aria-label="Footer" className="site-footer-links">
+        <nav id="site-links" aria-label="Footer" className="site-footer-links">
           <Logo className="site-logo site-footer-wide" />
           <Column title="Lictory">
+            <noscript>
+              <Link href="/#product">Product</Link>
+            </noscript>
             <a href={docsUrl}>Docs</a>
             <Link href="/guides">Guides</Link>
             <Link href={downloadPath}>{downloadLabel}</Link>
