@@ -191,7 +191,7 @@ export function SpaceHome() {
           >
             <div className="min-w-0">
               <section aria-labelledby="space-pages">
-                <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-b border-t-foreground/24 py-1.5">
+                <div className="flex min-h-11.5 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-b border-t-foreground/24 py-1.5">
                   <h2 id="space-pages" className="type-section">
                     {rich("Pages {count}", {
                       count: (
@@ -242,7 +242,7 @@ export function SpaceHome() {
               <section aria-labelledby="space-recent" className="min-w-0">
                 <h2
                   id="space-recent"
-                  className="flex min-h-11 items-center border-t border-b border-t-foreground/24 py-1.5 type-section"
+                  className="flex min-h-11.5 items-center border-t border-b border-t-foreground/24 py-1.5 type-section"
                 >
                   {trc("feminine", "Recently updated")}
                 </h2>
