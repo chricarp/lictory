@@ -16,11 +16,11 @@ function blocks(css: string) {
   return [...css.matchAll(/([^{}@;]+)\{([^{}]*)\}/g)].map(
     ([, selector, body]) => ({
       selector: selector!.replace(/\s+/g, " ").trim(),
-      tokens: Object.fromEntries(
+      tokens: Object.fromEntries<string>(
         [...body!.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map(
           ([, name, value]) => [name!, value!.trim()],
         ),
-      ) as Tokens,
+      ),
     }),
   );
 }

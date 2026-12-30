@@ -94,7 +94,7 @@ drawing something new.
   highlight reaches 8px past the text.
 - **Current and selected.** The current place in the sidebar is a raised row with
   a `brand` icon. The open row of a list has a `brand` edge, a checked one the
-  `accent` tint. Never color alone.
+  `accent` tint, a chosen option card a 2px `brand` outline. Never color alone.
 - **Status grammar.** A status is one `StatusChip`: 20px tall, 6px corners,
   sans 12px medium, an icon and a label, a soft tint with a hairline ring of
   the same hue. Five tones, and color only when it means something:
