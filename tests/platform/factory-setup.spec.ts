@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { richEditor } from "../helpers/editor";
 import { newPerson, seedWorkspace, signIn } from "../helpers/seed";
 import { seedRepository, seedMachine } from "../helpers/factory";
 import { seedModels } from "../helpers/model-settings";
@@ -60,7 +61,7 @@ test("Home follows Factory setup through the first task for members and administ
   await setup.getByRole("link", { name: "Add an agent" }).click();
   await page.getByRole("button", { name: "Create agent" }).click();
   const task = page.getByRole("dialog", { name: "New task" });
-  await task.getByRole("textbox").fill("Fix checkout");
+  await (await richEditor(task, "What should be done?")).fill("Fix checkout");
   await task.getByRole("button", { name: "Start", exact: true }).click();
   await expect(page).toHaveURL(/items\/grn-1/i);
   await page.goto(root);
