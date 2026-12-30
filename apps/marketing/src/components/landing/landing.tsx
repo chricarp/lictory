@@ -54,7 +54,10 @@ import {
   GetStartedCta,
   RepositoryCta,
 } from "@lictory/marketing/components/marketing/get-started-cta";
-import { MarketingHeader } from "@lictory/marketing/components/marketing/header";
+import {
+  CobaltHeader,
+  MarketingHeader,
+} from "@lictory/marketing/components/marketing/header";
 import { TrackedLink } from "@lictory/marketing/components/marketing/tracked-link";
 import {
   installCommand,
@@ -67,7 +70,7 @@ import {
 export function Landing() {
   return (
     <>
-      <MarketingHeader page="home" overlay />
+      <MarketingHeader page="home" />
       <main id="main-content" className="home">
         <Hero />
         <section
@@ -90,6 +93,7 @@ export function Landing() {
             </div>
             <Products />
           </div>
+          <CobaltHeader page="home" />
         </section>
         <Story />
         <Factory />
@@ -116,9 +120,10 @@ export function Landing() {
               <Dots art={mark} phone={markPhone} />
             </div>
           </div>
+          <CobaltHeader page="home" />
         </section>
       </main>
-      <MarketingFooter field="blue" />
+      <MarketingFooter cobaltPage="home" />
       <StructuredData />
     </>
   );

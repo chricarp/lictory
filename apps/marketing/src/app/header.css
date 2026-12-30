@@ -1,0 +1,457 @@
+:root {
+  --bar-height: 72px;
+  --header-space: 90px;
+  --section-offset: 104px;
+}
+
+/* The home page already makes room for the header. On comparisons the
+   space belongs to the first field so there is no seam as it scrolls. */
+.site-main:not(:has(> [data-field="blue"]:first-child)),
+.site-main > [data-field="blue"]:first-child {
+  padding-top: var(--header-space);
+}
+.home #product[data-field] {
+  padding-top: 120px;
+  scroll-margin-top: calc(-1 * var(--section-offset));
+}
+
+.site-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.45;
+  translate: 0 var(--bar-offset, 0%);
+}
+.header-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 24px;
+  height: var(--bar-height);
+}
+:is(.site-bar, .mobile-menu) .site-logo {
+  justify-self: start;
+  border-radius: 6px;
+}
+.site-bar .site-logo > span {
+  height: 32px;
+}
+.site-nav,
+.site-header-end {
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 1vw, 14px);
+}
+.site-header-end {
+  justify-self: end;
+}
+.site-nav > *,
+.site-header-end > :first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 44px;
+  padding-inline: 11px;
+}
+.site-header-end > :first-child svg {
+  width: 16px;
+  height: 16px;
+}
+.menu-toggle {
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+}
+.menu-toggle svg {
+  width: 27px;
+  height: 27px;
+}
+
+/* The single interactive bar sits above both inks, even for touch exploration.
+   A white inner ring and blue outer ring stay legible across a split. */
+.site-header {
+  z-index: 50;
+}
+.site-header > .header-row,
+.site-header .btn {
+  color: transparent;
+  background: transparent;
+}
+@media (hover: hover) {
+  /* A tone between the two grounds shows on both. */
+  .header-row :is(a, button):not(.site-logo):hover {
+    background: rgb(128 140 190 / 0.24);
+    border-radius: 9px;
+  }
+  .site-header .btn:hover {
+    background: rgb(12 14 22 / 0.12);
+  }
+}
+.site-header :is(a, button):focus-visible {
+  outline: 3px solid var(--site-focus);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--site-on-blue);
+}
+/* Keep the focused word in one color even if the edge bisects the text. */
+.site-header .header-row a:not(.menu-toggle):focus-visible {
+  background: var(--site-on-blue);
+  color: var(--site-blue);
+  transition: none;
+}
+.skip-link {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  background: var(--site-ink);
+  color: #fff;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+
+.header-paint {
+  z-index: 30;
+  pointer-events: none;
+  background: var(--site-ground);
+  --button-fill: var(--site-blue);
+  --button-ink: var(--site-on-blue);
+  --button-rule: rgb(12 14 22 / 0.26);
+}
+.header-paint .site-logo > span {
+  display: block;
+  aspect-ratio: 818 / 203;
+  background: currentColor;
+  mask: url(/brand/lictory-logo.svg) center / contain no-repeat;
+}
+.header-paint .btn {
+  background: var(--try-fill, var(--button-fill));
+  color: var(--try-ink, var(--button-ink));
+  box-shadow: inset 0 0 0 var(--try-rule, 0px) var(--button-rule);
+  transition: none;
+}
+.site-nav :is([data-current], [aria-current]:focus-visible) {
+  position: relative;
+}
+.site-nav :is([data-current], [aria-current]:focus-visible)::after {
+  content: "";
+  position: absolute;
+  left: calc(50% - 2.5px);
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.site-header + .header-paint::after {
+  content: "";
+  position: absolute;
+  inset: calc(100% - 1px) 0 auto;
+  height: 15px;
+  background: inherit;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='20'%3E%3Ccircle cx='0' cy='0' r='3.2'/%3E%3Ccircle cx='8' cy='0' r='3.2'/%3E%3Ccircle cx='4' cy='4' r='2.2'/%3E%3Ccircle cx='0' cy='8' r='1.5'/%3E%3Ccircle cx='8' cy='8' r='1.5'/%3E%3Ccircle cx='4' cy='12' r='.95'/%3E%3Ccircle cx='0' cy='16' r='.55'/%3E%3Ccircle cx='8' cy='16' r='.55'/%3E%3C/svg%3E")
+    0 0 / 6px 15px repeat-x;
+}
+
+/* Each field covers the pale fringe. The clip moves with the field while
+   the white ink inside stays fixed to the viewport. */
+main > [data-field="blue"],
+.site-footer[data-field="blue"] {
+  position: relative;
+  z-index: 35;
+}
+.header-cut {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  clip-path: inset(0);
+  pointer-events: none;
+}
+.header-cut .header-paint {
+  background: var(--site-blue);
+  color: var(--site-on-blue);
+  --button-fill: var(--site-on-blue);
+  --button-ink: var(--site-blue);
+  --button-rule: rgb(255 255 255 / 0.57);
+}
+.header-cut [data-current] {
+  opacity: 0.8;
+}
+
+/* Before the observers take over, follow the buttons and the bottom of
+   main. The exit range starts after scrolling, even on a short page. */
+@supports (timeline-scope: --content) {
+  body:not([data-header-ready]) {
+    timeline-scope: --hero-try, --final-try, --content;
+  }
+  main .btn[data-cta="get_started"] {
+    view-timeline-inset: 60px 0;
+  }
+  main .btn[data-cta="get_started"][data-cta-placement="hero"] {
+    view-timeline-name: --hero-try;
+  }
+  main .btn[data-cta="get_started"][data-cta-placement="final"] {
+    view-timeline-name: --final-try;
+  }
+  main {
+    view-timeline-name: --content;
+    view-timeline-inset: 0 8%;
+  }
+  body:not([data-header-ready]) .site-bar {
+    animation:
+      quiet-try auto linear,
+      quiet-try auto linear,
+      leave-header auto linear forwards;
+    animation-timeline: --hero-try, --final-try, --content;
+    animation-range:
+      normal,
+      normal,
+      exit 1px exit 100%;
+  }
+}
+@keyframes quiet-try {
+  from,
+  to {
+    --try-fill: transparent;
+    --try-ink: currentColor;
+    --try-rule: 1px;
+  }
+}
+@keyframes leave-header {
+  from,
+  to {
+    --bar-offset: -140%;
+  }
+}
+body[data-try-visible] .site-bar {
+  --try-fill: transparent;
+  --try-ink: currentColor;
+  --try-rule: 1px;
+}
+body[data-at-footer] .site-bar {
+  --bar-offset: -140%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-header-ready] .header-paint .btn {
+    transition:
+      background-color 200ms,
+      color 200ms,
+      box-shadow 200ms;
+  }
+  [data-header-ready] .site-bar {
+    transition: translate 260ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+}
+body:has(.site-header :focus-visible) .site-bar {
+  translate: none;
+  transition: none;
+}
+
+@media (max-width: 820px) {
+  :root {
+    --bar-height: 62px;
+    --header-space: 72px;
+    --section-offset: 88px;
+  }
+  .home #product[data-field] {
+    padding-top: 84px;
+  }
+  .header-row {
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+  }
+  .site-nav,
+  .site-header-end > :first-child {
+    display: none;
+  }
+  .site-bar .site-logo > span {
+    height: 25px;
+  }
+  .site-header-end {
+    gap: 8px;
+  }
+  .menu-toggle:not(a, [hidden]),
+  [hidden] + a.menu-toggle {
+    display: grid;
+  }
+}
+
+@media print {
+  .site-bar,
+  .header-cut,
+  .mobile-menu {
+    display: none;
+  }
+  :root {
+    --header-space: 0px;
+    --bar-height: 0px;
+  }
+}
+
+/* The phone menu occupies the top layer. The page keeps its scroll position. */
+html:has(.mobile-menu[open]) {
+  overflow: hidden;
+}
+.mobile-menu {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  transition:
+    opacity 180ms,
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+.mobile-menu::backdrop {
+  background: none;
+}
+.mobile-menu:not([open]) {
+  opacity: 0;
+}
+.menu-content {
+  position: relative;
+  min-height: 100%;
+  display: grid;
+  grid-template: auto auto 1fr auto / minmax(0, 1fr);
+  padding: 12px 20px max(24px, env(safe-area-inset-bottom));
+  overflow: clip;
+}
+.menu-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 50px;
+}
+.menu-top .site-logo > span {
+  height: 28px;
+}
+.menu-top button {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  margin-right: -8px;
+}
+.mobile-menu nav {
+  display: grid;
+  justify-items: start;
+  z-index: 1;
+  margin-top: 26px;
+}
+.mobile-menu nav a {
+  font-size: clamp(50px, min(16.4vw, 14dvh), 82px);
+  line-height: 1.08;
+  transition:
+    transform 420ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    opacity 200ms;
+}
+.mobile-menu nav a:nth-child(2) {
+  transition-delay: 40ms;
+}
+.mobile-menu nav a:nth-child(3) {
+  transition-delay: 80ms;
+}
+.mobile-menu nav a:nth-child(4) {
+  transition-delay: 120ms;
+}
+.mobile-menu nav a[aria-current]::after {
+  content: "";
+  display: inline-block;
+  width: 0.16em;
+  height: 0.16em;
+  margin-left: 0.14em;
+  border-radius: 50%;
+  background: currentColor;
+}
+@media (hover: hover) {
+  .mobile-menu nav:hover a:not(:hover, :focus-visible) {
+    opacity: 0.5;
+  }
+}
+/* Let the links wrap first, then fit the hand in the space left over. */
+.menu-art {
+  container-type: size;
+  position: relative;
+  margin: 0 -20px 7px;
+  pointer-events: none;
+}
+.menu-hand {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: min(100%, 135cqh);
+  transition: transform 600ms cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.menu-hand > :first-child {
+  transform: scaleX(-1);
+}
+.menu-hand > :last-child {
+  position: absolute;
+  left: 10%;
+  bottom: 0;
+  width: 30%;
+  margin-bottom: 39%;
+}
+@starting-style {
+  .mobile-menu[open] {
+    opacity: 0;
+  }
+  .mobile-menu[open] nav a {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  .mobile-menu[open] .menu-hand {
+    transform: translateX(60px);
+  }
+}
+.menu-end {
+  z-index: 1;
+  display: grid;
+  align-self: end;
+  gap: 18px;
+}
+.menu-end .btn {
+  flex: 1;
+}
+.menu-end ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  font-size: 15px;
+  color: var(--site-on-blue-quiet);
+}
+.menu-end li a {
+  display: inline-block;
+  padding-block: 11px;
+}
+.menu-end li a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-height: 760px) {
+  .menu-end ul {
+    display: none;
+  }
+  .menu-art {
+    margin-bottom: 16px;
+  }
+}
+@media (max-height: 600px) {
+  .menu-hand {
+    display: none;
+  }
+}

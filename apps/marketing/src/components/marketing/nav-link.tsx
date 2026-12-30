@@ -16,14 +16,17 @@ export type NavLink = {
 export function SiteNavLink({
   link,
   page,
+  className,
 }: {
   link: NavLink;
   page: CtaPageType;
+  className?: string;
 }) {
   const current = link.page === page ? "true" : undefined;
   if (link.href === repositoryUrl)
     return (
       <TrackedLink
+        className={className}
         href={link.href}
         tracking={{ cta: "github", placement: "header", page }}
       >
@@ -32,7 +35,7 @@ export function SiteNavLink({
       </TrackedLink>
     );
   return (
-    <Link href={link.href} aria-current={current}>
+    <Link className={className} href={link.href} aria-current={current}>
       {link.label}
     </Link>
   );
