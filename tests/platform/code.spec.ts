@@ -203,8 +203,9 @@ test("@smoke a pull request naming an item shows on it, goes green and is merged
     }[];
     expect(pulls[0]?.state).toBe("merged");
 
-    // Back on the item, it reads as merged.
-    await ben.page.goto(seeded.itemPath(1));
+    // Back on the item, it reads as merged. A tab one asked for stays open,
+    // also when the next change arrives right away.
+    await ben.page.goto(`${seeded.itemPath(1)}?tab=overview`);
     await expect(ben.page.locator("[data-work-state]")).toContainText("Merged");
 
     // A repository without checks: nothing says it works, and a person may

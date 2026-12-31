@@ -78,9 +78,10 @@ import {
   useItem,
   type ItemContextValue,
 } from "@lictory/platform/components/items/item-context";
-import type {
-  WorkState,
-  WorkTab,
+import {
+  openingTab,
+  type WorkState,
+  type WorkTab,
 } from "@lictory/platform/components/items/work-state";
 import { workDotTone } from "@lictory/platform/components/items/work-line";
 import { useWorkStateOf } from "@lictory/platform/components/items/work-states";
@@ -176,8 +177,33 @@ export function useItemWork(
 }
 export type ItemWork = ReturnType<typeof useItemWork>;
 
+// How long after its first answer a synced item may still be catching up.
+const CATCH_UP_MS = 2000;
+
+// Whether the reader has begun with the page: they did something, or what
+// was shown first stood for a moment.
+function useSettled(shown: boolean) {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!shown || settled) return;
+    const settle = () => setSettled(true);
+    const acts = ["pointerdown", "keydown", "wheel"] as const;
+    const timer = setTimeout(settle, CATCH_UP_MS);
+    for (const act of acts)
+      window.addEventListener(act, settle, { capture: true, passive: true });
+    return () => {
+      clearTimeout(timer);
+      for (const act of acts)
+        window.removeEventListener(act, settle, { capture: true });
+    };
+  }, [shown, settled]);
+  return settled;
+}
+
 // Which tab is open. The address names it; without one, the page opens
-// where the work is, decided once so nothing moves under the reader.
+// where the work is, and stays there so nothing moves under the reader.
+// Not at the first answer: a browser that was here before is first told that
+// what it kept is complete, and only then what changed since.
 export function useWorkTab(work: ItemWork, focusScreen: boolean) {
   const params = useSearchParams();
   const router = useRouter();
@@ -195,8 +221,15 @@ export function useWorkTab(work: ItemWork, focusScreen: boolean) {
   const [opened, setOpened] = useState<WorkTab | null>(
     focusScreen ? "overview" : null,
   );
-  if (opened !== "overview" && focusScreen) setOpened("overview");
-  else if (opened === null && work.complete) setOpened(work.state.tab);
+  const settled = useSettled(opened !== null);
+  const opening = focusScreen
+    ? "overview"
+    : openingTab(
+        opened,
+        { complete: work.complete, tab: work.state.tab },
+        settled,
+      );
+  if (opening !== opened) setOpened(opening);
   // Without a connection nothing completes: show what is here.
   const [late, setLate] = useState(false);
   useEffect(() => {

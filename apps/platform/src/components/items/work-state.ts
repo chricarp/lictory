@@ -22,6 +22,16 @@ const numbered = ({ provider, number }: WorkChange) =>
 
 export type WorkTab = "overview" | "activity" | "changes" | "workspace";
 
+// The tab an item opens on: the one its work is about, once that is known,
+// and still the right one if it changes until the reader is `settled`.
+export function openingTab(
+  opened: WorkTab | null,
+  work: { complete: boolean; tab: WorkTab },
+  settled: boolean,
+) {
+  return work.complete && (opened === null || !settled) ? work.tab : opened;
+}
+
 export type WorkAction =
   // Go to the place where the decision is made.
   | { kind: "answer" | "publish" | "review" | "merge"; label: string }
