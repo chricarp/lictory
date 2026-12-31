@@ -1,7 +1,7 @@
 import { requirePart } from "@lictory/core/domain/parts";
 import { lockAgentConnection } from "@lictory/core/gateway/connections";
 import { fitProblem, type ConnectionRow } from "@lictory/core/gateway/choice";
-import { wakeWaiting } from "@lictory/core/gateway/budgets";
+import { wakeWaiting } from "@lictory/core/gateway/waiting";
 import { toolOf } from "@lictory/core/factory/machines/base";
 import { codingToolOptions } from "@lictory/machine-protocol/profiles";
 import { createHash, randomBytes } from "node:crypto";

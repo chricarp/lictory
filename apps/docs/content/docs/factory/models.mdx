@@ -1,6 +1,6 @@
 ---
-title: Models and budgets
-description: Connect a provider key or a coding plan, see what agents spend and limit it.
+title: Models and usage
+description: Connect a provider key or a coding plan, and see what everyone's work used.
 ---
 
 ![Connect a model: a provider key or a coding plan, the provider, the key and who can use it](/screenshots/detail-connect-model.webp)
@@ -14,7 +14,7 @@ administrator connects one for everyone; anyone can add a personal one.
 | **Who can share it** | The organization                              | ChatGPT only; Claude and Copilot plans are personal      |
 | **Where it lives**   | On the Lictory server, never shown again      | On each machine you sign in, where the agent can read it |
 | **At the same time** | Any number of tasks                           | One task per machine                                     |
-| **Cost**             | In dollars, when the price is known           | **Price unknown**; count tokens                          |
+| **Cost**             | In dollars, when the price is known           | An estimate: the same tokens at API prices               |
 | **Litto can use it** | Yes, if shared                                | No                                                       |
 
 ## Use a provider key
@@ -25,8 +25,8 @@ server**, enter the API address with its path. On a private network it needs
 answer, which the provider may bill. If that fails, nothing is saved.
 
 Under **Models and prices**, list the models to offer, the default first. Enter a
-missing price in US dollars per million tokens: a dollar budget holds work whose
-price is unknown.
+missing price in US dollars per million tokens. Without one, **Usage** shows the
+model as **Unpriced**.
 
 ## Use a coding plan
 
@@ -54,24 +54,36 @@ this installation** is the default when the server's administrator set it up
 ([AI providers](/self-hosting/ai-providers)). To use your own, an organization
 administrator chooses **Use for Litto and Work & Spaces** on a shared key.
 
-## See what you spend
+## See what was used
 
-![Spend this month: the total, a bar for each day and the spend of each task](/screenshots/detail-spend.webp)
+![Usage: the cost of the last 30 days, a line for each coding tool, and totals](/screenshots/detail-usage.webp)
 
-**Organization settings → Spend and budgets** splits spend by purpose, task,
-person, agent, model, project or day. Administrators see everything; others see
-the tasks they started and their own agents. Days and months start at midnight
-UTC.
+**Usage**, in the sidebar, shows tokens and cost for the last 24 hours, 7, 30 or
+90 days, by coding tool. Filter by project, team or tool. **Breakdown** splits
+the same figures by model, day, team, project, person, agent, task or purpose.
+Select a model for its own chart.
 
-## Set a budget
+- **Cost** is an estimate at the vendors' API prices. A coding plan bills its own
+  price, so its cost says what the plan's work would cost with an API key.
+- **Unpriced** means that nobody knows the price. It is never counted as zero.
+- **Administrators** see everyone's usage. Others see what they started, what
+  their agents used and what their teams used, without teammates' names.
+- **Hours** are in your time. Days start at midnight UTC.
 
-An administrator chooses **Set budget** and limits the organization, a project or
-an agent, per day or per month, in US dollars, tokens or both. All limits that
-cover a task apply to it. For a coding plan, limit tokens: a dollar limit holds
-all its work, because its price is unknown.
+Usage blocks nothing. To cap what is billed, set a limit at the provider.
 
-At a limit, agents wait and Litto stops until the budget resets or you raise it.
-People keep working. A call already under way can go over the limit.
+### Limits of a coding plan
+
+![Limits of a Claude plan: the session and weekly windows, how much of each is used and when they reset](/screenshots/detail-usage-limits.webp)
+
+**Limits** shows how much of each plan's own limits is used and when they reset.
+The mark on a bar is where even use would be. The numbers are the vendor's and
+include work outside Lictory.
+
+- Machines ask Claude Code and Codex after each task, and every six hours.
+  GitHub Copilot does not say.
+- Everyone sees the organization's plans. A personal plan is shown to its owner.
+- When a plan's limit is reached, the vendor stops the work, not Lictory.
 
 ## Change or remove a connection
 
@@ -79,6 +91,6 @@ People keep working. A call already under way can go over the limit.
   the key again.
 - To pause it, turn off **Allow agents to use this connection**. Its tasks wait.
 - **Remove** deletes the key or signs the plan out everywhere. Its tasks lose the
-  model at once, so give the listed agents another one first. Past spend stays.
+  model at once, so give the listed agents another one first. Past usage stays.
 - With a personal connection, only you can start and guide tasks. Administrators
   see its name and can remove it.

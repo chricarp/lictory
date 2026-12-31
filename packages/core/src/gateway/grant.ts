@@ -5,7 +5,6 @@ import type { Tx } from "@lictory/core/domain/service";
 import { signalFactory } from "@lictory/core/factory/signals";
 import { recoverSteering } from "@lictory/core/factory/store";
 import { endProbe, takeProbe } from "@lictory/core/gateway/breaker";
-import { budgetWait, priceProblem } from "@lictory/core/gateway/budgets";
 import {
   chooseConnection,
   connectionsOf,
@@ -156,19 +155,6 @@ export async function grantModelAccess(
   if (!(await ownWork(tx, connection, session, requestedById)))
     return setup(oneOwner(connection));
 
-  const budget = await budgetWait(
-    tx,
-    { organizationId, projectId: session.projectId, agentId: agent.id },
-    priceProblem(agent, connection, model),
-  );
-  if (budget)
-    return {
-      wait: {
-        on: budget.until ? "budget" : "setup",
-        text: budget.text,
-        ...(budget.until && { until: budget.until.toISOString() }),
-      },
-    };
   const down = await takeProbe(
     tx,
     [{ organizationId, kind: "model", key: connection.id }],

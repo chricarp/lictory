@@ -214,7 +214,6 @@ const written: Record<string, unknown> = {
 };
 // And what an operation needs besides.
 const besides: Record<string, Record<string, unknown>> = {
-  setBudget: { limitUsd: 10 },
   proposePageChange: { markdown: "Text" },
   setNotificationPreferences: {
     scope: "project",

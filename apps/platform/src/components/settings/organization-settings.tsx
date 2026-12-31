@@ -1,6 +1,6 @@
 import { FactoryApproval } from "./factory-approval";
 import { OrganizationModels } from "@lictory/platform/components/settings/org-models";
-import { OrganizationSpend } from "@lictory/platform/components/settings/org-spend";
+import { OrganizationTaskLimits } from "@lictory/platform/components/settings/task-limits";
 import type { ReactNode } from "react";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { PartOff } from "@lictory/platform/components/workspace/part-gate";
@@ -89,7 +89,12 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
       {active === "general" && <OrganizationGeneral />}
       {active === "members" && <People />}
       {active === "projects" && <OrganizationProjects />}
-      {active === "factory" && <FactoryApproval />}
+      {active === "factory" && (
+        <>
+          <FactoryApproval />
+          {isAdmin && <OrganizationTaskLimits />}
+        </>
+      )}
       {active === "security" && (
         <>
           <OrganizationSecurity />
@@ -103,7 +108,6 @@ export function OrganizationSettingsSection({ section }: { section: string }) {
       {active === "integrations" && <Integrations />}
       {active === "connectors" && <OrganizationConnectors />}
       {active === "models" && <OrganizationModels />}
-      {active === "spend" && <OrganizationSpend />}
       {active === "code" && <CodeHostSettings />}
       {active === "intelligence" && <OrganizationIntelligence />}
     </>

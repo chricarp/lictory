@@ -63,6 +63,14 @@ bun scripts/drive.ts spaces --out <dir>
 - Browser specs: [app-shell.spec.ts](../../tests/platform/app-shell.spec.ts), [emergency-stop.spec.ts](../../tests/platform/emergency-stop.spec.ts), [factory-hosted.spec.ts](../../tests/platform/factory-hosted.spec.ts), [factory.spec.ts](../../tests/platform/factory.spec.ts), [machines.spec.ts](../../tests/platform/machines.spec.ts)
 - Seed helpers: `seedItem`, `seedWorkspace` ([seed.ts](../../tests/helpers/seed.ts))
 
+## Usage
+
+- ID: `usage`
+- Route: `/$org/usage`
+- Addresses: `/$org/usage`
+- Browser specs: none
+- Seed helpers: none
+
 ## Spaces
 
 - ID: `spaces`

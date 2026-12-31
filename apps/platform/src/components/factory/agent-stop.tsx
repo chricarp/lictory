@@ -24,7 +24,7 @@ export const agentActions = {
     question: msg("Let agents work again?"),
     icon: Play,
     detail: msg(
-      "Queued tasks can continue from their last save. Agents can start new work and Autopilot can merge again. Budgets and approval rules still apply.",
+      "Queued tasks can continue from their last save. Agents can start new work and Autopilot can merge again. Approval rules still apply.",
     ),
   },
 };

@@ -499,8 +499,7 @@ export async function hiddenProject(db: Database) {
       cachedInputTokens: 0,
       cacheWriteTokens: 0,
       outputTokens: 10,
-      costMicroUsd: 1_000_000,
-      atMostMicroUsd: 0,
+      cost: { costMicroUsd: 1_000_000 },
       estimated: false,
     }),
   );
@@ -517,11 +516,6 @@ export async function hiddenProject(db: Database) {
     agentId: ids.agentId,
     content: `${mark} note`,
     noteId: id("noteId"),
-  });
-  await run("setBudget", {
-    projectId,
-    period: "month",
-    limitUsd: 100,
   });
   // An agent holds work there.
   const statuses = await db

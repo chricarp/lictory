@@ -212,9 +212,8 @@ export async function giveBack(
           gt(s.sessionAttempt.endedAt, sql`now() - interval '1 hour'`),
         ),
       );
-    // Another machine takes over at once, and the queue itself knows when a
-    // budget has room again.
-    const pause = !how.elsewhere && !["node", "hub", "budget"].includes(cause);
+    // Another machine takes over at once.
+    const pause = !how.elsewhere && !["node", "hub"].includes(cause);
     const until =
       how.until ??
       (pause

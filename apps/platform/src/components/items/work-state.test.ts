@@ -206,17 +206,17 @@ void describe("what the header says and offers next", () => {
     const held = session({
       ...queued,
       waitingFor: {
-        on: "budget",
-        text: "Daily budget used.",
+        on: "provider",
+        text: "The provider is unavailable.",
         runnerId: "r",
         until: null,
       },
     });
     assert.equal(
       state({ sessions: [held], change: change() }).says,
-      "Waiting for budget",
+      "Waiting for a model connection",
     );
-    assert.equal(state({ sessions: [held] }).next, "View budget");
+    assert.equal(state({ sessions: [held] }).next, "Check models");
   });
 
   void test("while a question about the specification is open", () => {

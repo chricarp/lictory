@@ -533,9 +533,7 @@ export function AgentCrew({
               )}
             </div>
             <p className="text-xs leading-5 text-muted-foreground">
-              {tr(
-                "Each task gets its own branch and uses a machine slot and model budget.",
-              )}
+              {tr("Each task gets its own branch and uses a machine slot.")}
             </p>
             {problem && (
               <p role="alert" className="text-xs text-destructive">

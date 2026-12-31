@@ -410,7 +410,7 @@ to Models. Only screens that need a model, such as Litto, ask for setup.
 Organization settings, Factory and people's edits stay available.
 
 Model calls run outside database transactions. See [models and money](models-and-money.md)
-for budget admission, provider outages and usage.
+for provider outages and usage.
 
 ## Providers
 

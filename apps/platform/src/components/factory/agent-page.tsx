@@ -26,7 +26,7 @@ import { PageHeader } from "@lictory/platform/components/shell/page-header";
 import { Panel } from "@lictory/platform/components/shell/panel";
 import { ListRow } from "@lictory/platform/components/shell/list-row";
 import { callCapability } from "@lictory/core/capabilities/client";
-import type { Spend } from "@lictory/core/gateway/usage";
+import type { Usage } from "@lictory/core/contracts/usage";
 import { USAGE_DAYS } from "@lictory/core/factory/protocol";
 import { formatUsage } from "@lictory/platform/components/factory/overview-blocks";
 import {
@@ -441,13 +441,13 @@ function useAgentUsage(agent: AgentEntity | null, version: string) {
   // Kept with the agent it is for, so another agent's never shows.
   const [read, setRead] = useState<{
     agentId: string;
-    usage: Spend | null;
+    usage: Usage | null;
   } | null>(null);
   const agentId = agent?.id;
   useEffect(() => {
     if (!agentId) return;
     let live = true;
-    callCapability<Spend>("getSpend", {
+    callCapability<Usage>("getUsage", {
       group: "day",
       from: new Date(Date.now() - (USAGE_DAYS - 1) * 86400000)
         .toISOString()

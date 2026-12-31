@@ -161,6 +161,18 @@ void test("control edges, marks, chosen colors and focus keep 3:1 on every surfa
       }
 });
 
+void test("a chart's colors keep 3:1 where a chart is drawn", () => {
+  for (const { theme, mode, token } of themes)
+    for (const slot of [1, 2, 3, 4, 5, 6])
+      for (const surface of ["background", "card", "popover"]) {
+        const ratio = contrast(token(`series-${slot}`), token(surface));
+        assert.ok(
+          ratio >= 3,
+          `${theme} ${mode}: series-${slot} on ${surface} ${ratio.toFixed(2)}:1`,
+        );
+      }
+});
+
 void test("the palette outside the stylesheet is the stylesheet's", () => {
   for (const { mode, token } of themes.slice(0, 2)) {
     const colors = palette[mode];

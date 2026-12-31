@@ -7,15 +7,9 @@ import {
   type Failure,
 } from "@lictory/core/gateway/breaker";
 import {
-  releaseHold,
-  reserve,
-  type Estimate,
-} from "@lictory/core/gateway/budgets";
-import {
   AttemptEnded,
   Restarting,
   callsOf,
-  gatewayTimes,
   grantOf,
   logError,
   type Grant,
@@ -29,7 +23,8 @@ import {
 } from "@lictory/core/gateway/failures";
 import { GATEWAY_KEY } from "@lictory/core/gateway/grant";
 import { isInstallation } from "@lictory/core/gateway/models";
-import { costOf, Meter, mostOf } from "@lictory/core/gateway/meter";
+import { costOf, Meter } from "@lictory/core/gateway/meter";
+import { closeCall, openCall } from "@lictory/core/gateway/open-calls";
 import {
   endpointOf,
   redactStream,
@@ -184,74 +179,6 @@ const noteFailure = (db: Database, grant: Grant, failure: Failure) =>
     logError("gateway.failure_not_noted", error),
   );
 
-// Holds the most a call may use, and waits its turn when the budget has room
-// that calls in flight may still use.
-async function holdBudget(
-  db: Database,
-  grant: Grant,
-  id: string,
-  most: Estimate,
-  request: ModelRequest,
-  signal: AbortSignal,
-): Promise<void> {
-  const until = Date.now() + gatewayTimes.waitMs;
-  const { connection } = grant;
-  // What it used at least, if this process dies before the provider says.
-  const least = new Meter(
-    connection.wires[0]!,
-    false,
-    request.body.length,
-    request.premium !== null,
-  ).read();
-  const call = {
-    id,
-    organizationId: grant.organizationId,
-    projectId: grant.projectId,
-    agentId: grant.agentId,
-    participantId: grant.participantId,
-    sessionId: grant.sessionId,
-    attemptId: grant.attemptId,
-    connectionId: connection.id,
-    requestedById: grant.requestedById,
-    model: request.model,
-    inputTokens: least.parts[0]!.input,
-    costMicroUsd: costOf(least, request.model, connection),
-  };
-  for (let pause = 250; ; pause = Math.min(2000, pause * 1.5)) {
-    signal.throwIfAborted();
-    const answer = await reserve(db, call, most);
-    if ("held" in answer) return;
-    // Neither client retries a 402, and both show its message.
-    if ("refused" in answer) {
-      // Without a time it is the price that is missing, and a person has to
-      // set it.
-      if (answer.until)
-        await noteFailure(db, grant, {
-          cause: "budget",
-          text: answer.refused,
-          until: answer.until,
-        });
-      throw new GatewayError(402, "billing_error", answer.refused);
-    }
-    if (Date.now() >= until)
-      throw new GatewayError(
-        429,
-        "rate_limit_error",
-        "The budget is nearly spent and other calls are using what is left. Try again in a moment.",
-        { "retry-after": "30" },
-      );
-    await new Promise<void>((resolve) => {
-      const wake = () => {
-        clearTimeout(timer);
-        signal.removeEventListener("abort", wake);
-        resolve();
-      };
-      const timer = setTimeout(wake, pause);
-      signal.addEventListener("abort", wake);
-    });
-  }
-}
-
 async function forward(
   db: Database,
   incoming: Request,
@@ -290,12 +217,14 @@ async function forward(
   const id = crypto.randomUUID();
   let request: ModelRequest;
   let meter: Meter | null = null;
-  let atMost = 0;
+  // What a call used of which nobody heard an answer.
+  const unread = () =>
+    new Meter(wire, false, request.body.length, request.premium);
   let settled = false;
   let recorded: Promise<void> | undefined;
   const recordUsage = () =>
     (recorded ??= calls.settle(
-      { id, grant, model: request.model, atMost },
+      { id, grant, model: request.model },
       meter!.read(),
     ));
   // Ends the call once, however it ended, with what is known of its use.
@@ -304,18 +233,13 @@ async function forward(
     settled = true;
     call.close();
     if (record && !counting) {
-      meter ??= new Meter(
-        wire,
-        false,
-        request.body.length,
-        request.premium !== null,
-      );
+      meter ??= unread();
       await recordUsage();
-      // A hold that is not released runs out by itself.
-    } else if (call.holdId) await releaseHold(db, id).catch(() => undefined);
+      // A row that is not removed runs out by itself.
+    } else if (call.id) await closeCall(db, id).catch(() => undefined);
   };
-  // Measures only the time spent waiting for the provider, never waits for a
-  // budget or for a slow client.
+  // Measures only the time spent waiting for the provider, never for a slow
+  // client.
   let waiting = Infinity;
   let timedOut = false;
   const silent = () =>
@@ -347,25 +271,24 @@ async function forward(
       grant.hostsLimited,
     );
     if (!counting) {
-      const { tokens, microUsd } = mostOf(
-        { ...request, bytes: request.body.length },
-        connection,
-      );
-      atMost = microUsd ?? 0;
-      const unknown =
-        microUsd === null
-          ? `The price of ${request.model} is unknown. Set it on ${connection.name}.`
-          : request.premium &&
-            `The price of the ${request.premium} tier is unknown. Turn it off in the agent.`;
-      await holdBudget(
-        db,
-        grant,
+      signal.throwIfAborted();
+      const least = unread().read();
+      await openCall(db, {
         id,
-        unknown ? { tokens, unknown } : { tokens, microUsd: atMost },
-        request,
-        signal,
-      );
-      call.holdId = id;
+        organizationId: grant.organizationId,
+        projectId: grant.projectId,
+        agentId: grant.agentId,
+        participantId: grant.participantId,
+        sessionId: grant.sessionId,
+        attemptId: grant.attemptId,
+        connectionId: connection.id,
+        requestedById: grant.requestedById,
+        model: request.model,
+        inputTokens: least.parts[0]!.input,
+        costMicroUsd:
+          costOf(least, request.model, connection)?.costMicroUsd ?? null,
+      });
+      call.id = id;
     }
     const endpoint = endpointOf(connection);
     const target = await targetFor(
@@ -377,8 +300,8 @@ async function forward(
     secret =
       target.headers.authorization?.slice("Bearer ".length) ?? endpoint.secret;
     const post = async (body: Buffer) => {
-      // The upload, a budget wait, a token exchange or an earlier answer can
-      // outlive a lease or a key.
+      // The upload, a token exchange or an earlier answer can outlive a lease
+      // or a key.
       const latest = await authenticate(db, incoming);
       if (
         latest.connection.secret !== connection.secret ||
@@ -473,12 +396,7 @@ async function forward(
       "cache-control": "no-cache",
       "x-accel-buffering": "no",
     });
-  meter = new Meter(
-    wire,
-    stream,
-    request.body.length,
-    request.premium !== null,
-  );
+  meter = new Meter(wire, stream, request.body.length, request.premium);
   const chunks = source[Symbol.asyncIterator]() as AsyncIterator<
     Buffer,
     undefined

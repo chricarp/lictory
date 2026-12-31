@@ -27,6 +27,7 @@
    - `art`       dot pictures. `field` the plane behind sign-in, with white
                  on it.
    - `ring`      focus.
+   - `series-*`  the lines of a chart (docs/internals/design.md).
    - `hue-*`     what a person chose for a status, a label or a type, where
                  no status tone fits: icons and tiles. Words on its tint take
                  its `-ink`.
@@ -156,6 +157,14 @@
   --hue-pink: #c2255c;
   --hue-teal: #0b7285;
   --hue-orange: #c2410c;
+  /* Lines and marks of a chart, in this order: neighbors stay apart for
+     color-blind readers. >= 3:1 on the page, a card and a menu. */
+  --series-1: #c8501a;
+  --series-2: #00876a;
+  --series-3: #6a4ce2;
+  --series-4: #9a6a00;
+  --series-5: #d13c84;
+  --series-6: #1f6fd1;
   /* Tinted identity tiles (agent avatars): how much of the identity color
      the tile, its glyph and its edge take, and what the glyph leans toward.
      The glyph keeps >= 4.5:1 on its tile in every theme. */
@@ -194,6 +203,12 @@
   --hue-pink: #f783ac;
   --hue-teal: #4fc3d9;
   --hue-orange: #ff9f5a;
+  --series-1: #e0702f;
+  --series-2: #1fae9f;
+  --series-3: #9687ef;
+  --series-4: #cc8a05;
+  --series-5: #e2609b;
+  --series-6: #4592e6;
 
   /* Drawn in light on the dark page, as in the documentation. */
   --art: var(--foreground);

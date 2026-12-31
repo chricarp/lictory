@@ -142,6 +142,18 @@ const family = (model: string) =>
 const order = Object.values(listed).map((models) =>
   Object.keys(models).map(family),
 );
+/** The list price of a model whoever serves it, such as the one behind a plan. */
+export function vendorPrice(
+  model: string,
+  at = new Date(),
+): ModelPrice | undefined {
+  const name = family(model);
+  for (const [provider, models] of Object.entries(listed)) {
+    const id = Object.keys(models).find((known) => family(known) === name);
+    if (id) return listPrice(provider as ModelProvider, id, at);
+  }
+  return undefined;
+}
 /** Where a model stands among its vendor's, 0 for the best. Null: not one of theirs we know. */
 export function rank(model: string): number | null {
   for (const models of order) {

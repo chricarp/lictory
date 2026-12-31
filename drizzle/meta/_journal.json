@@ -708,6 +708,20 @@
       "when": 1798486507046,
       "tag": "0100_user_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798680184924,
+      "tag": "0101_usage_without_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798681438268,
+      "tag": "0102_plan_limits",
+      "breakpoints": true
     }
   ]
 }

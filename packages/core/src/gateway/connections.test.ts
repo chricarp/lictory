@@ -3,13 +3,14 @@ import {
   setAiState,
 } from "@lictory/core/ai/provider-settings";
 import { modelForWork } from "@lictory/core/gateway/models";
-import { getSpend } from "@lictory/core/gateway/usage";
+import { getUsage } from "@lictory/core/gateway/usage";
 import type { AgentEntity } from "@lictory/core/factory/entities";
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { and, eq, sql } from "drizzle-orm";
 import { noEffects, type Surface } from "@lictory/core/capabilities/core";
 import { invoke } from "@lictory/core/capabilities/registry";
+import type { PlanUsage } from "@lictory/core/contracts/usage";
 import * as s from "@lictory/core/db/schema";
 import type { Database } from "@lictory/core/domain/service";
 import { stopFactoryListener } from "@lictory/core/factory/signals";
@@ -563,6 +564,69 @@ void test("members know when a shared plan is usable without seeing its account"
   assert.equal((await list(shop.bo))[0]!.signedIn, false);
 });
 
+void test("plan limits: the newest reading of each account, for the plans one may use", async () => {
+  const limits = (hour: string, usedPercent: number) => ({
+    checkedAt: `2026-12-31T${hour}:00:00.000Z`,
+    windows: [
+      {
+        kind: "session" as const,
+        model: null,
+        minutes: 300,
+        usedPercent,
+        resetsAt: null,
+      },
+    ],
+  });
+  const plans = async (as?: string) =>
+    (await run<{ plans: PlanUsage[] }>("getPlanLimits", {}, as)).plans;
+  const { id: own } = await addPlan();
+  const shared = (
+    await run<One>("connectModel", {
+      ...plan,
+      name: "Team plan",
+      personal: false,
+      codingTool: "codex",
+    })
+  ).connection.id;
+  const second = await addMachine(db, shop.organizationId, shop.owner);
+  await report([
+    says(shared, { limits: limits("10", 40) }),
+    says(own, { limits: limits("10", 5) }),
+  ]);
+  await report([says(shared, { limits: limits("09", 20) })], second);
+
+  const [seen, ...others] = await plans();
+  assert.deepEqual(others, []);
+  assert.partialDeepStrictEqual(seen, { id: shared, personal: false });
+  assert.deepEqual(seen!.accounts, [
+    { account: "ada@example.test", limits: limits("10", 40) },
+  ]);
+  const [members] = await plans(shop.bo);
+  assert.deepEqual(members!.accounts, [
+    { account: null, limits: limits("10", 40) },
+  ]);
+  assert.deepEqual(
+    (await plans(shop.ada)).map((p) => [p.id, p.personal]).sort(),
+    [
+      [own, true],
+      [shared, false],
+    ].sort(),
+  );
+
+  // A machine that was revoked says nothing any more, and an account that
+  // signed out is gone.
+  await db
+    .update(s.runner)
+    .set({ revokedAt: new Date() })
+    .where(eq(s.runner.id, shop.runnerId));
+  assert.equal(
+    (await plans())[0]!.accounts[0]!.limits!.windows[0]!.usedPercent,
+    20,
+  );
+  await run("signOutModelConnection", { connectionId: shared });
+  assert.deepEqual((await plans())[0]!.accounts, []);
+});
+
 void test("a person's own connection is a name to administrators, and nothing to colleagues", async () => {
   const { id } = await addPlan();
   await report([says(id)]);
@@ -870,7 +934,7 @@ void test("the installation model is private, requires machine consent and never
     assert.equal(response.headers.get("x-ratelimit-remaining"), null);
     assert.equal(
       (
-        await getSpend(db, shop.owner, {
+        await getUsage(db, shop.owner, {
           organizationId: shop.organizationId,
           group: "purpose",
         })
@@ -879,7 +943,7 @@ void test("the installation model is private, requires machine consent and never
     );
     assert.equal(
       (
-        await getSpend(db, other.owner, {
+        await getUsage(db, other.owner, {
           organizationId: other.organizationId,
           group: "purpose",
         })

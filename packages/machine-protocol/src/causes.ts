@@ -8,7 +8,6 @@ export const causes = [
   "setup",
   "provider",
   "rate_limit",
-  "budget",
   "host",
   /** The machine. */
   "node",
@@ -23,7 +22,6 @@ export type Cause = (typeof causes)[number];
 export const passingCauses = [
   "provider",
   "rate_limit",
-  "budget",
   "host",
   "node",
   "hub",

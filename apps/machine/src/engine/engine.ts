@@ -293,9 +293,15 @@ export class Engine {
     for (const { transcript, metered } of this.#threads.values()) {
       const used = metered ? null : transcript.usage;
       if (!used) continue;
-      total ??= { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+      total ??= {
+        inputTokens: 0,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 0,
+        outputTokens: 0,
+      };
       total.inputTokens += used.inputTokens;
       total.cachedInputTokens += used.cachedInputTokens;
+      total.cacheWriteTokens += used.cacheWriteTokens;
       total.outputTokens += used.outputTokens;
     }
     return total;

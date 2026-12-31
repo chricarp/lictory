@@ -8,11 +8,6 @@ import type { Database } from "@lictory/core/domain/service";
 import { factoryWrite } from "@lictory/core/factory/store";
 import { stopFactoryListener } from "@lictory/core/factory/signals";
 import {
-  recoverCalls,
-  releaseHold,
-  reserve,
-} from "@lictory/core/gateway/budgets";
-import {
   callsOf,
   closeGateway,
   gatewayTimes,
@@ -28,6 +23,7 @@ import {
   type Shop,
 } from "@lictory/core/gateway/gateway.test-helper";
 import { revokeModelAccess } from "@lictory/core/gateway/grant";
+import { recoverCalls } from "@lictory/core/gateway/open-calls";
 import {
   bodies,
   events,
@@ -304,7 +300,7 @@ void test("a key stops with the deadline, unless the clock stands still", async 
   assert.equal((await call(at.key)).status, 401);
 });
 
-void test("an attempt that expires during its upload or its budget wait starts no call", async () => {
+void test("an attempt that expires during its upload starts no call", async () => {
   provider.answer = json(200, bodies["anthropic-messages"]);
   const inFlight = (at: At) =>
     until(
@@ -331,31 +327,6 @@ void test("an attempt that expires during its upload or its budget wait starts n
   finish();
   assert.equal((await upload).status, 401);
 
-  const waitingFor = await openAt();
-  await db.insert(s.budget).values({
-    id: crypto.randomUUID(),
-    organizationId: shop.organizationId,
-    period: "day",
-    limitTokens: 10,
-    createdById: shop.owner,
-  });
-  const other = {
-    id: crypto.randomUUID(),
-    organizationId: shop.organizationId,
-    projectId: shop.projectId,
-    agentId: waitingFor.agent.id,
-    sessionId: waitingFor.sessionId,
-    attemptId: waitingFor.attemptId,
-    connectionId: waitingFor.connectionId,
-    model: "big",
-    inputTokens: 0,
-  };
-  await reserve(db, other, { tokens: 100, microUsd: 0 });
-  const waiting = call(waitingFor.key);
-  await inFlight(waitingFor);
-  await expire(waitingFor);
-  await releaseHold(db, other.id);
-  assert.equal((await waiting).status, 401);
   assert.equal(provider.seen.length, 0);
 });
 

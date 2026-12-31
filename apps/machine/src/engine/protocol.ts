@@ -27,6 +27,7 @@ export type TurnUsage = {
   inputTokens?: number;
   outputTokens?: number;
   cachedInputTokens?: number;
+  cacheCreationTokens?: number;
   otherUsage?: { inputTokens: number; outputTokens: number };
 };
 export type ProviderTurn = { id: string; turnTokenUsage?: TurnUsage };

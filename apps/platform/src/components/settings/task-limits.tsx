@@ -50,9 +50,7 @@ const fields = [
   [
     "workMinutes",
     msg("Minutes of work"),
-    msg(
-      "Time across all machines, including the lead and retries. Budgets still apply.",
-    ),
+    msg("Time across all machines, including the lead and retries."),
     5,
     10080,
     1440,

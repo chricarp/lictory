@@ -339,7 +339,7 @@ credentialless row for each organization that uses hosted agents.
   quarantine takes that away. While no API process could hear machines
   (`machine_presence`), and for one lease after, silence counts for nothing.
 - **What passes by itself is waited for and never counts against a session**:
-  a code host or provider that is away, a restart, a full budget. Only losses
+  a code host or provider that is away, a restart. Only losses
   nobody can explain do, and more than three in a row stop it. The reason is
   in `waiting_for`, so a queued session never waits silently. A plan that is
   not signed in on one machine is no reason to keep the session from another.
@@ -432,7 +432,7 @@ An answer can queue the next attempt while the stop is in effect.
 Check the stop under the organization lock wherever work can begin,
 including recovery, scheduled work and automatic merges. Any organization
 administrator can resume. Resuming releases the hold and leaves Factory,
-budgets, approvals and available slots in charge of when work starts.
+approvals and available slots in charge of when work starts.
 
 ### One session, one crew
 
@@ -440,8 +440,8 @@ The session keeps the lead’s chosen crew and way of working across attempts.
 The engine owns delegation and its thread tree. Thread IDs address steering
 and identify whose log to read, including after recovery. A crew member’s
 provider instance instead follows its agent ID so a missing member can never
-hand its conversation to the next agent on the list. A guest uses the lead’s
-budget and its own model, and is named after what it does, never after the
+hand its conversation to the next agent on the list. A guest uses its own
+model, and is named after what it does, never after the
 model. Native subagents belong to the coding tool.
 
 ### A person's model, words and files
@@ -466,8 +466,8 @@ their contents.
 
 All of them share the session’s authority, sandbox, clock and one machine
 slot. A question pauses work only when nobody else is working. There is no
-isolation between their credentials. Each gateway key limits the attempt,
-model and budget. A personal connection or a plan sign-in requires the whole
+isolation between their credentials. Each gateway key limits the attempt
+and model. A personal connection or a plan sign-in requires the whole
 crew to have one owner. A narrower agent cannot join a session that can edit.
 
 An isolated worktree starts from a commit. Its drafts need their own
@@ -498,8 +498,8 @@ commit. The usual Definition of Done still applies.
 The root keeps the limits in effect at its start. Retries spend from the
 same allowance. Concurrent attempts reserve working time before dispatch
 and release the unused part when they end. Open tasks leave the lead
-enough time for a turn to merge their results. The gateway still charges
-each agent and enforces the usual budgets.
+enough time for a turn to merge their results. What each agent
+uses is counted under that agent.
 
 Register a wait for a fixed set of children when the lead asks to wait
 or ends its turn with tasks open. Parking releases the lease and checks

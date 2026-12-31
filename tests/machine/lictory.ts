@@ -31,7 +31,6 @@ import {
 import { uploadSessionFile } from "@lictory/core/factory/session-files";
 import { startSessionOnItem } from "@lictory/core/factory/start-on-item";
 import { startTask } from "@lictory/core/factory/tasks";
-import { setBudget } from "@lictory/core/gateway/budgets";
 import {
   addAgent,
   addConnection,
@@ -562,8 +561,6 @@ export async function openLictory({
         { organizationId, sessionId: id, approvalId: asked!.id, decision },
       );
     },
-    budget: (limitTokens: number) =>
-      setBudget(db, owner, { organizationId, period: "day", limitTokens }),
   };
 }
 export type Lictory = Awaited<ReturnType<typeof openLictory>>;

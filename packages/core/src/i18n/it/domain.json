@@ -366,8 +366,6 @@
   "Signed in to a plan on a machine": "Ha eseguito l’accesso a un piano su una macchina",
   "Signed out of a plan": "Ha chiuso l’accesso a un piano",
   "Chose an agent's model": "Ha scelto il modello di un agente",
-  "Set a budget for agents": "Ha impostato un budget per gli agenti",
-  "Removed a budget for agents": "Ha rimosso un budget per gli agenti",
   "Autopilot merged a pull request": "Autopilot ha eseguito il merge di una pull request",
   "Merged a pull request without checks": "Ha eseguito il merge di una pull request senza controlli",
   "Passed a Definition of Done check by hand": "Ha superato a mano un controllo della Definition of Done",

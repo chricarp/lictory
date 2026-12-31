@@ -83,7 +83,7 @@ says so to everyone, without telling whether one was left out:
   inputs and approval requests, their attempts on machines (without lease
   hashes), crew members and changes, metadata for saved work, files and
   conversations, repository settings and secret names, coding tool versions,
-  model connections (without their keys), budgets, usage and daily totals;
+  model connections (without their keys), usage and daily totals;
 - [channels](./channels.md): channels, members with their read cursors,
   messages (deleted ones as tombstones), reactions, thread participation and
   promotion links;
@@ -98,14 +98,14 @@ conversations (personal), and credentials of any kind (sessions, accounts,
 access tokens, machine credentials and registration tokens, encrypted
 delivery credentials).
 
-## Archive format, version 1
+## Archive format, version 2
 
 A gzip-compressed POSIX tar (`.tar.gz`), readable by `tar`, every common
 archive tool and the standard libraries of most languages. All paths sit
 under one directory, `lictory-export-<id>/`:
 
 ```text
-format.json                  {"format": "lictory-organization-export", "version": 1}
+format.json                  {"format": "lictory-organization-export", "version": 2}
 organization.json            id, name, slug, createdAt
 entities/<table>.jsonl       one file per entity type (member, project, work_item,
                              specification_revision, approval, thread, ...)
@@ -136,6 +136,10 @@ readers must ignore what they do not know. Because entity files mirror
 database tables, a schema change to an exported table is reviewed for its
 effect on the format: additive columns are additive to the format, while
 renames and removals bump the version.
+
+Version 1 also has `entities/budget.jsonl` and, in the usage files,
+`unpricedMicroUsd`. Version 2 left them out with the budgets
+(`0101_usage_without_budgets`).
 
 Archives from releases before migration `0070_drop_readiness_check` contain
 `entities/readiness_check.jsonl`, which was always empty (nothing ever wrote

@@ -645,7 +645,7 @@ export const comparisons: readonly Comparison[] = [
       },
       {
         feature: "Time tracking, costs and budgets",
-        lictory: ["no", "Budgets only for AI spend"],
+        lictory: ["no", "Only what AI uses"],
         competitor: "yes",
       },
       {
