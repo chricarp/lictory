@@ -164,7 +164,12 @@ test("a person runs an agent on their own machine, steers it and approves what i
   await expect(waiting).toBeHidden();
   await attempt.handOver("refunds.txt", "Refunds over the v2 API");
   await attempt.end("Added CHANGES.md describing refunds over the API.", {
-    usage: { inputTokens: 41000, cachedInputTokens: 0, outputTokens: 900 },
+    usage: {
+      inputTokens: 41000,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 900,
+    },
   });
   await expect.poll(badge).toBe(0);
   await expect(

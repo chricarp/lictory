@@ -76,11 +76,8 @@ export function topLevel(body: Buffer): Map<string, Member> {
 export type ModelRequest = {
   model: string;
   stream: boolean;
-  /** The most it may answer with, or null when it does not say. */
-  maxOutputTokens: number | null;
-  answers: number;
   /** Asks for a tier that is priced differently. */
-  premium: string | null;
+  premium: boolean;
   /** The body to send, which differs from what came only when `usageAsked`. */
   body: Buffer;
   /** Usage at the end of a chat stream was asked for on the coding tool's behalf. */
@@ -143,14 +140,6 @@ export function readRequest(
     );
 
   const stream = value("stream") === true;
-  const limits = ["max_output_tokens", "max_completion_tokens", "max_tokens"]
-    .map(value)
-    .filter((v): v is number => typeof v === "number" && v > 0);
-  const answers = Math.max(
-    1,
-    Number(value("n")) || 1,
-    Number(value("best_of")) || 1,
-  );
   const [tier, speed] = [value("service_tier"), value("speed")];
   const options = value("stream_options") as
     { include_usage?: unknown } | null | undefined;
@@ -167,11 +156,7 @@ export function readRequest(
   return {
     model,
     stream,
-    answers,
-    maxOutputTokens: limits.length
-      ? Math.ceil(Math.max(...limits) * answers)
-      : null,
-    premium: [tier, speed].find((t) => !isStandardTier(t))?.toString() ?? null,
+    premium: ![tier, speed].every(isStandardTier),
     body: withMembers(body, members, {
       ...(usageAsked && {
         stream_options: { ...options, include_usage: true },

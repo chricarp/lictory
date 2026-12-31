@@ -31,7 +31,8 @@ an item sets its team; releasing it clears the team. A team's ranking moves
 items between their neighbours in the team's list, so it also orders them
 within the project; there is no second rank. Ranking, taking and planning use
 the same `changeProperties` capability as everywhere else in the project:
-team membership still grants nothing.
+team membership still grants nothing there. It shows a member what their
+team's work used, as sums ([usage](models-and-money.md#usage)).
 
 Work items belong to exactly one project and optionally one of that project's
 teams. Foreign keys enforce that an item's team, status and iteration belong to

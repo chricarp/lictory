@@ -1,5 +1,5 @@
 import type { ModelPrice, ModelWire } from "@lictory/machine-protocol/profiles";
-import { priceOf } from "@lictory/machine-protocol/prices";
+import { priceOf, vendorPrice } from "@lictory/machine-protocol/prices";
 import { isStandardTier } from "@lictory/core/gateway/request";
 
 /** What one model did in a call. Most calls have one; a compaction or an advisor adds another. */
@@ -264,12 +264,12 @@ export class Meter {
         complete,
         premium: this.#premium ?? this.#requestedPremium,
       };
-    // About four characters make a token. Thinking the provider keeps to itself is not in it.
+    // Thinking the provider keeps to itself is not in it.
     if (!parts.length) parts.push(part(0, {}, 0));
     if (!parts.some((p) => p.input))
-      parts[0]!.input = Math.ceil(this.#requestBytes / 4);
+      parts[0]!.input = tokensIn(this.#requestBytes);
     const known = parts.reduce((sum, p) => sum + p.output, 0);
-    parts.at(-1)!.output += Math.max(0, Math.ceil(this.#answered / 4) - known);
+    parts.at(-1)!.output += Math.max(0, tokensIn(this.#answered) - known);
     return {
       parts,
       complete,
@@ -286,57 +286,82 @@ function parse(text: string): Json {
 }
 
 type Priced = Parameters<typeof priceOf>[0];
-/** Micro-dollars, rounded up, or null when a price is unknown. */
+/** In micro-dollars. What the parts leave of the cost is fresh input. */
+export type Cost = {
+  costMicroUsd: number;
+  cacheReadMicroUsd: number;
+  cacheWriteMicroUsd: number;
+  outputMicroUsd: number;
+  /** Not in the cost: what reading from the cache saved. */
+  cacheSavedMicroUsd: number;
+};
+/** Null when a price is unknown. The cost is rounded up. */
 export function costOf(
   { parts, premium }: Pick<Metered, "parts" | "premium">,
   model: string,
   connection: Priced,
-): number | null {
+): Cost | null {
   if (premium) return null;
-  let total = 0n;
+  const sum = { input: 0n, read: 0n, write: 0n, output: 0n, saved: 0n };
   for (const p of parts) {
     const price = priceOf(connection, p.model ?? model);
     if (!price) return null;
-    total += partCost(p, price);
+    const own = partCost(p, price);
+    for (const kind of Object.keys(sum) as (keyof typeof sum)[])
+      sum[kind] += own[kind];
   }
-  return Number((total + 3_999_999n) / 4_000_000n);
+  const whole = (quarters: bigint, up = 2_000_000n) =>
+    Number((quarters + up) / 4_000_000n);
+  return {
+    costMicroUsd: whole(
+      sum.input + sum.read + sum.write + sum.output,
+      3_999_999n,
+    ),
+    cacheReadMicroUsd: whole(sum.read),
+    cacheWriteMicroUsd: whole(sum.write),
+    outputMicroUsd: whole(sum.output),
+    cacheSavedMicroUsd: whole(sum.saved),
+  };
 }
-function partCost(p: Part, { longContext, ...base }: ModelPrice): bigint {
+// Quarter units keep the 1.25x write rate exact until the rounding for the whole call.
+function partCost(p: Part, { longContext, ...base }: ModelPrice) {
   const price = longContext && p.input > longContext.above ? longContext : base;
-  // Quarter units keep the 1.25x write rate exact until the one rounding for the whole call.
   const write =
     price === base && base.cacheWrite !== undefined
       ? base.cacheWrite * 4
       : price.input * 5;
-  return (
-    BigInt(p.input - p.cached - p.written) * BigInt(price.input * 4) +
-    BigInt(p.cached) * BigInt((price.cachedInput ?? price.input) * 4) +
-    BigInt(p.written - p.writtenLong) * BigInt(write) +
-    BigInt(p.writtenLong) * BigInt(price.input * 8) +
-    BigInt(p.output) * BigInt(price.output * 4)
+  const cachedInput = price.cachedInput ?? price.input;
+  return {
+    input: BigInt(p.input - p.cached - p.written) * BigInt(price.input * 4),
+    read: BigInt(p.cached) * BigInt(cachedInput * 4),
+    write:
+      BigInt(p.written - p.writtenLong) * BigInt(write) +
+      BigInt(p.writtenLong) * BigInt(price.input * 8),
+    output: BigInt(p.output) * BigInt(price.output * 4),
+    saved:
+      BigInt(p.cached) * BigInt(Math.max(0, price.input - cachedInput) * 4),
+  };
+}
+
+/** What the same work costs through the vendor's API, for a coding tool that says its own totals. */
+export function planCost(
+  used: { input: number; cached: number; written: number; output: number },
+  model: string | null,
+): Cost | null {
+  if (!model) return null;
+  // The totals of many calls say nothing about the length of one.
+  const price = vendorPrice(model);
+  return costOf(
+    { parts: [{ ...used, model: null, writtenLong: 0 }], premium: false },
+    model,
+    {
+      provider: "plan",
+      models: [
+        { id: model, price: price && { ...price, longContext: undefined } },
+      ],
+    },
   );
 }
 
-/** Longer than any model answers at once today, for a request that sets no limit. */
-const MAX_OUTPUT = 128_000;
-/** More than a call is likely to use: three bytes a token, nothing cached, the longest answer. */
-export function mostOf(
-  request: {
-    bytes: number;
-    maxOutputTokens: number | null;
-    model: string;
-    answers?: number;
-  },
-  connection: Priced,
-): { tokens: number; microUsd: number | null } {
-  const input = Math.ceil(request.bytes / 3);
-  const output = Math.min(
-    request.maxOutputTokens ?? MAX_OUTPUT * (request.answers ?? 1),
-    1e9,
-  );
-  const parts = [part(input, {}, output)];
-  return {
-    tokens: input + output,
-    microUsd: costOf({ parts, premium: false }, request.model, connection),
-  };
-}
+/** About four characters make a token. */
+export const tokensIn = (characters: number) => Math.ceil(characters / 4);

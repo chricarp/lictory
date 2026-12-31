@@ -211,7 +211,6 @@ const targetTables = {
   agentSession: "agent_session",
   agent_session: "agent_session",
   responsibility: "agent_responsibility",
-  budget: "budget",
 };
 
 const iso = (alias: string) =>

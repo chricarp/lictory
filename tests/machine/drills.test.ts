@@ -521,43 +521,6 @@ void describe("a session on a machine", suite, () => {
     },
   );
 
-  drill(
-    "stops at a spent budget without losing work, and goes on when there is more",
-    async () => {
-      const world = await openWorld();
-      await world.machine("first");
-      await world.budget(1240);
-      const id = await world.task([
-        { model: true, unless: "before.txt" },
-        { write: "before.txt", text: "{attempt}\n", once: true },
-        { model: true },
-        { write: "after.txt", text: "{attempt}\n" },
-      ]);
-      await world.reach(
-        id,
-        async () => (await world.session(id)).waitingFor?.on === "budget",
-      );
-      // The call that spent it was the last.
-      assert.equal(world.provider.seen.length, 1);
-      const usage = await world.db
-        .select()
-        .from(s.usageRecord)
-        .where(eq(s.usageRecord.sessionId, id));
-      assert.deepEqual(
-        usage.map((u) => u.inputTokens + u.outputTokens),
-        [1240],
-      );
-      assert.equal((await world.session(id)).status, "queued");
-      await world.budget(1_000_000);
-      await world.completed(id);
-      const attempts = await world.attempts(id);
-      assert.equal(attempts.length, 2);
-      assert.equal(world.provider.seen.length, 2);
-      assert.equal(await world.file(id, "before.txt"), attempts[0]!.id);
-      assert.equal(await world.file(id, "after.txt"), attempts[1]!.id);
-    },
-  );
-
   drill("keeps the state volume and simultaneous sessions apart", async () => {
     const world = await openWorld();
     await world.machine("one");

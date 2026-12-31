@@ -259,8 +259,8 @@ export const auditActions = {
     category: "access",
     label: msg("Changed an agent's connectors"),
   },
-  // Model connections and budgets (docs/internals/models-and-money.md):
-  // whose models agents use, and what that may cost.
+  // Model connections (docs/internals/models-and-money.md): whose models
+  // agents use.
   "model_connection.added": {
     category: "access",
     label: msg("Added a model connection"),
@@ -296,11 +296,6 @@ export const auditActions = {
   "agent.model_changed": {
     category: "agent",
     label: msg("Chose an agent's model"),
-  },
-  "budget.set": { category: "agent", label: msg("Set a budget for agents") },
-  "budget.removed": {
-    category: "agent",
-    label: msg("Removed a budget for agents"),
   },
   // Autopilot (docs/internals/claims.md#the-dispatcher): Lictory merged an
   // agent's pull request under a project's autonomy policy. The actor is

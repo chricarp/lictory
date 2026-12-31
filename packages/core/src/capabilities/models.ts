@@ -8,10 +8,10 @@ import {
   type AnyCapability,
 } from "@lictory/core/capabilities/core";
 import {
-  listBudgets,
-  removeBudget,
-  setBudget,
-} from "@lictory/core/gateway/budgets";
+  usageGroups,
+  usageTools,
+  usageWindows,
+} from "@lictory/core/contracts/usage";
 import {
   chooseWorkModel,
   checkModelConnection,
@@ -22,25 +22,21 @@ import {
   signOutModelConnection,
   updateModelConnection,
 } from "@lictory/core/gateway/connections";
-import { getSpend, spendGroups } from "@lictory/core/gateway/usage";
+import { getPlanLimits } from "@lictory/core/gateway/plan-limits";
+import { getUsage, getUsageReport } from "@lictory/core/gateway/usage";
 import {
   codingTool,
   modelProviders,
   modelWires,
 } from "@lictory/machine-protocol/profiles";
 
-// Whose models agents use and what they may cost
+// Whose models agents use and what they used
 // (docs/internals/models-and-money.md). Keys and the choice of whose
-// models work is done with stay with people (humanOnly `credentials`), and so
-// do limits (`autonomy`): an agent never raises its own. What is connected and
-// what was spent every surface may read. A key is write-only.
+// models work is done with stay with people (humanOnly `credentials`). What
+// is connected and what was used every surface may read. A key is write-only.
 
 const settingsWhere = "Organization settings → Models";
 const credentials = { reason: "credentials" as const, where: settingsWhere };
-const autonomy = {
-  reason: "autonomy" as const,
-  where: "Organization settings → Spend and budgets",
-};
 
 const connectionId = id.describe(
   "Model connection id (see listModelConnections).",
@@ -242,77 +238,40 @@ const setAgentModelCapability = defineCapability({
   run: (ctx, input) => setAgentModel(ctx.db, ctx.principal.userId, input),
 });
 
-const listBudgetsCapability = defineCapability({
-  name: "listBudgets",
-  title: "List budgets",
-  description:
-    "Daily or monthly model budgets across Lictory and machines, how much is spent, and which agents wait because their price is unknown. Administrators see every budget, others those of their own agents.",
-  kind: "query",
-  surfaces: everywhere,
-  input: z.object({ organizationId }),
-  run: async (ctx, input) => ({
-    budgets: await listBudgets(
-      ctx.db,
-      ctx.principal.userId,
-      input.organizationId,
+const usageDescription =
+  "Tokens and calls in Lictory and on machines, with their cost at API prices, also for work on a plan. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents and teams used.";
+const usageScope = {
+  organizationId,
+  projectId: id.optional().describe("Limit usage to this project."),
+  teamId: id.optional().describe("Limit usage to the work items of this team."),
+  tool: z
+    .enum(usageTools)
+    .optional()
+    .describe(
+      "Limit usage to this coding tool. `lictory`: what Lictory asked models itself.",
     ),
-  }),
-});
-
-const setBudgetCapability = defineCapability({
-  name: "setBudget",
-  title: "Set budget",
-  description:
-    "Organization administrators: limit what agents may spend per UTC day or month, for the organization, one project or one agent, in dollars, tokens or both. Setting it again changes it. Agents wait when it is reached.",
-  kind: "command",
-  surfaces: webOnly,
-  humanOnly: autonomy,
-  idempotent: true,
-  input: z.object({
-    organizationId,
-    projectId: id.nullable().optional(),
-    agentId: id.nullable().optional(),
-    period: z.enum(["day", "month"]),
-    limitUsd: z.number().positive().max(1e9).nullable().optional(),
-    limitTokens: z.number().int().positive().max(1e15).nullable().optional(),
-  }),
-  run: async (ctx, input) => ({
-    budget: await setBudget(ctx.db, ctx.principal.userId, input),
-  }),
-});
-
-const removeBudgetCapability = defineCapability({
-  name: "removeBudget",
-  title: "Remove budget",
-  description:
-    "Organization administrators: remove a budget. Work it held back goes on.",
-  kind: "command",
-  surfaces: webOnly,
-  humanOnly: autonomy,
-  destructive: true,
-  input: z.object({ organizationId, budgetId: id }),
-  run: (ctx, input) => removeBudget(ctx.db, ctx.principal.userId, input),
-});
-
+};
+const usageWindow = z
+  .enum(usageWindows)
+  .describe("The hours or UTC days until now.");
 const day = z.iso.date().describe("UTC day, YYYY-MM-DD.");
-const getSpendCapability = defineCapability({
-  name: "getSpend",
-  title: "Get spend",
-  description:
-    "Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model, session or task, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.",
+const getUsageCapability = defineCapability({
+  name: "getUsage",
+  title: "Get usage",
+  description: `Model usage by purpose, day, project, team, agent, person, coding tool, model, source, session or task, the last 30 days unless a range is given. ${usageDescription}`,
   kind: "query",
   surfaces: everywhere,
   input: z.object({
-    organizationId,
+    ...usageScope,
     group: z
-      .enum(spendGroups)
+      .enum(usageGroups)
       .default("day")
       .describe("`session` and `task`: the 200 that cost most."),
+    window: usageWindow.optional(),
     from: day.optional(),
     to: day.optional(),
-    projectId: id.optional(),
-    agentId: id.optional().describe("Limit spend to this agent."),
-    sessionId: id.optional().describe("Limit spend to this session."),
+    agentId: id.optional().describe("Limit usage to this agent."),
+    sessionId: id.optional().describe("Limit usage to this session."),
     tasks: z
       .boolean()
       .optional()
@@ -320,7 +279,28 @@ const getSpendCapability = defineCapability({
         "With `sessionId`: also the sessions that continue it and every task they started.",
       ),
   }),
-  run: (ctx, input) => getSpend(ctx.db, ctx.principal.userId, input),
+  run: (ctx, input) => getUsage(ctx.db, ctx.principal.userId, input),
+});
+const getUsageReportCapability = defineCapability({
+  name: "getUsageReport",
+  title: "Get usage report",
+  description: `Model usage by coding tool and model, hour by hour for the last 24 hours and day by day for longer. ${usageDescription}`,
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({ ...usageScope, window: usageWindow.default("30d") }),
+  run: (ctx, input) => getUsageReport(ctx.db, ctx.principal.userId, input),
+});
+
+const getPlanLimitsCapability = defineCapability({
+  name: "getPlanLimits",
+  title: "Get plan limits",
+  description:
+    "How much of each coding plan's own limits is used and when they reset, as its vendor last said it to a machine that is signed in: the organization's plans and one's own. `limits` is null where the coding tool has not said.",
+  kind: "query",
+  surfaces: everywhere,
+  input: z.object({ organizationId }),
+  run: (ctx, input) =>
+    getPlanLimits(ctx.db, ctx.principal.userId, input.organizationId),
 });
 
 const chooseWorkModelCapability = defineCapability({
@@ -348,8 +328,7 @@ export const modelCapabilities: AnyCapability[] = [
   removeModelConnectionCapability,
   { ...signOutModelConnectionCapability, part: "factory" },
   { ...setAgentModelCapability, part: "factory" },
-  listBudgetsCapability,
-  setBudgetCapability,
-  removeBudgetCapability,
-  getSpendCapability,
+  getUsageCapability,
+  getUsageReportCapability,
+  { ...getPlanLimitsCapability, part: "factory" },
 ];

@@ -17,6 +17,27 @@ const line = (max: number) =>
     .max(max)
     // oxlint-disable-next-line no-control-regex
     .regex(/^[^\u0000-\u001f\u007f]*$/);
+/** The coding tools that say how much of a plan is used. */
+export const limitedTools = ["claude", "codex"] as const;
+/** How much of a plan is used, as the vendor's own program says it. */
+export const planLimits = z.object({
+  checkedAt: z.iso.datetime(),
+  windows: z
+    .array(
+      z.object({
+        /** `credit`: money or credits beside the plan. */
+        kind: z.enum(["session", "weekly", "monthly", "credit"]),
+        /** Counts for this model only, in the vendor's words. */
+        model: line(60).nullable(),
+        minutes: z.number().int().positive().nullable(),
+        usedPercent: z.number().min(0).max(100),
+        resetsAt: z.iso.datetime().nullable(),
+      }),
+    )
+    .max(20),
+});
+export type PlanLimits = z.infer<typeof planLimits>;
+export type PlanWindow = PlanLimits["windows"][number];
 /** What a machine says about one of its sign-ins. */
 export const signInReport = z.object({
   connectionId: z.string().max(100),
@@ -29,6 +50,8 @@ export const signInReport = z.object({
   until: z.iso.datetime().nullable(),
   problem: line(300).nullable(),
   checkedAt: z.iso.datetime().nullable(),
+  /** The newest it knows. Left out by older machines. */
+  limits: planLimits.nullable().optional(),
 });
 export type SignInReport = z.infer<typeof signInReport>;
 

@@ -86,9 +86,8 @@ export const modelConnection = pgTable(
   ],
 );
 
-// What a call in flight may still use. It counts against every budget that
-// applies until the call is settled, and is the record of a call whose
-// server died before the provider said what it used.
+// A call in flight: the record of one whose server died before the provider
+// said what it used.
 //
 // Plain ids here and in the usage tables: what was spent outlives what it
 // was spent on.
@@ -96,6 +95,16 @@ export type Purpose =
   "machine" | "hosted" | "litto" | "analysis" | "summary" | "legacy";
 const purpose = () =>
   text("purpose").$type<Purpose>().notNull().default("machine");
+// What a cost is made of. The rest of it is fresh input.
+const costParts = () => ({
+  cacheReadMicroUsd: amount("cache_read_micro_usd").notNull().default(0),
+  cacheWriteMicroUsd: amount("cache_write_micro_usd").notNull().default(0),
+  outputMicroUsd: amount("output_micro_usd").notNull().default(0),
+  // What the cache saved: the input price of what was read from it, less
+  // what the reads cost. Not part of the cost.
+  cacheSavedMicroUsd: amount("cache_saved_micro_usd").notNull().default(0),
+});
+export type UsageSource = "gateway" | "harness" | "lictory";
 export const modelCall = pgTable(
   "model_call",
   {
@@ -110,9 +119,6 @@ export const modelCall = pgTable(
     connectionId: text("connection_id").notNull(),
     requestedById: text("requested_by_id"),
     model: text("model").notNull(),
-    // The most it may use.
-    tokens: amount("tokens").notNull(),
-    microUsd: amount("micro_usd").notNull(),
     // What it used at least, if nobody ever hears the end of it. Cost null:
     // unknown.
     inputTokens: amount("input_tokens").notNull(),
@@ -142,16 +148,21 @@ export const usageRecord = pgTable(
     connectionId: text("connection_id"),
     requestedById: text("requested_by_id"),
     model: text("model"),
-    source: text("source").$type<"gateway" | "harness" | "lictory">().notNull(),
+    // `harness`: a coding tool's own count, past Lictory's keys: a plan.
+    source: text("source").$type<UsageSource>().notNull(),
+    // The coding tool. Null: Lictory itself.
+    tool: text("tool").$type<CodingTool>(),
+    // The team whose work item it was, then.
+    teamId: text("team_id"),
     // All input, with what was read from and written to a cache.
     inputTokens: amount("input_tokens").notNull().default(0),
     cachedInputTokens: amount("cached_input_tokens").notNull().default(0),
     cacheWriteTokens: amount("cache_write_tokens").notNull().default(0),
     outputTokens: amount("output_tokens").notNull().default(0),
-    // Null: the price is unknown. Never treated as zero.
+    // At the prices of an API, also for a plan. Null: the price is unknown.
+    // Never treated as zero.
     costMicroUsd: amount("cost_micro_usd"),
-    // Only for an unpriced call: the upper bound budgets charge for it.
-    unpricedMicroUsd: amount("unpriced_micro_usd").notNull().default(0),
+    ...costParts(),
     // The call broke off before the provider said what it used.
     estimated: boolean("estimated").notNull().default(false),
     createdAt: at("created_at").defaultNow().notNull(),
@@ -167,8 +178,8 @@ export const usageRecord = pgTable(
   ],
 );
 
-// The sums of `usage_record` per UTC day, written with each record. Budgets
-// and reports read these, so neither scans every call.
+// The sums of `usage_record` per UTC day, written with each record, so a
+// report does not scan every call.
 export const usageTotal = pgTable(
   "usage_total",
   {
@@ -179,13 +190,16 @@ export const usageTotal = pgTable(
     agentId: text("agent_id"),
     requestedById: text("requested_by_id"),
     model: text("model"),
+    source: text("source").$type<UsageSource>().notNull(),
+    tool: text("tool").$type<CodingTool>(),
+    teamId: text("team_id"),
     inputTokens: amount("input_tokens").notNull().default(0),
     cachedInputTokens: amount("cached_input_tokens").notNull().default(0),
     cacheWriteTokens: amount("cache_write_tokens").notNull().default(0),
     outputTokens: amount("output_tokens").notNull().default(0),
     // What is known; `unpriced` counts the calls it does not cover.
     costMicroUsd: amount("cost_micro_usd").notNull().default(0),
-    unpricedMicroUsd: amount("unpriced_micro_usd").notNull().default(0),
+    ...costParts(),
     calls: integer("calls").notNull().default(0),
     unpriced: integer("unpriced").notNull().default(0),
     estimated: integer("estimated").notNull().default(0),
@@ -200,6 +214,9 @@ export const usageTotal = pgTable(
         t.agentId,
         t.requestedById,
         t.model,
+        t.source,
+        t.tool,
+        t.teamId,
       )
       .nullsNotDistinct(),
   ],

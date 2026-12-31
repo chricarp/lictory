@@ -8,7 +8,7 @@ import {
   removeSampleProject,
 } from "@lictory/core/factory/sample";
 import { createCodeService } from "@lictory/core/code/service";
-import { getSpend } from "@lictory/core/gateway/usage";
+import { getUsage } from "@lictory/core/gateway/usage";
 import { finishing } from "@lictory/machine/test/check.test-helper";
 import { buildWith, clear, image, openWorld } from "./world";
 
@@ -134,13 +134,13 @@ void describe("A first run without a code host", { skip: !image }, () => {
         previous = shown.headSha;
       }
       await removeSampleProject(db, userId, organizationId, projectId);
-      const spend = await getSpend(db, userId, {
+      const usage = await getUsage(db, userId, {
         organizationId,
         group: "project",
         projectId,
       });
-      assert.equal(spend.rows[0]?.label, "Daylight · Removed sample");
-      assert.ok(spend.total.calls >= 5);
+      assert.equal(usage.rows[0]?.label, "Daylight · Removed sample");
+      assert.ok(usage.total.calls >= 5);
       for (const table of [
         s.agentSession,
         s.codeBundle,

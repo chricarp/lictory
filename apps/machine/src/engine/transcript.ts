@@ -230,7 +230,12 @@ export class Transcript {
     return [...this.#background.values()].flat();
   }
   get usage(): Usage | null {
-    const total = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+    const total = {
+      inputTokens: 0,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 0,
+      outputTokens: 0,
+    };
     let known = false;
     for (const { id, turnTokenUsage: u } of this.#usage.values()) {
       if (this.#past?.has(id) || !u || u.usageStatus === "unavailable")
@@ -241,6 +246,7 @@ export class Transcript {
       total.outputTokens +=
         (u.outputTokens ?? 0) + (u.otherUsage?.outputTokens ?? 0);
       total.cachedInputTokens += u.cachedInputTokens ?? 0;
+      total.cacheWriteTokens += u.cacheCreationTokens ?? 0;
     }
     return known ? total : null;
   }

@@ -108,7 +108,7 @@ export const modules: ReadonlyArray<{
       "A lead with up to eight agents, or several solutions side by side",
       "A live Workspace with files and changes, plus a terminal for people with access",
       "Your choice of coding tool and model, per agent or per task",
-      "Spend by task, person and agent, with budgets that hold work",
+      "Usage and cost by coding tool, model, team, person and task",
     ],
     alone: "On its own, it needs a repository, a machine and a model.",
   },
@@ -176,8 +176,8 @@ export const factoryFacts: ReadonlyArray<{ title: string; body: string }> = [
     body: "The machine checks out the repository and pushes the branch. Keep repository credentials out of the agent’s environment.",
   },
   {
-    title: "Budgets that stop work",
-    body: "Limit spending or tokens per day or month for an organization, project or agent. At the limit, agents wait. A call in progress can exceed it.",
+    title: "Usage in one place",
+    body: "Tokens and cost at API prices, by coding tool, model, team, person and task. It counts API keys and coding plans.",
   },
 ];
 
@@ -328,7 +328,7 @@ export const stackRows: ReadonlyArray<{
     stack:
       "Coding tools on each developer’s laptop, each with its own keys, bill and history.",
     lictory:
-      "Agents with an owner and a budget, on machines you connect. The team follows, steers and reviews the work together.",
+      "Agents with an owner, on machines you connect. The team follows, steers and reviews the work together.",
   },
   {
     need: "Keep what the team knows",

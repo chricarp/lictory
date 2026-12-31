@@ -323,7 +323,7 @@ Lictory is made for this. Reviewers get a request, put discussions on the text a
 - [ ] **Git outside.** The machine checks out and pushes the code. The agent never holds that credential.
 - [ ] **Keys outside.** The agent gets a temporary model key. Yours stays on a server.
 - [ ] **An owner.** A person answers for each agent, and its actions carry both names.
-- [ ] **A limit.** Spending stops at a daily or monthly amount.
+- [ ] **A limit.** Work stops after a set time.
 - [ ] **A way back.** If the machine stops, the work returns to the queue.
 
 A container is not a virtual machine. It shares the computer’s kernel, so use a computer you can dedicate to agents.
@@ -335,7 +335,7 @@ A container is not a virtual machine. It shares the computer’s kernel, so use 
 | An agent leaks a key it can read | Do not put the key in the container |
 | It sends code to an unknown address | Allow only the hosts the task needs |
 | Two agents change the same files | One Git worktree or copy for each |
-| It goes in circles all night | A budget and a time limit |
+| It goes in circles all night | A time limit |
 | It says “done” and it is not | Required checks and a review of the change |
 | Nobody knows who started it | Record the agent and the person |
 

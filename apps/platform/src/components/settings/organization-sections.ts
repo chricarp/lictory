@@ -52,12 +52,6 @@ export const organizationSettingsSections = [
     keywords: "ai provider API key plan model litto",
   },
   {
-    id: "spend",
-    label: msg("Spend and budgets"),
-    group: msg("Connections"),
-    keywords: "cost money limits tokens spend budget",
-  },
-  {
     // Slack is its only content; the address keeps its older name.
     id: "integrations",
     label: msg("Slack"),

@@ -23,15 +23,10 @@ import {
   reportFailure,
   takeProbe,
 } from "@lictory/core/gateway/breaker";
-import {
-  reserve,
-  releaseHold,
-  renewHolds,
-} from "@lictory/core/gateway/budgets";
 import type { ConnectionRow } from "@lictory/core/gateway/choice";
 import { sdkFailure } from "@lictory/core/gateway/failures";
 import { checkHosts } from "@lictory/core/gateway/hosts";
-import { mostOf, costOf } from "@lictory/core/gateway/meter";
+import { costOf, tokensIn } from "@lictory/core/gateway/meter";
 import { isInstallation, requireWorkModel } from "@lictory/core/gateway/models";
 import {
   endpointOf,
@@ -41,6 +36,11 @@ import {
 } from "@lictory/core/gateway/providers";
 import { RequestProblem } from "@lictory/core/gateway/scan";
 import { decoded, send, UpstreamError } from "@lictory/core/gateway/upstream";
+import {
+  closeCall,
+  openCall,
+  renewCalls,
+} from "@lictory/core/gateway/open-calls";
 import { recordUsage } from "@lictory/core/gateway/usage";
 import { tokenCount } from "@lictory/core/factory/protocol";
 import type { ModelWire } from "@lictory/machine-protocol/profiles";
@@ -142,6 +142,11 @@ export async function workModel(call: WorkCall, substitute?: LanguageModel) {
   };
 }
 
+const used = (input: number, cached = 0, written = 0, output = 0) => ({
+  parts: [{ model: null, input, cached, written, writtenLong: 0, output }],
+  premium: false,
+});
+
 function meter(
   call: WorkCall,
   row: ConnectionRow,
@@ -171,44 +176,25 @@ function meter(
       connectionId: row.id,
       model,
     };
-    const bytes = Buffer.byteLength(
-      JSON.stringify([params.prompt, params.tools]),
+    const least = tokensIn(
+      Buffer.byteLength(JSON.stringify([params.prompt, params.tools])),
     );
-    const most = mostOf(
-      { bytes, model, maxOutputTokens: params.maxOutputTokens ?? null },
-      row,
-    );
-    const least = mostOf({ bytes, model, maxOutputTokens: 0 }, row);
-    const answer = await reserve(
-      db,
-      { ...by, inputTokens: least.tokens, costMicroUsd: least.microUsd },
-      most.microUsd === null
-        ? {
-            tokens: most.tokens,
-            unknown: `The price of ${model} is unknown. Ask an administrator to check Models.`,
-          }
-        : { tokens: most.tokens, microUsd: most.microUsd },
-      async (tx) => {
-        const wait = await takeProbe(tx, [service], id);
-        if (wait)
-          throw new DomainError(
-            "unavailable",
-            tr("{problem} Try again later.", { problem: wait.text }),
-          );
-      },
-    );
-    if (!("held" in answer))
-      throw new DomainError(
-        "unavailable",
-        "refused" in answer
-          ? answer.refused
-          : tr(
-              "Other model calls are using the remaining budget. Try again when they finish.",
-            ),
-      );
+    await db.transaction(async (tx) => {
+      const wait = await takeProbe(tx, [service], id);
+      if (wait)
+        throw new DomainError(
+          "unavailable",
+          tr("{problem} Try again later.", { problem: wait.text }),
+        );
+      await openCall(tx, {
+        ...by,
+        inputTokens: least,
+        costMicroUsd: costOf(used(least), model, row)?.costMicroUsd ?? null,
+      });
+    });
     const timer = setInterval(() => {
-      void renewHolds(db, [id]).catch(() =>
-        console.warn("Could not renew model budget hold", id),
+      void renewCalls(db, [id]).catch(() =>
+        console.warn("Could not renew an open model call", id),
       );
     }, 30000);
     let done = false;
@@ -226,7 +212,7 @@ function meter(
       const input = Math.max(
         cached + written,
         usage?.inputTokens.total === undefined
-          ? least.tokens
+          ? least
           : tokenCount(usage.inputTokens.total),
       );
       const output = tokenCount(usage?.outputTokens.total);
@@ -244,21 +230,11 @@ function meter(
       const estimated =
         usage?.inputTokens.total === undefined ||
         usage.outputTokens.total === undefined;
-      const cost = costOf(
-        {
-          parts: [
-            { model: null, input, cached, written, writtenLong: 0, output },
-          ],
-          premium: false,
-        },
-        model,
-        row,
-      );
-      // If settlement fails, the worker recovers the durable hold. A database
+      // If settlement fails, the worker recovers the open call. A database
       // failure after generation must never trigger another provider request.
       await db
         .transaction(async (tx) => {
-          await releaseHold(tx, id);
+          await closeCall(tx, id);
           if (!refused && !status)
             await recordUsage(tx, {
               ...by,
@@ -267,8 +243,7 @@ function meter(
               cachedInputTokens: cached,
               cacheWriteTokens: written,
               outputTokens: output,
-              costMicroUsd: cost,
-              atMostMicroUsd: most.microUsd ?? 0,
+              cost: costOf(used(input, cached, written, output), model, row),
               estimated,
             });
           if (failure) await reportFailure(tx, service, failure);

@@ -99,7 +99,7 @@ test("owners opt in to starting tasks and only administrators can change task li
   await expect(permission).toBeChecked();
   await page.reload();
   await expect(permission).toBeChecked();
-  const url = "/" + w.slug + "/settings/spend";
+  const url = "/" + w.slug + "/settings/factory";
   await page.goto(url);
   const limit = page.getByLabel("Open at once", { exact: true });
   await expect(limit).toHaveValue("10");
@@ -115,7 +115,7 @@ test("owners opt in to starting tasks and only administrators can change task li
     await signIn(other.page, w.users[1]!.email);
     await other.page.goto(url);
     await expect(
-      other.page.getByRole("heading", { name: "Spend this month" }),
+      other.page.getByText(/Only organization administrators can change/),
     ).toBeVisible();
     await expect(
       other.page.getByRole("heading", { name: "Task limits" }),

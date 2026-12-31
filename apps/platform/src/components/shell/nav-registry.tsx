@@ -18,6 +18,7 @@ import {
   factoryPalette,
   machinesSection,
 } from "@lictory/platform/components/factory/nav";
+import { usageSection } from "@lictory/platform/components/usage/nav";
 import { codePalette } from "@lictory/platform/components/code/code-nav";
 
 // The navigation registry: what each module contributes to the shell. A
@@ -74,7 +75,7 @@ export type NavSection = {
 
 // Sidebar order, the same for everyone: what is mine (Home, Inbox, Litto),
 // the project in context with its work, who and what does the work (Agents,
-// Machines), its knowledge (Spaces), and last the conversations, whose lists
+// Machines), what that used (Usage), its knowledge (Spaces), and last the conversations, whose lists
 // grow with the organization. Account and settings sit below.
 export const navSections: readonly NavSection[] = [
   homeSection,
@@ -83,6 +84,7 @@ export const navSections: readonly NavSection[] = [
   projectsSection,
   agentsSection,
   machinesSection,
+  usageSection,
   spacesSection,
   channelsSection,
   directMessagesSection,

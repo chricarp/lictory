@@ -1646,6 +1646,7 @@ export const reservedProjectKeys: ReadonlySet<string> = new Set([
   "CHANNELS",
   "FACTORY",
   "CODE",
+  "USAGE",
 ]);
 const projectKey = z
   .string()

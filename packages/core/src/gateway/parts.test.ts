@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ModelPrice, ModelWire } from "@lictory/machine-protocol/profiles";
-import { costOf, Meter, mostOf } from "@lictory/core/gateway/meter";
+import { costOf, Meter, planCost } from "@lictory/core/gateway/meter";
 import { events } from "@lictory/core/gateway/provider.test-helper";
 import {
   hostProblem,
@@ -89,34 +89,26 @@ void test("a request goes on byte for byte, apart from the question for usage", 
   assert.equal(read({ model: "é" }).model, "é");
 });
 
-void test("a request says what it may use at most", () => {
+void test("a request says whether it asks for a tier of another price", () => {
+  assert.equal(read({ model: "big" }).premium, false);
+  assert.equal(read({ model: "big", service_tier: "flex" }).premium, false);
+  assert.equal(read({ model: "big", service_tier: "priority" }).premium, true);
+  assert.equal(read({ model: "big", speed: "fast" }).premium, true);
+});
+
+void test("work on a plan costs what the vendor's API charges, by any name of the model", () => {
+  const used = { input: 1_000_000, cached: 900_000, written: 0, output: 1000 };
+  const cost = planCost(used, "claude-sonnet-4-6");
+  // 100,000 at $3, 900,000 cached at $0.30 and 1,000 out at $15 a million.
+  assert.equal(cost?.costMicroUsd, 300_000 + 270_000 + 15_000);
+  assert.deepEqual(planCost(used, "anthropic/claude-sonnet-4.6"), cost);
+  // Many calls together are longer than any one of them.
   assert.equal(
-    read({ model: "big", max_tokens: 100, n: 3 }).maxOutputTokens,
-    300,
+    planCost({ ...used, input: 2_000_000 }, "gpt-5.4")?.costMicroUsd,
+    2_750_000 + 225_000 + 15_000,
   );
-  assert.equal(read({ model: "big" }).maxOutputTokens, null);
-  assert.equal(
-    read({ model: "big", max_tokens: 1000, max_output_tokens: 1 })
-      .maxOutputTokens,
-    1000,
-  );
-  assert.equal(
-    read({ model: "big", service_tier: "priority" }).premium,
-    "priority",
-  );
-  const models = connection(price);
-  assert.deepEqual(
-    mostOf({ bytes: 3000, maxOutputTokens: 1000, model: "big" }, models),
-    { tokens: 2000, microUsd: 18_000 },
-  );
-  assert.equal(
-    mostOf({ bytes: 3, maxOutputTokens: 1, model: "x" }, models).microUsd,
-    null,
-  );
-  // Every answer of a chat request, also without a limit.
-  const estimate = (n: number) =>
-    mostOf({ ...read({ model: "big", n }), bytes: 300 }, models).tokens;
-  assert.ok(estimate(3) > estimate(1));
+  assert.equal(planCost(used, "model-of-tomorrow"), null);
+  assert.equal(planCost(used, null), null);
 });
 
 void test("a request that two parsers could read differently is refused", () => {
@@ -525,7 +517,7 @@ void test("each kind of token has its own price, rounded once per call", () => {
       },
       "big",
       connection({ ...price, ...own }),
-    );
+    )?.costMicroUsd ?? null;
   const input = 1_000_000;
   assert.equal(cost({ input, cached: input }), 300_000);
   assert.equal(cost({ input, written: input }), 3_750_000);
@@ -539,6 +531,33 @@ void test("each kind of token has its own price, rounded once per call", () => {
   const longContext = { above: 200_000, input: 6_000_000, output: 22_500_000 };
   assert.equal(cost({ input: 200_000 }, { longContext }), 600_000);
   assert.equal(cost({ input: 200_001 }, { longContext }), 1_200_006);
+  // The rest of the cost is fresh input.
+  assert.deepEqual(
+    costOf(
+      {
+        parts: [
+          {
+            model: null,
+            input: 3 * input,
+            cached: input,
+            written: input,
+            writtenLong: 0,
+            output: 1000,
+          },
+        ],
+        premium: false,
+      },
+      "big",
+      connection(price),
+    ),
+    {
+      costMicroUsd: 3_000_000 + 300_000 + 3_750_000 + 15_000,
+      cacheReadMicroUsd: 300_000,
+      cacheWriteMicroUsd: 3_750_000,
+      outputMicroUsd: 15_000,
+      cacheSavedMicroUsd: 2_700_000,
+    },
+  );
   // Nobody knows what another tier costs.
   assert.equal(cost({ input: 1 }, {}, true), null);
   const iterations = [33, 56, 11].map((input_tokens) => ({
@@ -549,7 +568,8 @@ void test("each kind of token has its own price, rounded once per call", () => {
     { type: "message_delta", usage: { iterations } },
   ]);
   assert.equal(
-    costOf(usage, "big", connection({ input: 10_000, output: 1 })),
+    costOf(usage, "big", connection({ input: 10_000, output: 1 }))
+      ?.costMicroUsd,
     1,
   );
 });

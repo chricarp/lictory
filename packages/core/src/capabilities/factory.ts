@@ -1374,7 +1374,7 @@ const taskSettings = {
   surfaces: webOnly,
   humanOnly: {
     reason: "autonomy",
-    where: "Organization settings → Spend and budgets",
+    where: "Organization settings → Factory",
   },
 } as const;
 const taskTools = [

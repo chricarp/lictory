@@ -33,7 +33,7 @@ import { tarEnd, tarHeader, tarPadding } from "@lictory/core/export/tar";
 // versioning. Bump the version for any change an importer could misread;
 // adding entity files or fields keeps it.
 export const EXPORT_FORMAT = "lictory-organization-export";
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
 
 const PAGE = 500;
 // Compressed bytes per stored chunk.
@@ -201,7 +201,6 @@ const entities: { table: PgTable; omit?: string[] }[] = [
   { table: s.projectEnvironment },
   { table: s.projectSecret, omit: ["value"] },
   { table: s.modelConnection, omit: ["secret"] },
-  { table: s.budget },
   { table: s.usageRecord },
   { table: s.usageTotal },
   { table: s.invitation },
@@ -326,7 +325,7 @@ function tableRows(
     // Unlike the other tables, the unique dimensions include nulls. JSON
     // null sorts consistently on both sides of the page boundary.
     const u = s.usageTotal;
-    const key = sql`jsonb_build_array(${u.day},${u.projectId},${u.agentId},${u.requestedById},${u.model},${u.purpose})`;
+    const key = sql`jsonb_build_array(${u.day},${u.projectId},${u.agentId},${u.requestedById},${u.model},${u.purpose},${u.source},${u.tool},${u.teamId})`;
     return keyset<string>(
       (after) =>
         tx
@@ -349,6 +348,9 @@ function tableRows(
           row.requestedById,
           row.model,
           row.purpose,
+          row.source,
+          row.tool,
+          row.teamId,
         ]),
     );
   }

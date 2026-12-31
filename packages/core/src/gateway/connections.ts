@@ -26,7 +26,7 @@ import {
   machineAccess,
 } from "@lictory/core/gateway/models";
 import { closeBreaker } from "@lictory/core/gateway/breaker";
-import { wakeWaiting } from "@lictory/core/gateway/budgets";
+import { wakeWaiting } from "@lictory/core/gateway/waiting";
 import {
   askProvider,
   recheck,

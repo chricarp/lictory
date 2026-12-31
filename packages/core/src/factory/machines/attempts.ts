@@ -330,17 +330,17 @@ export async function endAttempt(
           held.id,
           "members",
         );
-        const inputTokens = all.inputTokens - (members?.inputTokens ?? 0);
-        const outputTokens = all.outputTokens - (members?.outputTokens ?? 0);
+        const rest = tokensOf(
+          (kind) => (all[kind] ?? 0) - (members?.[kind] ?? 0),
+        );
         if (
           !lead ||
-          inputTokens > lead.inputTokens ||
-          outputTokens > lead.outputTokens
+          rest.inputTokens > lead.inputTokens ||
+          rest.outputTokens > lead.outputTokens
         )
           lead = {
             ...lead,
-            inputTokens: Math.max(inputTokens, lead?.inputTokens ?? 0),
-            outputTokens: Math.max(outputTokens, lead?.outputTokens ?? 0),
+            ...tokensOf((kind) => Math.max(rest[kind], lead?.[kind] ?? 0)),
             turns: 0,
             estimated: true,
           };
@@ -353,30 +353,25 @@ export async function endAttempt(
   return { workingCount: 0 };
 }
 
+const tokensOf = (count: (kind: keyof Usage) => number): Usage => ({
+  inputTokens: count("inputTokens"),
+  cachedInputTokens: count("cachedInputTokens"),
+  cacheWriteTokens: count("cacheWriteTokens"),
+  outputTokens: count("outputTokens"),
+});
 const machineUsage = (usage: Usage) => ({
-  inputTokens: usage.inputTokens + usage.cachedInputTokens,
-  outputTokens: usage.outputTokens,
+  ...tokensOf((kind) => usage[kind] ?? 0),
   turns: 0,
 });
 
 // Reports are cumulative, and a delayed one never rolls back a newer one.
-export function reportedUsage(
+export const reportedUsage = (
   held: Pick<Attempt, "reportedUsage">,
   usage: Usage,
-): SessionUsage {
-  const total = machineUsage(usage);
-  return {
-    ...total,
-    inputTokens: Math.max(
-      total.inputTokens,
-      held.reportedUsage?.inputTokens ?? 0,
-    ),
-    outputTokens: Math.max(
-      total.outputTokens,
-      held.reportedUsage?.outputTokens ?? 0,
-    ),
-  };
-}
+): SessionUsage => ({
+  ...tokensOf((kind) => Math.max(usage[kind], held.reportedUsage?.[kind] ?? 0)),
+  turns: 0,
+});
 
 // Takes a session away from its agent. The agent stops at once and has no
 // model any more; its machine has two minutes to save the work, so nothing a

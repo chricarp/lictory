@@ -145,7 +145,7 @@ void test("every capability declares a part or is explicitly shared", () => {
     updateEventWebhook setEventSubscriptionState deleteEventSubscription testEventWebhook
     listHumanOnlyOperations
     listModelConnections connectModel updateModelConnection removeModelConnection
-    checkModelConnection chooseWorkModel getSpend listBudgets setBudget removeBudget
+    checkModelConnection chooseWorkModel getUsage getUsageReport
   `
     .trim()
     .split(/\s+/);

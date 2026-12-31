@@ -12,6 +12,7 @@ import review from "@lictory/core/i18n/it/review.json";
 import settings from "@lictory/core/i18n/it/settings.json";
 import shell from "@lictory/core/i18n/it/shell.json";
 import spaces from "@lictory/core/i18n/it/spaces.json";
+import usage from "@lictory/core/i18n/it/usage.json";
 
 export const catalog: Catalog = {
   ...common,
@@ -27,4 +28,5 @@ export const catalog: Catalog = {
   ...settings,
   ...shell,
   ...spaces,
+  ...usage,
 };

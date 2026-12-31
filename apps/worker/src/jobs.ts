@@ -29,7 +29,7 @@ import { wakeTaskLeads } from "@lictory/core/factory/task-tree";
 import { expireMachineData } from "@lictory/core/factory/machines/retention";
 import { lookForVersions } from "@lictory/core/factory/machines/versions";
 import { refreshDueConnectors } from "@lictory/core/connectors/connectors";
-import { recoverCalls } from "@lictory/core/gateway/budgets";
+import { recoverCalls } from "@lictory/core/gateway/open-calls";
 import { refreshDueConnections } from "@lictory/core/gateway/checks";
 import { forgetFormerMembers } from "@lictory/core/gateway/connections";
 import { dueWork, type DueKey } from "@lictory/core/jobs/due";

@@ -35,7 +35,6 @@ export const projectTables = [
   "autopilot_merge",
   "code_work_link",
   "project_secret",
-  "budget",
   "channel",
   "space",
   "intelligence_context_entry",

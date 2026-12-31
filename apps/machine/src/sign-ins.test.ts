@@ -126,6 +126,26 @@ for (const tool of ["claude", "codex", "copilot"] as const)
     for (const token of Object.keys(m.vendor.tokens)) lacks(said, token);
   });
 
+for (const [tool, limits, used] of [
+  ["claude", { five_hour: { utilization: 30 } }, 30],
+  ["codex", { primary: { usedPercent: 70 } }, 70],
+] as const)
+  void test(`the machine reports how much of a ${tool} plan is used`, async () => {
+    const m = machine();
+    m.vendor.set({ limits });
+    await signIn(m, "ada", tool);
+    assert.partialDeepStrictEqual(now(m)?.limits?.windows, [
+      { kind: "session", usedPercent: used },
+    ]);
+    // A vendor that says nothing the next time keeps the last answer, and
+    // costs nobody the sign-in.
+    m.vendor.set({ limits: null });
+    const next = m.make();
+    await next.open([]);
+    assert.partialDeepStrictEqual(next.report[0], { state: "signed_in" });
+    assert.equal(next.report[0]?.limits?.windows[0]?.usedPercent, used);
+  });
+
 void test("a wrong code signs nobody in, and somebody who leaves ends the program", async () => {
   const m = machine();
   assert.partialDeepStrictEqual((await signIn(m, "WRONG")).result, {

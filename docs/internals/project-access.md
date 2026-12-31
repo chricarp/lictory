@@ -144,7 +144,7 @@ text it was written as.
 - The last administrator cannot leave or step down before naming another. When
   the last one leaves the organization, its owners become the project's
   administrators, and that is recorded.
-- Spend totals include every project; the cost of the ones the reader is not in
+- Usage totals include every project; the cost of the ones the reader is not in
   is counted under “No project”.
 - An export contains the projects its author reads, and the page says so to
   everyone. It is that person's: nobody else downloads it, nor do they once

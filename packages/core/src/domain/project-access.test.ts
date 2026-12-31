@@ -372,12 +372,12 @@ void test("work it blocks elsewhere is not held by what nobody there can see", a
 });
 
 void test("what it cost stays in the totals, under no project", async () => {
-  type Spend = {
+  type Usage = {
     rows: { key: string | null; label: string | null; costUsd: number }[];
     total: { costUsd: number };
   };
   const spend = (userId: string) =>
-    f.web(userId)<Spend>("getSpend", { group: "project" });
+    f.web(userId)<Usage>("getUsage", { group: "project" });
   const outside = await spend(f.olga);
   assert.equal(outside.total.costUsd, 1);
   assert.deepEqual(

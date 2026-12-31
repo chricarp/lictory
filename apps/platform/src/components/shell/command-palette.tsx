@@ -168,6 +168,7 @@ const navKeywords: Record<string, string> = {
   litto: "ai assistant chat history lictory intelligence",
   agents: "agents factory team automation",
   machines: "machines servers computers runners factory",
+  usage: "usage tokens cost money spend coding plans models",
   spaces: "spaces pages knowledge handbook docs wiki",
 };
 

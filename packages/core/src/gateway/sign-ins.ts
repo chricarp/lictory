@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
 import { recordAuditEvent } from "@lictory/core/domain/audit";
@@ -174,12 +175,13 @@ export async function reportSignIns(
       until: report.until ? new Date(report.until) : null,
       problem: report.problem,
       checkedAt: report.checkedAt ? new Date(report.checkedAt) : null,
+      limits: report.limits ?? null,
       leaving: false,
     };
     if (
       same &&
-      Object.entries(next).every(
-        ([key, value]) => String(row[key as keyof Row]) === String(value),
+      Object.entries(next).every(([key, value]) =>
+        isDeepStrictEqual(row[key as keyof Row], value),
       )
     )
       continue;

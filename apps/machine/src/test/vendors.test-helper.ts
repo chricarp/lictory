@@ -12,6 +12,8 @@ type Vendor = {
   away: boolean;
   /** Who said yes in a browser. */
   approved: string | null;
+  /** How much of the plan is used, in the program's own words. */
+  limits?: object | null;
 };
 
 const program = (tool: string, state: string) => `#!${process.execPath}
@@ -54,6 +56,13 @@ const run = {
     if (!known.oauthAccount && !v.away && who) write(".claude.json", { ...known, oauthAccount: { accountUuid: login.accountUuid ?? "acc-" + who, organizationUuid: login.organizationUuid ?? "org-" + who, emailAddress: who + "@example.test" } });
     console.log(JSON.stringify({ loggedIn: true }));
   },
+  "claude -p --input-format stream-json --output-format stream-json --verbose"() {
+    lines((line) => {
+      const { request_id, request } = JSON.parse(line), { limits } = vendor();
+      const known = request.subtype === "initialize" ? {} : { rate_limits_available: !!limits, rate_limits: limits };
+      console.log(JSON.stringify({ type: "control_response", response: { subtype: "success", request_id, response: known } }));
+    });
+  },
   "claude auth logout"() { const { accessToken, refreshToken } = read(CLAUDE).claudeAiOauth; revoke(accessToken, refreshToken); },
   "codex login --device-auth"() {
     console.log("Open https://auth.openai.com/codex/device and enter MADE-UPCODE");
@@ -63,6 +72,7 @@ const run = {
     lines((line) => {
       const { id, method } = JSON.parse(line);
       if (method === "initialize") { console.log('{"method":"configWarning","params":{}}'); answer(id, { result: {} }); }
+      if (method === "account/rateLimits/read") answer(id, vendor().limits ? { result: { rateLimits: vendor().limits } } : { error: { code: -32600, message: "No limits" } });
       if (method !== "account/read" || vendor().away) return;
       const file = read(CODEX), who = vendor().tokens[file.tokens.refresh_token];
       if (!who) return answer(id, { result: { account: null } });

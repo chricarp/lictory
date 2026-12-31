@@ -154,13 +154,6 @@ export function sessionWait(session: SessionLike, noMachine = false) {
         "Work will continue when an administrator lets agents work again.",
       ),
     };
-  if (wait?.on === "budget")
-    return {
-      label: tr("Waiting for budget"),
-      text: trServer(wait.text),
-      settings: "spend",
-      action: tr("View budget"),
-    };
   if (wait && (on === "sign_in" || on === "provider" || on === "rate_limit"))
     return {
       label:

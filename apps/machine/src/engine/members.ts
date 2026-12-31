@@ -173,8 +173,7 @@ export class Members {
       ? {
           ...agent,
           usage,
-          tokens:
-            usage.inputTokens + usage.cachedInputTokens + usage.outputTokens,
+          tokens: usage.inputTokens + usage.outputTokens,
         }
       : agent;
   }
