@@ -130,8 +130,8 @@ export function MergeBox({
             waiting || unproven
               ? "bg-muted text-muted-foreground"
               : isBlocked
-                ? "bg-warning/12 text-warning"
-                : "bg-success text-white",
+                ? "bg-warning/12 text-warning-ink"
+                : "bg-success text-background",
           )}
         >
           {waiting ? (
@@ -141,7 +141,7 @@ export function MergeBox({
           )}
         </span>
         <div className="min-w-0">
-          <Heading id={id} className="text-sm leading-5 font-semibold">
+          <Heading id={id} className="type-column">
             {waiting
               ? words.waiting
               : isBlocked
@@ -232,7 +232,7 @@ export function MergedNotice({
       aria-label={label}
       className="flex items-start gap-3 rounded-xl bg-card p-4 shadow-(--shadow-border)"
     >
-      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-merged text-white dark:text-background">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-merged text-background">
         <GitMerge aria-hidden className="size-4" />
       </span>
       <div className="min-w-0 text-[13px] leading-5">{children}</div>

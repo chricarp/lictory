@@ -73,7 +73,7 @@ export function Versions({
   return (
     <div className="grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
       <section aria-label={tr("Versions")}>
-        <h2 className="mb-3 font-semibold">{tr("Version history")}</h2>
+        <h2 className="mb-3 type-section">{tr("Version history")}</h2>
         {!loaded && <p role="status">{tr("Loading history…")}</p>}
         <ol className="space-y-1">
           {[...commits].reverse().map((c) => (
@@ -125,12 +125,12 @@ export function Versions({
                   </span>
                 )}
                 {c.id === head?.id && (
-                  <span className="mt-1 inline-block rounded-full border px-2 text-xs">
+                  <span className="mt-1 inline-block rounded-sm border px-2 text-xs">
                     {trc("feminine", "Published")}
                   </span>
                 )}
                 {c.approverIds.length > 0 && (
-                  <span className="ml-1 inline-block rounded-full border px-2 text-xs">
+                  <span className="ml-1 inline-block rounded-sm border px-2 text-xs">
                     {reviewOf(c.approverIds)?.badge}
                   </span>
                 )}
@@ -146,7 +146,7 @@ export function Versions({
         >
           <div className="space-y-4 border-b pb-4">
             <div>
-              <h2 className="text-lg font-semibold tracking-tight break-words">
+              <h2 className="type-page break-words">
                 <span className="font-mono text-sm">{version(commit.id)}</span>{" "}
                 ·{" "}
                 {(commit.message ?? commit.title).replace(

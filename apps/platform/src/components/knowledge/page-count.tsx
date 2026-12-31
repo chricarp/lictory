@@ -33,7 +33,7 @@ export function PageCount({
       title={label}
       aria-label={long ? undefined : label}
       className={cn(
-        "relative z-10 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-1 rounded-full px-1.5 text-[11px] text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        "relative z-10 inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-1 rounded-sm px-1.5 text-[11px] text-muted-foreground tabular-nums hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
     >

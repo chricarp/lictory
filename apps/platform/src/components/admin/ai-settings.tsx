@@ -350,7 +350,7 @@ function Notices({ view }: { view: AiSettingsView }) {
         >
           <CircleAlert
             aria-hidden
-            className="mt-0.5 size-4 shrink-0 text-amber-600"
+            className="mt-0.5 size-4 shrink-0 text-warning"
           />
           {trServer(text)}
         </p>
@@ -447,7 +447,7 @@ function Report({ report }: { report: AiCheckReport }) {
           ) : (
             <CircleAlert
               aria-label={tr("Failed")}
-              className="mt-0.5 size-4 shrink-0 text-amber-600"
+              className="mt-0.5 size-4 shrink-0 text-warning"
             />
           )}
           <span>
@@ -622,7 +622,7 @@ function AiSettingsForm({
             <span className="font-medium">{tr("Timeout (seconds)")}</span>
             <Input
               inputMode="numeric"
-              className="mt-1.5 h-9 rounded-lg text-sm"
+              className="mt-1.5 h-9 text-sm"
               placeholder={tr("Default: 240")}
               value={form.timeoutSeconds}
               onChange={(e) =>
@@ -939,7 +939,7 @@ function Fields({
                 </span>
                 <Input
                   id={`${id}-${f}`}
-                  className="mt-1.5 h-9 rounded-lg font-mono text-sm"
+                  className="mt-1.5 h-9 font-mono text-sm"
                   type={secret ? "password" : "text"}
                   autoComplete="off"
                   spellCheck={false}
@@ -998,7 +998,7 @@ function Fields({
                   (values.baseUrl ?? spec.defaultBaseUrl ?? "").includes(
                     "host.docker.internal",
                   ) && (
-                    <span className="mt-1 flex gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                    <span className="mt-1 flex gap-1.5 text-xs text-warning">
                       <CircleAlert
                         aria-hidden
                         className="mt-0.5 size-3.5 shrink-0"
@@ -1024,7 +1024,7 @@ function Fields({
                     </span>
                   )}
                 {f === "baseUrl" && looksLocal(values.baseUrl) && (
-                  <span className="mt-1 flex gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                  <span className="mt-1 flex gap-1.5 text-xs text-warning">
                     <CircleAlert
                       aria-hidden
                       className="mt-0.5 size-3.5 shrink-0"

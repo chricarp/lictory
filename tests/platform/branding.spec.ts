@@ -133,7 +133,7 @@ test("an administrator brands the organization with its logos, browser icon and 
   // The preview says where a color is adjusted to keep text readable.
   await expect(
     page.getByRole("group", { name: "Brand color preview" }),
-  ).toContainText("Shown as #6586e4 on dark surfaces");
+  ).toContainText("Shown as #6c8ce6 on dark surfaces");
   await page.getByRole("button", { name: "Save color" }).click();
   await expect.poll(primary).toBe("#1d4ed8");
   await page.reload();

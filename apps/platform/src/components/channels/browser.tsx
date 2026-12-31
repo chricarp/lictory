@@ -192,10 +192,7 @@ export function ChannelBrowser() {
               </div>
             )}
             {!loaded && !list.length ? null : shown ? (
-              <ul
-                aria-label={tr("Channels")}
-                className="divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border)"
-              >
+              <ul aria-label={tr("Channels")} className="divide-y border-t">
                 {channels.map((c) => (
                   <ListRow
                     key={c.id}
@@ -243,7 +240,7 @@ export function ChannelBrowser() {
               </ul>
             ) : (
               <EmptyState
-                illustration="inbox"
+                illustration={direct.length ? undefined : "channels"}
                 title={query ? tr("No channel matches") : tr("No channels yet")}
                 action={
                   <Button onClick={() => setCreating(true)}>
@@ -258,7 +255,7 @@ export function ChannelBrowser() {
                 <SectionCaption as="h2" count={direct.length}>
                   <span id={directId}>{tr("Direct messages")}</span>
                 </SectionCaption>
-                <ul className="divide-y divide-border/70 rounded-xl bg-card shadow-(--shadow-border)">
+                <ul className="divide-y border-t">
                   {direct.map((c) => (
                     <ListRow
                       key={c.id}
@@ -283,7 +280,7 @@ export function ChannelBrowser() {
                       }
                       chips={
                         c.unread > 0 ? (
-                          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-[18px] font-semibold text-white tabular-nums">
+                          <span className="rounded-full bg-destructive px-1.5 text-[11px] leading-[18px] font-semibold text-destructive-foreground tabular-nums">
                             {c.unread}
                             <span className="sr-only">
                               {" "}
@@ -464,7 +461,7 @@ export function CreateChannelDialog({ onClose }: { onClose: () => void }) {
             {memberIds.map((id) => (
               <span
                 key={id}
-                className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
+                className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
               >
                 <Actor userId={id} size={20} label="none" />
                 {memberName(id)}
@@ -553,7 +550,7 @@ export function NewMessageDialog({ onClose }: { onClose: () => void }) {
             {people.map((id) => (
               <span
                 key={id}
-                className="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
+                className="inline-flex items-center gap-1 rounded-sm bg-muted py-0.5 pr-2 pl-0.5 text-xs [--actor-ring:var(--muted)]"
               >
                 <Actor userId={id} size={20} label="none" />
                 {memberName(id)}

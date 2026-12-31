@@ -83,7 +83,7 @@ const bubbleVariant = {
   default: "bg-primary text-primary-foreground",
   muted: "bg-muted text-foreground",
   outline: "border-border bg-background text-foreground",
-  destructive: "bg-destructive/10 text-destructive dark:bg-destructive/20",
+  destructive: "bg-destructive/10 text-destructive-ink dark:bg-destructive/20",
 };
 
 export function Bubble({
@@ -96,7 +96,7 @@ export function Bubble({
       data-slot="bubble"
       data-variant={variant}
       className={cn(
-        "w-fit max-w-[min(85%,40rem)] min-w-0 overflow-hidden rounded-[1.25rem] border border-transparent px-4 py-2.5 text-[14px] leading-6 wrap-break-word whitespace-pre-wrap group-data-[align=end]/message:self-end group-data-[align=end]/message:rounded-br-md",
+        "w-fit max-w-[min(85%,40rem)] min-w-0 overflow-hidden rounded-xl border border-transparent px-4 py-2.5 text-[14px] leading-6 wrap-break-word whitespace-pre-wrap group-data-[align=end]/message:self-end group-data-[align=end]/message:rounded-br-sm",
         bubbleVariant[variant],
         className,
       )}

@@ -50,7 +50,7 @@ export function ProjectKnowledge({ project }: { project: Project }) {
         <button
           type="button"
           onClick={() => openCreateSpace({ projectId: project.id })}
-          className="inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Plus className="size-3" aria-hidden /> {tr("Create space")}
         </button>
@@ -60,7 +60,7 @@ export function ProjectKnowledge({ project }: { project: Project }) {
             <li key={space.id}>
               <Link
                 href={paths.space(organization.slug, space.slug)}
-                className="inline-flex max-w-52 items-center gap-1.5 rounded-full px-1.5 py-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-flex max-w-52 items-center gap-1.5 rounded-sm px-1.5 py-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <SpaceIcon space={space} className="size-3.5 text-xs" />
                 <span className="truncate">{space.name}</span>
@@ -71,7 +71,7 @@ export function ProjectKnowledge({ project }: { project: Project }) {
             <li>
               <Link
                 href={paths.spaces(organization.slug)}
-                className="rounded-full px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="rounded-sm px-1.5 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 {tr("+{count} more", { count: spaces.length - SPACES })}
               </Link>
@@ -89,7 +89,7 @@ export function ProjectKnowledge({ project }: { project: Project }) {
               <li key={page.id}>
                 <Link
                   href={paths.spacePage(organization.slug, space.slug, page.id)}
-                  className="inline-flex max-w-56 items-center gap-1 rounded-full px-1.5 py-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex max-w-56 items-center gap-1 rounded-sm px-1.5 py-0.5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <FileText
                     className="size-3 shrink-0 text-muted-foreground"

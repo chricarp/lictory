@@ -206,13 +206,13 @@ export function AgentResponsibilities({ agent }: { agent: AgentEntity }) {
         empty={owner ? tr("No responsibilities") : undefined}
       >
         {editing === "new" && (
-          <li className="px-3.5 py-3">
+          <li className="py-3">
             <ResponsibilityForm agent={agent} onDone={() => setEditing(null)} />
           </li>
         )}
         {own.map((responsibility) =>
           editing === responsibility.id ? (
-            <li key={responsibility.id} className="px-3.5 py-3">
+            <li key={responsibility.id} className="py-3">
               <ResponsibilityForm
                 agent={agent}
                 responsibility={responsibility}
@@ -335,7 +335,7 @@ function ResponsibilityRow({
         if (row && takeFocus()) row.querySelector("button")?.focus();
       }}
       data-responsibility={responsibility.id}
-      className="flex flex-col gap-1.5 px-3.5 py-3 sm:flex-row sm:items-start sm:gap-3"
+      className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-3"
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -629,7 +629,7 @@ function RemovedRow({
   return (
     <li
       data-removed-responsibility={responsibility.id}
-      className="flex items-center gap-3 px-3.5 py-2.5"
+      className="flex items-center gap-3 py-2.5"
     >
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-medium text-muted-foreground">

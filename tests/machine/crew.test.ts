@@ -172,7 +172,15 @@ void describe("A crew in one engine", { skip: !image }, () => {
           .select({ patch: s.memberWork.patch })
           .from(s.memberWork)
           .where(eq(s.memberWork.sessionId, id));
-        return tree?.patch?.includes("solution.txt");
+        // A member's news travels apart from its work, at most once a second.
+        const known = await db
+          .select()
+          .from(s.sessionMember)
+          .where(eq(s.sessionMember.sessionId, id));
+        return (
+          tree?.patch?.includes("solution.txt") &&
+          known.some((m) => m.data.isolated)
+        );
       });
       first.kill("SIGKILL");
       await until(() => !w.containers().length, 25_000);

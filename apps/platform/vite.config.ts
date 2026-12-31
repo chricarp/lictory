@@ -140,19 +140,21 @@ function preloadLanguage(): Plugin {
 // Every page's text is set in Geist (fonts.css): the browser would request it
 // only once the stylesheet is parsed and the first text laid out, then swap
 // it in. Preloaded, it arrives beside the code. Geist Mono stays on demand.
-function preloadSansFont(): Plugin {
+function preloadFonts(): Plugin {
   return {
-    name: "lictory-preload-sans-font",
+    name: "lictory-preload-fonts",
     apply: "build",
     transformIndexHtml: {
       order: "post",
       handler(_html, context) {
-        const font = Object.keys(context.bundle ?? {}).find((name) =>
-          /\/geist-latin-wght-normal-[^/]+\.woff2$/.test(name),
-        );
-        if (!font) throw new Error("The Geist font is missing from the build.");
+        const files = Object.keys(context.bundle ?? {});
         return [
-          {
+          /\/geist-latin-wght-normal-[^/]+\.woff2$/,
+          /\/hanken-grotesk-latin-wght-[^/]+\.woff2$/,
+        ].map((name) => {
+          const font = files.find((file) => name.test(file));
+          if (!font) throw new Error(`No font in the build matches ${name}.`);
+          return {
             tag: "link",
             attrs: {
               rel: "preload",
@@ -161,9 +163,9 @@ function preloadSansFont(): Plugin {
               type: "font/woff2",
               crossorigin: "",
             },
-            injectTo: "head",
-          },
-        ];
+            injectTo: "head" as const,
+          };
+        });
       },
     },
   };
@@ -455,7 +457,7 @@ export default defineConfig(({ mode }) => {
       appStatic(),
       developmentConfig(env),
       markDocumentStyles(),
-      preloadSansFont(),
+      preloadFonts(),
       preloadLanguage(),
       preloadAppShell(),
       layers.plugin,

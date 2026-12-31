@@ -107,7 +107,7 @@ try {
       short_name: "Lictory",
       display: "standalone",
       start_url: "/",
-      theme_color: "#111214",
+      theme_color: "#0c0e16",
       icons: [{ src: "lictory.svg", sizes: "any", type: "image/svg+xml" }],
     }),
   );

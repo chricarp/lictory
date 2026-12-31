@@ -64,7 +64,7 @@ source [T3 Code](https://github.com/pingdotgg/t3code).
 
 ### Review the change
 
-![A task ready for review: the files the agent changed, the passed checks, Approve and merge, and what was asked](apps/docs/public/screenshots/factory-review.webp)
+![A task ready for review: the files the agent changed, the passed checks, the Approve and Merge buttons, and what was asked](apps/docs/public/screenshots/factory-review.webp)
 
 **Changes** shows the pull request beside what was asked. Select a line, say what
 should be different and send it back. The same agent continues on the same pull

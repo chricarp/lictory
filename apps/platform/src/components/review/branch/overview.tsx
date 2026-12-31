@@ -173,7 +173,7 @@ export function BranchOverview({
             );
           }}
         >
-          <h2 className="flex items-center gap-2 text-sm font-semibold">
+          <h2 className="flex items-center gap-2 type-section">
             <Plus className="size-4" /> {tr("Start a change")}
           </h2>
           <div className="flex flex-wrap items-start gap-2">
@@ -266,7 +266,7 @@ export function BranchOverview({
               <Toggle
                 key={id}
                 value={id}
-                className="rounded-md px-2 py-0.5 text-muted-foreground data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:shadow-(--shadow-border)"
+                className="rounded-md px-2 py-0.5 text-muted-foreground data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:inset-ring data-pressed:inset-ring-input"
               >
                 {label} {list.length}
               </Toggle>

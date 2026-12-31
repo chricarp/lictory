@@ -274,7 +274,7 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
       </MenuTrigger>
       <MenuContent width={240} side={compact ? "right" : "bottom"}>
         <MenuGroup>
-          <MenuLabel className="text-[11px] font-medium uppercase">
+          <MenuLabel className="text-xs font-medium">
             {tr("Organizations")}
           </MenuLabel>
           {directory.organizations.map((o) => (
@@ -286,7 +286,7 @@ function OrganizationMenu({ compact }: { compact: boolean }) {
               <OrganizationMark organization={o} className="size-4" />
               <span className="truncate">{o.name}</span>
               {o.id === organization.id && (
-                <Check className="ml-auto size-3.5 text-primary" aria-hidden />
+                <Check className="ml-auto size-3.5 text-brand" aria-hidden />
               )}
             </MenuItem>
           ))}

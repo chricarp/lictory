@@ -5,7 +5,7 @@ import { cn } from "@lictory/core/lib/utils";
 
 // Lictory Intelligence's face: the Lictory block, softened, with two eyes.
 // It is one inline SVG drawn in currentColor, so it scales and themes like an
-// icon, and its expression is driven by props and CSS (see globals.css):
+// icon, and its expression is driven by props and CSS (see styles.css):
 //
 //   idle       blinks now and then, perks up when its control is hovered
 //   working    reads along under a twinkling spark while it elaborates

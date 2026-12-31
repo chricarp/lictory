@@ -6,7 +6,7 @@ import {
 
 /** The image sessions run in. A digest, so that nobody can change it behind a tag. */
 export const ENGINE_IMAGE =
-  "ghcr.io/chricarp/lictory-engine:0.1.17-a5902c459bc5@sha256:88e0da4d1aa5e88fd1b08bf2e4cb8f010cda26ada2d8aafd85878a956ef08246";
+  "ghcr.io/chricarp/lictory-engine:0.1.17-5e5cc746798e@sha256:6fa7d49c770ffbeb2809431422d0f8a62adc4339b0797b5ed7e8b22f0da703f6";
 
 const file = new URL("release.json", import.meta.url);
 /** What this program is. `scripts/build.ts` puts the file beside it; a checkout has none. */

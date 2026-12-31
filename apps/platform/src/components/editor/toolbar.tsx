@@ -409,7 +409,7 @@ export function Toolbar({
       Boolean(c) && (!source?.active || (c as Control).id === "source"),
   );
   const base =
-    "inline-flex h-7 min-w-0 shrink-0 cursor-default items-center justify-center gap-1 rounded-full border-0 bg-transparent p-0 font-normal text-foreground/75 transition-[background-color,color] duration-150 ease-out outline-none hover:bg-muted hover:text-foreground focus-ring data-disabled:opacity-40 data-open:bg-foreground/8 data-open:text-foreground data-pressed:bg-foreground/8 data-pressed:text-foreground data-[state=open]:bg-foreground/8 data-[state=open]:text-foreground";
+    "inline-flex h-7 min-w-0 shrink-0 cursor-default items-center justify-center gap-1 rounded-sm border-0 bg-transparent p-0 font-normal text-foreground transition-[background-color,color] duration-150 ease-out outline-none hover:bg-muted focus-ring data-disabled:opacity-40 data-open:bg-foreground/8 data-open:text-foreground data-pressed:bg-foreground/8 data-pressed:text-foreground data-[state=open]:bg-foreground/8 data-[state=open]:text-foreground";
   // Keeps the editor's selection while clicking.
   const keepSelection = (e: { preventDefault: () => void }) =>
     e.preventDefault();
@@ -418,7 +418,7 @@ export function Toolbar({
       aria-label={label}
       disabled={disabled}
       className={cn(
-        "flex max-w-none [scrollbar-width:none] flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-transparent bg-card px-1 py-1",
+        "flex max-w-none [scrollbar-width:none] flex-nowrap items-center gap-0.5 overflow-x-auto rounded-md border border-transparent bg-card px-1 py-1",
         !framed && "shadow-(--shadow-border)",
         className,
       )}
@@ -521,7 +521,7 @@ export function Toolbar({
   return framed ? (
     <ScrollStrip
       surface="bg-card"
-      className="overflow-clip rounded-full bg-card shadow-(--shadow-border)"
+      className="overflow-clip rounded-md bg-card shadow-(--shadow-border)"
     >
       {root(items)}
     </ScrollStrip>
@@ -639,7 +639,7 @@ function LinkForm({
         placeholder={tr("https://")}
         aria-invalid={invalid}
         aria-describedby={invalid ? `${id}-error` : undefined}
-        className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive/60 touch:text-base"
+        className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] outline-none placeholder:text-placeholder focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 aria-invalid:border-destructive/60 touch:text-base"
       />
       {invalid && (
         <p id={`${id}-error`} role="alert" className="text-xs text-destructive">

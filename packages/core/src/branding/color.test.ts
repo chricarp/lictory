@@ -26,12 +26,12 @@ void test("every brand color stays readable as text and behind its foreground, i
   );
   for (const color of colors) {
     const { light, dark } = brandPalette(color);
-    for (const surface of ["#ffffff", "#f2f3f5", "#f4f4f6"])
+    for (const surface of ["#ffffff", "#f3f4f4", "#f1f2f4"])
       assert.ok(
         contrast(light.color, surface) >= 4.5,
         `${color} on ${surface}`,
       );
-    for (const surface of ["#0c0d0f", "#141518", "#1b1c20", "#212226"])
+    for (const surface of ["#0c0e16", "#13161f", "#1b1f2c", "#222735"])
       assert.ok(contrast(dark.color, surface) >= 4.5, `${color} on ${surface}`);
     assert.ok(contrast(light.color, light.foreground) >= 4.5, color);
     assert.ok(contrast(dark.color, dark.foreground) >= 4.5, color);

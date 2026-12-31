@@ -68,7 +68,7 @@ export function Avatar({
         size === "sm" && "size-5 text-[9px]",
         size === "md" && "size-6 text-[10px]",
         size === "lg" && "size-16 text-xl",
-        intelligence && "bg-primary/10 text-primary",
+        intelligence && "bg-accent text-accent-foreground",
         className,
       )}
     >

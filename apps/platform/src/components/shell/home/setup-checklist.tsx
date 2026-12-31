@@ -172,11 +172,11 @@ export function SetupChecklist({
     <section
       aria-labelledby={id}
       data-setup-checklist
-      className="rounded-xl bg-card shadow-(--shadow-border)"
+      className="border-t border-foreground/24"
     >
-      <div className="flex items-center gap-3 border-b px-4 py-3">
+      <div className="flex items-center gap-3 pt-3 pb-2">
         <div className="min-w-0 flex-1">
-          <h2 id={id} className="text-[13px] font-semibold">
+          <h2 id={id} className="type-section">
             {tr("Set up {organization}", { organization: organization.name })}
           </h2>
           <p className="mt-0.5 text-xs text-muted-foreground">
@@ -200,19 +200,19 @@ export function SetupChecklist({
           />
         </div>
       </div>
-      <ol className="divide-y divide-border/70">
+      <ol className="divide-y border-t">
         {steps.map((step) => (
           <li
             key={step.id}
             data-setup-step={step.id}
             data-done={step.done || undefined}
-            className="flex flex-wrap items-center gap-3 px-4 py-2.5"
+            className="flex flex-wrap items-center gap-3 py-2.5"
           >
             <span
               className={cn(
                 "grid size-5 shrink-0 place-items-center rounded-full",
                 step.done
-                  ? "bg-success text-white dark:text-background"
+                  ? "bg-success text-background"
                   : "ring-1 ring-foreground/20 ring-inset",
               )}
             >

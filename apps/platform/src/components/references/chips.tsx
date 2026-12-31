@@ -142,7 +142,7 @@ function CardLink({
       tabIndex={-1}
       target={mode === "static" ? "_blank" : undefined}
       rel={mode === "static" ? "noopener" : undefined}
-      className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
+      className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
     >
       {children}
       <ArrowUpRight className="size-3.5" aria-hidden />

@@ -104,7 +104,7 @@ export function DeliveryScope({
           disabled={pending || blocked}
           className={cn(
             exception &&
-              "text-warning shadow-[0_0_0_1px_color-mix(in_srgb,var(--warning)_40%,transparent)] hover:bg-warning/10",
+              "text-warning shadow-[0_0_0_1px_color-mix(in_srgb,var(--warning)_40%,transparent)] hover:bg-warning/10 hover:text-warning-ink",
           )}
           onClick={() => void accept()}
         >

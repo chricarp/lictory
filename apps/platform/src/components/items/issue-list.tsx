@@ -74,7 +74,7 @@ import { toast } from "@lictory/ui/toast";
 import { MutationRejected } from "@lictory/platform/data/mutations";
 import { PeoplePicker } from "@lictory/platform/components/ui/people-picker";
 import { EmptyState, Kbd } from "@lictory/ui/primitives";
-import type { IllustrationKind } from "@lictory/ui/state-illustration";
+import type { DotArtKind } from "@lictory/ui/dot-art";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useShell } from "@lictory/platform/components/workspace/shell";
 import {
@@ -152,7 +152,7 @@ export function IssueList({
   breadcrumbs?: readonly { label: string; href: string }[];
   emptyTitle?: string;
   emptyBody?: ReactNode;
-  emptyIllustration?: IllustrationKind;
+  emptyIllustration?: DotArtKind;
   createKind?: "epic" | "story";
   showArchivedToggle?: boolean;
   allowEpicFilter?: boolean;
@@ -820,7 +820,7 @@ export function IssueList({
           onValueChange={setSearch}
           placeholder={tr("Filter…")}
           aria-label={tr("Filter by title or identifier")}
-          className="h-7 w-32 rounded-md bg-muted/70 px-2 text-xs outline-none placeholder:text-placeholder focus:bg-muted max-sm:hidden touch:text-base"
+          className="h-7 w-32 rounded-md border border-input bg-card px-2 text-xs outline-none placeholder:text-placeholder focus:border-ring max-sm:hidden touch:text-base"
         />
       )}
       <Popover
@@ -884,7 +884,7 @@ export function IssueList({
         )}
       >
         <div className="p-1">
-          <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
+          <p className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
             {tr("Sort by")}
           </p>
           <RadioGroup<SortKey>
@@ -909,7 +909,7 @@ export function IssueList({
                 value={key}
                 className={cn(
                   dropdownItemClass,
-                  "data-checked:font-medium data-checked:text-primary",
+                  "data-checked:font-medium data-checked:text-link",
                 )}
               >
                 {
@@ -991,7 +991,7 @@ export function IssueList({
                 compact && searchOpen && "pointer-events-none opacity-0",
               )}
             >
-              <h2 className="truncate text-sm font-semibold">{title}</h2>
+              <h2 className="truncate type-page">{title}</h2>
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                 {visible.length}
               </span>
@@ -1077,7 +1077,7 @@ export function IssueList({
             onValueChange={setSearch}
             placeholder={tr("Filter…")}
             aria-label={tr("Filter by title or identifier")}
-            className="h-9 w-full rounded-md bg-muted/70 px-2.5 text-base outline-none placeholder:text-placeholder focus:bg-muted"
+            className="h-9 w-full rounded-md border border-input bg-card px-2.5 text-base outline-none placeholder:text-placeholder focus:border-ring"
           />
         </div>
       )}
@@ -1620,7 +1620,7 @@ function FilterPanel({
   };
   return (
     <div className="p-1">
-      <p className="px-2 pt-1 pb-1 text-[11px] font-medium text-muted-foreground uppercase">
+      <p className="px-2 pt-1 pb-1 text-xs font-medium text-muted-foreground">
         {tr("Filter by")}
       </p>
       {(

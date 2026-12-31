@@ -90,8 +90,8 @@ export function ItemSkeleton() {
           <div className="mx-auto max-w-3xl space-y-6 px-6 py-6 lg:px-10">
             <Bone className="h-7 w-3/4" />
             <div className="flex gap-2">
-              <Bone className="h-5 w-20 rounded-full" />
-              <Bone className="h-5 w-24 rounded-full" />
+              <Bone className="h-5 w-20 rounded-sm" />
+              <Bone className="h-5 w-24 rounded-sm" />
             </div>
             <Paragraph lines={4} />
             <Bone className="h-4 w-40" />

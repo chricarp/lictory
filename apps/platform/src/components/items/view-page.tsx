@@ -18,7 +18,7 @@ import {
   nextRefinementAction,
   readyForSelection,
 } from "@lictory/core/lib/lifecycle";
-import type { IllustrationKind } from "@lictory/ui/state-illustration";
+import type { DotArtKind } from "@lictory/ui/dot-art";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import { useProject } from "@lictory/platform/components/workspace/project-gate";
 import { useLifecycleQueues } from "@lictory/platform/components/items/queues";
@@ -27,14 +27,14 @@ import { ProjectKnowledge } from "@lictory/platform/components/knowledge/project
 import { placeInProject } from "@lictory/platform/components/workspace/orientation";
 import { msg, tr } from "@lictory/core/i18n/text";
 
-const viewIllustrations: Record<ViewId, IllustrationKind> = {
+const viewIllustrations: Record<ViewId, DotArtKind> = {
   all: "proposal",
-  "needs-my-review": "personalReview",
-  "needs-review": "teamReview",
-  blocked: "blocked",
-  ready: "ready",
-  drafts: "drafts",
-  updated: "updated",
+  "needs-my-review": "review",
+  "needs-review": "review",
+  blocked: "access",
+  ready: "work",
+  drafts: "proposal",
+  updated: "inbox",
 };
 // The tabs are the refinement states and carry their names (the Refinement
 // property's), so an item reads the same in the list and on its page.
@@ -255,7 +255,7 @@ export function ViewPage({
       emptyBody={
         overview && !hasSpecificationTypes ? (
           <Link
-            className="block text-primary hover:underline"
+            className="block text-link hover:underline"
             href={paths.items(organization.slug, project.key)}
           >
             {tr("Browse and create work →")}

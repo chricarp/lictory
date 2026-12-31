@@ -50,7 +50,7 @@ function SpacesSection() {
             key={space.id}
             href={href}
             active={active(href)}
-            icon={<SpaceIcon space={space} />}
+            icon={<SpaceIcon space={space} className="text-inherit" />}
           >
             {space.name}
           </SidebarLink>

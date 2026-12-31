@@ -92,7 +92,7 @@ export function RecommendationCard({
     >
       <ItemMedia
         variant="icon"
-        className="bg-warning/12 text-warning"
+        className="bg-warning/12 text-warning-ink"
         aria-hidden
       >
         <Lightbulb />
@@ -101,7 +101,7 @@ export function RecommendationCard({
         <ItemTitle className="flex-wrap">{input.question}</ItemTitle>
         <p
           key={selected}
-          className="activity-enter text-[13px] leading-5 text-foreground/85"
+          className="activity-enter text-[13px] leading-5 text-foreground"
         >
           {chosen ? chosen.label : input.action}
         </p>

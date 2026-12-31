@@ -142,7 +142,7 @@ export function ReviewPatch({
                   }
                   className={cn(
                     "relative flex cursor-pointer touch-manipulation border-r text-right text-muted-foreground tabular-nums focus-ring-inset outline-none select-none hover:bg-foreground/8 hover:text-foreground touch:py-1",
-                    selected && "bg-ring/20 text-foreground",
+                    selected && "bg-info/20 text-foreground",
                   )}
                   onPointerDown={(event) => {
                     if (event.button !== 0 || event.pointerType === "touch")

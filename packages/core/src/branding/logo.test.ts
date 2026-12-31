@@ -23,6 +23,7 @@ import {
   setLogo,
 } from "@lictory/core/branding/server";
 import { createInvitationEmail } from "@lictory/core/emails/invitation-email";
+import { palette } from "@lictory/core/branding/palette";
 
 const adminUrl =
   process.env.SCHEMA_TEST_DATABASE_URL ??
@@ -267,7 +268,7 @@ void test("organization email carries the organization's logo and color, each fa
   const plain = await invitation();
   assert.deepEqual(plain.brand, { name: "Acme", logo: null, tone: null });
   assert.match(plain.html, /lictory-logo\.png/);
-  assert.match(plain.html, /#171717/);
+  assert.ok(plain.html.includes(palette.light.primary));
 
   // A pale color is darkened until white text on it is readable.
   await setBrandColor(db, o.organizationId, o.ownerId, "#ffd600");
@@ -288,7 +289,8 @@ void test("organization email carries the organization's logo and color, each fa
   assert.notEqual(mark.brand.tone?.color, "#ffd600");
   assert.ok(mark.html.includes(mark.brand.logo.url));
   assert.ok(mark.html.includes(mark.brand.tone!.color));
-  assert.doesNotMatch(mark.html, /lictory-logo\.png|#171717/);
+  assert.doesNotMatch(mark.html, /lictory-logo\.png/);
+  assert.ok(!mark.html.includes(palette.light.primary));
 
   // The wide logo wins and keeps its proportions within the header.
   const full = await setLogo(

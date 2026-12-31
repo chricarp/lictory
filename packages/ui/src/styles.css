@@ -5,197 +5,205 @@
 @layer ui-sdk;
 
 @import "tailwindcss";
+@import "./brand.css";
 
 @custom-variant dark (&:is(.dark *));
 /* Text-entry controls use touch:text-base to avoid iOS focus zoom below 16px.
    Include tablets, landscape phones and devices with both touch and a mouse. */
 @custom-variant touch (@media (any-pointer: coarse));
 
-/* Default (Lictory) palette, shared by the application, the website and the
-   documentation. Cool, nearly neutral grays: white surfaces on a gray shell
-   (--shell, also the sidebar), recessed trays (--tray) holding raised cards,
-   ink text, black primary actions and one orange accent (--brand) for marks
-   and live highlights. Blue is kept for focus. Also applied to any element
-   carrying a theme so a nested preview never inherits the surrounding page's
-   mode. */
+/* The application's tokens. The default theme is Lictory's own colors
+   (brand.css); every other theme is a block further down that sets the
+   colors under "What a theme sets" and nothing else. The rest is derived
+   here, once, so a theme can neither miss a color nor contradict itself:
+   theme.test.ts checks that each theme sets all of them and that everything
+   readable keeps its contrast.
+
+   A component uses the token for its job, never a color:
+   - `primary`   the main action, and only that. Its hover is `primary-hover`.
+   - `link`      words that lead somewhere or can be pressed.
+   - `brand`     marks: the current place, a section's icon, unread. Not text.
+   - `info` `success` `warning` `destructive` `merged`   the status tones.
+   - `art`       dot pictures. `field` the plane behind sign-in, with white
+                 on it.
+   - `ring`      focus.
+   - `hue-*`     what a person chose for a status, a label or a type, where
+                 no status tone fits: icons and tiles. Words on its tint take
+                 its `-ink`.
+
+   Also applied to any element carrying a theme so a nested preview never
+   inherits the surrounding page's mode. */
 :root,
 [data-theme] {
   color-scheme: light;
-  /* Status text/icon colors, >= 4.5:1 on background, card and muted.
-     Primary, brand and destructive are dark enough for 4.5:1 with their
-     foregrounds (WCAG 2.2 AA; checked by the browser suite). */
-  --success: #15803d;
-  --warning: #b45309;
-  /* A merged change (pull requests, proposed changes): the code hosts'
-     violet, >= 4.5:1 on background and card. */
-  --merged: #7c3aed;
-  --shell: #f2f3f5;
-  /* Recessed groups (trays) hold raised cards. */
-  --tray: #f3f4f6;
-  --background: #ffffff;
-  --foreground: #111214;
+
+  /* What a theme sets. Text and status colors are >= 4.5:1 on every surface. */
+  --background: var(--lictory-paper);
   --card: #ffffff;
-  --card-foreground: #111214;
   --popover: #ffffff;
-  --popover-foreground: #111214;
-  --primary: #111214;
-  --primary-foreground: #ffffff;
-  /* The primary action under the pointer: a touch of the surface shows
-     through. An organization's brand color replaces it with an opaque tone
-     (below), so the label keeps its contrast. */
-  --primary-hover: color-mix(in srgb, var(--primary) 88%, transparent);
-  /* Decoration (markers, dots, live highlights), never body text. */
-  --brand: #ea6a2f;
-  --secondary: #f4f4f6;
-  --secondary-foreground: #111214;
-  --muted: #f4f4f6;
-  /* 4.5:1 or more on every light surface muted text sits on, hovered rows
-     and hairline-tinted wells included. */
-  --muted-foreground: #63666e;
-  --accent: #f1f2f4;
-  --accent-foreground: #111214;
-  /* The prompt inside an empty field. Often the only thing that says what a
-     field is for, so it keeps 4.5:1 like any text (WCAG 1.4.3); in dark the
-     muted text has room to step back and still hold it. */
-  --placeholder: var(--muted-foreground);
+  --muted: #f1f2f4;
+  --sidebar: var(--lictory-ground);
+  --sidebar-accent: #ffffff;
+  --sidebar-border: #dfe2e6;
+  --foreground: var(--lictory-text);
+  --muted-foreground: var(--lictory-text-quiet);
+  --accent: #e9edff;
+  --accent-foreground: var(--lictory-link);
+  --primary: var(--lictory-cobalt);
+  --primary-hover: var(--lictory-cobalt-hover);
+  --primary-foreground: var(--lictory-on-cobalt);
+  --link: var(--lictory-link);
+  --field: var(--lictory-cobalt);
+  --success: var(--lictory-passed);
+  --warning: #8f5300;
   --destructive: #c81e1e;
   --destructive-foreground: #ffffff;
+  /* A merged change (pull requests, proposed changes): the code hosts'
+     violet. */
+  --merged: #7c3aed;
   /* Hairlines between regions: decoration, not a boundary anyone needs to
      find. */
-  --border: #e7e8eb;
+  --border: #e4e6ea;
   /* The edge of a field or control (text fields, selects, radios, the off
-     track of a switch, the selected segment). >= 3:1 on background, card,
-     popover and muted in every theme and mode (WCAG 1.4.11; checked by
-     identity/color.test.ts). */
-  --input: #898a8e;
-  --ring: #3b5bdb;
-  --chart-1: #4f6ef7;
-  --chart-2: #2f9e8f;
-  --chart-3: #8b5cf6;
-  --chart-4: #c0507a;
-  --chart-5: #f0773a;
-  --sidebar: #f2f3f5;
-  --sidebar-foreground: #111214;
-  --sidebar-primary: #111214;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ffffff;
-  --sidebar-accent-foreground: #111214;
-  --sidebar-border: #e4e5e9;
-  --sidebar-ring: #3b5bdb;
-  --font-sans: Geist, ui-sans-serif, sans-serif, system-ui;
-  --font-serif: Geist, ui-sans-serif, sans-serif, system-ui;
-  --font-display: Geist, ui-sans-serif, sans-serif, system-ui;
-  --font-mono: Geist Mono, ui-monospace, monospace;
-  --radius: 0.75rem;
-  /* A faint diagonal hatch for backdrops behind floating panels. */
-  --hatch: repeating-linear-gradient(
-    135deg,
-    rgb(17 18 20 / 0.04) 0 1px,
-    transparent 1px 10px
+     track of a switch, the selected segment). >= 3:1 on every surface (WCAG
+     1.4.11). */
+  --input: #858a96;
+  --ring: var(--lictory-link);
+
+  /* What follows from it. */
+  --brand: var(--link);
+  --info: var(--link);
+  --art: var(--brand);
+  /* A status word on its own tint (`bg-success/8 text-success-ink`): leaning
+     toward the text color, so it stays readable there in every theme. */
+  --info-ink: color-mix(in oklab, var(--info) 60%, var(--foreground));
+  --success-ink: color-mix(in oklab, var(--success) 60%, var(--foreground));
+  --warning-ink: color-mix(in oklab, var(--warning) 60%, var(--foreground));
+  --destructive-ink: color-mix(
+    in oklab,
+    var(--destructive) 60%,
+    var(--foreground)
   );
-  --shadow-x: 0px;
-  --shadow-y: 1px;
-  --shadow-blur: 3px;
-  --shadow-spread: 0px;
-  --shadow-opacity: 0.08;
-  --shadow-color: #111214;
-  --shadow-2xs: 0 1px 1px 0 rgb(17 18 20 / 0.04);
-  --shadow-xs: 0 1px 2px 0 rgb(17 18 20 / 0.05);
+  --merged-ink: color-mix(in oklab, var(--merged) 60%, var(--foreground));
+  /* A label's name on the tint of the color picked for it. */
+  --hue-blue-ink: color-mix(in oklab, var(--hue-blue) 50%, var(--foreground));
+  --hue-violet-ink: color-mix(
+    in oklab,
+    var(--hue-violet) 50%,
+    var(--foreground)
+  );
+  --hue-pink-ink: color-mix(in oklab, var(--hue-pink) 50%, var(--foreground));
+  --hue-teal-ink: color-mix(in oklab, var(--hue-teal) 50%, var(--foreground));
+  /* The destructive action under the pointer. */
+  --destructive-hover: color-mix(
+    in srgb,
+    var(--destructive) 88%,
+    var(--foreground)
+  );
+  /* The shell around the work, and recessed groups that hold raised cards. */
+  --shell: var(--sidebar);
+  --tray: var(--sidebar);
+  --card-foreground: var(--foreground);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-ring: var(--ring);
+  /* The prompt inside an empty field. Often the only thing that says what a
+     field is for, so it keeps 4.5:1 like any text (WCAG 1.4.3). */
+  --placeholder: var(--muted-foreground);
+
+  /* The same in every theme. Geist is the interface and reading text; Hanken
+     Grotesk, the website's type, is titles and headings (the `type-*`
+     utilities below); Geist Mono is identifiers and code. */
+  --font-sans: Geist, ui-sans-serif, sans-serif, system-ui;
+  --font-display: "Hanken Grotesk", Geist, ui-sans-serif, sans-serif, system-ui;
+  --font-mono: Geist Mono, ui-monospace, monospace;
+  /* Corners: `rounded-md` (8px) a control, `rounded-sm` (6px) what sits in
+     one, `rounded-lg` (10px) a card in a tray, `rounded-xl` (14px) a panel,
+     a dialog and the work's frame. */
+  --radius: 0.625rem;
+  --shadow-2xs: 0 1px 1px 0 rgb(18 24 49 / 0.04);
+  --shadow-xs: 0 1px 2px 0 rgb(18 24 49 / 0.05);
   --shadow-sm:
-    0 1px 2px 0 rgb(17 18 20 / 0.05), 0 1px 3px 0 rgb(17 18 20 / 0.04);
+    0 1px 2px 0 rgb(18 24 49 / 0.05), 0 1px 3px 0 rgb(18 24 49 / 0.04);
   --shadow:
-    0 1px 2px 0 rgb(17 18 20 / 0.05), 0 2px 6px -1px rgb(17 18 20 / 0.06);
+    0 1px 2px 0 rgb(18 24 49 / 0.05), 0 2px 6px -1px rgb(18 24 49 / 0.06);
   --shadow-md:
-    0 1px 2px 0 rgb(17 18 20 / 0.05), 0 8px 20px -8px rgb(17 18 20 / 0.12);
+    0 1px 2px 0 rgb(18 24 49 / 0.05), 0 8px 20px -8px rgb(18 24 49 / 0.12);
   --shadow-lg:
-    0 1px 3px 0 rgb(17 18 20 / 0.05), 0 16px 36px -14px rgb(17 18 20 / 0.16);
+    0 1px 3px 0 rgb(18 24 49 / 0.05), 0 16px 36px -14px rgb(18 24 49 / 0.16);
   --shadow-xl:
-    0 2px 4px 0 rgb(17 18 20 / 0.05), 0 24px 48px -18px rgb(17 18 20 / 0.2);
-  --shadow-2xl: 0 32px 64px -24px rgb(17 18 20 / 0.28);
+    0 2px 4px 0 rgb(18 24 49 / 0.05), 0 24px 48px -18px rgb(18 24 49 / 0.2);
+  --shadow-2xl: 0 32px 64px -24px rgb(18 24 49 / 0.28);
   /* Keep the border inside the surface: navigation and tree rows can sit
      flush against a scroll container that clips anything painted outside. */
-  --shadow-border:
-    inset 0 0 0 1px rgb(17 18 20 / 0.07), 0 1px 2px -1px rgb(17 18 20 / 0.06);
-  --shadow-border-hover:
-    inset 0 0 0 1px rgb(17 18 20 / 0.12), 0 2px 4px -1px rgb(17 18 20 / 0.08);
+  --shadow-border: inset 0 0 0 1px rgb(18 24 49 / 0.1);
+  --shadow-border-hover: inset 0 0 0 1px rgb(18 24 49 / 0.2);
+  /* What floats: the website's shadow. */
   --shadow-panel:
-    0 0 0 1px rgb(17 18 20 / 0.06), 0 1px 2px rgb(17 18 20 / 0.04),
-    0 20px 48px -24px rgb(17 18 20 / 0.18);
+    0 0 0 1px rgb(18 24 49 / 0.09), 0 3px 4px rgb(14 22 64 / 0.02),
+    0 20px 46px -14px rgb(21 25 67 / 0.2);
   --tracking-normal: -0.006em;
   --spacing: 0.25rem;
+  /* Colors people pick for their statuses, labels and types, beside the
+     status tones. >= 3:1 on every surface of every theme. */
+  --hue-blue: #1971b5;
+  --hue-violet: #7048e8;
+  --hue-pink: #c2255c;
+  --hue-teal: #0b7285;
+  --hue-orange: #c2410c;
   /* Tinted identity tiles (agent avatars): how much of the identity color
-     the tile, its glyph and its edge take. The glyph keeps >= 4.5:1 on its
-     tile in light and dark. */
+     the tile, its glyph and its edge take, and what the glyph leans toward.
+     The glyph keeps >= 4.5:1 on its tile in every theme. */
   --identity-tile: 22%;
-  --identity-ink: 85%;
+  --identity-ink: 80%;
+  --identity-toward: var(--lictory-ink);
   --identity-edge: 45%;
 }
 
 .dark {
   color-scheme: dark;
+  /* The website's ink, with raised surfaces a step apart: work has more
+     levels than a page (shell, frame, card, menu). */
+  --background: #13161f;
+  --card: #1b1f2c;
+  --popover: #222735;
+  --muted: #222735;
+  --sidebar: var(--lictory-ground);
+  --sidebar-accent: #1c202d;
+  --sidebar-border: #232836;
+  --accent: #273057;
+  --accent-foreground: #b9c6ff;
+  --primary: #3f5cff;
+  --primary-hover: #3751e0;
+  --primary-foreground: #ffffff;
+  --field: #1632c9;
+  --warning: #fbbf24;
+  --destructive: #f87171;
+  --destructive-foreground: #1a0b0b;
+  --merged: #a78bfa;
+  --border: #2c3242;
+  --input: #6f7587;
+
+  --hue-blue: #6cb2f0;
+  --hue-violet: #a893fb;
+  --hue-pink: #f783ac;
+  --hue-teal: #4fc3d9;
+  --hue-orange: #ff9f5a;
+
+  /* Drawn in light on the dark page, as in the documentation. */
+  --art: var(--foreground);
   /* On near-black the light theme's dark ink fades into its tile: the tile
      takes more color and the glyph is drawn mostly in foreground, so an
      agent's tile reads as clearly as a person's coloured disc. */
   --identity-tile: 34%;
   --identity-ink: 20%;
+  --identity-toward: var(--foreground);
   --identity-edge: 60%;
-  --merged: #a78bfa;
-  --success: #4ade80;
-  --warning: #fbbf24;
-  --shell: #0c0d0f;
-  --tray: #0f1012;
-  --background: #141518;
-  --foreground: #eceef1;
-  --card: #1b1c20;
-  --card-foreground: #eceef1;
-  --popover: #212226;
-  --popover-foreground: #eceef1;
-  --primary: #f2f3f5;
-  --primary-foreground: #111214;
-  --brand: #f0773a;
-  --secondary: #1f2024;
-  --secondary-foreground: #eceef1;
-  --muted: #1c1d21;
-  /* Helper and evidence text is read, not skimmed: 7.5:1 or more on every
-     dark surface, popovers included. */
-  --muted-foreground: #b1b4bb;
-  --placeholder: color-mix(in srgb, var(--muted-foreground) 74%, transparent);
-  --accent: #222327;
-  --accent-foreground: #eceef1;
-  --destructive: #f87171;
-  --destructive-foreground: #1a0b0b;
-  --border: #25272c;
-  --input: #6c6e73;
-  --ring: #7c93ff;
-  --chart-1: #7c93ff;
-  --chart-2: #4fc2ad;
-  --chart-3: #a78bfa;
-  --chart-4: #e07aa0;
-  --chart-5: #f0773a;
-  --sidebar: #0c0d0f;
-  --sidebar-foreground: #e4e6ea;
-  --sidebar-primary: #f2f3f5;
-  --sidebar-primary-foreground: #111214;
-  --sidebar-accent: #1a1b1f;
-  --sidebar-accent-foreground: #eceef1;
-  --sidebar-border: #1d1e22;
-  --sidebar-ring: #7c93ff;
-  --font-sans: Geist, ui-sans-serif, sans-serif, system-ui;
-  --font-serif: Geist, ui-sans-serif, sans-serif, system-ui;
-  --font-display: Geist, ui-sans-serif, sans-serif, system-ui;
-  --font-mono: Geist Mono, ui-monospace, monospace;
-  --radius: 0.75rem;
-  --hatch: repeating-linear-gradient(
-    135deg,
-    rgb(255 255 255 / 0.035) 0 1px,
-    transparent 1px 10px
-  );
-  --shadow-x: 0px;
-  --shadow-y: 1px;
-  --shadow-blur: 3px;
-  --shadow-spread: 0px;
-  --shadow-opacity: 0.4;
-  --shadow-color: #000000;
   --shadow-2xs: 0 1px 1px 0 rgb(0 0 0 / 0.25);
   --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 0 rgb(0 0 0 / 0.2);
@@ -205,22 +213,22 @@
   --shadow-xl:
     0 2px 4px 0 rgb(0 0 0 / 0.3), 0 24px 48px -18px rgb(0 0 0 / 0.65);
   --shadow-2xl: 0 32px 64px -24px rgb(0 0 0 / 0.75);
-  --shadow-border: inset 0 0 0 1px rgb(255 255 255 / 0.07);
-  --shadow-border-hover: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  --shadow-border: inset 0 0 0 1px rgb(255 255 255 / 0.09);
+  --shadow-border-hover: inset 0 0 0 1px rgb(255 255 255 / 0.16);
   --shadow-panel:
-    0 0 0 1px rgb(255 255 255 / 0.07), 0 20px 48px -24px rgb(0 0 0 / 0.7);
+    0 0 0 1px rgb(255 255 255 / 0.09), 0 20px 48px -24px rgb(0 0 0 / 0.7);
 }
 
-/* An organization's brand color tints the default theme while people work in
-   that organization: the application sets `data-brand` and the four
+/* An organization's brand color takes cobalt's place in the default theme
+   while people work in that organization, on the main action and on marks
+   (the current place, section icons, dot pictures on a light page). Links, focus and status
+   stay Lictory's. The application sets `data-brand` and the four
    `--org-brand-*` values, already adjusted for contrast
    (`@lictory/core/branding/color`). Personal colour themes are not tinted. */
 :root[data-brand]:is([data-theme="lictory"], :not([data-theme])) {
   --primary: var(--org-brand-light);
   --primary-foreground: var(--org-brand-light-foreground);
   --brand: var(--org-brand-light);
-  --sidebar-primary: var(--org-brand-light);
-  --sidebar-primary-foreground: var(--org-brand-light-foreground);
   /* Away from the label color, so hover only raises its contrast. */
   --primary-hover: color-mix(in srgb, var(--org-brand-light) 90%, #000000);
 }
@@ -228,331 +236,281 @@
   --primary: var(--org-brand-dark);
   --primary-foreground: var(--org-brand-dark-foreground);
   --brand: var(--org-brand-dark);
-  --sidebar-primary: var(--org-brand-dark);
-  --sidebar-primary-foreground: var(--org-brand-dark-foreground);
   --primary-hover: color-mix(in srgb, var(--org-brand-dark) 90%, #ffffff);
 }
 
-/* Personal colour themes (see `~/lib/appearance`). Each overrides colour tokens
-   only, once for light and once for dark; structure, radius and shadows stay
-   Lictory's. Status colours keep >= 4.5:1 on background and card. */
+/* Personal colour themes (`@lictory/core/lib/appearance`), each once for light
+   and once for dark. A theme sets these colors and no more; type, corners and
+   shadows stay Lictory's. Where the original palette's red, green or accent
+   was too faint for text, its hue is kept and moved just far enough. */
+/* A neutral gray, with no accent of its own. */
 [data-theme="graphite"]:not(.dark) {
-  --success: #15803d;
-  --warning: #b45309;
   --background: #fcfcfc;
-  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #18181b;
-  --primary: #18181b;
-  --primary-foreground: #fafafa;
-  --secondary: #f4f4f5;
-  --secondary-foreground: #27272a;
   --muted: #f4f4f5;
-  --muted-foreground: #71717a;
+  --sidebar: #fafafa;
+  --sidebar-accent: #efeff0;
+  --sidebar-border: #e4e4e7;
+  --foreground: #18181b;
+  --muted-foreground: #6c6c75;
   --accent: #f1f1f2;
   --accent-foreground: #18181b;
-  --destructive: #dc2626;
+  --primary: #18181b;
+  --primary-hover: #3f3f46;
+  --primary-foreground: #fafafa;
+  --link: #18181b;
+  --field: #27272a;
+  --success: #15803d;
+  --warning: #b45309;
+  --destructive: #d82122;
   --destructive-foreground: #ffffff;
+  --merged: #7c3aed;
   --border: #e4e4e7;
   --input: #8a8a8d;
-  --ring: #71717a;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #18181b;
-  --sidebar-primary-foreground: #fafafa;
-  --sidebar-accent: #efeff0;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e4e4e7;
-  --sidebar-ring: #71717a;
+  --ring: #6e6e77;
 }
 .dark[data-theme="graphite"] {
-  --success: #4ade80;
-  --warning: #fbbf24;
   --background: #0b0b0c;
-  --foreground: #fafafa;
   --card: #141416;
-  --card-foreground: #fafafa;
   --popover: #18181b;
-  --popover-foreground: #fafafa;
-  --primary: #fafafa;
-  --primary-foreground: #18181b;
-  --secondary: #27272a;
-  --secondary-foreground: #e4e4e7;
   --muted: #1f1f22;
+  --sidebar: #111113;
+  --sidebar-accent: #222225;
+  --sidebar-border: #232326;
+  --foreground: #fafafa;
   --muted-foreground: #a1a1aa;
   --accent: #27272a;
   --accent-foreground: #fafafa;
-  --destructive: #ef4444;
-  --destructive-foreground: #ffffff;
+  --primary: #fafafa;
+  --primary-hover: #d4d4d8;
+  --primary-foreground: #18181b;
+  --link: #fafafa;
+  --field: #1f1f22;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --destructive: #f34847;
+  --destructive-foreground: #1a0b0b;
+  --merged: #a78bfa;
   --border: #232326;
   --input: #6d6d70;
   --ring: #a1a1aa;
-  --sidebar: #111113;
-  --sidebar-foreground: #e4e4e7;
-  --sidebar-primary: #fafafa;
-  --sidebar-primary-foreground: #18181b;
-  --sidebar-accent: #222225;
-  --sidebar-accent-foreground: #fafafa;
-  --sidebar-border: #232326;
-  --sidebar-ring: #a1a1aa;
 }
 
 /* GitHub Primer light and dark default. */
 [data-theme="github"]:not(.dark) {
-  --success: #1a7f37;
-  --warning: #9a6700;
   --background: #ffffff;
-  --foreground: #1f2328;
   --card: #ffffff;
-  --card-foreground: #1f2328;
   --popover: #ffffff;
-  --popover-foreground: #1f2328;
-  --primary: #0969da;
-  --primary-foreground: #ffffff;
-  --secondary: #f6f8fa;
-  --secondary-foreground: #1f2328;
   --muted: #f6f8fa;
+  --sidebar: #f6f8fa;
+  --sidebar-accent: #eaeef2;
+  --sidebar-border: #d1d9e0;
+  --foreground: #1f2328;
   --muted-foreground: #59636e;
   --accent: #ddf4ff;
   --accent-foreground: #0969da;
+  --primary: #0969da;
+  --primary-hover: #085cc0;
+  --primary-foreground: #ffffff;
+  --link: #0969da;
+  --field: #0969da;
+  --success: #1a7f37;
+  --warning: #9a6700;
   --destructive: #d1242f;
   --destructive-foreground: #ffffff;
+  --merged: #8250df;
   --border: #d1d9e0;
   --input: #888e95;
   --ring: #0969da;
-  --sidebar: #f6f8fa;
-  --sidebar-foreground: #1f2328;
-  --sidebar-primary: #0969da;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eaeef2;
-  --sidebar-accent-foreground: #1f2328;
-  --sidebar-border: #d1d9e0;
-  --sidebar-ring: #0969da;
 }
 .dark[data-theme="github"] {
-  --success: #3fb950;
-  --warning: #d29922;
   --background: #0d1117;
-  --foreground: #f0f6fc;
   --card: #151b23;
-  --card-foreground: #f0f6fc;
   --popover: #151b23;
-  --popover-foreground: #f0f6fc;
-  --primary: #1f6feb;
-  --primary-foreground: #ffffff;
-  --secondary: #212830;
-  --secondary-foreground: #f0f6fc;
   --muted: #212830;
+  --sidebar: #010409;
+  --sidebar-accent: #262c36;
+  --sidebar-border: #30363d;
+  --foreground: #f0f6fc;
   --muted-foreground: #9198a1;
   --accent: #16233a;
   --accent-foreground: #4493f8;
-  --destructive: #f85149;
-  --destructive-foreground: #ffffff;
+  --primary: #1f6feb;
+  --primary-hover: #1b62cf;
+  --primary-foreground: #ffffff;
+  --link: #4493f8;
+  --field: #0d419d;
+  --success: #3fb950;
+  --warning: #d29922;
+  --destructive: #fb544b;
+  --destructive-foreground: #0d1117;
+  --merged: #ab7df8;
   --border: #30363d;
   --input: #6d747c;
-  --ring: #1f6feb;
-  --sidebar: #010409;
-  --sidebar-foreground: #f0f6fc;
-  --sidebar-primary: #1f6feb;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #262c36;
-  --sidebar-accent-foreground: #f0f6fc;
-  --sidebar-border: #30363d;
-  --sidebar-ring: #1f6feb;
+  --ring: #4493f8;
 }
 
 /* Catppuccin Latte and Mocha, mauve accent. */
 [data-theme="catppuccin"]:not(.dark) {
-  --success: #2f7d1f;
-  --warning: #b05a06;
   --background: #eff1f5;
-  --foreground: #4c4f69;
   --card: #f7f8fa;
-  --card-foreground: #4c4f69;
   --popover: #f7f8fa;
-  --popover-foreground: #4c4f69;
-  --primary: #8839ef;
-  --primary-foreground: #eff1f5;
-  --secondary: #e6e9ef;
-  --secondary-foreground: #4c4f69;
   --muted: #e6e9ef;
+  --sidebar: #e6e9ef;
+  --sidebar-accent: #dce0e8;
+  --sidebar-border: #ccd0da;
+  --foreground: #4c4f69;
   --muted-foreground: #5c5f77;
   --accent: #e8defc;
-  --accent-foreground: #8839ef;
-  --destructive: #d20f39;
+  --accent-foreground: #8231e8;
+  --primary: #8839ef;
+  --primary-hover: #7832d2;
+  --primary-foreground: #eff1f5;
+  --link: #8231e8;
+  --field: #8839ef;
+  --success: #297818;
+  --warning: #a55000;
+  --destructive: #d00937;
   --destructive-foreground: #eff1f5;
+  --merged: #8637ed;
   --border: #ccd0da;
   --input: #7e8296;
-  --ring: #8839ef;
-  --sidebar: #e6e9ef;
-  --sidebar-foreground: #4c4f69;
-  --sidebar-primary: #8839ef;
-  --sidebar-primary-foreground: #eff1f5;
-  --sidebar-accent: #dce0e8;
-  --sidebar-accent-foreground: #4c4f69;
-  --sidebar-border: #ccd0da;
-  --sidebar-ring: #8839ef;
+  --ring: #8637ed;
 }
 .dark[data-theme="catppuccin"] {
-  --success: #a6e3a1;
-  --warning: #f9e2af;
   --background: #181825;
-  --foreground: #cdd6f4;
   --card: #1e1e2e;
-  --card-foreground: #cdd6f4;
   --popover: #1e1e2e;
-  --popover-foreground: #cdd6f4;
-  --primary: #cba6f7;
-  --primary-foreground: #11111b;
-  --secondary: #313244;
-  --secondary-foreground: #cdd6f4;
   --muted: #313244;
+  --sidebar: #11111b;
+  --sidebar-accent: #313244;
+  --sidebar-border: #313244;
+  --foreground: #cdd6f4;
   --muted-foreground: #a6adc8;
   --accent: #352f4c;
   --accent-foreground: #cba6f7;
+  --primary: #cba6f7;
+  --primary-hover: #d8bcf9;
+  --primary-foreground: #11111b;
+  --link: #cba6f7;
+  --field: #4c3a78;
+  --success: #a6e3a1;
+  --warning: #f9e2af;
   --destructive: #f38ba8;
   --destructive-foreground: #11111b;
+  --merged: #cba6f7;
   --border: #313244;
   --input: #797d95;
   --ring: #cba6f7;
-  --sidebar: #11111b;
-  --sidebar-foreground: #cdd6f4;
-  --sidebar-primary: #cba6f7;
-  --sidebar-primary-foreground: #11111b;
-  --sidebar-accent: #313244;
-  --sidebar-accent-foreground: #cdd6f4;
-  --sidebar-border: #313244;
-  --sidebar-ring: #cba6f7;
 }
 
 /* Rosé Pine Dawn and Rosé Pine, pine and rose accents. */
 [data-theme="rose-pine"]:not(.dark) {
-  --success: #2f7a6b;
-  --warning: #a8651a;
   --background: #faf4ed;
-  --foreground: #575279;
   --card: #fffaf3;
-  --card-foreground: #575279;
   --popover: #fffaf3;
-  --popover-foreground: #575279;
-  --primary: #286983;
-  --primary-foreground: #fffaf3;
-  --secondary: #f2e9e1;
-  --secondary-foreground: #575279;
   --muted: #f2e9e1;
-  --muted-foreground: #6e6a86;
+  --sidebar: #f4ede8;
+  --sidebar-accent: #ebe2da;
+  --sidebar-border: #dfdad9;
+  --foreground: #575279;
+  --muted-foreground: #64607c;
   --accent: #e3e9e8;
   --accent-foreground: #286983;
-  --destructive: #b4637a;
+  --primary: #286983;
+  --primary-hover: #235c73;
+  --primary-foreground: #fffaf3;
+  --link: #286983;
+  --field: #286983;
+  --success: #2a7566;
+  --warning: #9b5903;
+  --destructive: #9f5067;
   --destructive-foreground: #fffaf3;
+  --merged: #76608e;
   --border: #dfdad9;
   --input: #85819a;
   --ring: #286983;
-  --sidebar: #f4ede8;
-  --sidebar-foreground: #575279;
-  --sidebar-primary: #286983;
-  --sidebar-primary-foreground: #fffaf3;
-  --sidebar-accent: #ebe2da;
-  --sidebar-accent-foreground: #575279;
-  --sidebar-border: #dfdad9;
-  --sidebar-ring: #286983;
 }
 .dark[data-theme="rose-pine"] {
-  --success: #9ccfd8;
-  --warning: #f6c177;
   --background: #191724;
-  --foreground: #e0def4;
   --card: #1f1d2e;
-  --card-foreground: #e0def4;
   --popover: #1f1d2e;
-  --popover-foreground: #e0def4;
-  --primary: #ebbcba;
-  --primary-foreground: #191724;
-  --secondary: #26233a;
-  --secondary-foreground: #e0def4;
   --muted: #26233a;
-  --muted-foreground: #908caa;
+  --sidebar: #16141f;
+  --sidebar-accent: #26233a;
+  --sidebar-border: #26233a;
+  --foreground: #e0def4;
+  --muted-foreground: #918dab;
   --accent: #2e2636;
   --accent-foreground: #ebbcba;
+  --primary: #ebbcba;
+  --primary-hover: #f0cdcb;
+  --primary-foreground: #191724;
+  --link: #ebbcba;
+  --field: #31748f;
+  --success: #9ccfd8;
+  --warning: #f6c177;
   --destructive: #eb6f92;
   --destructive-foreground: #191724;
+  --merged: #c4a7e7;
   --border: #2a273f;
   --input: #726f84;
   --ring: #ebbcba;
-  --sidebar: #16141f;
-  --sidebar-foreground: #e0def4;
-  --sidebar-primary: #ebbcba;
-  --sidebar-primary-foreground: #191724;
-  --sidebar-accent: #26233a;
-  --sidebar-accent-foreground: #e0def4;
-  --sidebar-border: #26233a;
-  --sidebar-ring: #ebbcba;
 }
 
 /* Nord: Snow Storm and Polar Night with Frost accents. */
 [data-theme="nord"]:not(.dark) {
-  --success: #4f6b3a;
-  --warning: #96592a;
   --background: #eceff4;
-  --foreground: #2e3440;
   --card: #f6f8fb;
-  --card-foreground: #2e3440;
   --popover: #f6f8fb;
-  --popover-foreground: #2e3440;
-  --primary: #5e81ac;
-  --primary-foreground: #ffffff;
-  --secondary: #e5e9f0;
-  --secondary-foreground: #2e3440;
   --muted: #e5e9f0;
+  --sidebar: #e5e9f0;
+  --sidebar-accent: #d8dee9;
+  --sidebar-border: #d8dee9;
+  --foreground: #2e3440;
   --muted-foreground: #4c566a;
   --accent: #dae3ee;
-  --accent-foreground: #4c6d96;
-  --destructive: #bf616a;
+  --accent-foreground: #456690;
+  --primary: #5578a3;
+  --primary-hover: #4b6a8f;
+  --primary-foreground: #ffffff;
+  --link: #456690;
+  --field: #4c6d96;
+  --success: #4f6b3a;
+  --warning: #96592a;
+  --destructive: #a64b55;
   --destructive-foreground: #ffffff;
+  --merged: #865980;
   --border: #d8dee9;
   --input: #7c828e;
-  --ring: #5e81ac;
-  --sidebar: #e5e9f0;
-  --sidebar-foreground: #2e3440;
-  --sidebar-primary: #5e81ac;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #d8dee9;
-  --sidebar-accent-foreground: #2e3440;
-  --sidebar-border: #d8dee9;
-  --sidebar-ring: #5e81ac;
+  --ring: #486a94;
 }
 .dark[data-theme="nord"] {
-  --success: #a3be8c;
-  --warning: #ebcb8b;
   --background: #2e3440;
-  --foreground: #eceff4;
   --card: #3b4252;
-  --card-foreground: #eceff4;
   --popover: #3b4252;
-  --popover-foreground: #eceff4;
-  --primary: #88c0d0;
-  --primary-foreground: #2e3440;
-  --secondary: #434c5e;
-  --secondary-foreground: #eceff4;
   --muted: #434c5e;
-  --muted-foreground: #b4bccb;
-  --accent: #3d4b5c;
-  --accent-foreground: #88c0d0;
-  --destructive: #bf616a;
-  --destructive-foreground: #eceff4;
-  --border: #434c5e;
-  --input: #969ca9;
-  --ring: #88c0d0;
   --sidebar: #292e39;
-  --sidebar-foreground: #e5e9f0;
-  --sidebar-primary: #88c0d0;
-  --sidebar-primary-foreground: #2e3440;
   --sidebar-accent: #3b4252;
-  --sidebar-accent-foreground: #eceff4;
   --sidebar-border: #3b4252;
-  --sidebar-ring: #88c0d0;
+  --foreground: #eceff4;
+  --muted-foreground: #b8c0cf;
+  --accent: #3d4b5c;
+  --accent-foreground: #8dc5d5;
+  --primary: #88c0d0;
+  --primary-hover: #a6d0dc;
+  --primary-foreground: #2e3440;
+  --link: #8dc5d5;
+  --field: #3f5a7d;
+  --success: #aac593;
+  --warning: #ebcb8b;
+  --destructive: #ffa4ab;
+  --destructive-foreground: #2e3440;
+  --merged: #d8b1d1;
+  --border: #4c566a;
+  --input: #969ca9;
+  --ring: #8dc5d5;
 }
 
 @theme inline {
@@ -571,19 +529,32 @@
   --color-placeholder: var(--placeholder);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-link: var(--link);
+  --color-field: var(--field);
+  --color-art: var(--art);
   --color-destructive: var(--destructive);
+  --color-info: var(--info);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-merged: var(--merged);
+  --color-info-ink: var(--info-ink);
+  --color-success-ink: var(--success-ink);
+  --color-warning-ink: var(--warning-ink);
+  --color-destructive-ink: var(--destructive-ink);
+  --color-merged-ink: var(--merged-ink);
+  --color-hue-blue: var(--hue-blue);
+  --color-hue-violet: var(--hue-violet);
+  --color-hue-pink: var(--hue-pink);
+  --color-hue-teal: var(--hue-teal);
+  --color-hue-orange: var(--hue-orange);
+  --color-hue-blue-ink: var(--hue-blue-ink);
+  --color-hue-violet-ink: var(--hue-violet-ink);
+  --color-hue-pink-ink: var(--hue-pink-ink);
+  --color-hue-teal-ink: var(--hue-teal-ink);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -595,7 +566,6 @@
 
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
   --font-display: var(--font-display);
   --color-brand: var(--brand);
   --color-shell: var(--shell);
@@ -625,7 +595,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -636,6 +606,10 @@
        letters round up, so medium and semibold words run together
        ("BrunoLind"). Other platforms already position glyphs this way. */
     text-rendering: geometricPrecision;
+  }
+  /* Tailwind's own is the text's color at half strength. */
+  ::placeholder {
+    color: var(--placeholder);
   }
   button,
   a {
@@ -651,10 +625,8 @@
   [role="button"] {
     touch-action: manipulation;
   }
-  /* Selected text in the focus colour (blue in the default themes), so it
-     reads apart from grey fills; a neutral primary at 20% was a pale grey. */
   ::selection {
-    @apply bg-ring/30 text-foreground;
+    @apply bg-primary text-primary-foreground;
   }
   /* Date fields: the browser's calendar button as a quiet icon, like the
      chevrons of the app's selects, and no extra inner padding. */
@@ -893,6 +865,95 @@
   to {
     background-position: 0 0;
   }
+}
+/* Titles and headings, in the website's type. These are its only sizes in the
+   application; everything else (rows, controls, reading text, numbers in a
+   table) is Geist. Weight, tracking and line height belong to the size, so a
+   component adds none of its own. Smaller sizes are set a little looser and
+   heavier to stay as legible as Geist beside them. */
+@utility type-hero {
+  /* One per screen that greets: Home, sign-in, a page that failed. */
+  font-family: var(--font-display);
+  font-size: 2.125rem;
+  font-weight: 550;
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+@utility type-title {
+  /* What the screen is about: a work item, a page, a pull request. */
+  font-family: var(--font-display);
+  font-size: 1.6875rem;
+  font-weight: 555;
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  @media (width < 64rem) {
+    font-size: 1.5625rem;
+  }
+}
+@utility type-empty {
+  /* An empty or missing state. */
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 560;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+@utility type-figure {
+  /* The number a report or a summary is about. */
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+@utility type-page {
+  /* The bar above a module's page, and a dialog's title. */
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+@utility type-section {
+  /* A section of a page. */
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 580;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+@utility type-column {
+  /* A column of the board. */
+  font-family: var(--font-display);
+  font-size: 0.90625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+/* Headings inside a document: a specification, a page, an answer. */
+@utility type-doc-1 {
+  font-family: var(--font-display);
+  font-size: 1.4375rem;
+  font-weight: 580;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+@utility type-doc-2 {
+  font-family: var(--font-display);
+  font-size: 1.1875rem;
+  font-weight: 580;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+}
+@utility type-doc-3 {
+  font-family: var(--font-display);
+  font-size: 1.03125rem;
+  font-weight: 580;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
 }
 /* The one focus indicator: a 2px ring in the theme's focus color, offset
    from the control so it reads on any surface. Use `focus-ring-inset` for
@@ -1246,48 +1307,22 @@
   }
 }
 
-/* State illustrations (state-illustration.tsx). Lottie paths carry a paint
-   role as their class; the roles take the theme's tokens, so the artwork
-   follows light, dark and every palette without reloading. The accent is the
-   theme's interactive color (--ring). Without this stylesheet the paths keep
-   the light palette baked into the animation. */
-.state-illustration {
-  --illo-surface: var(--card);
-  --illo-ink: var(--foreground);
-  --illo-accent: var(--ring);
-}
-.state-illustration svg {
-  overflow: visible;
-  filter: drop-shadow(
-    0 10px 12px color-mix(in oklab, var(--shadow-color) 9%, transparent)
-  );
-}
-.state-illustration .illo-face {
-  fill: var(--illo-surface);
-}
-.state-illustration .illo-side {
-  fill: color-mix(in oklab, var(--illo-ink) 5%, var(--illo-surface));
-}
-.state-illustration .illo-accent-face {
-  fill: color-mix(in oklab, var(--illo-accent) 13%, var(--illo-surface));
-}
-.state-illustration .illo-accent-solid {
-  fill: var(--illo-accent);
-}
-.state-illustration .illo-line {
-  stroke: color-mix(in oklab, var(--illo-ink) 24%, var(--illo-surface));
-}
-.state-illustration .illo-faint {
-  stroke: color-mix(in oklab, var(--illo-ink) 11%, var(--illo-surface));
-}
-.state-illustration .illo-ghost {
-  stroke: color-mix(in oklab, var(--illo-ink) 26%, var(--illo-surface));
-}
-.state-illustration .illo-accent {
-  stroke: var(--illo-accent);
-}
-.state-illustration .illo-knockout {
-  stroke: var(--illo-surface);
+/* Dot pictures (dot-art.tsx): the drawing is the mask, the theme's `--art` the
+   ink. Every picture takes the same area, whatever its shape, so a wide one
+   is not a giant beside a tall one. */
+@layer components {
+  .dot-art {
+    display: block;
+    flex-shrink: 0;
+    width: 13rem;
+    height: 9.5rem;
+    margin: 0 auto 1.5rem;
+    background: var(--art);
+    mask: var(--dots) center / contain no-repeat;
+  }
+  .dark .dot-art {
+    mask-image: var(--dots-dark);
+  }
 }
 
 /* Notification stack (ui-sdk Toast): the newest toast in front, older ones
@@ -1321,7 +1356,7 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 1rem;
+  border-radius: 14px;
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: var(--shadow-lg);
@@ -1335,9 +1370,8 @@
   outline: none;
 }
 .toast:focus-visible {
-  box-shadow:
-    var(--shadow-lg),
-    0 0 0 3px color-mix(in srgb, var(--ring) 50%, transparent);
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .toast:not([data-front], [data-expanded]) {
   height: var(--toast-front-height);

@@ -52,8 +52,8 @@ function components(userId: string): Components {
             className={cn(
               "rounded px-0.5 font-medium",
               mine
-                ? "bg-amber-400/25 text-foreground"
-                : "bg-primary/10 text-primary",
+                ? "bg-warning/20 text-foreground"
+                : "bg-accent text-accent-foreground",
             )}
           >
             {children}
@@ -78,7 +78,7 @@ function components(userId: string): Components {
           href={href}
           target="_blank"
           rel="noreferrer noopener"
-          className="text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary"
+          className="text-link underline decoration-link/40 underline-offset-2 hover:decoration-link"
         >
           {children}
         </a>

@@ -127,9 +127,7 @@ export function OrganizationSpend() {
           <>
             <SettingsBody className="space-y-3">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
-                <span className="text-2xl font-semibold tracking-tight">
-                  {cost(totals)}
-                </span>
+                <span className="type-figure">{cost(totals)}</span>
                 <span className="text-[13px] text-muted-foreground">
                   {tr(
                     {

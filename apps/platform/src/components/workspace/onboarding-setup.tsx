@@ -659,7 +659,7 @@ function Invites({
                 type="button"
                 aria-label={tr("Remove {name}", { name: r })}
                 onClick={() => onChange(value.filter((v) => v !== r))}
-                className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="size-4" />
               </button>

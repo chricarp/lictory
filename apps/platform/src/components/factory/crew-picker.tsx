@@ -419,7 +419,7 @@ export function TaskHow({
           {plan.crew.map((choice, i) => (
             <span
               key={keyOf(choice)}
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted pl-2"
+              className="inline-flex max-w-full items-center gap-1 rounded-sm bg-muted pl-2"
             >
               <MemberLabel choice={choice} modelLabel={modelLabel} />
               <Button
@@ -509,14 +509,14 @@ export function AgentCrew({
           )
         }
       >
-        <li className="flex flex-wrap items-center gap-3 px-3.5 py-3 text-[13px]">
+        <li className="flex flex-wrap items-center gap-3 py-3 text-[13px]">
           <span>{tr(names[plan.way])}</span>
           {plan.crew.map((choice) => (
             <MemberLabel key={choice} choice={choice} />
           ))}
         </li>
         {agent.access === "write" && (
-          <li className="space-y-1 px-3.5 py-3 text-[13px]">
+          <li className="space-y-1 py-3 text-[13px]">
             <div className="flex items-center justify-between gap-3">
               <span className="font-medium">
                 {tr("May start tasks for other agents")}

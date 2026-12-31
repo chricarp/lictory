@@ -1,5 +1,4 @@
 import { Input } from "@ui-sdk/react/input";
-import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import {
   DropdownSelect,
@@ -34,6 +33,7 @@ import {
 import { Button } from "@lictory/ui/button";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@lictory/ui/menu";
 import { Popover, Picker } from "@lictory/ui/popover";
+import { Switch } from "@lictory/ui/switch";
 import { useWorkspace } from "@lictory/platform/components/workspace/provider";
 import {
   InlineError,
@@ -233,7 +233,7 @@ function DefinitionOfReady({
                 <TabsTab
                   key={t.id}
                   value={t.id}
-                  className="inline-block h-auto cursor-default rounded-md px-2.5 py-1 text-[13px] font-medium text-muted-foreground not-data-selected:hover:bg-muted not-data-selected:hover:text-foreground data-selected:bg-primary/10 data-selected:text-primary"
+                  className="inline-block h-auto cursor-default rounded-md px-2.5 py-1 text-[13px] font-medium text-muted-foreground not-data-selected:hover:bg-muted not-data-selected:hover:text-foreground data-selected:bg-accent data-selected:text-accent-foreground"
                 >
                   {t.name}
                   {changes.some((c) => c.type.id === t.id) && (
@@ -501,7 +501,7 @@ const sortedKinds = (
   groupKinds: ReadinessCheckKind[],
 ) => [...kinds].sort((a, b) => groupKinds.indexOf(a) - groupKinds.indexOf(b));
 
-// The compact switch of a rule row; the shared Switch is one size larger.
+// The switch of a rule row.
 function RuleSwitch({
   on,
   label,
@@ -519,17 +519,21 @@ function RuleSwitch({
       checked={on}
       disabled={disabled}
       onCheckedChange={() => onToggle()}
-      className="relative m-0 inline-flex h-4 w-7 shrink-0 cursor-default items-center rounded-full border-0 bg-input p-0 focus-ring outline-none data-checked:bg-primary data-disabled:opacity-60"
-    >
-      <SwitchThumb className="inline-block size-3 translate-x-0.5 rounded-full bg-white shadow-sm transition-transform duration-150 data-checked:translate-x-3.5" />
-    </Switch>
+      size="sm"
+    />
   );
 }
 
 const changeTags: Record<ReadinessChange["change"], [Message, string]> = {
-  added: [msg("New"), "bg-success/15 text-success"],
-  changed: [msg("Changed"), "bg-warning/15 text-warning"],
-  removed: [msg("Removed"), "bg-red-500/15 text-red-700 dark:text-red-400"],
+  added: [msg("New"), "bg-success/8 text-success-ink dark:bg-success/14"],
+  changed: [
+    msg("Changed"),
+    "bg-warning/10 text-warning-ink dark:bg-warning/15",
+  ],
+  removed: [
+    msg("Removed"),
+    "bg-destructive/8 text-destructive-ink dark:bg-destructive/14",
+  ],
 };
 
 function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
@@ -537,7 +541,7 @@ function ChangeTag({ change }: { change: ReadinessChange["change"] }) {
   return (
     <span
       className={cn(
-        "shrink-0 rounded px-1.5 text-[10.5px] font-semibold uppercase",
+        "shrink-0 rounded-sm px-1.5 text-[11px] font-medium",
         className,
       )}
     >
@@ -567,7 +571,7 @@ function Rule({
         "-mx-5 flex min-h-9 items-center gap-3 px-5 py-1 text-[13px]",
         change === "added" && "bg-success/6",
         change === "changed" && "bg-warning/6",
-        change === "removed" && "bg-red-500/6",
+        change === "removed" && "bg-destructive/6",
       )}
     >
       <RuleSwitch
@@ -593,7 +597,7 @@ function RemovedRule({
 }) {
   const { disciplineName } = useWorkspace();
   return (
-    <div className="-mx-5 flex min-h-9 items-center gap-3 bg-red-500/6 px-5 py-1 text-[13px]">
+    <div className="-mx-5 flex min-h-9 items-center gap-3 bg-destructive/6 px-5 py-1 text-[13px]">
       <span className="w-7 shrink-0" />
       <span className="min-w-0 flex-1 text-muted-foreground line-through">
         {checkLabel(check, disciplineName)}
@@ -639,7 +643,7 @@ function ChipInput({
       onChange={(e) => onChange(e.target.value)}
       className={cn(
         chip,
-        "outline-none focus:border-primary/60 focus:bg-card touch:text-base",
+        "border-input outline-none focus:border-ring focus:bg-card touch:text-base",
       )}
     />
   );
@@ -876,7 +880,7 @@ function AddRule({
           key={kind}
           type="button"
           onClick={() => onAdd(kind)}
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-medium text-link hover:underline"
         >
           <Plus className="size-3" /> {tr(text)}
         </button>
@@ -1129,7 +1133,7 @@ function Review({
             maxLength={500}
             placeholder={tr("Why is this changing?")}
             aria-label={tr("Change summary")}
-            className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-primary/60 touch:text-base"
+            className="h-8 min-w-48 flex-1 rounded-md border border-input bg-card px-2.5 text-[13px] outline-none focus:border-ring touch:text-base"
           />
           <Button variant="ghost" size="md" onClick={onBack}>
             {tr("Back")}

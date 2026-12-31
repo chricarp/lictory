@@ -315,7 +315,7 @@ function ProjectBacklog({ project }: { project: Project }) {
         aria-label={id === "backlog" ? tr("Backlog") : tr("Sprint")}
         className={cn(
           "rounded-xl bg-card shadow-(--shadow-border)",
-          over?.section === id && "ring-1 ring-primary/40",
+          over?.section === id && "ring-1 ring-brand",
         )}
         onDragOver={(e) => {
           if (!drag) return;
@@ -391,7 +391,7 @@ function ProjectBacklog({ project }: { project: Project }) {
               })}
             >
               {over?.section === id && over.index >= rows.length && drag && (
-                <div className="h-0.5 bg-primary" aria-hidden />
+                <div className="h-0.5 bg-brand" aria-hidden />
               )}
             </SectionRows>
           </>
@@ -626,7 +626,7 @@ function ProjectBacklog({ project }: { project: Project }) {
                   "backlog",
                   backlog,
                   <div className="flex items-center gap-2 px-4 py-3">
-                    <h2 className="text-sm font-semibold">{tr("Backlog")}</h2>
+                    <h2 className="type-section">{tr("Backlog")}</h2>
                     <span className="text-xs text-muted-foreground tabular-nums">
                       {tr(
                         { one: "{count} item", other: "{count} items" },
@@ -732,7 +732,7 @@ function IterationHeader({
     <div className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <Repeat className="size-3.5 text-muted-foreground" />
-        <h2 className="text-sm font-semibold">
+        <h2 className="type-section">
           {iterationLabel(iteration, iterationMode)}
         </h2>
         {iteration.state === "active" && (
@@ -1054,7 +1054,7 @@ const BacklogRowView = memo(function BacklogRowView({
         "relative flex items-center gap-2 border-b px-4 text-[13px] last:border-b-0 hover:bg-muted/50 max-sm:flex-wrap max-sm:gap-y-1 max-sm:py-2 sm:h-9",
         draggable && "cursor-grab",
         dragging && "opacity-40",
-        selected && "bg-primary/8 hover:bg-primary/10",
+        selected && "bg-accent hover:bg-accent",
       )}
     >
       <TypeIcon type={typeOf(delivery, item)} />
@@ -1138,7 +1138,7 @@ const BacklogRowView = memo(function BacklogRowView({
               },
               { count: item.blockingThreads },
             )}
-            className="inline-flex items-center gap-1 font-medium text-destructive"
+            className="inline-flex items-center gap-1 font-medium text-destructive-ink"
           >
             <CircleAlert aria-hidden className="size-3.5" />
             {tr(
@@ -1262,7 +1262,7 @@ function SectionRows({
       );
     return (
       <li key={item.id} ref={measure(item.id)}>
-        {dropAt === index && <div className="h-0.5 bg-primary" aria-hidden />}
+        {dropAt === index && <div className="h-0.5 bg-brand" aria-hidden />}
         <BacklogItem
           item={item}
           project={projects.find((p) => p.id === item.projectId)}

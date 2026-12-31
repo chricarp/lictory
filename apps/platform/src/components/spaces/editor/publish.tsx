@@ -251,7 +251,7 @@ function PublishForm({
         if (phase === "idle") void submit(offerReview);
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {target.isMain ? tr("Publish this page") : tr("Commit to this branch")}
       </h2>
       {(target.isMain || offerReview) && (
@@ -275,7 +275,7 @@ function PublishForm({
         onChange={(e) => setMessage(e.target.value)}
         submitShortcut="mod+enter"
         placeholder={tr("What changed?")}
-        className="w-full resize-none rounded-md border bg-background px-2 py-1.5 text-[13px] focus-ring outline-none"
+        className="w-full resize-none rounded-md border border-input bg-background px-2 py-1.5 text-[13px] focus-ring outline-none"
       />
       {offerReview && (
         <>

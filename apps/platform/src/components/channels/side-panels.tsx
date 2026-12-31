@@ -42,7 +42,7 @@ function Panel({
           title, one quiet line of context, the actions. */}
       <div className="flex h-11 shrink-0 items-center gap-2 border-b px-4 max-lg:h-12 max-sm:px-2">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <h2 className="shrink-0 truncate text-sm font-semibold">{title}</h2>
+          <h2 className="shrink-0 truncate type-column">{title}</h2>
           {subtitle && (
             <p className="min-w-0 truncate border-l pl-3 text-[13px] text-muted-foreground">
               {subtitle}
@@ -131,8 +131,8 @@ export function ThreadPanel({
             aria-pressed={following}
             onClick={() => onFollow(root.id, !following)}
             className={cn(
-              "flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 ring-foreground/10 focus-ring outline-none hover:bg-muted",
-              following && "bg-primary/8 text-primary ring-primary/30",
+              "flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium ring-1 ring-foreground/10 focus-ring outline-none hover:bg-muted",
+              following && "bg-accent text-accent-foreground ring-brand/30",
             )}
           >
             {/* One control in two states: the same bell, tinted while
@@ -327,7 +327,7 @@ function Snippet({ text }: { text: string }) {
         part.startsWith("«") && part.endsWith("»") ? (
           <mark
             key={i}
-            className="rounded bg-amber-400/30 px-0.5 text-foreground"
+            className="rounded bg-warning/20 px-0.5 text-foreground"
           >
             {part.slice(1, -1)}
           </mark>

@@ -279,7 +279,7 @@ export function NotificationSettings() {
           {error && (
             <p
               role="alert"
-              className="flex items-center gap-2 rounded-md bg-red-500/5 px-3 py-2 text-xs text-red-700 dark:text-red-400"
+              className="flex items-center gap-2 rounded-md bg-destructive/5 px-3 py-2 text-xs text-destructive-ink"
             >
               <CircleAlert className="size-3.5" /> {error}
             </p>
@@ -332,7 +332,7 @@ export function NotificationSettings() {
                                   onClick={() =>
                                     void save([{ kind, reset: true }])
                                   }
-                                  className="text-[11px] font-normal text-primary hover:underline"
+                                  className="text-[11px] font-normal text-link hover:underline"
                                 >
                                   {tr("Reset")}
                                 </button>

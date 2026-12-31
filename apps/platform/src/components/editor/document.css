@@ -12,35 +12,20 @@
 .page-document > * + * {
   margin-top: 0.75em;
 }
-.page-document h1,
-.page-document h2,
-.page-document h3,
-.page-document h4,
-.page-document h5,
-.page-document h6 {
-  font-weight: 600;
-  letter-spacing: -0.012em;
-  line-height: 1.3;
-}
+/* Headings take the document sizes of the type scale (app.css). */
 .page-document h1 {
-  font-size: 1.45rem;
-  margin-top: 1.6em;
+  margin-top: 1.4em;
 }
 .page-document h2 {
-  font-size: 1.2rem;
-  margin-top: 1.4em;
+  margin-top: 1.35em;
 }
 .page-document h3,
 .page-document h4,
 .page-document h5 {
-  font-size: 1.02rem;
   margin-top: 1.2em;
 }
 .page-document h6 {
-  font-size: 0.85rem;
   margin-top: 1.2em;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--muted-foreground);
 }
 .page-document img {
@@ -56,9 +41,9 @@
 /* Links read as links; references are chips that look the same in every
    reader and editor (components/references/chips.tsx). */
 .page-document a:where(:not([data-reference])) {
-  color: var(--ring);
+  color: var(--link);
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--ring) 45%, transparent);
+  text-decoration-color: color-mix(in srgb, var(--link) 45%, transparent);
   text-underline-offset: 2px;
 }
 .page-document ul,
@@ -104,7 +89,7 @@
   width: 1.5rem;
   height: 1.5rem;
   margin: -0.25rem;
-  border-radius: 0.55rem;
+  border-radius: calc(var(--radius) - 4px);
   border: 0.25rem solid transparent;
   background: var(--card) padding-box;
   box-shadow: inset 0 0 0 1.5px
@@ -173,7 +158,7 @@
   font-size: 13px;
   line-height: 1.6;
   background: var(--muted);
-  border-radius: 0.6rem;
+  border-radius: calc(var(--radius) - 2px);
   padding: 0.8em 1em;
   overflow-x: auto;
 }
@@ -190,7 +175,7 @@
 .page-document img {
   max-width: 100%;
   height: auto;
-  border-radius: 0.6rem;
+  border-radius: calc(var(--radius) - 2px);
 }
 .page-document img.ProseMirror-selectednode {
   outline: 2px solid var(--ring);
@@ -224,7 +209,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--ring) 14%, transparent);
+  background: color-mix(in srgb, var(--info) 14%, transparent);
   pointer-events: none;
 }
 .page-document .column-resize-handle {
@@ -249,8 +234,8 @@
   border-radius: 0.25rem;
   padding: 0 0.125rem;
   font-weight: 500;
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--accent-foreground);
+  background: var(--accent);
 }
 .page-document .ProseMirror-selectednode.editor-mention {
   box-shadow: 0 0 0 2px var(--ring);
@@ -266,7 +251,7 @@
   padding: 0.1em 0.3em;
 }
 .page-document .editor-raw-block {
-  border-radius: 0.6rem;
+  border-radius: calc(var(--radius) - 2px);
   border: 1px dashed var(--border);
   padding: 0.5em 0.8em 0.6em;
 }

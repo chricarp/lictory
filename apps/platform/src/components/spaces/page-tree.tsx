@@ -497,7 +497,7 @@ export function PageTree({
           <Toggle
             pressed={showArchived}
             onPressedChange={setShowArchived}
-            className="inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
           >
             <Archive className="size-3.5" aria-hidden />
             {showArchived
@@ -571,23 +571,23 @@ function PageRow({
           : {}),
       }}
       className={cn(
-        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground/85 focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/60 data-current:bg-muted data-current:font-medium data-current:text-foreground max-sm:text-sm touch:text-sm",
+        "group relative flex h-[30px] cursor-pointer items-center gap-1 rounded-md pr-1 text-[13px] text-foreground focus-ring-inset outline-none select-none not-data-current:hover:bg-muted/60 data-current:bg-muted data-current:font-medium data-current:text-foreground max-sm:text-sm touch:text-sm",
         touchRow,
         archived && "text-muted-foreground data-current:text-muted-foreground",
         dragging && "opacity-50",
-        dropPosition === "inside" && "bg-primary/8 ring-1 ring-primary/40",
+        dropPosition === "inside" && "bg-accent ring-1 ring-brand",
       )}
     >
       {dropPosition === "before" && (
         <span
           aria-hidden
-          className="absolute -top-px right-1 left-2 h-0.5 rounded-full bg-primary"
+          className="absolute -top-px right-1 left-2 h-0.5 rounded-full bg-brand"
         />
       )}
       {dropPosition === "after" && (
         <span
           aria-hidden
-          className="absolute right-1 -bottom-px left-2 h-0.5 rounded-full bg-primary"
+          className="absolute right-1 -bottom-px left-2 h-0.5 rounded-full bg-brand"
         />
       )}
       <TreeItemLabel
@@ -634,7 +634,7 @@ function PageRow({
           onKeyDown={(event) => event.stopPropagation()}
           render={<button type="button" tabIndex={-1} />}
           className={cn(
-            "grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-sm:size-11 max-sm:text-muted-foreground/70 touch:size-11 touch:text-muted-foreground/70",
+            "grid size-6 shrink-0 place-items-center rounded text-muted-foreground hover:bg-muted hover:text-foreground max-sm:size-11 touch:size-11",
             // Touch has no hover to reveal it.
             menuOpen
               ? "opacity-100"

@@ -1030,7 +1030,7 @@ function DraftEditor({
           is saved, whether it holds unsaved changes and who else is here. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
         <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-          <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+          <span aria-hidden className="size-1.5 rounded-full bg-brand" />
           {line.isMain
             ? tr("Live draft")
             : line.branchName
@@ -1126,7 +1126,7 @@ function DraftEditor({
       ) : (
         <div
           className={cn(
-            "relative flex min-w-0 flex-col rounded-lg border border-input bg-card focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/10",
+            "relative flex min-w-0 flex-col rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/10",
             !snapshot.everSynced && "opacity-60",
           )}
         >
@@ -1370,7 +1370,7 @@ function ClosedNotice({
       {snapshot.closed === "signedOut" ? (
         <a
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-          className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
+          className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none hover:bg-(--primary-hover)"
         >
           {tr("Sign in")}
         </a>

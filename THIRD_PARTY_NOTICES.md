@@ -30,7 +30,7 @@ The UI uses Geist and Geist Mono through `@fontsource-variable/geist` and
 the [Geist](LICENSES/geist.txt) and [Geist Mono](LICENSES/geist-mono.txt) notices
 when distributing the font files; keep the reserved font-name terms intact.
 
-The websites are set in
+The websites, and the application's titles, are set in
 [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), under the SIL
 Open Font License 1.1. The Latin subset (from
 `@fontsource-variable/hanken-grotesk`) is
@@ -43,7 +43,7 @@ The complete installed notice is retained in [LICENSES/lucide.txt](LICENSES/luci
 Other bundled dependencies also have notice obligations: generate a report for
 the exact installed build rather than assuming this short inventory is exhaustive.
 
-## Pictures on the websites
+## Dot pictures
 
 The dot pictures in `packages/ui/src/dots`, and their copies for social cards in
 `apps/marketing/src/lib/card-art`, are drawn by our own code from two kinds of
@@ -57,7 +57,7 @@ credit; the list is here so that the sources can be found again.
 | ------------------------------------------- | -------------------------------------------- | ---------------------------- |
 | Every other hand and arm                    | Auguste Rodin, studies of hands              | Files DP368639, DP-12973-001 |
 |                                             | Auguste Rodin, _Meditation_                  | File 217679                  |
-| `scale`                                     | Henry N. Hooper and Company, _Balance scale_ | Object 629597                |
+| `scale`, `review`                           | Henry N. Hooper and Company, _Balance scale_ | Object 629597                |
 | `docs-agent`, `docs-prompt`, `docs-factory` | _Left-Hand Duelling Gauntlet_                | File DP-12881-034            |
 | `docs-start`                                | _Surveyor's Compass_                         | File 238384                  |
 | `docs-inbox`                                | _Church Bell_                                | File 223720                  |

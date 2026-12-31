@@ -58,7 +58,7 @@ export function ItemConversations({ workItemId }: { workItemId: string }) {
                 channel: (
                   <Link
                     href={`${paths.channel(organization.slug, p.channelId)}?message=${encodeURIComponent(p.messageId)}`}
-                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    className="inline-flex items-center gap-1 font-medium text-link hover:underline"
                   >
                     {channel.kind === "private" ? (
                       <Lock className="size-3" aria-hidden />

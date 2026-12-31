@@ -146,7 +146,7 @@ export function SpacePullRequests() {
             </p>
           )}
           {open.length > 0 && (
-            <ul className="divide-y divide-border/70 overflow-hidden rounded-xl bg-card shadow-(--shadow-border)">
+            <ul className="divide-y border-t">
               {open.map((p) => (
                 <ListRow
                   key={p.id}
@@ -167,7 +167,7 @@ export function SpacePullRequests() {
                         {pullRequestStatusText(p.status)}
                       </span>
                       {p.reviewers.some((r) => r.userId === userId) && (
-                        <span className="shrink-0 font-medium text-foreground/80">
+                        <span className="shrink-0 font-medium text-foreground">
                           {tr("Your review requested")}
                         </span>
                       )}

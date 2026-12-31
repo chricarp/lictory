@@ -126,7 +126,7 @@ export function DiffViewToggle({
         if (next) onChange(next);
       }}
       deselectable={false}
-      className="flex rounded-full bg-muted p-0.5 text-xs"
+      className="flex rounded-md bg-muted p-0.5 text-xs"
     >
       {(
         [
@@ -137,7 +137,7 @@ export function DiffViewToggle({
         <Toggle
           key={id}
           value={id}
-          className="rounded-full px-2.5 py-0.5 text-muted-foreground focus-ring transition-[background-color,color] duration-150 ease-out outline-none data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:shadow-(--shadow-border)"
+          className="rounded-sm px-2.5 py-0.5 text-muted-foreground focus-ring transition-[background-color,color] duration-150 ease-out outline-none data-pressed:bg-card data-pressed:font-medium data-pressed:text-foreground data-pressed:inset-ring data-pressed:inset-ring-input"
         >
           {label}
         </Toggle>
@@ -171,7 +171,7 @@ function Change({
     const folded = change.blocks.length - head.length - tail.length;
     if (view === "full" || folded < 2)
       return (
-        <div className="px-4 py-1 text-foreground/80">
+        <div className="px-4 py-1 text-foreground">
           <Markdown source={change.source} />
         </div>
       );
@@ -262,7 +262,7 @@ function Change({
 
 function Context({ block }: { block: DiffBlock }) {
   return (
-    <div className="px-4 py-1 text-foreground/80">
+    <div className="px-4 py-1 text-foreground">
       <Markdown source={block.source} />
     </div>
   );

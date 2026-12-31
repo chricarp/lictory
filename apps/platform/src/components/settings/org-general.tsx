@@ -336,7 +336,10 @@ function LogoFallback({ kind }: { kind: LogoKind }) {
       ) : kind === "mark" || organization.logos.mark ? (
         <OrganizationMark organization={organization} className="size-7" />
       ) : (
-        <LogoMark className="size-7" />
+        // The application's own browser icon.
+        <span className="grid size-7 place-items-center rounded-sm bg-(--lictory-cobalt) text-white">
+          <LogoMark className="size-5" />
+        </span>
       )}
     </span>
   );
@@ -463,8 +466,8 @@ function BrandPreview({ color }: { color: string }) {
           { light, dark },
         );
   const tones = [
-    { link: tr("Light link"), surface: "#ffffff", tone: palette.light },
-    { link: tr("Dark link"), surface: "#141518", tone: palette.dark },
+    { name: tr("Light"), mode: undefined, tone: palette.light },
+    { name: tr("Dark"), mode: "dark", tone: palette.dark },
   ];
   return (
     <div
@@ -472,20 +475,29 @@ function BrandPreview({ color }: { color: string }) {
       role="group"
       aria-label={tr("Brand color preview")}
     >
-      {tones.map(({ link, surface, tone }) => (
+      {tones.map(({ name, mode, tone }) => (
         <div
-          key={surface}
-          className="flex items-center gap-3 rounded-lg border border-border px-3 py-2"
-          style={{ backgroundColor: surface }}
+          key={name}
+          // The default theme, which is the one that wears this color.
+          data-theme="lictory"
+          className={cn(
+            "flex items-center gap-3 rounded-lg border bg-background px-3 py-2 text-foreground",
+            mode,
+          )}
         >
           <span
-            className="rounded-full px-3 py-1 text-xs font-medium"
+            className="rounded-md px-3 py-1 text-xs font-medium"
             style={{ backgroundColor: tone.color, color: tone.foreground }}
           >
             {tr("Button")}
           </span>
-          <span className="text-xs font-medium" style={{ color: tone.color }}>
-            {link}
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium">
+            <Building2
+              aria-hidden
+              className="size-4"
+              style={{ color: tone.color }}
+            />
+            {name}
           </span>
         </div>
       ))}

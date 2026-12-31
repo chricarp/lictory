@@ -209,7 +209,7 @@ export function ProjectMembers({
                                 member,
                               })
                             }
-                            className="h-6 rounded-full px-2 text-xs text-muted-foreground shadow-(--shadow-border) transition-colors enabled:not-data-pressed:hover:bg-muted disabled:cursor-default disabled:not-data-pressed:hidden data-pressed:bg-primary/10 data-pressed:font-medium data-pressed:text-primary data-pressed:shadow-none"
+                            className="h-6 rounded-sm px-2 text-xs text-muted-foreground shadow-(--shadow-border) transition-colors enabled:not-data-pressed:hover:bg-muted disabled:cursor-default disabled:not-data-pressed:hidden data-pressed:bg-accent data-pressed:font-medium data-pressed:text-accent-foreground data-pressed:shadow-none"
                           >
                             {d.name}
                           </Toggle>

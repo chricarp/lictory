@@ -10,32 +10,94 @@ Use the identity in one color with strong contrast. UI components render the
 SVGs as masks so they inherit the foreground color in light and dark themes.
 Social previews render the combined SVG in white on a dark background.
 
-The browser icon places the logomark on an ink (`#171C19`) tile. The Apple touch
-icon is a 180px raster export of that icon. Email headers use a dark (`#18181B`)
-PNG export of the combined logo because email clients do not consistently support
-SVGs or CSS masks. Regenerate these derived assets when replacing the definitive
-artwork.
+The browser icon, the Apple touch icon (a 180px raster export of it) and the
+desktop app's icon place the logomark in white on a cobalt tile, on the website
+and in the application alike. Email headers use a dark PNG export of the
+combined logo because email clients do not consistently support SVGs or CSS
+masks. Regenerate these derived assets when replacing the definitive artwork.
 
-## One visual language
+## One design language
 
-The application, the website and the documentation share one token set
-(`packages/ui/src/styles.css`) and read as one product: a calm instrument
-panel for agreeing on what to build.
+lictory.com, docs.lictory.com, the application, its emails and the desktop app
+are one brand. They share:
 
-- **Color.** Cool, nearly neutral grays. White surfaces on a gray shell
-  (`--shell`, also the sidebar); recessed trays (`--tray`) hold raised white
-  cards. Ink text, black primary actions, blue only for focus, and one orange
-  accent (`--brand`) for marks and live highlights, never for body text. Dark
-  mode is neutral charcoal with the same structure: trays darker than cards.
-  Success, warning and destructive keep at least 4.5:1 on every surface; use
-  the tokens (`text-warning`, `bg-success/8`), not palette colors.
-- **Type.** Geist for the interface and reading text. Section captions are
-  sans 12px semibold in the muted color. Geist Mono is only for
-  identifiers (keys, revisions, SHAs, branches, handles) and code, so an
-  identifier always looks like one.
-- **Shape.** Pills for every action and status; concentric radii everywhere a
-  card sits in a tray (outer radius = inner radius + padding). Surfaces
-  separate with hairline rings; real shadows are for what floats.
+- **Color**: near-black ink on a pale cool ground, and one cobalt. The values
+  are in `packages/ui/src/brand.css` and nowhere else. `sites.css` maps them for
+  the websites, `styles.css` for the application, and
+  `@lictory/core/branding/palette` repeats them for what cannot read a
+  stylesheet (email); a test keeps the copy equal.
+- **Type**: Hanken Grotesk, tight and medium in weight, for titles and headings.
+- **Dot pictures**: real things redrawn in dots (`packages/ui/src/dots`).
+- **Rules and space instead of boxes** to hold a page together, and 8px corners
+  on what can be pressed.
+
+A public page and a work screen then differ, on purpose:
+
+|              | Public page                            | Work screen                                                              |
+| ------------ | -------------------------------------- | ------------------------------------------------------------------------ |
+| Read         | once, from top to bottom               | all day, by scanning                                                     |
+| Text         | Hanken Grotesk, large                  | Geist, 13px, which stays legible small and in columns                    |
+| Headings     | 40px and up                            | 34px at most (Home, sign-in), 27px for an item, 17px for a section       |
+| Cobalt       | whole fields, links, buttons, pictures | the main action, links, the current place. A whole field only at sign-in |
+| Other colors | green for a passed check               | five status tones, people and agents, statuses and labels a team chose   |
+| Dots         | on most pages                          | only where there is no work yet, or a page is missing                    |
+| Motion       | the dots part under a pointer          | none that delays work                                                    |
+| Theme        | the site's own, light                  | six themes, light and dark, and the organization's color                 |
+
+## The application
+
+`/{org}/design-system` shows all of this in every theme; look there before
+drawing something new.
+
+- **Color by job.** A component names the job, never a color:
+
+  | Token                                             | Job                                                                                          |
+  | ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+  | `primary`                                         | the main action: one per place. Also the count of what waits on you, in the sidebar          |
+  | `link`                                            | words that lead somewhere or can be pressed                                                  |
+  | `brand`                                           | marks: the current place, a section's icon, unread, a drop line. Not text                    |
+  | `accent`                                          | the tint under what is selected, with `accent-foreground` on it                              |
+  | `info` `success` `warning` `destructive` `merged` | the status tones. On their own tint, their `-ink`: `bg-success/8 text-success-ink`           |
+  | `hue-*`                                           | colors a team picked for its statuses, labels and types; words on the tint take their `-ink` |
+  | `input`                                           | the edge of a control, at full strength                                                      |
+  | `ring`                                            | focus, never a state                                                                         |
+  | `field`                                           | the plane behind sign-in, with white on it                                                   |
+  | `art`                                             | dot pictures                                                                                 |
+
+  Never Tailwind's palette (`text-amber-600`) or a hex value: it would be right
+  in one theme and wrong in the others.
+
+- **Themes.** A person picks one of six themes, each with a light and a dark
+  side. A theme sets the colors under "What a theme sets" in `styles.css`, all
+  of them, and nothing else; the rest is derived, and type, corners and shadows
+  stay Lictory's. `theme.test.ts` checks every theme, light and dark: text,
+  links and status words keep 4.5:1 on every surface, marks, control edges and
+  focus 3:1. To add a theme, add its block and its name in
+  `@lictory/core/lib/appearance`; the tests say what is missing. An
+  organization's color takes cobalt's place on the main action and on marks, in
+  the default theme only; see [organization branding](./branding.md).
+- **Type.** Titles and headings use one of the `type-*` utilities, which carry
+  family, size, weight and spacing together: `type-hero` (one greeting per
+  screen), `type-title` (the item, page or pull request a screen is about),
+  `type-empty`, `type-figure` (the number a report is about), `type-page` (the bar above a module's page, a dialog),
+  `type-section`, `type-column` (board columns) and `type-doc-1` to `-3`
+  (headings inside a document). Everything else is Geist, 13px for rows and
+  controls, 12px for facts beside them. Geist Mono is only for identifiers (keys,
+  revisions, SHAs, branches, handles) and code. No uppercase captions.
+- **Shape.** Four corners: 6px for what sits inside a control and for chips
+  (`rounded-sm`), 8px for every button, field and menu trigger (`rounded-md`),
+  10px for a card in a tray (`rounded-lg`), 14px for a panel, a dialog and the
+  work's frame (`rounded-xl`). Round is for people, counts, dots, switches and
+  progress. Surfaces separate with hairlines; shadows are for what floats.
+- **Sections.** A `Panel` is a rule, a heading with its icon and count, and rows
+  on the section's own edge. It has no box, and its rows no side padding: their
+  highlight reaches 8px past the text. What keeps a box is one object, not a
+  section: a form saved or changed as a unit (settings), a sprint in the backlog
+  that work is dropped into, a card, a table with its own columns, a short list
+  inside the item page's text column (knowledge, relations).
+- **Current and selected.** The current place in the sidebar is a raised row with
+  a `brand` icon. The open row of a list has a `brand` edge, a checked one the
+  `accent` tint, a chosen option card a 2px `brand` outline. Never color alone.
 - **Status grammar.** A status is one `StatusChip`: 20px tall, 6px corners,
   sans 12px medium, an icon and a label, a soft tint with a hairline ring of
   the same hue. Five tones, and color only when it means something:
@@ -54,15 +116,13 @@ panel for agreeing on what to build.
   reads "Build policy (set by Ada)". People seen through Slack carry the
   Slack mark.
 - **Structure.** The specification is the primary surface. Workflow state is
-  one statement, its evidence as pills, and one next action. Lists name
+  one statement, its evidence as chips, and one next action. Lists name
   their columns and keep them aligned. Every row of a list has one 20px
   leading slot (a 16px icon or a 20px avatar), so titles share one edge; on
   phones a row's key and title read as one wrapped line rather than a key
   beside a hanging column. Placeholders keep 4.5:1 like any text
   (`text-placeholder`) and read as examples ("e.g. …"), never as a value
-  that looks filled in. A faint diagonal hatch (`--hatch`) only
-  fills the trays that frame website illustrations and the sign-in backdrop.
-
+  that looks filled in.
 - **Dates.** One system, from `@lictory/core/lib/work-items`: a moment
   reads relative (`relativeTime`, "9m ago") with the exact time on hover
   (`absoluteTime`, "Nov 27, 2026, 4:50 AM"); a day reads `formatDate`
@@ -87,17 +147,17 @@ panel for agreeing on what to build.
   pane gives its extra room back when the window narrows. Widths describe the
   screen, so they are kept per browser, not per organization or account.
 
-Personal colour themes override colours only, so structure, type and radius
-stay Lictory's. An organization's brand color tints the default theme's
-primary actions and accents; see [organization branding](./branding.md).
+On a phone the same rules hold with less around them: the bar has no border,
+titles are 25px, targets are at least 44px tall where a finger decides, and an
+empty state's picture keeps its size.
 
 ## The public website
 
-lictory.com and docs.lictory.com have their own look: large type, one cobalt and
-pictures made of dots. Colors, the heading style and the fonts are in
-`packages/ui/src/sites.css`; the marketing site's buttons, footer and
-product views are in `apps/marketing/src/app/styles.css`, its header in
-`header.css` beside it.
+lictory.com and docs.lictory.com have the language at its loudest: large type, whole
+fields of cobalt and pictures made of dots. The colors come from `brand.css`
+through `packages/ui/src/sites.css`, which also has the heading style; the
+marketing site's buttons, footer and product views are in
+`apps/marketing/src/app/styles.css`, its header in `header.css` beside it.
 
 - **One color.** Cobalt is links, the main button and whole fields with white on
   them. The rest is ink on a pale ground.
@@ -125,63 +185,16 @@ product views are in `apps/marketing/src/app/styles.css`, its header in
 The website's pages ship without the React runtime: what moves or answers a
 click is a small behavior on server-rendered markup (`apps/marketing/src/behaviors`).
 
-## Application illustrations
+## Dot pictures in the application
 
-Lictory is a calm, document-first workspace for collaborative requirements review.
-Its visual language is the shared one above: cool neutral surfaces, ink text,
-black pill controls, Geist typography and hairline rings. Dark mode uses
-neutral charcoal with the same structure. Compact controls and readable
-specification content take priority over decoration. Buttons and filter
-triggers are pills; text fields and the selects of a form are rounded
-rectangles with one radius at every height, so a short settings field and a
-tall sign-in field read as the same control.
+`<DotArt kind />` (`packages/ui/src/dot-art.tsx`) draws the picture of an empty
+state, a missing page or a recoverable error. The files are the documentation's.
+In the application each is a mask filled with the theme's `--art`, so one file
+serves every theme and an organization's color. It is decoration with an empty
+alternative: the heading, the explanation and the next action beside it carry the
+meaning, and it never communicates readiness or approval.
 
-Illustrations extend that language as isometric line drawings: hairline
-outlines, light faces and quiet dashed guides on a rounded plate, drawn in the
-same 2:1 projection. Each scene has one accent object, the thing the state is
-about (the retry key, the lens, the next tile), in the theme's interactive
-color (`--ring`); everything else stays neutral. Avoid characters, logos,
-lettering, scenery and decorative color. Keep silhouettes legible at 112px.
-
-The artwork is Lottie, drawn as SVG, so it stays sharp at any density and takes
-the theme without reloading: every fill and stroke carries a paint role as its
-class (face, side, line, faint, ghost, accent and a few more), and
-`styles.css` colors the roles from the current tokens. Light, dark and every
-personal palette therefore recolor the same animation, and an accent always
-matches the theme's own interactive color.
-
-Motion follows one rule set. A scene assembles once when it appears and comes
-to rest on a still frame, so an idle state costs nothing. Hovering it, or
-tapping it on a touch screen, plays a short reaction (the key is pressed, the
-lens sweeps, the barrier drops and lifts) that returns to exactly the resting
-frame; the scene tests check that every animated property agrees at those
-frames. With reduced motion the scene shows the resting frame and never
-moves. Nothing loops.
-
-Use illustrations on spacious empty states, missing resources and recoverable
-page errors. Preserve the adjacent explanation, state icon where applicable,
-and useful next action. Keep compact lists, validation, loading, discussion
-prompts and populated documents visually quiet. Artwork is decorative, has an
-empty alternative, and never communicates readiness or approval by itself.
-
-The shared set covers proposals, inbox, planning, search, recovery and knowledge.
-Project views have dedicated artwork for personal review, team review, blockers,
-ready work, drafts and recently updated items. Extra search filters use the
-shared search illustration; clearing them restores the view's own artwork.
-
-## Building and delivering the artwork
-
-The scenes are TypeScript in `packages/ui/src/illustrations/`: a small Lottie
-writer, isometric primitives (plates, cards, keys, guides) and one module per
-scene that composes them and declares two segments, `intro` and `react`, as
-Lottie markers. Writing the animations as code keeps them reviewable in a pull
-request, lets every scene share one projection and stroke weight, and keeps
-the resting-frame rule testable. The output is ordinary Lottie JSON, which any
-Lottie player or editor opens; its built-in colors are the light palette, used
-wherever the stylesheet is missing (the last-resort error pages).
-
-The SVG player (`lottie-web`'s light build, under 50 kB compressed) and each
-scene load on demand, the first time a page shows an illustration, then come
-from the browser cache with the rest of the application's hashed chunks. If
-they cannot load (offline, a newer release replaced them), the artwork's space
-closes and the state keeps its explanation and actions.
+One picture per screen, and only where there is room and no work: never in a
+list with rows, beside validation, or while something loads. They stand still.
+A new kind needs a thing that says what the place is for, drawn as in
+`packages/ui/src/dots`, with its source in `THIRD_PARTY_NOTICES.md`.

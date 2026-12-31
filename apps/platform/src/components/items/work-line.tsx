@@ -6,7 +6,7 @@ import type { RowWork } from "@lictory/platform/components/items/work-states";
 
 export const workDotTone = {
   neutral: "text-muted-foreground",
-  info: "text-ring",
+  info: "text-info",
   attention: "text-warning",
   success: "text-success",
   danger: "text-destructive",
@@ -27,7 +27,7 @@ export function WorkLine({
       data-work-line={tone}
       title={label}
       className={cn(
-        "inline-flex min-w-0 items-center gap-1.5 text-xs text-foreground/80",
+        "inline-flex min-w-0 items-center gap-1.5 text-xs text-foreground",
         className,
       )}
     >

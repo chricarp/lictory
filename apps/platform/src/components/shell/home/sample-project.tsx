@@ -172,7 +172,7 @@ export function SampleProject({
       <div className="flex items-start gap-3 px-4 py-4">
         <Sun aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />
         <div className="min-w-0 space-y-1">
-          <h2 className="font-semibold">{tr("Daylight · Sample project")}</h2>
+          <h2 className="type-section">{tr("Daylight · Sample project")}</h2>
           <p className="text-xs leading-5 text-muted-foreground">
             {complete ? (
               tr("All three changes are part of Daylight.")

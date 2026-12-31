@@ -183,7 +183,7 @@ export function ItemPeek({
       className={cn(
         "item-peek-in fixed z-30 flex flex-col overflow-hidden border bg-popover text-popover-foreground shadow-(--shadow-panel)",
         // Phones: a bottom sheet the width of the screen.
-        "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl pb-[env(safe-area-inset-bottom)]",
+        "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl pb-[env(safe-area-inset-bottom)]",
         // Tablets and up: docked to the bottom-right corner, over the work.
         "sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-h-[min(680px,calc(100dvh-6rem))] sm:w-[380px] sm:rounded-xl sm:pb-0 2xl:w-[420px]",
       )}
@@ -367,9 +367,7 @@ function PeekContent({
                 <span className="truncate">{parent.title}</span>
               </PeekLink>
             )}
-            <h2 className="text-[15px] leading-snug font-semibold break-words">
-              {item.title}
-            </h2>
+            <h2 className="type-section break-words">{item.title}</h2>
           </div>
 
           <dl className="space-y-0.5">
@@ -438,7 +436,7 @@ function PeekContent({
                   </Value>
                 )}
                 {iteration?.state === "active" && (
-                  <span className="ml-1.5 inline-flex h-5 items-center gap-1 rounded-full bg-success/8 px-2 font-mono text-[10.5px] font-medium tracking-[0.06em] text-success uppercase ring-1 ring-success/20 ring-inset">
+                  <span className="ml-1.5 inline-flex h-5 items-center gap-1 rounded-sm bg-success/8 px-2 text-xs font-medium text-success-ink ring-1 ring-success/20 ring-inset">
                     <span
                       aria-hidden
                       className="size-1.5 rounded-full bg-success"

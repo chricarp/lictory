@@ -506,7 +506,7 @@ function Invite({
             : tr("This server sends no email. Send them this link.")}
           <PlainInput
             id={linkField}
-            className="mt-1.5 w-full rounded-md border bg-background px-2.5 py-1.5 font-mono text-xs touch:text-base"
+            className="mt-1.5 w-full rounded-md border border-input bg-background px-2.5 py-1.5 font-mono text-xs touch:text-base"
             readOnly
             value={url}
             aria-label={tr("Invitation link")}

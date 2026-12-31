@@ -564,7 +564,7 @@ const RichMarkdownEditor = forwardRef<
   return (
     <div
       className={cn(
-        "relative flex min-w-0 flex-col rounded-lg border border-input bg-card focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/10",
+        "relative flex min-w-0 flex-col rounded-lg border border-input bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/10",
         disabled && "opacity-60",
         containerClassName,
       )}

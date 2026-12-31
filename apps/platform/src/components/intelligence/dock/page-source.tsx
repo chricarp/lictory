@@ -161,7 +161,7 @@ export function SelectionAskAction({
       onClick={() => dock.open()}
       className={className}
     >
-      <IntelligenceMark className="size-3.5 text-primary" /> {tr("Ask Litto")}
+      <IntelligenceMark className="size-3.5 text-brand" /> {tr("Ask Litto")}
     </button>
   );
 }

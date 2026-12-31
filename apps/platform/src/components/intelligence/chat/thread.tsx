@@ -209,7 +209,7 @@ export function Transcript({
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{tr("Litto stopped before finishing")}</ItemTitle>
-                  <ItemDescription className="text-foreground/80">
+                  <ItemDescription className="text-foreground">
                     {readableError(error)}
                   </ItemDescription>
                 </ItemContent>

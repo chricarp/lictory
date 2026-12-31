@@ -46,9 +46,9 @@ export function ReviewSignal({
       {blocked && (
         <span
           className={cn(
-            "inline-flex items-center gap-1 text-destructive",
+            "inline-flex items-center gap-1 text-destructive-ink",
             !compact &&
-              "rounded-full bg-destructive/8 py-0.5 pr-2 pl-1.5 font-medium",
+              "rounded-sm bg-destructive/8 py-0.5 pr-2 pl-1.5 font-medium",
           )}
           title={tr(
             {

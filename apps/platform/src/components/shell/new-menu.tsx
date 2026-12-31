@@ -78,7 +78,7 @@ export function SidebarNew({
   if (!actions.length) return null;
   const label = only?.label ?? tr("New");
   const className = cn(
-    "flex h-8 items-center gap-2 rounded-lg bg-card text-[13px] font-medium text-foreground shadow-(--shadow-border) focus-ring transition-shadow outline-none hover:shadow-(--shadow-border-hover)",
+    "flex h-8 items-center gap-2 rounded-md bg-card text-[13px] font-medium text-foreground shadow-(--shadow-border) focus-ring transition-shadow outline-none hover:shadow-(--shadow-border-hover)",
     compact ? "w-8 justify-center" : "min-w-0 flex-1 px-2",
   );
   const content = (
