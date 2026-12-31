@@ -23,7 +23,7 @@ export const replaces = {
 } as const;
 
 export const factoryLead =
-  "Run one agent or a crew. Watch live and answer questions as they come up.";
+  "Dev asks Forge to wait a minute between tries. Reviewer checks for double charges and Tester tests the third try.";
 
 /** The roles a new agent starts from (packages/core/src/factory/roles.ts). */
 export const roleTemplates = [
@@ -347,7 +347,7 @@ export const featureList: readonly string[] = [
   ...Object.entries(replaces).map(
     ([name, tools]) => `${name} replaces ${tools}.`,
   ),
-  `Factory. ${factoryLead}`,
+  "Factory. Coding agents build what your team agreed on.",
 ];
 
 export const faqs: ReadonlyArray<{ question: string; answer: string }> = [

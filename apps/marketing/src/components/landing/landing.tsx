@@ -3,6 +3,9 @@ import {
   CircleDashed,
   CirclePlay,
   GitPullRequest,
+  Pause,
+  Play,
+  RotateCcw,
 } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
@@ -33,15 +36,17 @@ import {
   headline,
   heroLead,
 } from "@lictory/marketing/components/landing/content";
+import { Deck, Products } from "@lictory/marketing/components/scenes/products";
+import { Forge, ForgeTag } from "@lictory/marketing/components/scenes/forge";
 import {
-  Deck,
-  Forge,
-  Products,
   PullRequest,
-  Specification,
-  Thread,
   Workspace,
-} from "@lictory/marketing/components/landing/mocks";
+} from "@lictory/marketing/components/scenes/code";
+import { Thread } from "@lictory/marketing/components/scenes/channels";
+import {
+  SpecificationScene,
+  SpecificationTag,
+} from "@lictory/marketing/components/scenes/specification";
 import { StructuredData } from "@lictory/marketing/components/landing/structured-data";
 import { MarketingFooter } from "@lictory/marketing/components/marketing/chrome";
 import { CopyButton } from "@lictory/marketing/components/marketing/copy-button";
@@ -155,7 +160,7 @@ function Hero() {
 
 const stages = {
   proposal: { status: "Proposal", icon: CircleDashed, river: riverStart },
-  specification: { status: "Approved", icon: CircleCheck, river: riverLoop },
+  specification: { status: "Ready", icon: CircleCheck, river: riverLoop },
   agent: { status: "In progress", icon: CirclePlay, river: riverBend },
   merge: { status: "Ready to merge", icon: GitPullRequest, river: riverWave },
   done: { status: "Done", icon: CircleCheck, river: riverEnd },
@@ -166,12 +171,15 @@ function Moment({
   title,
   body,
   description,
+  tag,
   children,
 }: {
   stage: keyof typeof stages;
   title: ReactNode;
   body: string;
   description: string;
+  /** For a scene that plays: its label, which changes with it. */
+  tag?: ReactNode;
   children: ReactNode;
 }) {
   const { status, icon: Icon, river } = stages[stage];
@@ -200,11 +208,27 @@ function Moment({
         aria-label={`BIL-42, ${status}. ${description}`}
       >
         {children}
-        <div className="story-tag">
-          <Icon />
-          <code>BIL-42</code> {status}
-        </div>
+        {tag ?? (
+          <div className="story-tag">
+            <Icon />
+            <code>BIL-42</code> {status}
+          </div>
+        )}
       </div>
+      {tag && (
+        <button
+          type="button"
+          className="scene-button"
+          data-scene-button={
+            stage === "agent" ? "Forge asks" : "“A few” becomes three"
+          }
+          hidden
+        >
+          <Pause />
+          <Play />
+          <RotateCcw />
+        </button>
+      )}
       {stage === "done" && (
         <Dots art={offer} phone={offerPhone} className="offer" />
       )}
@@ -225,39 +249,45 @@ function Story() {
               to a pull request.
             </>
           }
-          body="Dev turns Lena’s message into a proposal. It keeps a link to the thread."
+          body="Dev turns Lena’s message into a proposal. The thread links to it."
           description="In #payments, Lena asks if failed payments can be retried automatically."
         >
           <Thread />
         </Moment>
         <Moment
           stage="specification"
+          tag={<SpecificationTag />}
           title="“A few” becomes three."
-          body="Dev checks the handbook in Spaces. Engineering and QA approve revision 3."
-          description="The bank blocks a card after the fourth attempt, so the specification now says three attempts."
+          body="Lena asks how many, and suggests three. Dev approves for Engineering, Lena for QA."
+          description="Lena asks how many “a few” is and suggests three, because the bank blocks a card after the fourth attempt. Dev accepts the change and approves revision 3, then Lena approves it."
         >
-          <Specification />
+          <SpecificationScene />
         </Moment>
         <Moment
           stage="agent"
-          title="Forge gets to work."
-          body="Forge and two helpers build the change on the team’s machine. Forge asks Dev which failures to retry."
-          description="Dev tells Forge to retry only temporary failures."
+          tag={<ForgeTag />}
+          title={
+            <>
+              Forge asks <span>instead of guessing.</span>
+            </>
+          }
+          body="Tester and Reviewer help Forge on the team’s machine. Dev tells Forge which failures to retry."
+          description="Forge asks about a card reported stolen. Dev says to retry only temporary failures. Forge adds a test."
         >
           <Forge />
         </Moment>
         <Moment
           stage="merge"
           title="A person merges."
-          body="Dev reads the pull request beside the agreed sentence, then merges it."
-          description="The code changes the attempt limit from one to three. Checks passed. Dev presses Merge."
+          body="Dev checks the change from one try to three. Once the tests pass and Lena approves, Dev can merge."
+          description="Pull request #128 is ready for Dev to merge. The checks passed, Lena approved and there are no conflicts."
         >
           <PullRequest />
         </Moment>
         <Moment
           stage="done"
           title="Back in #payments."
-          body="Lena sees the original card change to Done, right in the thread."
+          body="The link in the thread now shows Done. Lena confirms the second try worked."
           description="Lena tests the change. The second try works and there is only one charge."
         >
           <Thread done />
@@ -277,7 +307,13 @@ function Factory() {
           </h2>
           <p>{factoryLead}</p>
         </div>
-        <Workspace />
+        <div
+          className="workspace product-view"
+          role="img"
+          aria-label="Forge reuses one payment ID. Reviewer checks for double charges and Tester tests the third try."
+        >
+          <Workspace />
+        </div>
         <dl className="compatibility">
           <div>
             <dt>Agents</dt>

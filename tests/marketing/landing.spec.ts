@@ -205,3 +205,55 @@ test("the header steps aside for the footer and returns on the way back", async 
   await banner.getByRole("link", { name: "Guides" }).click();
   await expect(page).toHaveURL(/\/guides$/);
 });
+
+for (const stage of ["specification", "agent"]) {
+  test(`the ${stage} scene plays once, pauses and replays`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    const moment = page.locator(`.moment.${stage}`);
+    const control = moment.getByRole("button");
+    await expect(control).toBeVisible();
+    await moment.getByRole("img").scrollIntoViewIfNeeded();
+    await expect(control).toHaveAccessibleName(/^Pause\b/);
+    await control.press("Space");
+    await expect(control).toHaveAccessibleName(/^Play\b/);
+    const scene = moment.locator("[data-scene]");
+    await expect
+      .poll(() =>
+        scene.evaluate((el) =>
+          el
+            .getAnimations({ subtree: true })
+            .every((a) => a.playState === "paused"),
+        ),
+      )
+      .toBe(true);
+    await control.press("Enter");
+    await expect(control).toHaveAccessibleName(/^Replay\b/, {
+      timeout: 25_000,
+    });
+    await control.press("Enter");
+    await expect(control).toHaveAccessibleName(/^Pause\b/);
+    if (stage === "agent")
+      await expect(scene.locator("[data-type]")).not.toBeEmpty();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(control).toBeHidden();
+    expect(
+      await scene.evaluate((el) => el.getAnimations({ subtree: true }).length),
+    ).toBe(0);
+    await expect(
+      scene.locator(stage === "agent" ? ".s-record" : ".s-card-foot").last(),
+    ).toBeVisible();
+  });
+}
+
+test.describe("without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+  test("the finished scenes need no playback controls", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#story").getByRole("button")).toHaveCount(0);
+    await expect(page.locator(".specification .s-card-foot")).toBeVisible();
+    await expect(page.locator(".agent .s-record").last()).toBeVisible();
+  });
+});

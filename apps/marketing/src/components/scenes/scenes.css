@@ -1,0 +1,727 @@
+/* Match the app’s light theme. The brand colors can map directly to
+   the corresponding --lictory-* properties when the site shares them. */
+.scene,
+.s-crew,
+.desktop-window,
+.moment {
+  --app-cobalt: #1b3df0;
+  --app-on-cobalt: #fff;
+  --app-text: #0c0e16;
+  --app-text-quiet: #555a66;
+  --app-ground: #f3f4f4;
+  --app-paper: #fff;
+  --app-muted: #f1f2f4;
+  --app-border: #e4e6ea;
+  --app-input: #858a96;
+  --app-accent: #e9edff;
+  --app-passed: #086a40;
+  --app-warning: #a14a06;
+  --app-danger: #c81e1e;
+  --app-story: #059669;
+  --app-lena: #7048e8;
+  --app-dev: #0b7285;
+  --app-forge: #087f5b;
+  --app-reviewer: #4f46b8;
+  --app-tester: #9a4b0d;
+  --app-close: #ff5f57;
+  --app-minimize: #febc2e;
+  --app-expand: #28c840;
+  --app-shadow: inset 0 0 0 1px rgb(18 24 49 / 10%);
+  --app-row: 0 1px 2px rgb(18 24 49 / 5%), 0 1px 3px rgb(18 24 49 / 4%);
+  --app-raised:
+    0 0 0 1px rgb(18 24 49 / 9%), 0 3px 4px rgb(14 22 64 / 2%),
+    0 20px 46px -14px rgb(21 25 67 / 20%);
+  --app-sheet: 0 -12px 40px -8px rgb(18 24 49 / 18%);
+  --app-mark: #d9efe0;
+  --app-highlight: #f7e0d3;
+  --app-warning-ink: color-mix(
+    in oklab,
+    var(--app-warning) 72%,
+    var(--app-text)
+  );
+}
+.scene {
+  --move-ms: 460;
+  --enter-ms: 340;
+  --fade: 240ms;
+  --travel: cubic-bezier(0.45, 0, 0.1, 1);
+  --arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+  container: scene / inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: inherit;
+  background: var(--app-ground);
+  color: var(--app-text);
+  font: 400 13px/20px var(--font-ui);
+  letter-spacing: -0.006em;
+  user-select: none;
+
+  & * {
+    border-color: var(--app-border);
+  }
+  & svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    stroke-width: 2;
+  }
+  & b {
+    font-weight: 600;
+  }
+  & code {
+    font: 400 12px/20px var(--font-mono);
+  }
+  & hr {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid var(--app-border);
+  }
+}
+
+/* Parts every scene uses. */
+.s-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.s-end {
+  margin-left: auto;
+}
+.s-quiet {
+  color: var(--app-text-quiet);
+}
+.scene .s-phone {
+  display: none;
+}
+/* What takes another's place, where it was. */
+.s-swap {
+  position: relative;
+  display: inline-block;
+  & > * {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  & > :has(> svg:only-child) {
+    display: block;
+  }
+}
+.s-dot {
+  flex: none;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--app-text-quiet);
+  &[data-tone="good"] {
+    background: var(--app-passed);
+  }
+  &[data-tone="plain"] {
+    background: var(--app-text);
+  }
+  &[data-tone="warning"] {
+    background: var(--app-warning);
+  }
+  &[data-tone="danger"] {
+    background: var(--app-danger);
+  }
+}
+.s-avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--app-dev);
+  color: var(--app-paper);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+  &[data-name="Lena"] {
+    background: var(--app-lena);
+  }
+}
+.s-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  background: var(--app-paper);
+  box-shadow: var(--app-shadow);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  &[data-look="primary"] {
+    background: var(--app-cobalt);
+    color: var(--app-on-cobalt);
+    box-shadow: none;
+  }
+  &[data-look="ghost"] {
+    padding-inline: 8px;
+    background: none;
+    box-shadow: none;
+    color: var(--app-text-quiet);
+  }
+}
+.s-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding-inline: 6px;
+  border-radius: 6px;
+  background: var(--app-muted);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--app-text) 8%, transparent);
+  color: var(--app-text-quiet);
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 500;
+  white-space: nowrap;
+  & svg {
+    width: 12px;
+    height: 12px;
+  }
+  &[data-tone="good"] {
+    --tone: var(--app-passed);
+  }
+  &[data-tone="danger"] {
+    --tone: var(--app-danger);
+  }
+  &:not([data-tone="neutral"]) {
+    background: color-mix(in srgb, var(--tone) 8%, var(--app-paper));
+    color: color-mix(in oklab, var(--tone) 72%, var(--app-text));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 20%, transparent);
+  }
+}
+.s-toast {
+  position: absolute;
+  z-index: 3;
+  right: 16px;
+  bottom: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding-inline: 14px;
+  border-radius: 14px;
+  background: var(--app-paper);
+  box-shadow: var(--app-raised);
+  font-weight: 500;
+  white-space: nowrap;
+  & > svg:last-child {
+    margin-left: 14px;
+    color: var(--app-text-quiet);
+  }
+}
+.scene .s-cursor {
+  --finger: 0;
+  position: absolute;
+  z-index: 5;
+  top: -2px;
+  left: -3px;
+  width: 20px;
+  height: 22px;
+  opacity: 0;
+  fill: var(--app-text);
+  stroke: var(--app-paper);
+  stroke-width: 1.4;
+  filter: drop-shadow(
+    0 2px 3px color-mix(in srgb, var(--app-text) 30%, transparent)
+  );
+  transform-origin: 3px 2px;
+}
+
+/* The item page: a column of icons, the page, and what is beside it. */
+.s-rail {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 17px;
+  padding-block: 15px 14px;
+  color: var(--app-text-quiet);
+  & > svg {
+    width: 16px;
+    height: 16px;
+  }
+  & hr {
+    width: 20px;
+  }
+  & .s-avatar {
+    margin-top: auto;
+  }
+}
+.s-logo,
+.s-new {
+  display: grid;
+  place-items: center;
+}
+.s-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--app-text);
+  color: var(--app-paper);
+  font-size: 11px;
+  font-weight: 700;
+}
+.s-new {
+  width: 32px;
+  height: 30px;
+  margin-block: -3px;
+  border-radius: 8px;
+  background: var(--app-paper);
+  box-shadow: var(--app-shadow);
+  color: var(--app-text);
+}
+.s-current,
+.s-project {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-block: -8px;
+  color: var(--app-cobalt);
+  border-radius: 8px;
+  background: var(--app-paper);
+  box-shadow: var(--app-row);
+  font: 500 10px/16px var(--font-mono);
+}
+.s-frame {
+  position: absolute;
+  inset: 8px 0 0 56px;
+  overflow: hidden;
+  border-radius: 14px 0 0 0;
+  background: var(--app-paper);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-text) 6%, transparent);
+}
+.s-bar {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding-inline: 18px 14px;
+  border-bottom: 1px solid var(--app-border);
+  background: var(--app-paper);
+  & .s-end {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+}
+.s-type {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--app-story);
+  & svg {
+    width: 10px;
+    height: 10px;
+    color: var(--app-paper);
+    fill: currentColor;
+  }
+}
+.s-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: var(--app-text-quiet);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  &[data-pressed] {
+    background: color-mix(in srgb, var(--app-text) 8%, transparent);
+    color: var(--app-text);
+  }
+  & .s-dot {
+    margin: 0 0 1px 7px;
+  }
+}
+.s-title {
+  display: flex;
+  align-items: center;
+  height: 52px;
+  padding: 6px 24px 0;
+  font-weight: 500;
+  & > b {
+    font: 555 27px/1.12 var(--site-display);
+    letter-spacing: -0.045em;
+  }
+}
+.s-tabs {
+  display: flex;
+  gap: 4px;
+  padding-inline: 20px;
+  border-bottom: 1px solid var(--app-border);
+  color: var(--app-text-quiet);
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    margin-bottom: -1px;
+    padding-inline: 10px;
+    border-bottom: 2px solid transparent;
+  }
+  & > [data-selected] {
+    font-weight: 500;
+    border-color: var(--app-text);
+    color: var(--app-text);
+  }
+}
+.s-panel {
+  position: absolute;
+  inset: 133px 0 0 auto;
+  width: 376px;
+  border-left: 1px solid var(--app-border);
+  background: var(--app-paper);
+}
+.s-panel-bar {
+  white-space: nowrap;
+  height: 42px;
+  padding-inline: 16px 14px;
+  border-bottom: 1px solid var(--app-border);
+  font-size: 12px;
+  & > b {
+    font: 600 18px/1.3 var(--site-display);
+    letter-spacing: -0.03em;
+  }
+  & > .s-row {
+    font-weight: 500;
+    margin-left: 4px;
+  }
+}
+.s-composer {
+  position: relative;
+  z-index: 1;
+  background: var(--app-paper);
+  height: 42px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--app-input);
+  color: var(--app-text-quiet);
+}
+.s-thread {
+  position: relative;
+  border-radius: 14px;
+  background: var(--app-paper);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--app-text) 10%, transparent);
+}
+.s-by {
+  font-size: 12px;
+  & > b {
+    font-weight: 500;
+  }
+}
+
+.s-dot[data-tone="info"] {
+  background: var(--app-cobalt);
+}
+.s-small {
+  font-size: 12px;
+}
+.scene .s-h {
+  font: 600 18px/1.3 var(--site-display);
+  letter-spacing: -0.03em;
+}
+.s-sep {
+  width: 1px;
+  height: 18px;
+  margin-inline: 6px;
+  background: var(--app-border);
+}
+.s-count {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--app-text) 8%, transparent);
+  font-size: 11px;
+}
+.s-box {
+  padding: 12px 12px 10px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--app-input);
+  & > div {
+    margin-top: 14px;
+  }
+}
+.s-send,
+.s-stop {
+  display: grid;
+  place-items: center;
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--app-muted);
+}
+.s-stop {
+  background: var(--app-danger);
+  color: var(--app-paper);
+  & svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+}
+.s-session {
+  height: 40px;
+  padding-inline: 18px;
+  border-bottom: 1px solid var(--app-border);
+  font-size: 12px;
+}
+
+.s-agent {
+  --agent: var(--app-forge);
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--agent) 15%, var(--app-paper));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--agent) 38%, transparent);
+  color: color-mix(in oklab, var(--agent) 88%, var(--app-text));
+  font: 600 10px/1 var(--font-ui);
+  letter-spacing: 0;
+  &[data-name="Reviewer"] {
+    --agent: var(--app-reviewer);
+    font-size: 9px;
+  }
+  &[data-name="Tester"] {
+    --agent: var(--app-tester);
+    font-size: 9px;
+  }
+}
+.scene .s-cursor[data-tap] {
+  top: -15px;
+  left: -15px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--app-text) 22%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-paper) 70%, transparent);
+  filter: none;
+  transform-origin: center;
+  & path {
+    display: none;
+  }
+}
+/* The first frame and replays rewind without a transition. */
+[data-scene]:not([data-running]) :is(.s-panel, .s-page, .s-tray, .s-mark > *),
+[data-scene]:not([data-running]) :is(.s-passage, .s-back)::before,
+[data-scene]:not([data-running]) :is(.s-passage, .s-back)::after {
+  transition: none;
+}
+
+/* Stops a scene that plays, and plays it again. */
+.scene-button {
+  position: absolute;
+  z-index: 3;
+  bottom: -20px;
+  left: 84px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--site-paper);
+  box-shadow:
+    0 0 0 5px var(--site-ground),
+    inset 0 0 0 1px var(--site-line);
+  color: var(--site-text);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+  & svg {
+    grid-area: 1 / 1;
+    width: 16px;
+    height: 16px;
+    visibility: hidden;
+  }
+  &[data-state="playing"] svg:nth-child(1),
+  &[data-state="paused"] svg:nth-child(2),
+  &[data-state="done"] svg:nth-child(3) {
+    visibility: visible;
+  }
+}
+@media (max-width: 1124px) {
+  .scene-button {
+    left: 16px;
+  }
+}
+.s-delegate {
+  padding: 10px 12px;
+  gap: 8px;
+  border-radius: 14px;
+  box-shadow: var(--app-shadow);
+  font-size: 13px;
+  & .s-agent {
+    align-self: flex-start;
+  }
+  & .s-end {
+    font-size: 11px;
+  }
+}
+.s-text-bar {
+  gap: 8px;
+  color: var(--app-text-quiet);
+  font-size: 12px;
+  line-height: 20px;
+}
+.scene .s-heading {
+  display: block;
+  margin-top: 18px;
+  font: 580 19px/24px var(--site-display);
+  letter-spacing: -0.03em;
+}
+.s-diff {
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--app-text) 10%, transparent);
+  line-height: 22px;
+  & > div {
+    position: relative;
+    padding: 7px 10px 7px 28px;
+    border-left: 2px solid var(--app-danger);
+    background: color-mix(in srgb, var(--app-danger) 5%, transparent);
+  }
+  & > div::before {
+    content: "−";
+    position: absolute;
+    left: 10px;
+    color: var(--app-text-quiet);
+    font-family: var(--font-mono);
+  }
+  & > [data-line="added"] {
+    border-color: var(--app-passed);
+    background: color-mix(in srgb, var(--app-passed) 5%, transparent);
+    &::before {
+      content: "+";
+    }
+  }
+  & :is(ins, del) {
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--app-danger) 14%, transparent);
+    text-decoration-color: var(--app-danger);
+  }
+  & ins {
+    background: color-mix(in srgb, var(--app-passed) 18%, transparent);
+    text-decoration-color: var(--app-passed);
+    text-underline-offset: 3px;
+  }
+}
+.s-quote {
+  margin-right: 6px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--app-border);
+  border-radius: 0 6px 6px 0;
+  background: var(--app-muted);
+  color: color-mix(in srgb, var(--app-text) 80%, transparent);
+  font-style: italic;
+}
+.s-message {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  line-height: 21px;
+  & .s-by {
+    min-height: 0;
+    line-height: 20px;
+  }
+}
+.s-you {
+  justify-self: end;
+  max-width: 85%;
+  padding: 8px 14px;
+  border-radius: 14px 6px 14px 14px;
+  background: var(--app-muted);
+  font-size: 13px;
+  line-height: 20px;
+  & b {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--app-text-quiet);
+  }
+}
+
+@container scene (width < 800px) {
+  .s-rail,
+  .s-frame .s-wide,
+  .s-composer,
+  .s-criteria,
+  .s-toast {
+    display: none;
+  }
+  .s-frame .s-phone {
+    display: block;
+  }
+  .s-frame {
+    inset: 0;
+    border-radius: 0;
+  }
+
+  .s-specification .s-cursor {
+    --finger: 1;
+  }
+}
+@container scene (width < 560px) {
+  .s-tabicon {
+    display: none;
+  }
+  .s-tabs {
+    padding-inline: 10px;
+    gap: 0;
+  }
+  .s-tabs > span {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .s-title {
+    & > b {
+      font-size: clamp(22px, 7.8cqw, 25px);
+    }
+    height: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 14px 16px 0;
+    & .s-end {
+      margin: 0;
+    }
+  }
+}
+@container scene (max-width:375px) {
+  .s-delegate .s-end {
+    display: none;
+  }
+}
+@container scene (max-width:330px) {
+  .s-tabs > span {
+    padding-inline: 4px;
+    font-size: 11px;
+  }
+  .s-session {
+    padding-inline: 12px;
+  }
+  .s-session svg {
+    display: none;
+  }
+}

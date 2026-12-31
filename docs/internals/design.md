@@ -157,7 +157,7 @@ empty state's picture keeps its size.
 lictory.com and docs.lictory.com have the language at its loudest: large type, whole
 fields of cobalt and pictures made of dots. The colors come from `brand.css`
 through `packages/ui/src/sites.css`, which also has the heading style; the
-marketing site's buttons, footer and product views are in
+marketing site's buttons and footer are in
 `apps/marketing/src/app/styles.css`, its header in `header.css` beside it.
 
 - **One color.** Cobalt is links, the main button and whole fields with white on
@@ -168,9 +168,16 @@ marketing site's buttons, footer and product views are in
   redrawn in dots: a hand, a scale, a server. A phone has its own drawing, with
   dots the right size. A picture says something about the page. Sources are in
   `THIRD_PARTY_NOTICES.md`.
-- **Product views** are simplified from the application, on white paper with a
-  soft shadow. People, agents and work in them are made up, and no model is
-  named beside output.
+- **Product scenes** follow one item from a message to a merge. Draw them with
+  the shared parts in `apps/marketing/src/components/scenes`. Match the app’s
+  screens and compose the phone view separately. Keep the app colors together
+  in `scenes.css`. The words “three times” stay green after the review so the
+  edit is clear even in a still. People, agents and work are made up. Never
+  name a model beside scripted output.
+- **Two scenes play** once as they come into view. A person reviews a
+  specification and answers an agent’s question. Both can pause and replay.
+  The server renders the last frame, which stays put without script or with
+  reduced motion.
 - **The header** stays at the top and takes the color of what is under it. A
   cobalt field directly in `main` and a cobalt footer each end with
   `<CobaltHeader />`, a white copy clipped to the field's edges. The one real
