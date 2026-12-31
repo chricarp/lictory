@@ -155,7 +155,6 @@ export function CreateSpaceDialog({
               onChange={(e) => setName(e.target.value)}
               placeholder={tr("e.g. Payments handbook")}
               autoComplete="off"
-              className="border-foreground/15"
             />
           </div>
           {/* The address follows the name until someone edits it; it is
@@ -166,7 +165,7 @@ export function CreateSpaceDialog({
               <label htmlFor={ids.slug} className="block text-xs font-medium">
                 {tr("Address")}
               </label>
-              <div className="flex h-10 items-center rounded-lg border border-input bg-card text-[15px] shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-primary/60 focus-within:ring-3 focus-within:ring-primary/10 has-[[aria-invalid=true]]:border-destructive/60 touch:text-base">
+              <div className="flex h-10 items-center rounded-md border border-input bg-card text-[15px] shadow-xs transition-[border-color,box-shadow] duration-150 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/10 has-[[aria-invalid=true]]:border-destructive/60 touch:text-base">
                 <span
                   aria-hidden
                   className="max-w-[45%] shrink-0 truncate pl-3.5 text-muted-foreground"
@@ -233,7 +232,7 @@ export function CreateSpaceDialog({
             rows={2}
             onChange={(e) => setDescription(e.target.value)}
             placeholder={tr("What belongs in this space?")}
-            className="w-full resize-y rounded-lg border border-input bg-card px-3.5 py-2 text-[13px] shadow-xs outline-none placeholder:text-muted-foreground focus:border-primary/60 focus:ring-3 focus:ring-primary/10 touch:text-base"
+            className="w-full resize-y rounded-md border border-input bg-card px-3.5 py-2 text-[13px] shadow-xs outline-none placeholder:text-placeholder focus:border-ring focus:ring-3 focus:ring-ring/10 touch:text-base"
           />
         </Field>
         <Collapsible

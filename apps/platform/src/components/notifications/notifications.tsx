@@ -292,7 +292,7 @@ export function NotificationFeed() {
             className={cn(
               "inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs sm:hidden",
               filtersSet > 0
-                ? "border-primary/30 bg-primary/5 text-foreground"
+                ? "border-brand/30 bg-accent text-foreground"
                 : "text-muted-foreground",
             )}
           >
@@ -437,7 +437,7 @@ export function NotificationFeed() {
       {error && (
         <p
           role="alert"
-          className="flex items-center gap-2 border-b bg-red-500/5 px-4 py-2 text-xs text-red-700 dark:text-red-400"
+          className="flex items-center gap-2 border-b bg-destructive/5 px-4 py-2 text-xs text-destructive-ink"
         >
           <CircleAlert className="size-3.5" /> {error}
         </p>
@@ -581,7 +581,7 @@ function Row({
           onOpen(href);
         }}
         className={cn(
-          "flex min-h-12 items-center gap-3 px-3.5 py-2 focus-ring-inset outline-none hover:bg-muted/60",
+          "flex min-h-12 items-center gap-3 px-4 py-2 focus-ring-inset outline-none hover:bg-muted/60",
           !unread && "text-muted-foreground",
         )}
       >
@@ -630,7 +630,7 @@ function Row({
           </p>
           {(title ?? body) && (
             <p className="mt-0.5 truncate text-xs leading-4 text-muted-foreground">
-              {title && <span className="text-foreground/80">{title}</span>}
+              {title && <span className="text-foreground">{title}</span>}
               {title && body && " · "}
               {body}
             </p>
@@ -653,10 +653,7 @@ function Row({
           )}
         </div>
         {unread && (
-          <span
-            aria-hidden
-            className="size-2 shrink-0 rounded-full bg-primary"
-          />
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-brand" />
         )}
         <span className="mt-0.5 group-focus-within:invisible group-hover:invisible max-sm:hidden">
           {time}
@@ -721,7 +718,7 @@ function FilterMenu({
           className={cn(
             "inline-flex h-7 items-center gap-1 rounded-md border px-2 text-xs",
             active
-              ? "border-primary/30 bg-primary/5 text-foreground"
+              ? "border-brand/30 bg-accent text-foreground"
               : "text-muted-foreground hover:bg-muted hover:text-foreground",
           )}
         >

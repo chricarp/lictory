@@ -106,7 +106,7 @@ export function EpicPicker({
         ref={setField}
         data-state={open ? "open" : "closed"}
         className={cn(
-          "flex h-9 w-full min-w-0 cursor-text items-center gap-2 rounded-md border border-input bg-card px-2.5 transition-[border-color,box-shadow] duration-100 ease-out focus-within:border-primary/60 focus-within:ring-2 focus-within:ring-primary/10 hover:border-foreground/20",
+          "flex h-9 w-full min-w-0 cursor-text items-center gap-2 rounded-md border border-input bg-card px-2.5 transition-[border-color,box-shadow] duration-100 ease-out focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/10",
           className,
         )}
         onMouseDown={(event) => {
@@ -212,7 +212,7 @@ export function EpicPicker({
             // Keeps focus in the input, so the list stays open.
             onMouseDown={(event) => event.preventDefault()}
             onClick={retry}
-            className="w-full border-t px-3 py-2 text-left text-xs text-primary hover:bg-muted"
+            className="w-full border-t px-3 py-2 text-left text-xs text-link hover:bg-muted"
           >
             {tr("Retry loading parents")}
           </button>
@@ -225,7 +225,7 @@ export function EpicPicker({
 function Chosen() {
   return (
     <ComboboxItemIndicator className="flex shrink-0">
-      <Check className="size-3.5 text-primary" aria-hidden />
+      <Check className="size-3.5 text-brand" aria-hidden />
     </ComboboxItemIndicator>
   );
 }

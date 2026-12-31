@@ -255,7 +255,7 @@ export function MessageList({
         <button
           type="button"
           onClick={jumpToUnread}
-          className="absolute top-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground shadow-(--shadow-panel) focus-ring outline-none"
+          className="absolute top-2 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-md bg-primary px-3 py-1 text-[12px] font-medium text-primary-foreground shadow-(--shadow-panel) focus-ring outline-none hover:bg-(--primary-hover)"
         >
           <ArrowUp className="size-3.5" aria-hidden />
           {tr("Jump to first unread")}
@@ -265,7 +265,7 @@ export function MessageList({
         <button
           type="button"
           onClick={jumpToLatest}
-          className="absolute right-4 bottom-3 z-20 flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1 text-[12px] font-medium shadow-(--shadow-panel) focus-ring outline-none"
+          className="absolute right-4 bottom-3 z-20 flex items-center gap-1.5 rounded-md border bg-popover px-3 py-1 text-[12px] font-medium shadow-(--shadow-panel) focus-ring outline-none"
         >
           <ArrowDown className="size-3.5" aria-hidden />
           {tr("Jump to latest")}
@@ -286,7 +286,7 @@ function Row({
     return (
       <div className="sticky top-0 z-10 flex items-center gap-3 px-4 py-1.5">
         <div className="h-px flex-1 bg-border" />
-        <span className="rounded-full border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+        <span className="rounded-sm border bg-background px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
           {entry.label}
         </span>
         <div className="h-px flex-1 bg-border" />

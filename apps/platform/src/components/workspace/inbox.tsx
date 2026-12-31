@@ -177,7 +177,7 @@ const attention = lastCall(
           )
             .filter(Boolean)
             .join(" · "),
-          icon: <ShieldAlert className="size-4 text-primary" />,
+          icon: <ShieldAlert className="size-4 text-brand" />,
           weight: 0,
         });
         return found[0] ?? null;
@@ -288,12 +288,12 @@ const pageReasons: Record<
   review_requested: {
     reason: msg("Review requested"),
     detail: msg("A page change awaits your review"),
-    icon: <ShieldAlert className="size-4 text-primary" />,
+    icon: <ShieldAlert className="size-4 text-brand" />,
   },
   review_again: {
     reason: msg("Review again"),
     detail: msg("The page change was updated after your review"),
-    icon: <ShieldAlert className="size-4 text-primary" />,
+    icon: <ShieldAlert className="size-4 text-brand" />,
   },
   changes_requested: {
     reason: msg("Changes requested"),
@@ -313,7 +313,7 @@ const codePullRequestReasons: Record<
 > = {
   review_requested: {
     reason: msg("Review requested"),
-    icon: <GitPullRequest aria-hidden className="size-4 text-primary" />,
+    icon: <GitPullRequest aria-hidden className="size-4 text-brand" />,
   },
   ready_to_merge: {
     reason: msg("Ready to merge"),
@@ -411,7 +411,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
           }
           meta={
             <>
-              <span className="shrink-0 font-medium text-foreground/80">
+              <span className="shrink-0 font-medium text-foreground">
                 {agent
                   ? tr("{agent} failed", { agent: agent.name })
                   : tr("The agent failed")}
@@ -480,7 +480,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
         }
         meta={
           <>
-            <span className="shrink-0 font-medium text-foreground/80">
+            <span className="shrink-0 font-medium text-foreground">
               {reason}
             </span>
             <span className="flex min-w-0 items-center gap-1">
@@ -521,7 +521,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
         }
         meta={
           <>
-            <span className="shrink-0 font-medium text-foreground/80">
+            <span className="shrink-0 font-medium text-foreground">
               {reason}
             </span>
             {authorLabel && <span className="shrink-0">{authorLabel}</span>}
@@ -586,9 +586,7 @@ export function WaitingRowView({ row }: { row: WaitingRow }) {
       }
       meta={
         <>
-          <span className="shrink-0 font-medium text-foreground/80">
-            {reason}
-          </span>
+          <span className="shrink-0 font-medium text-foreground">{reason}</span>
           <span className="truncate">{detail}</span>
         </>
       }
@@ -627,15 +625,11 @@ export function AttentionList({ rows }: { rows: readonly WaitingRow[] }) {
         // agents stopped on my answer, reviews others wait on, my own work.
         <ul
           aria-label={tr("Waiting on you")}
-          className="mx-auto w-full max-w-5xl"
+          className="mx-auto w-full max-w-5xl px-4"
         >
           {groupRows(rows.slice(0, shown)).map(({ group, rows: inGroup }) => (
             <li key={group} className="pt-4 first:pt-2">
-              <SectionCaption
-                as="h2"
-                count={inGroup.length}
-                className="mb-1 px-3.5"
-              >
+              <SectionCaption as="h2" count={inGroup.length} className="mb-1">
                 {tr(waitingGroupLabels[group])}
               </SectionCaption>
               <ul

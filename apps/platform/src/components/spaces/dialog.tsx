@@ -51,7 +51,7 @@ export { RadioDot, radioClass };
 // Selected: a 2px outline in the text colour with the filled radio, as in
 // onboarding and settings (never a grey fill, which reads as disabled).
 export const choiceCardClass =
-  "flex cursor-pointer gap-2.5 rounded-lg px-3 py-2 text-[13px] shadow-(--shadow-border) not-has-[[data-checked]]:hover:bg-muted/60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-[button[data-checked]:not(:focus-visible)]:ring-2 has-[button[data-checked]:not(:focus-visible)]:ring-foreground has-[[data-disabled]]:cursor-default";
+  "flex cursor-pointer gap-2.5 rounded-lg px-3 py-2 text-[13px] shadow-(--shadow-border) not-has-[[data-checked]]:hover:bg-muted/60 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring has-[button[data-checked]:not(:focus-visible)]:ring-2 has-[button[data-checked]:not(:focus-visible)]:ring-brand has-[[data-disabled]]:cursor-default";
 
 // Radios drawn as cards: arrow keys move between them and the group is
 // named by its legend.
@@ -154,13 +154,13 @@ export function SegmentedChoice<T extends string>({
           disabled={disabled}
           aria-labelledby={labelId}
           aria-describedby={chosen?.description ? descriptionId : undefined}
-          className="inline-flex gap-0 rounded-full bg-muted p-0.5"
+          className="inline-flex gap-0 rounded-md bg-muted p-0.5"
         >
           {options.map((option) => (
             <SegmentedControlItem
               key={option.value}
               value={option.value}
-              className="inline-flex h-7 flex-none cursor-pointer items-center rounded-full border-0 bg-transparent px-3 text-xs font-medium text-muted-foreground focus-ring transition-[background-color,color,box-shadow] duration-150 ease-out outline-none hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:shadow-(--shadow-border) data-disabled:cursor-default"
+              className="inline-flex h-7 flex-none cursor-pointer items-center rounded-sm border-0 bg-transparent px-3 text-xs font-medium text-muted-foreground focus-ring transition-[background-color,color,box-shadow] duration-150 ease-out outline-none hover:text-foreground data-checked:bg-card data-checked:text-foreground data-checked:inset-ring data-checked:inset-ring-input data-disabled:cursor-default"
             >
               {option.label}
             </SegmentedControlItem>

@@ -191,8 +191,8 @@ export function SpaceHome() {
           >
             <div className="min-w-0">
               <section aria-labelledby="space-pages">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
-                  <h2 id="space-pages" className="text-sm font-semibold">
+                <div className="flex min-h-11.5 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-b border-t-foreground/24 py-1.5">
+                  <h2 id="space-pages" className="type-section">
                     {rich("Pages {count}", {
                       count: (
                         <span className="ml-0.5 font-normal text-muted-foreground tabular-nums">
@@ -206,7 +206,7 @@ export function SpaceHome() {
                   )}
                 </div>
                 {pages.length === 0 ? (
-                  <div className="rounded-2xl bg-card shadow-(--shadow-border)">
+                  <div>
                     <EmptyState
                       illustration="knowledge"
                       title={tr("No pages yet")}
@@ -221,7 +221,7 @@ export function SpaceHome() {
                     />
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-transparent bg-card p-1.5 shadow-(--shadow-border)">
+                  <div className="-mx-2 pt-1.5">
                     {needle ? (
                       <FoundPages
                         pages={found}
@@ -242,11 +242,11 @@ export function SpaceHome() {
               <section aria-labelledby="space-recent" className="min-w-0">
                 <h2
                   id="space-recent"
-                  className="mb-2 flex min-h-8 items-center px-1 text-sm font-semibold"
+                  className="flex min-h-11.5 items-center border-t border-b border-t-foreground/24 py-1.5 type-section"
                 >
                   {trc("feminine", "Recently updated")}
                 </h2>
-                <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-transparent bg-card shadow-(--shadow-border)">
+                <ul className="divide-y">
                   {recent.map((page) => (
                     <RecentPage key={page.id} page={page} byId={byId} />
                   ))}
@@ -283,7 +283,7 @@ function RecentPage({
     <li>
       <Link
         href={paths.spacePage(organization.slug, space.slug, page.id)}
-        className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 px-3.5 py-2.5 text-[13px] focus-ring-inset outline-none hover:bg-muted/60"
+        className="-mx-2 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-md px-2 py-2.5 text-[13px] focus-ring-inset outline-none hover:bg-muted/60"
       >
         <FileText
           className="size-3.5 shrink-0 text-muted-foreground"
@@ -305,11 +305,7 @@ function RecentPage({
           {relativeTime(page.updatedAt)}
         </time>
         <span className="col-start-2 col-end-4 mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <Actor
-            userId={who}
-            size={16}
-            className="shrink-0 text-foreground/80"
-          />
+          <Actor userId={who} size={16} className="shrink-0 text-foreground" />
           <span aria-hidden>·</span>
           <span className="truncate">{what}</span>
         </span>
@@ -351,14 +347,14 @@ function PageFinder({
               ?.click();
           }
         }}
-        className="h-8 w-full min-w-0 rounded-full border border-input bg-card pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring/60 focus-visible:ring-3 focus-visible:ring-ring/15 max-sm:h-10 touch:h-10 touch:text-base [&::-webkit-search-cancel-button]:hidden"
+        className="h-8 w-full min-w-0 rounded-md border border-input bg-card pr-8 pl-8 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15 max-sm:h-10 touch:h-10 touch:text-base [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button
           type="button"
           aria-label={tr("Clear")}
           onClick={() => onChange("")}
-          className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
+          className="absolute top-1/2 right-1 grid size-6 -translate-y-1/2 place-items-center rounded-sm text-muted-foreground focus-ring outline-none hover:bg-muted hover:text-foreground"
         >
           <X className="size-3.5" aria-hidden />
         </button>

@@ -32,7 +32,7 @@ import {
 import { Button } from "@lictory/ui/button";
 import { Input } from "@lictory/ui/input";
 import { Badge } from "@lictory/ui/primitives";
-import { StateIllustration } from "@lictory/ui/state-illustration";
+import { DotArt } from "@lictory/ui/dot-art";
 import { MarkdownEditor } from "@lictory/platform/components/editor/markdown-editor";
 import {
   DropdownSelect,
@@ -322,7 +322,7 @@ export function IntelligenceContextSection({ pinned }: { pinned: ContextPin }) {
           isEmpty={active.length === 0 && (!showArchived || !archived.length)}
           empty={
             <>
-              <StateIllustration kind="knowledge" className="size-28" />
+              <DotArt kind="knowledge" className="size-28" />
               <span className="block text-sm font-medium text-foreground">
                 {target.scope === "organization"
                   ? tr("No organization context yet")

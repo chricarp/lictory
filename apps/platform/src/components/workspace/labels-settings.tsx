@@ -346,7 +346,7 @@ function MilestoneRow({
           milestone: milestone.name,
         })}
         disabled={!canEdit}
-        className="h-7 rounded-md border bg-card px-1 text-xs touch:text-base"
+        className="h-7 rounded-md border border-input bg-card px-1 text-xs touch:text-base"
         title={
           milestone.targetDate
             ? formatDate(milestone.targetDate)
@@ -432,7 +432,7 @@ function NewMilestone({ projectId }: { projectId: string }) {
         value={date}
         onChange={(e) => setDate(e.target.value)}
         aria-label={tr("New milestone target date")}
-        className="h-8 rounded-md border bg-card px-2 text-sm touch:text-base"
+        className="h-8 rounded-md border border-input bg-card px-2 text-sm touch:text-base"
       />
       <Button type="submit" variant="secondary" disabled={!name.trim()}>
         {tr("Add milestone")}

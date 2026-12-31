@@ -372,9 +372,7 @@ export function ItemKnowledge({
                     <span className="block text-xs text-muted-foreground">
                       {change && (
                         <>
-                          <span className="text-foreground/80">
-                            {pageTitle}
-                          </span>
+                          <span className="text-foreground">{pageTitle}</span>
                           {" · "}
                         </>
                       )}
@@ -458,7 +456,7 @@ function SourceQuote({
         </Link>
       </figcaption>
       {source.quote && (
-        <blockquote className="mt-2 line-clamp-4 border-l-2 border-foreground/15 pl-3 whitespace-pre-line text-foreground/85">
+        <blockquote className="mt-2 line-clamp-4 border-l-2 border-foreground/15 pl-3 whitespace-pre-line text-foreground">
           {source.quote}
         </blockquote>
       )}
@@ -651,7 +649,7 @@ function KnowledgeRow({
           </p>
         )}
         {block?.excerpt && (
-          <p className="mt-1 line-clamp-2 text-xs text-foreground/75">
+          <p className="mt-1 line-clamp-2 text-xs text-foreground">
             {olderPin && (
               <span className="font-medium text-muted-foreground">
                 {tr("Latest mention:")}{" "}
@@ -661,7 +659,7 @@ function KnowledgeRow({
           </p>
         )}
         {pinnedExcerpt && (
-          <p className="mt-1 line-clamp-2 text-xs text-foreground/75">
+          <p className="mt-1 line-clamp-2 text-xs text-foreground">
             <span className="font-medium text-muted-foreground">
               {targetVersion
                 ? tr("v{version} (pinned):", { version: targetVersion })
@@ -696,7 +694,7 @@ function KnowledgeRow({
           type="button"
           aria-label={tr("Detach “{page}”", { page: page.title })}
           title={tr("Detach")}
-          className="relative z-10 grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
+          className="relative z-10 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100 touch:opacity-100"
           onClick={onDetach}
         >
           <X className="size-3.5" />
@@ -791,7 +789,7 @@ function AttachForm({
           });
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Attach “{title}” to {itemKey}", {
           title: choice.page.title,
           itemKey,
@@ -1027,7 +1025,7 @@ function ProposeForm({
           });
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Propose an update to “{title}”", { title: choice.page.title })}
       </h2>
       <p id={`${titleId}-hint`} className="text-xs text-muted-foreground">
@@ -1053,7 +1051,7 @@ function ProposeForm({
         }}
         aria-invalid={error?.field === "title" || undefined}
         aria-describedby={describedBy("title", `${titleId}-hint`)}
-        className="h-8 w-full rounded-md border bg-background px-2 text-[13px] focus-ring outline-none placeholder:text-placeholder touch:text-base"
+        className="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px] focus-ring outline-none placeholder:text-placeholder touch:text-base"
       />
       <Collapsible
         open={advanced}
@@ -1088,7 +1086,7 @@ function ProposeForm({
             }}
             aria-invalid={error?.field === "name" || undefined}
             aria-describedby={describedBy("name")}
-            className="h-8 w-full rounded-md border bg-background px-2 font-mono text-[13px] focus-ring outline-none touch:text-base"
+            className="h-8 w-full rounded-md border border-input bg-background px-2 font-mono text-[13px] focus-ring outline-none touch:text-base"
           />
         </CollapsiblePanel>
       </Collapsible>

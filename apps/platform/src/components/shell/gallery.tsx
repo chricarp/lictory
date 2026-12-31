@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { createContext, use, useState, type ReactNode } from "react";
 import {
   Bot,
   FileText,
@@ -44,11 +44,19 @@ import { SessionStateChip } from "@lictory/platform/components/shell/session-chi
 import { ApprovalRequest } from "@lictory/platform/components/shell/approval-request";
 import { SetupChecklist } from "@lictory/platform/components/shell/home/setup-checklist";
 import { setupSteps } from "@lictory/platform/components/shell/home/setup";
+import {
+  ColorExamples,
+  ControlExamples,
+  PictureExamples,
+  TypeExamples,
+} from "@lictory/platform/components/shell/gallery-language";
+import { THEMES, themeLabels, type Theme } from "@lictory/core/lib/appearance";
+import { Segmented, SegmentedItem } from "@lictory/ui/segmented";
 
 // The design gallery (/{org}/design-system): every shared building block in
-// light and dark with realistic data, for the module streams adopting them
-// and for design audits. Not linked from the navigation; examples change
-// nothing (approvals are answered locally).
+// light and dark, in every theme a person can choose, with realistic data.
+// Not linked from the navigation; examples change nothing (approvals are
+// answered locally).
 
 const people: Person[] = [
   { id: "p-ada", name: "Ada Lovelace" },
@@ -154,56 +162,98 @@ const approval: ApprovalEntity = {
 
 const runner = { id: "r-1", name: "build-box-1" } as RunnerEntity;
 
+// The theme the examples are drawn in, apart from the person's own.
+const GalleryTheme = createContext<Theme>("lictory");
+
 export function DesignGallery() {
+  const [theme, setTheme] = useState<Theme>("lictory");
   return (
-    <div className="flex h-full flex-col">
-      <PageHeader
-        title="Design system"
-        icon={<Palette />}
-        description="Shared building blocks, in light and dark. Not linked from the navigation."
-      />
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-[1280px] space-y-10 px-4 py-8 sm:px-8">
-          <Section
-            wide
-            title="PageHeader"
-            rule="One 44px bar starts every module page (48px on phones, merged with the shell's top bar). Back, breadcrumbs, title, an info button instead of a description, one meta line, link tabs, actions."
-          >
-            <HeaderExamples />
-          </Section>
-          <Section
-            title="Identity"
-            rule="People are circles in their own color, photos when they have one; under 20px a dot with a tooltip. Agents are rounded squares (a robot badge from 24px), always named via their owner's first name. Automated acts name the policy and who set it."
-          >
-            <IdentityExamples />
-          </Section>
-          <Section
-            title="State"
-            rule="StatusChip: 20px, 6px corners, sans 12px medium, an icon and a label, five tones. Session and claim states come from sessionState() only."
-          >
-            <StateExamples />
-          </Section>
-          <Section
-            title="Panel and ListRow"
-            rule="A Panel is a card of ListRows with a sans title and count; with no rows and nothing to teach it is not rendered. Section captions are sans 12px semibold muted; mono only for identifiers and code."
-          >
-            <RowExamples />
-          </Section>
-          <Section
-            title="ApprovalRequest"
-            rule="What is asked, who asks, where, and the evidence. In lists the action is Review; Approve appears only with the context. Only the person who started the session or the agent's owner decides."
-          >
-            <ApprovalExamples />
-          </Section>
-          <Section
-            title="First run and missing data"
-            rule="A page with no data at all is one MissingState with one primary action; zero stat cards and empty sections are hidden. Home's first run is a checklist derived from data that leaves once everything exists."
-          >
-            <EmptyExamples />
-          </Section>
+    <GalleryTheme value={theme}>
+      <div className="flex h-full flex-col">
+        <PageHeader
+          title="Design system"
+          icon={<Palette />}
+          description="Shared building blocks, in light and dark and in every theme. Not linked from the navigation."
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1280px] space-y-10 px-4 py-8 sm:px-8">
+            <Segmented
+              aria-label="Theme of the examples"
+              value={theme}
+              onValueChange={setTheme}
+              className="max-w-full flex-wrap"
+            >
+              {THEMES.map((name) => (
+                <SegmentedItem key={name} value={name}>
+                  {themeLabels[name]}
+                </SegmentedItem>
+              ))}
+            </Segmented>
+            <Section
+              title="Color"
+              rule="A component uses the token for its job, never a color. Primary is the main action and only that; link is words that can be pressed; brand marks the current place and section icons."
+            >
+              <ColorExamples />
+            </Section>
+            <Section
+              title="Type"
+              rule="Hanken Grotesk, the website's type, for titles and headings (type-*). Geist for everything people read, press and fill in. Geist Mono for identifiers and code."
+            >
+              <TypeExamples />
+            </Section>
+            <Section
+              title="Controls and corners"
+              rule="Every button, field and menu trigger has 8px corners. What sits inside one has 6px, a card 10px, a panel or dialog 14px. Round is for people, counts, dots and switches."
+            >
+              <ControlExamples />
+            </Section>
+            <Section
+              title="Dot pictures"
+              rule="One in the middle of an empty or missing state, never on a screen with work. They take the theme's color."
+            >
+              <PictureExamples />
+            </Section>
+            <Section
+              wide
+              title="PageHeader"
+              rule="One 44px bar starts every module page (48px on phones, merged with the shell's top bar). Back, breadcrumbs, title, an info button instead of a description, one meta line, link tabs, actions."
+            >
+              <HeaderExamples />
+            </Section>
+            <Section
+              title="Identity"
+              rule="People are circles in their own color, photos when they have one; one initial at 16px, with the name on hover. Agents are rounded squares (a robot badge from 24px), always named via their owner's first name. Automated acts name the policy and who set it."
+            >
+              <IdentityExamples />
+            </Section>
+            <Section
+              title="State"
+              rule="StatusChip: 20px, 6px corners, sans 12px medium, an icon and a label, five tones. Session and claim states come from sessionState() only."
+            >
+              <StateExamples />
+            </Section>
+            <Section
+              title="Panel and ListRow"
+              rule="A Panel is a section, not a box: a rule, a title in the website's type with a count, then ListRows on the section's own edge. With no rows and nothing to teach it is not rendered."
+            >
+              <RowExamples />
+            </Section>
+            <Section
+              title="ApprovalRequest"
+              rule="What is asked, who asks, where, and the evidence. In lists the action is Review; Approve appears only with the context. Only the person who started the session or the agent's owner decides."
+            >
+              <ApprovalExamples />
+            </Section>
+            <Section
+              title="First run and missing data"
+              rule="A page with no data at all is one MissingState with one primary action; zero stat cards and empty sections are hidden. Home's first run is a checklist derived from data that leaves once everything exists."
+            >
+              <EmptyExamples />
+            </Section>
+          </div>
         </div>
       </div>
-    </div>
+    </GalleryTheme>
   );
 }
 
@@ -221,15 +271,15 @@ function Section({
 }) {
   return (
     <section aria-label={title}>
-      <h2 className="text-base font-semibold">{title}</h2>
+      <h2 className="type-page">{title}</h2>
       <p className="mt-1 max-w-3xl text-[13px] leading-5 text-muted-foreground">
         {rule}
       </p>
       <div
         className={wide ? "mt-4 grid gap-4" : "mt-4 grid gap-4 xl:grid-cols-2"}
       >
-        <Themed theme="light">{children}</Themed>
-        <Themed theme="dark">{children}</Themed>
+        <Themed mode="light">{children}</Themed>
+        <Themed mode="dark">{children}</Themed>
       </div>
     </section>
   );
@@ -239,24 +289,24 @@ function Section({
 // the eye only: it is inert, so keyboard and screen reader users meet each
 // example (and its landmarks) once.
 function Themed({
-  theme,
+  mode,
   children,
 }: {
-  theme: "light" | "dark";
+  mode: "light" | "dark";
   children: ReactNode;
 }) {
   return (
     <div
-      data-theme="lictory"
-      data-gallery-theme={theme}
-      inert={theme === "dark"}
+      data-theme={use(GalleryTheme)}
+      data-gallery-theme={mode}
+      inert={mode === "dark"}
       className={
-        (theme === "dark" ? "dark " : "") +
-        "min-w-0 rounded-2xl bg-shell p-4 text-foreground ring-1 ring-foreground/10"
+        (mode === "dark" ? "dark " : "") +
+        "min-w-0 rounded-xl bg-shell p-4 text-foreground ring-1 ring-foreground/10"
       }
     >
       <p className="mb-3 text-xs font-semibold text-muted-foreground">
-        {theme === "dark" ? "Dark" : "Light"}
+        {mode === "dark" ? "Dark" : "Light"}
       </p>
       <div className="space-y-4">{children}</div>
     </div>

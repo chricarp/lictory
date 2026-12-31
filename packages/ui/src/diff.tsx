@@ -68,9 +68,9 @@ export function RevisionDiff({
             key={i}
             className={cn(
               "flex whitespace-pre-wrap",
-              row.kind === "added" && "bg-success/12 text-success",
+              row.kind === "added" && "bg-success/12 text-success-ink",
               row.kind === "removed" &&
-                "bg-red-500/10 text-red-900 line-through decoration-red-900/30 dark:text-red-200",
+                "bg-destructive/10 text-destructive-ink line-through decoration-destructive/40",
             )}
           >
             <span className="w-6 shrink-0 text-center text-muted-foreground select-none">

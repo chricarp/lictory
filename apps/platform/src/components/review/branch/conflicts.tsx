@@ -71,7 +71,7 @@ export function ConflictResolver({
     title.trim().length > 0;
   return (
     <section className="space-y-4 rounded-lg border border-warning/40 bg-card p-4">
-      <h2 className="text-base font-semibold">{tr("Resolve changes")}</h2>
+      <h2 className="type-section">{tr("Resolve changes")}</h2>
       <p className="text-sm text-muted-foreground">
         {tr(
           "Pick what to keep for each conflict; other edits are already combined.",

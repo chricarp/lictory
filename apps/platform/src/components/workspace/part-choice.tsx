@@ -44,7 +44,7 @@ export function PartChoice({
         <label
           key={part}
           data-part={part}
-          className="flex cursor-default items-start gap-4 rounded-2xl bg-card p-4 shadow-(--shadow-border) transition-shadow duration-150 hover:bg-muted/40 has-data-checked:bg-card has-data-checked:ring-2 has-data-checked:ring-primary"
+          className="flex cursor-default items-start gap-4 rounded-xl bg-card p-4 shadow-(--shadow-border) transition-shadow duration-150 hover:bg-muted/40 has-data-checked:bg-card has-data-checked:ring-2 has-data-checked:ring-brand"
         >
           <span
             aria-hidden

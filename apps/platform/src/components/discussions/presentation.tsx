@@ -34,7 +34,7 @@ export function QuoteBlock({
 }) {
   const content = <span className="line-clamp-4 text-left">{quote}</span>;
   const className = cn(
-    "block w-full rounded-r-md border-l-2 px-2.5 py-1 text-[13px] leading-5 text-foreground/80",
+    "block w-full rounded-r-md border-l-2 px-2.5 py-1 text-[13px] leading-5 text-foreground",
     muted
       ? "border-foreground/15 bg-muted/60 text-muted-foreground italic"
       : blocking
@@ -90,7 +90,7 @@ export function DiscussionCounts({
               type="button"
               onClick={onBlocking}
               title={tr("Go to the next blocking discussion")}
-              className="ml-1 inline-flex h-6 items-center gap-1 rounded-full px-1.5 font-medium text-foreground focus-ring outline-none hover:bg-destructive/8 touch:h-11"
+              className="ml-1 inline-flex h-6 items-center gap-1 rounded-sm px-1.5 font-medium text-foreground focus-ring outline-none hover:bg-destructive/8 touch:h-11"
             >
               {marker}
             </button>

@@ -86,7 +86,7 @@ export function PageHeader({
     <header
       data-page-header
       className={cn(
-        "flex h-11 shrink-0 items-center gap-3 border-b px-4 max-lg:h-12 max-lg:gap-2 max-sm:px-2",
+        "flex h-11 shrink-0 items-center gap-3 border-b px-4 max-lg:h-12 max-lg:gap-2 max-lg:border-transparent max-sm:px-2",
         className,
       )}
     >
@@ -139,7 +139,7 @@ export function PageHeader({
             {icon}
           </span>
         )}
-        <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
+        <h1 className="min-w-0 truncate type-page">{title}</h1>
         {description && (
           <Tooltip label={description}>
             <button

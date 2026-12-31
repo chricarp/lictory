@@ -293,7 +293,7 @@ export const TranscriptRow = memo(function TranscriptRow({
       const name = str(data.authorName) || memberName(str(data.authorId));
       return (
         <div className="flex justify-end gap-2 py-1">
-          <div className="max-w-[85%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2">
+          <div className="max-w-[85%] rounded-xl rounded-tr-sm bg-muted px-3.5 py-2">
             <div className="mb-0.5 text-xs font-medium text-muted-foreground">
               {str(data.viaAgent)
                 ? tr("{name} via {agent}", { name, agent: str(data.viaAgent) })
@@ -402,7 +402,7 @@ export const TranscriptRow = memo(function TranscriptRow({
             str(data.tool) ? (
               <ShieldQuestion className="text-warning" />
             ) : (
-              <MessageCircleQuestion className="text-primary" />
+              <MessageCircleQuestion className="text-brand" />
             )
           }
         >
@@ -601,7 +601,7 @@ function Fold({
             "min-w-0 flex-1 truncate",
             sans
               ? "text-[13px] text-muted-foreground"
-              : "font-mono text-[12px] text-foreground/85",
+              : "font-mono text-[12px] text-foreground",
           )}
         >
           {title}

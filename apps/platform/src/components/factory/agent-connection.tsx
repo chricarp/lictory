@@ -244,7 +244,7 @@ export function AgentConnection({
         empty={null}
       >
         {head && (
-          <li className="space-y-3 px-3.5 py-3">
+          <li className="space-y-3 py-3">
             {archived && (
               <p className="text-[13px]">
                 {tr("Archived: its tokens do not work.")}
@@ -307,7 +307,7 @@ export function AgentConnection({
           </li>
         )}
         {tokens !== null && !active.length && !archived && (
-          <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
+          <li className="py-3 text-[13px] text-muted-foreground">
             {tr("No active token.")}
           </li>
         )}
@@ -317,7 +317,7 @@ export function AgentConnection({
             <li
               key={token.id}
               data-testid="agent-token"
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2.5"
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5"
             >
               <span className="min-w-0 flex-1">
                 <code className="font-mono text-xs">{token.prefix}…</code>
@@ -405,7 +405,7 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
         empty={null}
       >
         {(creating || error) && (
-          <li className="space-y-3 px-3.5 py-3">
+          <li className="space-y-3 py-3">
             {creating && (
               <WebhookForm
                 agentOrganization={organization}
@@ -432,12 +432,12 @@ export function AgentWakeUps({ agent }: { agent: AgentEntity }) {
           </li>
         )}
         {own !== null && !own.length && (
-          <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
+          <li className="py-3 text-[13px] text-muted-foreground">
             {tr("Nothing wakes {agent} yet.", { agent: agent.name })}
           </li>
         )}
         {own?.map((subscription) => (
-          <li key={subscription.id} className="px-3.5 py-3">
+          <li key={subscription.id} className="py-3">
             <SubscriptionDetails
               subscription={subscription}
               busy={pending?.endsWith(`:${subscription.id}`) ?? false}

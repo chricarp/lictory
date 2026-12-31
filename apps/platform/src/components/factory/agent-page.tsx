@@ -418,11 +418,9 @@ function About({
   return (
     <Panel title={tr("About")} icon={<Info />}>
       {agent.description && (
-        <li className="px-3.5 py-3 text-[13px] leading-5">
-          {agent.description}
-        </li>
+        <li className="py-3 text-[13px] leading-5">{agent.description}</li>
       )}
-      <li className="px-3.5 py-3">
+      <li className="py-3">
         <dl className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-[13px]">
           {facts.map(([label, value]) => (
             <div key={label} className="contents">

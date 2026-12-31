@@ -13,13 +13,6 @@ export function ItemScreenTitle({
   className?: string;
 }) {
   return (
-    <h1
-      className={cn(
-        "text-xl font-semibold tracking-[-0.01em] wrap-break-word",
-        className,
-      )}
-    >
-      {children}
-    </h1>
+    <h1 className={cn("type-title wrap-break-word", className)}>{children}</h1>
   );
 }

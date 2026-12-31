@@ -340,7 +340,7 @@ function WorkHeader({
       >
         <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-1">
           <div className="flex min-h-10 min-w-0 flex-[1_1_20rem] items-center *:min-w-0">
-            <InlineTitle compact />
+            <InlineTitle />
           </div>
           <div className="flex min-h-10 max-w-full min-w-0 items-center gap-3 max-sm:w-full">
             <p
@@ -725,16 +725,13 @@ function GiveToAgent({ work }: { work: ItemWork }) {
   if (readOnly)
     return (
       <Centered>
-        <EmptyState
-          illustration="ready"
-          title={tr("No agent worked on this")}
-        />
+        <EmptyState illustration="work" title={tr("No agent worked on this")} />
       </Centered>
     );
   return (
     <Centered>
       <EmptyState
-        illustration="ready"
+        illustration="work"
         title={
           // Held from outside Lictory.
           state.moving && !state.changeId ? state.label : tr("Start agent")
@@ -784,7 +781,7 @@ function GiveToAgent({ work }: { work: ItemWork }) {
                       : engineLabel(agent, runners)}
                   </span>
                 </span>
-                <span className="text-xs font-medium text-primary">
+                <span className="text-xs font-medium text-link">
                   {tr("Start…")}
                 </span>
               </button>
@@ -873,7 +870,7 @@ function ChangesTab({
       withSolutions(
         <Centered>
           {checkpoint ?? (
-            <EmptyState illustration="drafts" title={tr("No changes yet")}>
+            <EmptyState illustration="proposal" title={tr("No changes yet")}>
               {tr(
                 "An agent's work shows here once it opens a pull request. So does any pull request that names {key}.",
                 { key: identifier(project, item.number) },

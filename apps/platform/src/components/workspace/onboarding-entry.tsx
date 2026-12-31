@@ -14,7 +14,8 @@ import { useSessionState } from "@lictory/platform/lib/session";
 import { firstName } from "@lictory/platform/lib/session-state";
 import { paths } from "@lictory/core/lib/paths";
 import { Button } from "@lictory/ui/button";
-import { StateIllustration } from "@lictory/ui/state-illustration";
+import { DotArt } from "@lictory/ui/dot-art";
+import { framePictureClass } from "@lictory/platform/components/auth/auth-layout";
 import { CreateOrganization } from "@lictory/platform/components/workspace/onboarding";
 import {
   OnboardingFrame,
@@ -140,7 +141,7 @@ export function OnboardingEntry({
               onClick={() => choose("join")}
             >
               {pending.length > 0 ? (
-                <span className="font-medium text-primary">
+                <span className="font-medium text-link">
                   {tr(
                     {
                       one: "{count} invitation waiting",
@@ -231,10 +232,8 @@ export function OnboardingEntry({
               ))
             ) : (
               <div className="rounded-xl border border-dashed p-6">
-                <StateIllustration kind="inbox" />
-                <h2 className="text-sm font-medium">
-                  {tr("No invitation yet")}
-                </h2>
+                <DotArt kind="inbox" className={framePictureClass} />
+                <h2 className="type-column">{tr("No invitation yet")}</h2>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
                   {rich("Ask an admin to invite {email}.", {
                     email: (

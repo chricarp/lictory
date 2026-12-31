@@ -231,7 +231,7 @@ export const ChannelMessage = memo(function ChannelMessage({
         "group/message relative flex gap-2.5 pr-4 pl-4 transition-colors",
         grouped ? "py-0.5" : "pt-2 pb-0.5",
         highlighted
-          ? "bg-amber-400/10"
+          ? "bg-warning/8"
           : "focus-within:bg-muted/40 hover:bg-muted/40",
         pending && "opacity-70",
       )}
@@ -355,12 +355,12 @@ export const ChannelMessage = memo(function ChannelMessage({
                   disabled={!canReact || deleted}
                   onClick={() => actions.react(message, r.emoji, !r.mine)}
                   className={cn(
-                    "inline-flex h-6 items-center gap-1 rounded-full border px-2 text-xs tabular-nums focus-ring outline-none touch:h-8",
+                    "inline-flex h-6 items-center gap-1 rounded-sm border px-2 text-xs tabular-nums focus-ring outline-none touch:h-8",
                     // Your own reaction: a full-strength outline in the
                     // interactive colour (3:1 or more against the page, in
                     // dark themes too) and a bolder count, not only a tint.
                     r.mine
-                      ? "border-ring bg-ring/12 font-semibold text-foreground dark:bg-ring/20"
+                      ? "border-info bg-info/12 font-semibold text-foreground dark:bg-info/20"
                       : "bg-card hover:bg-muted",
                   )}
                 >
@@ -406,7 +406,7 @@ export const ChannelMessage = memo(function ChannelMessage({
                 label={tr("Replied")}
               />
             </span>
-            <span className="font-medium text-primary">
+            <span className="font-medium text-link">
               {tr(
                 { one: "{count} reply", other: "{count} replies" },
                 { count: replies },
@@ -644,7 +644,7 @@ function PromotionCard({
 }) {
   return (
     <div className="mt-0.5 flex max-w-xl items-start gap-2 rounded-lg border bg-card px-3 py-2">
-      <Sparkles className="mt-1 size-3.5 shrink-0 text-primary" aria-hidden />
+      <Sparkles className="mt-1 size-3.5 shrink-0 text-brand" aria-hidden />
       <div className="min-w-0 text-[13px]">
         <MessageMarkdown
           source={writtenByLictory(message.body)}

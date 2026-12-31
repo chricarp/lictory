@@ -94,7 +94,7 @@ export function Questionnaire({
       data-litto-waiting
       tabIndex={-1}
       aria-labelledby={titleId}
-      className="activity-enter min-w-0 overflow-hidden rounded-2xl border bg-card wrap-anywhere shadow-[0_10px_30px_-18px_oklch(0_0_0/0.3)]"
+      className="activity-enter min-w-0 overflow-hidden rounded-xl border bg-card wrap-anywhere shadow-[0_10px_30px_-18px_oklch(0_0_0/0.3)]"
     >
       <Form
         items={items}
@@ -109,7 +109,7 @@ export function Questionnaire({
         className="gap-0"
       >
         <header className="flex items-center gap-2 border-b px-4 py-2.5">
-          <CircleHelp className="size-4 shrink-0 text-primary" aria-hidden />
+          <CircleHelp className="size-4 shrink-0 text-brand" aria-hidden />
           <p id={titleId} className="min-w-0 flex-1 text-[13px] font-medium">
             {input.title}
           </p>

@@ -668,7 +668,7 @@ export function AssistantMark({
   return (
     <IntelligenceMark
       mood={mood ?? (failed ? "concerned" : done ? "happy" : undefined)}
-      className="size-6 text-primary"
+      className="size-6 text-brand"
     />
   );
 }
@@ -739,7 +739,7 @@ function SentContext({ context }: { context: ChatContext }) {
     <div className="flex max-w-[min(85%,40rem)] min-w-0 flex-col items-end gap-1">
       <Link
         href={context.page.path}
-        className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-card px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+        className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm border bg-card px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
       >
         <LocateFixed className="size-3 shrink-0" aria-hidden />
         <span className="truncate">
@@ -765,7 +765,7 @@ function SentQuote({ quote }: { quote: string }) {
     >
       <blockquote
         className={cn(
-          "border-r-2 border-primary/40 pr-2.5 text-[12px] leading-5 whitespace-pre-wrap text-muted-foreground italic select-text",
+          "border-r-2 border-brand/40 pr-2.5 text-[12px] leading-5 whitespace-pre-wrap text-muted-foreground italic select-text",
           !open && "line-clamp-3",
         )}
       >

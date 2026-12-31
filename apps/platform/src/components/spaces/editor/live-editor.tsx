@@ -594,7 +594,7 @@ function DraftEditor({
             editor?.commands.focus("start");
           }
         }}
-        className="w-full bg-transparent text-[1.75rem] leading-tight font-semibold tracking-tight outline-none placeholder:text-muted-foreground disabled:opacity-100"
+        className="w-full bg-transparent type-title outline-none placeholder:text-muted-foreground disabled:opacity-100"
         placeholder={tr("Untitled page")}
       />
       <span id={titleId} className="sr-only">
@@ -1116,7 +1116,7 @@ function ClosedNotice({
       {snapshot.closed === "signedOut" ? (
         <a
           href={`/sign-in?returnTo=${encodeURIComponent(location.pathname + location.search)}`}
-          className="inline-flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none"
+          className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground focus-ring outline-none hover:bg-(--primary-hover)"
         >
           {tr("Sign in")}
         </a>

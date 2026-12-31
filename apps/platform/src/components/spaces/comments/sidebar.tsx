@@ -238,7 +238,7 @@ export function CommentsPanel({
           onOpenChange={setShowResolved}
           className="contents"
         >
-          <CollapsibleTrigger className="inline-flex items-center gap-1 self-start rounded-full px-1 text-xs text-muted-foreground focus-ring outline-none hover:text-foreground">
+          <CollapsibleTrigger className="inline-flex items-center gap-1 self-start rounded-sm px-1 text-xs text-muted-foreground focus-ring outline-none hover:text-foreground">
             {showResolved ? (
               <ChevronDown className="size-3.5" aria-hidden />
             ) : (
@@ -429,12 +429,12 @@ function ThreadCard({
         "rounded-xl bg-card text-[13px] ring-1 ring-foreground/10 transition-[box-shadow] duration-150 ease-out",
         isOpen && thread.blocking && "ring-destructive/25",
         hovered && !active && "ring-foreground/25",
-        active && "ring-2 ring-ring/55",
+        active && "ring-2 ring-brand",
       )}
     >
       <header className="flex flex-wrap items-center gap-2 px-3 pt-2.5 text-xs text-muted-foreground">
         {!isOpen ? (
-          <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-full focus-ring outline-none after:content-none">
+          <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-sm focus-ring outline-none after:content-none">
             <Badge tone="good">
               <CircleCheck className="size-3" aria-hidden /> {tr("Resolved")}
             </Badge>

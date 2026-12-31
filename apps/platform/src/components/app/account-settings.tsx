@@ -835,7 +835,7 @@ function AppearanceSection() {
                 key={value}
                 value={value}
                 aria-label={themeLabels[value]}
-                className="block h-auto w-auto cursor-default rounded-xl p-1 text-left focus-ring transition-shadow duration-100 outline-none data-checked:shadow-[0_0_0_2px_var(--primary)] data-unchecked:shadow-(--shadow-border) data-unchecked:hover:shadow-(--shadow-border-hover)"
+                className="block h-auto w-auto cursor-default rounded-xl p-1 text-left focus-ring transition-shadow duration-100 outline-none data-checked:shadow-[0_0_0_2px_var(--brand)] data-unchecked:shadow-(--shadow-border) data-unchecked:hover:shadow-(--shadow-border-hover)"
               >
                 <span className="flex overflow-hidden rounded-lg">
                   <ThemePreview theme={value} />
@@ -847,7 +847,7 @@ function AppearanceSection() {
                   </span>
                   <Check
                     aria-hidden
-                    className="hidden size-3.5 text-primary in-data-checked:block"
+                    className="hidden size-3.5 text-brand in-data-checked:block"
                     strokeWidth={2}
                   />
                 </span>
@@ -991,8 +991,8 @@ function ThemePreview({ theme, dark }: { theme: Theme; dark?: boolean }) {
         <span className="h-1 w-4/5 rounded-full bg-foreground/70" />
         <span className="h-1 w-1/2 rounded-full bg-muted-foreground/50" />
         <span className="mt-auto flex gap-1">
-          <span className="h-2 w-5 rounded-full bg-primary" />
-          <span className="h-2 w-3 rounded-full bg-muted" />
+          <span className="h-2 w-5 rounded-[2px] bg-primary" />
+          <span className="h-2 w-3 rounded-[2px] bg-muted" />
         </span>
       </span>
     </span>

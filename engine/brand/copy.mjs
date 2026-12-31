@@ -31,10 +31,10 @@ export default {
         /github\.com\/(?:pingdotgg|t3dotgg)\/t3code/gi,
         "workspace.invalid",
       )
-      .replaceAll("oklch(0.982446 0.010114 325.653)", "#f2f3f5")
-      .replaceAll("oklch(0.325698 0.116116 325.037)", "#111214")
-      .replaceAll("oklch(0.591646 0.217985 0.584)", "#111214")
-      .replaceAll("oklch(0.22813 0.020366 307.469)", "#141518")
-      .replaceAll("oklch(0.460685 0.185347 4.099)", "#f2f3f5");
+      .replaceAll("oklch(0.982446 0.010114 325.653)", "#f3f4f4")
+      .replaceAll("oklch(0.325698 0.116116 325.037)", "#0c0e16")
+      .replaceAll("oklch(0.591646 0.217985 0.584)", "#0c0e16")
+      .replaceAll("oklch(0.22813 0.020366 307.469)", "#13161f")
+      .replaceAll("oklch(0.460685 0.185347 4.099)", "#f3f4f4");
   },
 };

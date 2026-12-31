@@ -358,10 +358,7 @@ function Home() {
             // take a task of one's own.
             ((!sample || agents.some((a) => !a.archivedAt)) && (
               <div className="mb-4">
-                <h2
-                  id={TASK_HEADING}
-                  className="mb-4 text-center text-xl font-semibold tracking-[-0.015em]"
-                >
+                <h2 id={TASK_HEADING} className="mb-6 text-center type-hero">
                   {tr("What should we build?")}
                 </h2>
                 <TaskComposer
@@ -385,12 +382,12 @@ function Home() {
   return (
     <HomePage>
       <div className="mx-auto w-full max-w-[1120px] px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8">
-        <div className="mb-6">
-          <p className="text-lg font-semibold tracking-[-0.01em]">
+        <div className="mb-7">
+          <p className="type-hero">
             <Greeting />
             {firstName ? `, ${firstName}` : ""}
           </p>
-          <p className="mt-1 text-[13px] text-muted-foreground">
+          <p className="mt-2 text-sm text-muted-foreground">
             {summary(waiting.length, moving.total, ready.total, unread)}
           </p>
         </div>
@@ -442,8 +439,8 @@ function Home() {
             />
           </div>
         )}
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
-          <div className="flex min-w-0 flex-col gap-4">
+        <div className="grid gap-x-10 gap-y-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)]">
+          <div className="flex min-w-0 flex-col gap-5">
             {places.length > 0 && (
               <Panel
                 title={tr("Your place in {organization}", {
@@ -452,7 +449,7 @@ function Home() {
                 icon={<Compass />}
               >
                 {places.map(({ project: p, place }) => (
-                  <li key={p.id} className="px-3.5 py-3 text-[13px] leading-5">
+                  <li key={p.id} className="py-3 text-[13px] leading-5">
                     <Link
                       href={paths.project(org, p.key)}
                       className="font-medium text-foreground hover:underline"
@@ -464,7 +461,7 @@ function Home() {
                     </p>
                   </li>
                 ))}
-                <li className="px-3.5 py-3 text-[13px] leading-5 text-muted-foreground">
+                <li className="py-3 text-[13px] leading-5 text-muted-foreground">
                   {rich(
                     "Meanwhile, join a conversation in <link>Channels</link>.",
                     {
@@ -512,7 +509,7 @@ function Home() {
             </Panel>
             {outcomesPanel}
           </div>
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-5">
             {health}
             <Panel
               title={tr("Recently edited pages")}
@@ -643,7 +640,7 @@ function OutcomeRow({ session, at }: { session: SessionEntity; at: string }) {
             className={
               failed
                 ? "shrink-0 font-medium text-destructive"
-                : "shrink-0 font-medium text-foreground/80"
+                : "shrink-0 font-medium text-foreground"
             }
           >
             {failed ? trc("session", "Failed") : trc("session", "Finished")}

@@ -12,21 +12,21 @@ export type StatusTone =
   "neutral" | "info" | "attention" | "success" | "danger" | "merged";
 
 export const statusToneClass: Record<StatusTone, string> = {
-  // Text leans a fifth toward the foreground, so 12px labels keep 4.5:1 on
+  // Text leans toward the foreground (`-ink`), so 12px labels keep 4.5:1 on
   // their tint and on hovered rows in every theme. On near-black a light
   // tint all but disappears, so dark themes take about twice the tint and a
   // stronger edge: chips stay recognizable at a glance in both modes.
   neutral:
     "bg-muted text-muted-foreground ring-foreground/8 dark:ring-foreground/15",
-  info: "bg-ring/8 text-[color-mix(in_oklab,var(--ring)_80%,var(--foreground))] ring-ring/25 dark:bg-ring/15 dark:ring-ring/40",
+  info: "bg-info/8 text-info-ink ring-info/25 dark:bg-info/15 dark:ring-info/40",
   attention:
-    "bg-warning/10 text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))] ring-warning/30 dark:bg-warning/15 dark:ring-warning/45",
+    "bg-warning/10 text-warning-ink ring-warning/30 dark:bg-warning/15 dark:ring-warning/45",
   success:
-    "bg-success/8 text-[color-mix(in_oklab,var(--success)_80%,var(--foreground))] ring-success/20 dark:bg-success/14 dark:ring-success/40",
+    "bg-success/8 text-success-ink ring-success/20 dark:bg-success/14 dark:ring-success/40",
   danger:
-    "bg-destructive/8 text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] ring-destructive/20 dark:bg-destructive/14 dark:ring-destructive/40",
+    "bg-destructive/8 text-destructive-ink ring-destructive/20 dark:bg-destructive/14 dark:ring-destructive/40",
   merged:
-    "bg-merged/8 text-[color-mix(in_oklab,var(--merged)_80%,var(--foreground))] ring-merged/25 dark:bg-merged/14 dark:ring-merged/40",
+    "bg-merged/8 text-merged-ink ring-merged/25 dark:bg-merged/14 dark:ring-merged/40",
 };
 
 // One shape for every state: 20px tall, 6px corners, sans 12px medium, an
@@ -52,7 +52,7 @@ export function StatusChip({
       data-status-chip={tone}
       title={title}
       className={cn(
-        "inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md px-1.5 text-xs leading-none font-medium whitespace-nowrap ring-1 ring-inset",
+        "inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs leading-none font-medium whitespace-nowrap ring-1 ring-inset",
         statusToneClass[tone],
         className,
       )}

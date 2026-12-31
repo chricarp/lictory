@@ -49,7 +49,7 @@ export function ContextCitations({
         <span key={c.entryId}>
           <Link
             href={href(c)}
-            className="font-medium text-foreground/80 hover:underline"
+            className="font-medium text-foreground hover:underline"
             title={versionTitle(c)}
           >
             {label(c)}

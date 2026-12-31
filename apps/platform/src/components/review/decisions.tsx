@@ -360,7 +360,7 @@ export function Decisions() {
               onValueChange={(value) => setTitle(value)}
               maxLength={240}
               required
-              className="h-9 w-full rounded-md border bg-background px-2 text-sm"
+              className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
               placeholder={tr("e.g. Retries reuse the original transaction ID")}
             />
           </label>
@@ -496,7 +496,7 @@ function RelatedKnowledge() {
             onValueChange={(value) => setQuery(value)}
             maxLength={200}
             placeholder={tr("Search decisions and specifications…")}
-            className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
+            className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
           />
           <Button
             type="submit"

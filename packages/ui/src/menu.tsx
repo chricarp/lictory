@@ -78,6 +78,8 @@ export function MenuContent({
 const itemClass = cn(
   dropdownItemClass,
   "data-destructive:text-destructive data-destructive:[&_svg]:text-destructive",
+  // Under the pointer or the keyboard it keeps its color, on its own tint.
+  "data-destructive:hover:bg-destructive/8 data-destructive:hover:text-destructive-ink data-destructive:focus:bg-destructive/8 data-destructive:focus:text-destructive-ink data-destructive:data-highlighted:bg-destructive/8 data-destructive:data-highlighted:text-destructive-ink",
 );
 
 export function MenuItem({
@@ -90,7 +92,7 @@ export function MenuItem({
 function Checked() {
   return (
     <MenuItemIndicator className="ml-auto flex size-3.5 items-center justify-center">
-      <Check className="size-3.5 text-primary" aria-hidden />
+      <Check className="size-3.5 text-brand" aria-hidden />
     </MenuItemIndicator>
   );
 }

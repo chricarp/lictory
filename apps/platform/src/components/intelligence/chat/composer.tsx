@@ -232,7 +232,7 @@ export const Composer = forwardRef<
     return (
       <div
         role="status"
-        className="flex min-h-12 items-center gap-2 rounded-[1.25rem] bg-card py-1.5 pr-1.5 pl-4 text-[13px] shadow-(--shadow-border)"
+        className="flex min-h-12 items-center gap-2 rounded-xl bg-card py-1.5 pr-1.5 pl-4 text-[13px] shadow-(--shadow-border)"
       >
         <span
           aria-hidden
@@ -253,14 +253,14 @@ export const Composer = forwardRef<
             request?.scrollIntoView({ block: "center", behavior: "smooth" });
             request?.focus({ preventScroll: true });
           }}
-          className="h-8 shrink-0 rounded-full px-3 font-medium focus-ring transition-colors outline-none hover:bg-muted touch:h-11"
+          className="h-8 shrink-0 rounded-md px-3 font-medium focus-ring transition-colors outline-none hover:bg-muted touch:h-11"
         >
           {tr("View request")}
         </button>
         <button
           type="button"
           onClick={onCancelWaiting}
-          className="h-8 shrink-0 rounded-full px-3 text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-11"
+          className="h-8 shrink-0 rounded-md px-3 text-muted-foreground focus-ring transition-colors outline-none hover:bg-muted hover:text-foreground touch:h-11"
         >
           {tr("Cancel this turn")}
         </button>
@@ -334,7 +334,7 @@ export const Composer = forwardRef<
           ) : dictating ? (
             <span
               aria-live="polite"
-              className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-red-500/10 px-2 text-[11px] text-red-700 dark:text-red-300"
+              className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-sm bg-destructive/10 px-2 text-[11px] text-destructive-ink"
             >
               <span
                 aria-hidden
@@ -354,7 +354,7 @@ export const Composer = forwardRef<
                 title={tr(
                   "Uses your permissions; asks before approvals and merges",
                 )}
-                className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full bg-muted px-2 text-[11px] text-muted-foreground max-sm:hidden"
+                className="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-sm bg-muted px-2 text-[11px] text-muted-foreground max-sm:hidden"
               >
                 <ShieldCheck className="size-3 shrink-0" aria-hidden />
                 <span className="truncate">{context}</span>
@@ -390,12 +390,12 @@ export const Composer = forwardRef<
                   ? tr("Stop dictation ({shortcut})", { shortcut })
                   : tr("Dictate ({shortcut})", { shortcut })
               }
-              className="ml-auto data-pressed:bg-red-500/12 data-pressed:text-red-600 data-pressed:hover:bg-red-500/15 data-pressed:hover:text-red-600 sm:ml-0 dark:data-pressed:text-red-400"
+              className="ml-auto data-pressed:bg-destructive/12 data-pressed:text-destructive-ink data-pressed:hover:bg-destructive/15 data-pressed:hover:text-destructive-ink sm:ml-0"
             >
               {voice.state === "listening" && (
                 <span
                   aria-hidden
-                  className="absolute inset-0 rounded-full ring-2 ring-red-500/30 motion-safe:animate-ping"
+                  className="absolute inset-0 rounded-full ring-2 ring-destructive/30 motion-safe:animate-ping"
                 />
               )}
               {voice.state === "connecting" || voice.state === "finishing" ? (

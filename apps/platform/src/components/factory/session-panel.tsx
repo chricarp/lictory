@@ -464,7 +464,7 @@ export function SessionPanel({
               {silent && !controls.steer && (
                 <p
                   data-waiting-for-message
-                  className="flex shrink-0 items-center justify-center gap-1.5 border-t bg-warning/5 px-4 py-2 text-xs font-medium text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] sm:px-6 dark:bg-transparent"
+                  className="flex shrink-0 items-center justify-center gap-1.5 border-t bg-warning/5 px-4 py-2 text-xs font-medium text-warning-ink sm:px-6 dark:bg-transparent"
                 >
                   <Hand className="size-3.5 shrink-0" aria-hidden />
                   {tr("{state}: {agent} waits for the next message.", {
@@ -907,7 +907,7 @@ function Asks({
       className="max-h-[55%] shrink-0 overflow-y-auto border-t-2 border-warning/60 bg-warning/5 py-3 max-sm:max-h-[70%] dark:bg-transparent"
     >
       <div className="mx-auto max-w-3xl space-y-2 px-4 sm:px-6">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-warning-ink">
           <Hand className="size-3.5" aria-hidden />
           {own ? tr("Waiting on you") : stateLabel}
         </p>
@@ -1311,7 +1311,7 @@ function SessionTranscript({
         </div>
       )}
       {member && !truncated && (
-        <div className="mb-4 ml-auto w-fit max-w-[90%] rounded-2xl rounded-tr-md bg-muted px-3.5 py-2 text-[13px] leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
+        <div className="mb-4 ml-auto w-fit max-w-[90%] rounded-xl rounded-tr-sm bg-muted px-3.5 py-2 text-[13px] leading-5 [overflow-wrap:anywhere] whitespace-pre-wrap">
           {member.kind === "lead" ? (
             <PersonWords text={session.prompt} />
           ) : (

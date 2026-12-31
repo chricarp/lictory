@@ -182,7 +182,7 @@ export function HandleForm({
               onClick={() => change(s)}
               className={cn(
                 "rounded-md bg-muted px-2 py-1 font-medium text-foreground transition-colors outline-none hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-ring",
-                s === handle && "bg-primary/10 text-primary",
+                s === handle && "bg-accent text-accent-foreground",
               )}
             >
               @{s}

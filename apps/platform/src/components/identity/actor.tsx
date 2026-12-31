@@ -182,7 +182,7 @@ export function AgentAvatar({
     width: size,
     height: size,
     background: `color-mix(in oklab, ${color} var(--identity-tile), var(--card))`,
-    color: `color-mix(in oklab, ${color} var(--identity-ink), var(--foreground))`,
+    color: `color-mix(in oklab, ${color} var(--identity-ink), var(--identity-toward))`,
     boxShadow: `inset 0 0 0 1px color-mix(in oklab, ${color} var(--identity-edge), transparent)`,
   };
   const avatar = (

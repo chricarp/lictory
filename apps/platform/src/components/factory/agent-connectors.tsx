@@ -118,7 +118,7 @@ export function AgentConnectors({ agent }: { agent: AgentEntity }) {
           return (
             <li
               key={connector.id}
-              className="flex items-start gap-3 px-3.5 py-2.5 text-[13px]"
+              className="flex items-start gap-3 py-2.5 text-[13px]"
             >
               {mine && (
                 <Checkbox

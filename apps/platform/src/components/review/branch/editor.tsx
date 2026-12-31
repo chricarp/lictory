@@ -602,7 +602,7 @@ function BranchEditorBody({
         <div className="min-w-0 flex-1 space-y-2">
           {isBreakdown ? (
             <>
-              <ItemScreenTitle className="flex items-center gap-2 text-lg">
+              <ItemScreenTitle className="flex items-center gap-2">
                 <ListTree aria-hidden className="size-5 shrink-0" />
                 <span className="truncate">
                   {tr("Breakdown of {item}", { item: item.title })}
@@ -619,7 +619,7 @@ function BranchEditorBody({
             </>
           ) : (
             <>
-              <ItemScreenTitle className="flex items-center gap-2 font-mono text-lg">
+              <ItemScreenTitle className="flex items-center gap-2 font-mono text-lg tracking-normal">
                 <GitBranch aria-hidden className="size-5 shrink-0" />
                 <span className="truncate">{branch.name}</span>
               </ItemScreenTitle>
@@ -852,7 +852,7 @@ function BranchEditorBody({
               ) : (
                 <>
                   <TabPanel value="document" className="space-y-4">
-                    <h2 className="text-xl font-semibold">{head.title}</h2>
+                    <h2 className="type-page">{head.title}</h2>
                     <Markdown source={head.content} />
                     <BreakdownProposal
                       proposals={head.proposedChildren}

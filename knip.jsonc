@@ -35,6 +35,8 @@
       "project": ["src/**/*.{ts,tsx}"],
     },
     "packages/ui": {
+      // The stylesheet the application and the sites import; it names Tailwind.
+      "entry": ["src/styles.css"],
       "project": ["src/**/*.{ts,tsx}"],
     },
     "packages/machine-protocol": {

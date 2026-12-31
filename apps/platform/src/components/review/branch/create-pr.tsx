@@ -106,7 +106,7 @@ export function CreatePR({
     <section aria-labelledby="open-pr-heading" className="space-y-4">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h2 id="open-pr-heading" className="text-lg font-semibold">
+          <h2 id="open-pr-heading" className="type-page">
             {tr("Send for review")}
           </h2>
         </div>

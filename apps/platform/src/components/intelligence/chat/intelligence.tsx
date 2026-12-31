@@ -332,16 +332,14 @@ function NewConversation({ toolbar }: { toolbar: ReactNode }) {
             {...stagger(0)}
             className="mb-6 flex flex-col items-center text-center"
           >
-            <span className="mb-4 grid size-11 place-items-center rounded-2xl border bg-card shadow-sm">
+            <span className="mb-4 grid size-11 place-items-center rounded-lg border bg-card">
               <IntelligenceMark
                 mood={typing ? "listening" : "idle"}
                 gaze={typing ? { x: 0, y: 1 } : "pointer"}
-                className="size-6 text-primary"
+                className="size-6 text-brand"
               />
             </span>
-            <h2 className="text-2xl font-semibold tracking-tight">
-              {greeting(me?.name ?? "")}
-            </h2>
+            <h2 className="type-title">{greeting(me?.name ?? "")}</h2>
           </motion.div>
           <motion.div
             layoutId="intelligence-composer"
@@ -427,7 +425,7 @@ function Conversation({ id, toolbar }: { id: string; toolbar: ReactNode }) {
           className="mx-auto w-full max-w-3xl flex-1 space-y-6 px-4 pt-8"
           aria-busy
         >
-          <div className="ml-auto h-10 w-1/2 animate-pulse rounded-2xl bg-muted" />
+          <div className="ml-auto h-10 w-1/2 animate-pulse rounded-xl bg-muted" />
           <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
           <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
         </div>
@@ -484,7 +482,7 @@ function ChatThread({ chat }: { chat: LittoChat }) {
             organizationId={organization.id}
             context={tr("Acts as you · you approve changes")}
           />
-          <p className="mt-2 text-center text-[11px] text-muted-foreground/80">
+          <p className="mt-2 text-center text-[11px] text-muted-foreground">
             {tr("Litto can be wrong; people decide.")}
           </p>
         </motion.div>

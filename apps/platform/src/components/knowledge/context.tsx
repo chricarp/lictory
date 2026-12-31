@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { paths } from "@lictory/core/lib/paths";
+import { cn } from "@lictory/core/lib/utils";
 import type { Project } from "@lictory/core/lib/work-items";
 import {
   iterationLabel,
@@ -156,6 +157,7 @@ export function ContextSection({
   onCreateNotes,
   actions,
   heading = false,
+  flush = false,
 }: {
   project: Project;
   list: ContextList;
@@ -166,6 +168,8 @@ export function ContextSection({
   // Replaces the add buttons (inline lists open their own popovers).
   actions?: React.ReactNode;
   heading?: boolean;
+  // On a page: the words stand on the section's edge, the highlight past it.
+  flush?: boolean;
 }) {
   const { organization, mutateConfirmed } = useWorkspace();
   const headingId = useId();
@@ -221,11 +225,14 @@ export function ContextSection({
       .catch(fail(tr("Page not removed")));
   };
   return (
-    <section aria-labelledby={heading ? headingId : undefined}>
+    <section
+      aria-labelledby={heading ? headingId : undefined}
+      className={cn(flush && "-mx-2")}
+    >
       {heading && (
         <h3
           id={headingId}
-          className="px-2 pt-2 pb-1 font-mono text-[11px] font-medium tracking-[0.06em] text-muted-foreground uppercase"
+          className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground"
         >
           {list.label}
         </h3>
@@ -337,7 +344,7 @@ function IconButton({
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+      className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
     >
       {children}
     </button>
@@ -499,7 +506,7 @@ export function IterationNotesForm({
         if (!busy) void create();
       }}
     >
-      <h2 id={labelId} className="text-sm font-semibold">
+      <h2 id={labelId} className="type-column">
         {tr("Notes for {label}", { label })}
       </h2>
       {spaces.length === 0 ? (
@@ -532,7 +539,7 @@ export function IterationNotesForm({
             value={title}
             maxLength={200}
             onValueChange={setTitle}
-            className="h-8 rounded-md border bg-background px-2 text-[13px] focus-ring outline-none touch:text-base"
+            className="h-8 rounded-md border border-input bg-background px-2 text-[13px] focus-ring outline-none touch:text-base"
           />
         </>
       )}
@@ -578,12 +585,13 @@ export function IterationContext({
   return (
     <section
       aria-labelledby="iteration-pages"
-      className="rounded-xl bg-card p-3 shadow-(--shadow-border)"
+      className="border-t border-foreground/24"
     >
-      <h2 id="iteration-pages" className="mb-1 px-1 text-sm font-semibold">
+      <h2 id="iteration-pages" className="flex h-11 items-center type-section">
         {tr("Pages")}
       </h2>
       <ContextSection
+        flush
         project={project}
         list={list}
         links={links}

@@ -186,9 +186,9 @@ export function ApprovalRequest({
     <li
       data-approval-request
       data-open={open || undefined}
-      className="group/row [--actor-ring:var(--card)]"
+      className="group/row [--actor-ring:var(--background)]"
     >
-      <div className="flex min-h-12 items-center gap-3 px-3.5 py-2">
+      <div className="flex min-h-12 items-center gap-3 py-2">
         <span className="shrink-0">
           {agent ? (
             <AgentAvatar agent={agent} size={20} />
@@ -241,7 +241,7 @@ export function ApprovalRequest({
                 {tr("Question")}
               </span>
             )}
-            <span className="min-w-0 truncate text-foreground/80">
+            <span className="min-w-0 truncate text-foreground">
               {taskBesideKey}
             </span>
             <AgentActor
@@ -286,7 +286,7 @@ export function ApprovalRequest({
         </time>
       </div>
       {open && (
-        <div id={bodyId} className="px-3.5 pb-3.5 pl-[46px]">
+        <div id={bodyId} className="pb-3.5 pl-8">
           <Context
             {...props}
             linkSession={linkSession}
@@ -353,8 +353,8 @@ function Ask({
         className={cn(
           "grid size-8 shrink-0 place-items-center rounded-lg",
           question
-            ? "bg-primary/10 text-primary"
-            : "bg-warning/10 text-warning",
+            ? "bg-accent text-accent-foreground"
+            : "bg-warning/10 text-warning-ink",
         )}
       >
         {question ? (
@@ -840,7 +840,7 @@ export function Decide({
               ? tr("Answer {name}…", { name: agentName })
               : tr("Answer the agent…")
           }
-          className="min-h-16 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-[13px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:border-primary/60 focus-visible:ring-2 focus-visible:ring-primary/20 touch:text-base"
+          className="min-h-16 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-[13px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 touch:text-base"
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button

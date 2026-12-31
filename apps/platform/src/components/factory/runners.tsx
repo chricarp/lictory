@@ -230,7 +230,7 @@ export function FactoryMachines() {
         <MissingState
           headingLevel={2}
           icon={Server}
-          illustration="planning"
+          illustration="recovery"
           title={tr("No machine connected")}
           action={connect}
         >
@@ -400,7 +400,7 @@ function MachinePage({
           ].map(([label, value]) => (
             <li
               key={label}
-              className="flex justify-between gap-3 px-3.5 py-2 text-[13px]"
+              className="flex justify-between gap-3 py-2 text-[13px]"
             >
               <span className="text-muted-foreground">{label}</span>
               <span className="min-w-0 text-right [overflow-wrap:anywhere]">
@@ -420,7 +420,7 @@ function MachinePage({
           >
             {runner.harnesses.map((h) => (
               <li
-                className="flex justify-between gap-3 px-3.5 py-2.5 text-[13px]"
+                className="flex justify-between gap-3 py-2.5 text-[13px]"
                 key={h.id}
               >
                 {toolName(h.id)}

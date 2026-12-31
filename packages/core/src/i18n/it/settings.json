@@ -567,8 +567,6 @@
   "Shown as {dark} on dark surfaces for contrast.": "Per il contrasto, mostrato come {dark} su sfondi scuri.",
   "Shown as {light} on light surfaces for contrast.": "Per il contrasto, mostrato come {light} su sfondi chiari.",
   "Shown as {light} on light surfaces and {dark} on dark surfaces for contrast.": "Per il contrasto, mostrato come {light} su sfondi chiari e {dark} su sfondi scuri.",
-  "Light link": "Link su chiaro",
-  "Dark link": "Link su scuro",
   "Brand color preview": "Anteprima del colore del brand",
   "Button": "Pulsante",
   "Could not rename.": "Impossibile rinominare.",

@@ -68,7 +68,7 @@ export function CodingTools() {
               </>
             }
           >
-            <li className="space-y-1 px-3.5 py-3 text-[13px] wrap-anywhere">
+            <li className="space-y-1 py-3 text-[13px] wrap-anywhere">
               <div className="flex flex-wrap gap-x-5 gap-y-1">
                 {tool.mode !== "off" && (
                   <span>
@@ -106,7 +106,7 @@ export function CodingTools() {
             {tool.machines.map((m) => (
               <li
                 key={m.id}
-                className="flex flex-wrap items-baseline justify-between gap-2 px-3.5 py-2 text-[13px]"
+                className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-[13px]"
               >
                 <Link
                   className="rounded-sm wrap-anywhere underline-offset-2 focus-ring outline-none hover:underline"

@@ -376,7 +376,7 @@ function ProjectNav({ project }: { project: Project }) {
                 href={href}
                 active={active(href) || teamParam === t.id}
                 icon={
-                  <span className="grid size-4 place-items-center rounded bg-background text-[9px] font-semibold text-foreground/70 shadow-(--shadow-border)">
+                  <span className="grid size-4 place-items-center rounded bg-background text-[9px] font-semibold text-foreground shadow-(--shadow-border)">
                     {t.name.slice(0, 1).toUpperCase()}
                   </span>
                 }

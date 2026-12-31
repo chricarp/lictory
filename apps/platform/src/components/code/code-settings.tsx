@@ -498,7 +498,7 @@ function RepositoryRow({
                     repository: repository.fullName,
                     project: project.name,
                   })}
-                  className="-mr-1 rounded-full p-0.5 hover:bg-foreground/10"
+                  className="-mr-1 rounded-sm p-0.5 hover:bg-foreground/10"
                   onClick={() =>
                     call("unlinkCodeRepository", { projectId: id })
                   }
@@ -943,7 +943,7 @@ function ConnectForm({
                 required
                 rows={4}
                 spellCheck={false}
-                className="rounded-md border bg-background px-3 py-2 font-mono text-xs aria-invalid:border-destructive/70"
+                className="rounded-md border border-input bg-background px-3 py-2 font-mono text-xs aria-invalid:border-destructive/70"
                 placeholder="-----BEGIN RSA PRIVATE KEY-----"
               />
             </Field>

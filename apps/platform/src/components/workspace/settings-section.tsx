@@ -79,7 +79,7 @@ export function SettingsSection({
       <div className="flex flex-wrap items-start gap-3 px-5 py-4">
         {/* On phones the icon would keep a 44px gutter beside every line
             of the description: the title carries the section alone. */}
-        <div className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-foreground max-sm:hidden [&>svg]:size-4">
+        <div className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-brand max-sm:hidden [&>svg]:size-4">
           {icon}
         </div>
         <div
@@ -88,7 +88,7 @@ export function SettingsSection({
             !description && "self-center",
           )}
         >
-          <Heading id={`${id}-title`} className="text-sm font-semibold">
+          <Heading id={`${id}-title`} className="type-section">
             {title}
           </Heading>
           {description && (

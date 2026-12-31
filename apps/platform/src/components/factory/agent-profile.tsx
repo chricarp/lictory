@@ -201,7 +201,7 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
         </span>
       }
     >
-      <li className="space-y-2 px-3.5 py-3">
+      <li className="space-y-2 py-3">
         {editing ? (
           <form
             className="space-y-2"
@@ -270,7 +270,7 @@ export function AgentSteering({ agent }: { agent: AgentEntity }) {
           const open = viewing === v.version;
           const isCurrent = v.version === agent.steeringVersion;
           return (
-            <li key={v.version} className="px-3.5 py-2.5 text-[13px]">
+            <li key={v.version} className="py-2.5 text-[13px]">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <button
                   type="button"
@@ -398,7 +398,7 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
       }
     >
       {adding && (
-        <li className="px-3.5 py-3">
+        <li className="py-3">
           <form
             className="space-y-2"
             onSubmit={(e) => {
@@ -450,14 +450,14 @@ export function AgentMemory({ agent }: { agent: AgentEntity }) {
         </li>
       )}
       {notes.length === 0 && !adding ? (
-        <li className="px-3.5 py-3 text-[13px] text-muted-foreground">
+        <li className="py-3 text-[13px] text-muted-foreground">
           {tr("No notes. Only its owner and administrators see them.")}
         </li>
       ) : (
         notes.map((note) => (
           <li
             key={note.id}
-            className="group flex items-start gap-3 px-3.5 py-2.5 text-[13px]"
+            className="group flex items-start gap-3 py-2.5 text-[13px]"
           >
             <div className="min-w-0 flex-1">
               {/* A retired note reads muted, at full contrast for its

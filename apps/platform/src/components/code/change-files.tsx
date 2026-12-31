@@ -162,7 +162,7 @@ export function FilesChanged({
       {shown && moved && (
         <p
           role="status"
-          className="rounded-xl bg-ring/8 px-4 py-2.5 text-[13px] shadow-(--shadow-border)"
+          className="rounded-xl bg-info/8 px-4 py-2.5 text-[13px] shadow-(--shadow-border)"
         >
           {rich(
             "New commits arrived while you were reading. This now shows {commit}.",
@@ -332,7 +332,7 @@ export function SendBackBar({
       }}
     >
       <div className="mx-auto max-w-6xl">
-        <div className="flex items-end gap-2 rounded-2xl border border-input bg-card p-1.5 pl-3 shadow-xs transition-shadow focus-within:border-primary/60 focus-within:ring-3 focus-within:ring-primary/10">
+        <div className="flex items-end gap-2 rounded-xl border border-input bg-card p-1.5 pl-3 shadow-xs transition-shadow focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/10">
           <label htmlFor={id} className="sr-only">
             {tr("What should change?")}
           </label>

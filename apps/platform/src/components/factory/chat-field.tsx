@@ -253,7 +253,7 @@ export function ChatField({
         aria-labelledby={labelledBy}
         aria-describedby={describedBy}
         className="text-[14px]"
-        containerClassName="rounded-[1.25rem] border-0 bg-transparent px-1 pt-1 ring-0 focus-within:border-transparent focus-within:ring-0"
+        containerClassName="rounded-xl border-0 bg-transparent px-1 pt-1 ring-0 focus-within:border-transparent focus-within:ring-0"
       />
       {files && <DraftFiles files={files} disabled={disabled} />}
       {note && (
@@ -300,7 +300,7 @@ export function ChatField({
       {dragging && (
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-0 grid place-items-center rounded-[1.25rem] border-2 border-dashed border-primary/50 bg-card/90 text-[13px] font-medium"
+          className="pointer-events-none absolute inset-0 grid place-items-center rounded-xl border-2 border-dashed border-brand/50 bg-card/90 text-[13px] font-medium"
         >
           {tr("Drop to attach")}
         </div>

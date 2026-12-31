@@ -1,0 +1,40 @@
+/* Lictory's colors: the one source for the application (styles.css, its
+   default theme), lictory.com and docs.lictory.com (sites.css). A pale
+   ground, near-black type and one cobalt. Colors are named for their use.
+
+   `@lictory/core/branding/palette` repeats these for what cannot read a
+   stylesheet: email and the last-resort error page. A test (theme.test.ts)
+   keeps the two equal. The desktop app is built on its own and repeats a few
+   (apps/desktop: renderer/shell.css, main/shell.ts).
+
+   Also applied to any element with a theme, so a preview inside a page never
+   inherits the page's mode. */
+:root,
+[data-theme] {
+  --lictory-cobalt: #1b3df0;
+  --lictory-cobalt-hover: #1431cc;
+  --lictory-on-cobalt: #ffffff;
+  --lictory-on-cobalt-quiet: #e4e9ff;
+  --lictory-ink: #0c0e16;
+  --lictory-text: #0c0e16;
+  --lictory-text-quiet: #555a66;
+  --lictory-link: #1b3df0;
+  /* The page, what lies on it, and wells cut into it. */
+  --lictory-ground: #f3f4f4;
+  --lictory-paper: #ffffff;
+  --lictory-field: #eceef0;
+  --lictory-line: #d6d9df;
+  --lictory-rule: #e6e8eb;
+  --lictory-passed: #086a40;
+}
+.dark {
+  --lictory-text: #f1f2f6;
+  --lictory-text-quiet: #a6abb9;
+  --lictory-link: #9db0ff;
+  --lictory-ground: #0c0e16;
+  --lictory-paper: #151823;
+  --lictory-field: #1c202d;
+  --lictory-line: #2c3140;
+  --lictory-rule: #232836;
+  --lictory-passed: #62d694;
+}

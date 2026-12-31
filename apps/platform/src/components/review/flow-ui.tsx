@@ -48,12 +48,12 @@ export function CheckIcon({
           aria-hidden
           className={cn(
             base,
-            "animate-spin text-amber-500 motion-reduce:animate-none",
+            "animate-spin text-warning motion-reduce:animate-none",
           )}
         />
       );
     case "pending":
-      return <CircleDot aria-hidden className={cn(base, "text-amber-500")} />;
+      return <CircleDot aria-hidden className={cn(base, "text-warning")} />;
     case "skipped":
       return (
         <CircleSlash
@@ -90,7 +90,7 @@ export const prStatusMeta: Record<
   open: {
     label: () => tr("In review"),
     icon: GitPullRequest,
-    pill: "bg-success/8 text-success ring-1 ring-success/20 ring-inset",
+    pill: "bg-success/8 text-success-ink ring-1 ring-success/20 ring-inset",
     text: "text-success",
   },
   merged: {
@@ -128,9 +128,9 @@ export function BranchChip({
   muted?: boolean;
 }) {
   const className = cn(
-    "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-primary/8 px-1.5 py-0.5 font-mono text-[12px] text-primary",
+    "inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 font-mono text-[12px] text-accent-foreground",
     muted && "bg-muted text-muted-foreground line-through",
-    onClick && "focus-ring outline-none hover:bg-primary/15",
+    onClick && "focus-ring outline-none hover:bg-foreground/8",
   );
   const content = (
     <>
@@ -203,7 +203,7 @@ export function Tabs<T extends string>({
               {t.icon}
               {t.label}
               {t.count !== undefined && (
-                <span className="rounded-full bg-foreground/8 px-1.5 text-[11px] text-muted-foreground tabular-nums">
+                <span className="rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground tabular-nums">
                   {t.count}
                 </span>
               )}
@@ -266,8 +266,9 @@ export function FlowSteps({ steps }: { steps: Step[] }) {
           <span
             aria-current={s.state === "current" ? "step" : undefined}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full py-0.5 pr-2 pl-0.5",
-              s.state === "current" && "bg-primary/10 font-medium text-primary",
+              "inline-flex items-center gap-1.5 rounded-sm py-0.5 pr-2 pl-0.5",
+              s.state === "current" &&
+                "bg-accent font-medium text-accent-foreground",
               s.state === "done" && "text-foreground",
               s.state === "upcoming" && "text-muted-foreground",
             )}

@@ -115,7 +115,7 @@ const laneLabel: Record<Lane, Message> = {
 };
 const choiceRowClass = cn(
   dropdownItemClass,
-  "data-checked:font-medium data-checked:text-primary",
+  "data-checked:font-medium data-checked:text-link",
 );
 // Closed work drops off the board after two weeks; history stays in lists.
 const DONE_WINDOW = 14 * 86_400_000;
@@ -1078,11 +1078,11 @@ const BoardColumn = memo(function BoardColumn({
     <div
       data-board-column={status.id}
       className={cn(
-        "flex max-w-[340px] min-w-[224px] flex-1 basis-0 flex-col rounded-[1.125rem] bg-tray p-1.5 ring-1 ring-border/60 ring-inset",
+        "flex max-w-[340px] min-w-[224px] flex-1 basis-0 flex-col rounded-xl bg-tray p-1.5 ring-1 ring-border/60 ring-inset",
         // Phones: one column per screen, snapping, with the next one showing
         // at the edge so the flow reads as a row of columns.
         "max-sm:max-w-none max-sm:min-w-[calc(100vw-5.5rem)] max-sm:snap-start",
-        target && "bg-primary/8 ring-1 ring-primary/30",
+        target && "bg-accent ring-1 ring-brand",
       )}
       onDragOver={(e) => {
         const { drag: dragged, over } = dragStore.get();
@@ -1136,7 +1136,7 @@ const BoardColumn = memo(function BoardColumn({
 });
 
 function DropLine() {
-  return <div className="my-0.5 h-0.5 rounded-full bg-primary" aria-hidden />;
+  return <div className="my-0.5 h-0.5 rounded-full bg-brand" aria-hidden />;
 }
 
 function ColumnHeader({
@@ -1151,9 +1151,9 @@ function ColumnHeader({
   onCreate?: () => void;
 }): ReactNode {
   return (
-    <div className="flex h-8 items-center gap-1.5 px-1.5 text-xs font-medium">
+    <div className="flex h-8 items-center gap-1.5 px-1.5 text-xs">
       <StatusIcon category={status.category} color={status.color} />
-      <span className="truncate">{status.name}</span>
+      <span className="truncate type-column">{status.name}</span>
       <span className="text-muted-foreground tabular-nums">{count}</span>
       {points !== undefined && points > 0 && (
         <span className="text-muted-foreground tabular-nums">
@@ -1363,7 +1363,7 @@ function BoardScroller({
             }
             onClick={() => step(side)}
             className={cn(
-              "grid size-8 place-items-center rounded-full bg-card text-muted-foreground shadow-(--shadow-border) focus-ring transition-[color,transform] duration-150 outline-none hover:text-foreground active:scale-[0.95]",
+              "grid size-8 place-items-center rounded-md bg-card text-muted-foreground shadow-(--shadow-border) focus-ring transition-[color,transform] duration-150 outline-none hover:text-foreground active:scale-[0.95]",
               more[side] && "pointer-events-auto",
             )}
           >
@@ -1414,7 +1414,7 @@ function BoardFilters({
           {active > 0 && (
             <span
               aria-hidden
-              className="absolute top-1 right-1 size-1.5 rounded-full bg-primary"
+              className="absolute top-1 right-1 size-1.5 rounded-full bg-brand"
             />
           )}
         </Button>

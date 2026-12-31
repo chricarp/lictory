@@ -2,12 +2,13 @@ import { Outlet } from "@tanstack/react-router";
 import { safeCallbackPath } from "@lictory/core/lib/paths";
 import { oauthErrorMessage } from "@lictory/core/lib/oauth-errors";
 import { Button } from "@lictory/ui/button";
-import { StateIllustration } from "@lictory/ui/state-illustration";
+import { DotArt } from "@lictory/ui/dot-art";
 import {
   AuthFooter,
   AuthHeading,
   AuthLayout,
   AuthLink,
+  framePictureClass,
 } from "@lictory/platform/components/auth/auth-layout";
 import { ForgotPasswordForm } from "@lictory/platform/components/auth/forgot-password-form";
 import { AccountLegalNotice } from "@lictory/platform/components/auth/legal-notice";
@@ -178,7 +179,7 @@ function SignUpClosed({ callbackURL }: { callbackURL: string }) {
   return (
     <>
       <PageTitle title={tr("Accounts are managed by your administrator")} />
-      <StateIllustration kind="inbox" />
+      <DotArt kind="inbox" className={framePictureClass} />
       <AuthHeading
         title={tr("Ask your administrator for an account")}
         description={tr(
@@ -296,7 +297,7 @@ export function AuthErrorPage() {
   return (
     <>
       <PageTitle title={tr("Sign-in interrupted")} />
-      <StateIllustration kind="recovery" />
+      <DotArt kind="recovery" className={framePictureClass} />
       <AuthHeading title={tr("Sign-in interrupted")} description={message} />
       <Button size="lg" className="w-full" render={<Link href="/sign-in" />}>
         {tr("Try again")}

@@ -37,7 +37,7 @@ export function PullRequestsWaiting() {
   return (
     <section
       aria-label={tr("Proposed changes waiting for your review")}
-      className="mb-5 rounded-lg border border-primary/25 bg-primary/5 p-3 text-[13px]"
+      className="mb-5 rounded-lg border border-brand/25 bg-accent p-3 text-[13px]"
     >
       <p className="mb-1.5 font-medium">
         {tr(
@@ -54,7 +54,7 @@ export function PullRequestsWaiting() {
             <Link
               href={hrefFor(pr.id)}
               scroll={false}
-              className="group flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-primary/10"
+              className="group flex items-center gap-1.5 rounded-md px-1 py-1 hover:bg-foreground/8"
             >
               <GitPullRequest
                 aria-hidden

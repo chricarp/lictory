@@ -74,9 +74,7 @@ export function Dialog({
     <>
       <div className="flex shrink-0 items-start gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0 flex-1">
-          <DialogTitle className="m-0 text-sm font-semibold">
-            {title}
-          </DialogTitle>
+          <DialogTitle className="m-0 type-page">{title}</DialogTitle>
           {description && (
             <DialogDescription className="mt-1 mb-0 text-[13px] leading-5 text-muted-foreground">
               {description}

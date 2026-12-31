@@ -307,7 +307,7 @@ export function SpecVersions({
   return (
     <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
       <section aria-label={tr("Revisions")}>
-        <h2 className="mb-3 text-sm font-semibold">{tr("Revisions")}</h2>
+        <h2 className="mb-3 type-section">{tr("Revisions")}</h2>
         {/* Choosing the version on screen again reads it on its own. */}
         <ToggleGroup
           aria-label={tr("Revisions")}
@@ -377,7 +377,7 @@ export function SpecVersions({
           <div>
             {/* One line: a long summary is cut here and read in full in
                 the list of versions (and on pointing at it). */}
-            <h2 className="flex min-w-0 items-baseline text-lg font-semibold tracking-tight">
+            <h2 className="flex min-w-0 items-baseline type-page">
               <span className="shrink-0">
                 {tr("Revision {revisionNumber}", {
                   revisionNumber: shown.number,

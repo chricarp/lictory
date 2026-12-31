@@ -11,7 +11,7 @@ export function parseAppearance(value: unknown): Appearance {
 
 // A person's colour theme. Every theme has a light and a dark variant, so the
 // theme and the appearance above are independent choices. Palettes live in
-// globals.css under `[data-theme="…"]`; "lictory" is the unscoped default.
+// packages/ui/src/styles.css under `[data-theme="…"]`; "lictory" is the unscoped default.
 export const THEMES = [
   "lictory",
   "graphite",

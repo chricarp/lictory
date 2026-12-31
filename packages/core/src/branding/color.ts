@@ -2,6 +2,8 @@
 // derives everything it tints (primary actions, accents, email buttons and
 // links). Administrators choose the color; Lictory keeps it readable.
 
+import { palette } from "@lictory/core/branding/palette";
+
 // Stored and exchanged as lowercase #rrggbb.
 export const brandColorPattern = /^#[0-9a-f]{6}$/;
 
@@ -57,11 +59,11 @@ function readable(color: string, surface: string, toward: Rgb, ratio: number) {
 }
 
 // The surfaces brand-colored text can sit on with the least contrast: the
-// light shell and the dark popover (packages/ui/src/styles.css).
-const LIGHT_SURFACE = "#f2f3f5";
-const DARK_SURFACE = "#212226";
+// light well and the dark popover (packages/ui/src/styles.css).
+const LIGHT_SURFACE = "#f1f2f4";
+const DARK_SURFACE = "#222735";
 const LIGHT_FOREGROUND = "#ffffff";
-const DARK_FOREGROUND = "#111214";
+const DARK_FOREGROUND = palette.dark.ground;
 // WCAG 2.2 AA for text, with a margin for rounding.
 const RATIO = 4.6;
 

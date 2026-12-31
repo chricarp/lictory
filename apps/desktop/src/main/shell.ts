@@ -77,6 +77,13 @@ import {
   type WindowState,
 } from "../shared/window-state";
 
+// The window before its page has painted, and the title bar's controls: the
+// shell and text colors of renderer/shell.css.
+const frame = (dark: boolean) =>
+  dark
+    ? { ground: "#0c0e16", text: "#f1f2f6" }
+    : { ground: "#f3f4f4", text: "#0c0e16" };
+
 // The one window: the shell page (top bar and local screens) as its base
 // layer, and each server's page in its own view below the top bar. Owns the servers list, badges and notifications.
 
@@ -173,7 +180,7 @@ export class Shell {
       show: false,
       title: "Lictory",
       icon: process.platform === "darwin" ? undefined : this.options.icon,
-      backgroundColor: dark ? "#0c0d0f" : "#f2f3f5",
+      backgroundColor: frame(dark).ground,
       ...(process.platform === "darwin"
         ? {
             titleBarStyle: "hiddenInset" as const,
@@ -198,7 +205,7 @@ export class Shell {
         devTools: this.options.isDev,
       },
     });
-    chrome.setBackgroundColor(dark ? "#0c0d0f" : "#f2f3f5");
+    chrome.setBackgroundColor(frame(dark).ground);
     this.chrome = chrome;
     win.contentView.addChildView(chrome);
     chrome.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -263,8 +270,8 @@ export class Shell {
   private titleBarOverlay() {
     const dark = nativeTheme.shouldUseDarkColors;
     return {
-      color: dark ? "#0c0d0f" : "#f2f3f5",
-      symbolColor: dark ? "#e8e8ea" : "#27272a",
+      color: frame(dark).ground,
+      symbolColor: frame(dark).text,
       height: TOP_BAR,
     };
   }

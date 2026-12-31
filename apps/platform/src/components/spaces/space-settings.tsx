@@ -243,7 +243,7 @@ function Setting({
   );
 }
 
-const field = "border-input focus-visible:border-ring/60 disabled:opacity-60";
+const field = "border-input focus-visible:border-ring disabled:opacity-60";
 
 function DetailsSection({
   space,
@@ -383,7 +383,7 @@ function DetailsSection({
                 }
               }}
               className={cn(
-                "w-full resize-y rounded-xl border bg-card px-3.5 py-2 text-sm shadow-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/15 touch:text-base",
+                "w-full resize-y rounded-md border border-input bg-card px-3.5 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15 touch:text-base",
                 field,
               )}
             />

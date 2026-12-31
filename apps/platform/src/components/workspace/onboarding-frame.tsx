@@ -6,7 +6,10 @@ import { ArrowRight } from "lucide-react";
 import { LogoMark } from "@lictory/ui/logo";
 import { cn } from "@lictory/core/lib/utils";
 import {
+  FrameArt,
+  frameCardClass,
   frameGroundClass,
+  frameLinkClass,
   frameMarkClass,
 } from "@lictory/platform/components/auth/auth-layout";
 import { tr, msg, type Message } from "@lictory/core/i18n/text";
@@ -36,12 +39,13 @@ export function OnboardingFrame({
     <MotionConfig reducedMotion="user" transition={{ duration: 0.22, ease }}>
       {/* The same frame as signing in (ground, mark, the card's top edge),
           so creating an account and setting up read as one flow. */}
-      <main className={cn("onboarding relative", frameGroundClass)}>
+      <main className={cn("onboarding", frameGroundClass)}>
+        <FrameArt />
         {title && <title>{title}</title>}
         {accountLink && (
           <Link
             href="/account"
-            className="absolute top-5 right-6 rounded-md text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:right-8"
+            className={cn("absolute top-4 right-4 sm:right-6", frameLinkClass)}
           >
             {tr("Account")}
           </Link>
@@ -50,7 +54,12 @@ export function OnboardingFrame({
           <LogoMark className="size-9" />
         </span>
         <div className="w-full pb-6">
-          <section className="lictory-enter relative mx-auto w-full max-w-[540px] rounded-[1.75rem] bg-card px-6 py-8 shadow-(--shadow-panel) sm:px-10 sm:py-10">
+          <section
+            className={cn(
+              "lictory-enter relative mx-auto w-full max-w-[540px] sm:px-10 sm:py-10",
+              frameCardClass,
+            )}
+          >
             {labels.length > 0 && <Progress labels={labels} stage={stage} />}
             {children}
           </section>
@@ -73,7 +82,7 @@ function Progress({ labels, stage }: { labels: Message[]; stage: number }) {
             <span className="sr-only">{tr(label)}</span>
             <motion.span
               aria-hidden
-              className="absolute inset-0 origin-left rounded-full bg-foreground"
+              className="absolute inset-0 origin-left rounded-full bg-brand"
               initial={false}
               animate={{ scaleX: i <= stage ? 1 : 0 }}
               transition={{ duration: 0.4, ease }}
@@ -158,11 +167,7 @@ export function OnboardingHeading({
 }) {
   return (
     <div className="mb-8">
-      <h1
-        id={id}
-        tabIndex={-1}
-        className="text-2xl font-semibold tracking-[-0.02em] text-balance outline-none"
-      >
+      <h1 id={id} tabIndex={-1} className="type-hero outline-none">
         {title}
       </h1>
       {children && (
@@ -190,10 +195,10 @@ export function Choice({
     <button
       type="button"
       onClick={onClick}
-      className="group flex w-full items-center gap-4 rounded-xl border bg-card px-4 py-4 text-left outline-none hover:border-foreground/20 focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.99]"
+      className="group flex w-full items-center gap-4 rounded-lg border bg-card px-4 py-4 text-left focus-ring outline-none hover:border-foreground/20 active:scale-[0.99]"
     >
       {icon && (
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-foreground [&_svg]:size-4">
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-foreground [&_svg]:size-4">
           {icon}
         </span>
       )}
@@ -237,19 +242,19 @@ export function Segmented<T extends string>({
         onValueChange={(next) => {
           if (next !== null) onChange(next);
         }}
-        className="flex flex-row gap-0 rounded-lg bg-muted p-1"
+        className="flex flex-row gap-0 rounded-md bg-muted p-0.5"
       >
         {options.map((o) => (
           <Radio
             key={o.value}
             value={o.value}
-            className="relative h-8 flex-1 rounded-md px-2 text-[13px] whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-checked:font-medium data-checked:text-foreground"
+            className="relative h-8 flex-1 rounded-sm px-2 text-[13px] whitespace-nowrap text-muted-foreground focus-ring outline-none hover:text-foreground data-checked:font-medium data-checked:text-foreground"
           >
             {value === o.value && (
               <motion.span
                 layoutId={`${group}-pill`}
                 aria-hidden
-                className="absolute inset-0 rounded-md bg-background shadow-[0_1px_2px_oklch(0_0_0/0.08),0_0_0_1px_oklch(0_0_0/0.04)]"
+                className="absolute inset-0 rounded-sm bg-card inset-ring inset-ring-input"
               />
             )}
             <span className="relative">{o.label}</span>

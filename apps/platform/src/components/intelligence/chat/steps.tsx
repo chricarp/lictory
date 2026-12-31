@@ -211,9 +211,7 @@ export function ReasoningStep({
             : tr("Thought")}
       </TraceTitle>
       {latest && (
-        <span className="min-w-0 truncate text-muted-foreground/70">
-          {latest}
-        </span>
+        <span className="min-w-0 truncate text-muted-foreground">{latest}</span>
       )}
     </TraceLine>
   );
@@ -248,7 +246,7 @@ function statusOf(activity: Activity): TraceStatus | undefined {
 
 export function SubjectChip({ subject }: { subject: Subject }) {
   return (
-    <span className="inline-flex h-5.5 max-w-full min-w-0 items-center gap-1.5 truncate rounded-md bg-muted/70 px-1.5 text-[12px] text-foreground/80 shadow-[inset_0_0_0_1px_var(--border)]">
+    <span className="inline-flex h-5.5 max-w-full min-w-0 items-center gap-1.5 truncate rounded-md bg-muted/70 px-1.5 text-[12px] text-foreground shadow-[inset_0_0_0_1px_var(--border)]">
       {subject.kind === "item" ? (
         <>
           <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
@@ -313,7 +311,7 @@ export function StepLine({
         {line}
       </TraceCollapsibleTrigger>
       {activity.failed && step.outcome.error && !quiet && (
-        <p className="mt-0.5 ml-6 text-[12px] leading-5 text-destructive/80">
+        <p className="mt-0.5 ml-6 text-[12px] leading-5 text-destructive">
           {step.outcome.error}
         </p>
       )}
@@ -336,7 +334,7 @@ function ItemLink({ item }: { item: ItemRef }) {
   return item.href ? (
     <Link
       href={item.href}
-      className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 text-foreground/85 hover:bg-muted/60"
+      className="flex min-w-0 items-center gap-2 rounded px-1 py-0.5 text-foreground hover:bg-muted/60"
     >
       {content}
     </Link>
@@ -371,7 +369,7 @@ function StepDetail({ activity }: { activity: Activity }) {
       {step.outcome.pages && <PageCitations pages={step.outcome.pages} />}
       {step.fields.length > 0 && <Fields fields={step.fields} />}
       <Collapsible>
-        <CollapsibleTrigger className="text-[11.5px] font-normal text-muted-foreground/80 underline decoration-transparent underline-offset-2 transition-colors after:content-none hover:text-foreground hover:decoration-current">
+        <CollapsibleTrigger className="text-[11.5px] font-normal text-muted-foreground underline decoration-transparent underline-offset-2 transition-colors after:content-none hover:text-foreground hover:decoration-current">
           {({ open }) => (open ? tr("Hide raw data") : tr("Show raw data"))}
         </CollapsibleTrigger>
         <CollapsiblePanel className="mt-2 grid gap-2 text-[11px]">
@@ -394,7 +392,7 @@ function Fields({ fields }: { fields: Field[] }) {
       {fields.map(({ key, label, value }) => (
         <div key={key} className="contents">
           <dt className="text-muted-foreground">{label}</dt>
-          <dd className="min-w-0 break-words text-foreground/85">{value}</dd>
+          <dd className="min-w-0 break-words text-foreground">{value}</dd>
         </div>
       ))}
     </dl>
@@ -405,7 +403,7 @@ function Raw({ label, value }: { label: string; value: unknown }) {
   return (
     <div>
       <p className="mb-1 font-medium">{label}</p>
-      <pre className="max-h-56 overflow-auto rounded-lg bg-muted/60 p-2 font-mono leading-4 whitespace-pre-wrap text-foreground/80">
+      <pre className="max-h-56 overflow-auto rounded-lg bg-muted/60 p-2 font-mono leading-4 whitespace-pre-wrap text-foreground">
         {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
       </pre>
     </div>
@@ -575,7 +573,7 @@ export function Confirmation({
     >
       <ItemMedia
         variant="icon"
-        className="bg-warning/12 text-warning"
+        className="bg-warning/12 text-warning-ink"
         aria-hidden
       >
         <ShieldAlert />
@@ -592,7 +590,7 @@ export function Confirmation({
         </ItemDescription>
       </ItemContent>
       {target?.found?.excerpt && (
-        <blockquote className="basis-full border-l-2 border-warning/50 pl-3 text-[12.5px] leading-5 text-foreground/85">
+        <blockquote className="basis-full border-l-2 border-warning/50 pl-3 text-[12.5px] leading-5 text-foreground">
           <span className="mb-0.5 block text-[11.5px] font-medium text-muted-foreground not-italic">
             {target.key === "threadId" ? tr("Discussion") : target.label}
             {target.found.status
@@ -737,7 +735,7 @@ export function Failures({
               <TraceTitle className="font-medium">{titleOf(a)}</TraceTitle>
               {a.step.subject && <SubjectChip subject={a.step.subject} />}
             </TraceLine>
-            <p className="mt-0.5 ml-6 text-[12px] leading-5 text-foreground/75">
+            <p className="mt-0.5 ml-6 text-[12px] leading-5 text-foreground">
               {a.step.outcome.error ??
                 tr("Interrupted before it was confirmed.")}
             </p>
@@ -773,15 +771,15 @@ function ChangeLine({ change }: { change: Change }) {
       <span className="shrink-0">{changeLabel(change.verb)}</span>
       {item ? (
         <>
-          <span className="shrink-0 font-mono text-[11.5px] text-foreground/80">
+          <span className="shrink-0 font-mono text-[11.5px] text-foreground">
             {item.key}
           </span>
           {item.title && (
-            <TraceTitle className="text-foreground/85">{item.title}</TraceTitle>
+            <TraceTitle className="text-foreground">{item.title}</TraceTitle>
           )}
         </>
       ) : (
-        <TraceTitle className="text-foreground/85">
+        <TraceTitle className="text-foreground">
           {subjectText(change.subject)}
         </TraceTitle>
       )}

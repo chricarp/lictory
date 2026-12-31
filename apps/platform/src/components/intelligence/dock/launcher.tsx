@@ -23,7 +23,7 @@ function useLitto() {
 }
 
 const pill =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 outline-none focus-ring active:scale-[0.97]";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-150 outline-none focus-ring active:scale-[0.97]";
 
 // ⌘J / Ctrl+J opens and closes the side sheet from anywhere. It lives in the
 // shell, not in the sheet: that loads late, and a shortcut pressed before
@@ -107,7 +107,7 @@ export function LittoLauncher({
       data-litto-launcher
       className={cn(
         pill,
-        "group/launcher bg-card text-foreground shadow-(--shadow-border) hover:bg-muted data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-none data-pressed:hover:bg-primary",
+        "group/launcher bg-card text-foreground shadow-(--shadow-border) hover:bg-muted data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:shadow-none data-pressed:hover:bg-(--primary-hover)",
         compact
           ? "relative size-9 justify-center"
           : "pr-1.5 pl-2.5 max-lg:hidden",
@@ -122,7 +122,7 @@ export function LittoLauncher({
       <kbd
         aria-hidden
         className={cn(
-          "h-5 items-center rounded-full bg-muted px-1.5 font-mono text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground group-data-pressed/launcher:bg-primary-foreground/15 group-data-pressed/launcher:text-primary-foreground/80",
+          "h-5 items-center rounded-sm bg-muted px-1.5 font-mono text-[10.5px] font-medium tracking-[0.04em] text-muted-foreground group-data-pressed/launcher:bg-transparent group-data-pressed/launcher:text-primary-foreground",
           compact ? "hidden" : "inline-flex",
         )}
       >

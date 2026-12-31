@@ -141,13 +141,13 @@ export function Attachments({
       )}
       {files.length ? (
         // Files sit as cards in a tray, like the rest of the item's evidence.
-        <ul className="space-y-1 rounded-[1.25rem] bg-tray p-1.5 ring-1 ring-border/70 ring-inset">
+        <ul className="space-y-1 rounded-xl bg-tray p-1.5 ring-1 ring-border/70 ring-inset">
           {files.map((file) => {
             const Icon = iconFor(file.filename);
             return (
               <li
                 key={file.id}
-                className="flex items-center gap-3 rounded-2xl bg-card px-3 py-2.5 text-[13px] shadow-(--shadow-border)"
+                className="flex items-center gap-3 rounded-lg bg-card px-3 py-2.5 text-[13px] shadow-(--shadow-border)"
               >
                 <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
                   <Icon aria-hidden className="size-4" />
@@ -191,7 +191,7 @@ export function Attachments({
           <button
             type="button"
             onClick={() => input.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-[1.25rem] border border-dashed px-4 py-5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground"
           >
             <Upload aria-hidden className="size-3.5" />{" "}
             {tr("Drop files here, or choose files")}

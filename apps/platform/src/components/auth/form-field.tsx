@@ -182,10 +182,10 @@ export function FormMessage({
       role={tone === "error" ? "alert" : "status"}
       className={
         tone === "error"
-          ? "rounded-lg bg-destructive/8 px-3 py-2.5 text-[13px] leading-5 text-destructive"
+          ? "rounded-lg bg-destructive/8 px-3 py-2.5 text-[13px] leading-5 text-destructive-ink"
           : tone === "success"
-            ? "rounded-lg bg-success/10 px-3 py-2.5 text-[13px] leading-5 text-success"
-            : "rounded-lg bg-primary/8 px-3 py-2.5 text-[13px] leading-5 text-primary"
+            ? "rounded-lg bg-success/10 px-3 py-2.5 text-[13px] leading-5 text-success-ink"
+            : "rounded-lg bg-accent px-3 py-2.5 text-[13px] leading-5 text-accent-foreground"
       }
     >
       {children}

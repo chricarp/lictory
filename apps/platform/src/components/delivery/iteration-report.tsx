@@ -108,8 +108,8 @@ export function IterationReportPage() {
           ) : (
             <>
               <Totals report={report} usePoints={usePoints} />
-              <section className="rounded-xl bg-card p-4 shadow-(--shadow-border)">
-                <h2 className="mb-3 text-sm font-semibold">{tr("Burndown")}</h2>
+              <section className={sectionClass}>
+                <h2 className="mb-3 type-section">{tr("Burndown")}</h2>
                 <Burndown
                   report={report}
                   usePoints={usePoints}
@@ -132,10 +132,8 @@ export function IterationReportPage() {
               </section>
               {iteration && <IterationItems iterationId={iteration.id} />}
               {report.velocity.length > 0 && scaled && (
-                <section className="rounded-xl bg-card p-4 shadow-(--shadow-border)">
-                  <h2 className="mb-3 text-sm font-semibold">
-                    {tr("Velocity")}
-                  </h2>
+                <section className={sectionClass}>
+                  <h2 className="mb-3 type-section">{tr("Velocity")}</h2>
                   <Velocity report={report} />
                 </section>
               )}
@@ -147,6 +145,9 @@ export function IterationReportPage() {
   );
 }
 
+// As `Panel`: a rule on top and a heading, no box.
+const sectionClass = "border-t border-foreground/24 pt-3";
+
 function Totals({
   report,
   usePoints,
@@ -157,8 +158,13 @@ function Totals({
   const t = report.totals;
   const v = (x: { count: number; points: number }) =>
     usePoints
-      ? `${tr("{points} pts", { points: x.points })} · ${x.count}`
-      : tr({ one: "{count} item", other: "{count} items" }, { count: x.count });
+      ? [tr("{points} pts", { points: x.points }), String(x.count)]
+      : [
+          tr(
+            { one: "{count} item", other: "{count} items" },
+            { count: x.count },
+          ),
+        ];
   const cells = [
     [tr("Committed at start"), v(t.atStart)],
     [tr("Completed"), v(t.completed)],
@@ -169,14 +175,19 @@ function Totals({
       : []),
   ] as const;
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      {cells.map(([label, value]) => (
-        <div
-          key={label}
-          className="rounded-xl bg-card px-3 py-2.5 shadow-(--shadow-border)"
-        >
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-foreground/24 pt-4 sm:grid-cols-5">
+      {cells.map(([label, [value, count]]) => (
+        <div key={label}>
           <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="mt-0.5 text-sm font-semibold tabular-nums">{value}</dd>
+          <dd className="mt-1 type-figure">
+            {value}
+            {count && (
+              <span className="font-sans text-[13px] font-normal tracking-normal text-muted-foreground">
+                {" "}
+                · {count}
+              </span>
+            )}
+          </dd>
         </div>
       ))}
     </dl>
@@ -261,11 +272,11 @@ function Burndown({
         className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
       >
         <li className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-primary" />
+          <span className="h-0.5 w-4 rounded-full bg-brand" />
           {tr("Remaining")}
         </li>
         <li className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded-full bg-amber-500" />
+          <span className="w-4 border-t-2 border-dotted border-warning" />
           {tr("Scope")}
         </li>
         <li className="flex items-center gap-1.5">
@@ -311,20 +322,22 @@ function Burndown({
           y1={y(start.scope)}
           x2={x(new Date(t1))}
           y2={y(0)}
-          className="stroke-muted-foreground/50"
+          className="stroke-muted-foreground"
           strokeDasharray="4 4"
           strokeWidth={1.5}
         />
         <path
           d={path("scope")}
           fill="none"
-          className="stroke-amber-500"
-          strokeWidth={1.5}
+          className="stroke-warning"
+          strokeDasharray="0 4"
+          strokeLinecap="round"
+          strokeWidth={2}
         />
         <path
           d={path("remaining")}
           fill="none"
-          className="stroke-primary"
+          className="stroke-brand"
           strokeWidth={2}
         />
         {[new Date(t0), lastDay].map((at, i) => (
@@ -368,7 +381,7 @@ function Velocity({ report }: { report: IterationReport }) {
               })}
             />
             <span
-              className="w-3 rounded-t bg-primary"
+              className="w-3 rounded-t bg-brand"
               style={{ height: `${(v.completed / max) * 100}%` }}
               title={tr("Completed {points} pts", {
                 points: v.completed,
@@ -407,11 +420,11 @@ function IterationItems({ iterationId }: { iterationId: string }) {
   return (
     <section
       aria-labelledby="iteration-items"
-      className="rounded-xl bg-card shadow-(--shadow-border)"
+      className="border-t border-foreground/24"
     >
       <h2
         id="iteration-items"
-        className="flex items-baseline gap-2 px-4 pt-4 pb-2 text-sm font-semibold"
+        className="flex h-11 items-center gap-2 type-section"
       >
         {tr("Items")}
         <span className="text-xs font-normal text-muted-foreground tabular-nums">
@@ -423,7 +436,7 @@ function IterationItems({ iterationId }: { iterationId: string }) {
         </span>
       </h2>
       {planned.length === 0 ? (
-        <p className="px-4 pb-4 text-[13px] text-muted-foreground">
+        <p className="border-t py-3 text-[13px] text-muted-foreground">
           {tr("Nothing planned")}
         </p>
       ) : (
@@ -434,7 +447,7 @@ function IterationItems({ iterationId }: { iterationId: string }) {
               <li key={item.id}>
                 <Link
                   href={paths.item(organization.slug, project.key, key)}
-                  className="flex items-center gap-2.5 px-4 py-2 text-[13px] focus-ring-inset outline-none hover:bg-muted/50"
+                  className="-mx-2 flex items-center gap-2.5 rounded-md px-2 py-2 text-[13px] focus-ring-inset outline-none hover:bg-muted/50"
                 >
                   {status && (
                     <span title={status.name} className="shrink-0">

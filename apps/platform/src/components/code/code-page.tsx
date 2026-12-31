@@ -137,7 +137,7 @@ export function CodePage() {
         {header()}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <EmptyState
-            illustration="planning"
+            illustration="code"
             title={tr("Connect a code host")}
             action={
               isAdmin ? (
@@ -392,7 +392,7 @@ function PullRequests() {
         ) : (
           <ul
             aria-label={tr("Changes")}
-            className={cn(column, "divide-y divide-border/70")}
+            className={cn(column, "divide-y divide-border/70 px-4")}
           >
             {shown.map((p) => (
               <PullRequestRow key={p.id} pullRequest={p} owners={owners} />
@@ -719,8 +719,7 @@ function RepositoryRow({
   };
   const refusal = connection ? webhookRefusal(connection) : null;
   // Readable warning text: the chip tone's mix, contrast-safe.
-  const attention =
-    "text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))]";
+  const attention = "text-warning-ink";
   return (
     <li className="px-4 py-3 text-[13px]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
