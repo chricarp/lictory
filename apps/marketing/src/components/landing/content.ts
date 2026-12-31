@@ -347,7 +347,7 @@ export const featureList: readonly string[] = [
   ...Object.entries(replaces).map(
     ([name, tools]) => `${name} replaces ${tools}.`,
   ),
-  `Factory. ${factoryLead}`,
+  "Factory. Coding agents build what your team agreed on.",
 ];
 
 export const faqs: ReadonlyArray<{ question: string; answer: string }> = [
