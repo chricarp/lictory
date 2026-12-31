@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { conversationsOf } from "@lictory/platform/components/factory/conversation";
 import {
+  openingTab,
   workState,
   type WorkChange,
   type WorkFacts,
@@ -402,4 +403,19 @@ void describe("what the header says and offers next", () => {
       tab: "overview",
     });
   });
+});
+
+void test("an item opens where its work is, also when that arrives after what the browser kept", () => {
+  const kept = { complete: true, tab: "activity" } as const;
+  const current = { complete: true, tab: "changes" } as const;
+  assert.equal(openingTab(null, { ...kept, complete: false }, false), null);
+  const opened = openingTab(null, kept, false);
+  assert.equal(opened, "activity");
+  assert.equal(openingTab(opened, current, false), "changes");
+  // Nothing moves under a reader, or while the connection is away.
+  assert.equal(openingTab(opened, current, true), "activity");
+  assert.equal(
+    openingTab(opened, { ...current, complete: false }, false),
+    "activity",
+  );
 });
