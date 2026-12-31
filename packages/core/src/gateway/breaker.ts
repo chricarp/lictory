@@ -3,7 +3,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Database, Tx } from "@lictory/core/domain/service";
 import { signalFactory } from "@lictory/core/factory/signals";
 import { factoryWrite } from "@lictory/core/factory/store";
-import { wakeWaiting } from "@lictory/core/gateway/budgets";
+import { wakeWaiting } from "@lictory/core/gateway/waiting";
 import type { Cause, Wait } from "@lictory/machine-protocol/causes";
 
 // A model connection or code host that keeps failing is left alone. Sessions
@@ -170,7 +170,7 @@ export const callFailed = (db: Database, call: Call, failure: Failure) =>
       text: failure.text,
       since: new Date().toISOString(),
       ...(failure.until && { until: failure.until.toISOString() }),
-      ...(failure.cause !== "budget" && { connectionId: call.connection.id }),
+      connectionId: call.connection.id,
     };
     await tx
       .update(s.sessionAttempt)
@@ -190,17 +190,15 @@ export const callFailed = (db: Database, call: Call, failure: Failure) =>
             : sql`${s.sessionAttempt.trouble} - 'since' is distinct from ${JSON.stringify(trouble)}::jsonb - 'since'`,
         ),
       );
-    // A spent budget is ours, not the provider's.
-    if (failure.cause !== "budget")
-      await reportFailure(
-        tx,
-        {
-          organizationId: call.organizationId,
-          kind: "model",
-          key: call.connection.id,
-        },
-        failure,
-      );
+    await reportFailure(
+      tx,
+      {
+        organizationId: call.organizationId,
+        kind: "model",
+        key: call.connection.id,
+      },
+      failure,
+    );
   });
 
 // A complete answer: whatever failed before is over, for this attempt and

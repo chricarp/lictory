@@ -48,6 +48,9 @@ export function workspaceTitle(pathname: string, ctx: TitleContext) {
     case "code":
       parts.push(tr("Changes"), ctx.organization.name);
       break;
+    case "usage":
+      parts.push(tr("Usage"), ctx.organization.name);
+      break;
     case "search":
       parts.push(tr("Search"), ctx.organization.name);
       break;

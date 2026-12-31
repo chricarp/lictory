@@ -28,12 +28,15 @@ export function useSettingsQuery<T>(
   name: string,
   input: Record<string, string | boolean | undefined> = {},
   enabled = true,
+  // Reads again when it changes.
+  version?: unknown,
 ) {
   const { organization, userId } = useWorkspace();
   const body = JSON.stringify({ ...input, organizationId: organization.id });
   const key = enabled ? JSON.stringify([userId, name, body]) : null;
   const [result, setResult] = useState<{
     key: string;
+    revision: number;
     data?: T;
     error?: string;
   }>();
@@ -46,18 +49,19 @@ export function useSettingsQuery<T>(
       JSON.parse(body) as Record<string, string | boolean>,
     ).then(
       (data) => {
-        if (active) setResult({ key, data });
+        if (active) setResult({ key, revision, data });
       },
       (e: unknown) => {
-        if (active) setResult({ key, error: message(e) });
+        if (active) setResult({ key, revision, error: message(e) });
       },
     );
     return () => {
       active = false;
     };
-  }, [name, key, body, revision]);
+  }, [name, key, body, revision, version]);
   return {
     ...(result?.key === key ? result : {}),
+    pending: !!key && (result?.key !== key || result.revision !== revision),
     reload: () => setRevision((r) => r + 1),
   };
 }

@@ -7,8 +7,10 @@ import { pipeline } from "node:stream/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { codingTools } from "@lictory/machine-protocol/profiles";
 import {
+  planLimits,
   SIGN_IN_MINUTES,
   signInTerminal,
+  type PlanLimits,
   type SignInReport,
   type SignInResult,
 } from "@lictory/machine-protocol/sign-ins";
@@ -26,6 +28,7 @@ import {
   type Seen,
 } from "@lictory/machine/logins";
 import { plainEnvironment } from "@lictory/machine/environment";
+import { readLimits } from "@lictory/machine/plan-limits";
 import { killGroup } from "@lictory/machine/proc";
 import type { AgentId } from "@lictory/machine/sandbox/agent-volumes";
 import type { Sandbox, SandboxHost } from "@lictory/machine/sandbox/sandbox";
@@ -49,6 +52,8 @@ const entry = z.object({
   until: z.string().nullable(),
   problem: z.string().nullable(),
   checkedAt: z.string().nullable(),
+  /** How much of the plan was used when somebody last could say. */
+  limits: planLimits.nullable().catch(null).default(null),
   /** The attempt that has a copy. */
   lentTo: z.string().nullable(),
   login: z.string(),
@@ -60,6 +65,8 @@ type Entry = z.infer<typeof entry> & {
   lookAfter: number;
   tries: number;
 };
+
+type Asked = { seen: Seen; limits: PlanLimits | null };
 
 /** A job was given a sign-in that is not here any more, or does not work. */
 export class SignInGone extends Error {}
@@ -139,6 +146,7 @@ export class SignIns {
       until: e.until,
       problem: e.problem,
       checkedAt: e.checkedAt,
+      limits: e.limits,
     }));
   }
 
@@ -305,19 +313,31 @@ export class SignIns {
     if (!this.#current(e) || e.ended || e.lentTo || this.#stop.signal.aborted)
       return;
     const { label } = codingTools[e.tool];
-    const seen = await this.#within(e.tool, (sandbox) =>
-      logins[e.tool].look(sandbox, e.login, renew),
-    ).catch((error): Seen => {
+    const { seen, limits } = await this.#within(e.tool, (sandbox) =>
+      this.#ask(sandbox, e.tool, e.login, renew),
+    ).catch((error): Asked => {
       warn("Could not check a sign-in", {
         plan: e.connectionId,
         error: reason(error),
       });
-      return { state: "unknown", login: e.login };
+      return { seen: { state: "unknown", login: e.login }, limits: null };
     });
     if (!(await this.#still(e))) return;
+    e.limits = limits ?? e.limits;
     this.#learn(e, seen, `${label} no longer accepts this sign-in.`);
     await this.#save(e);
     this.#in.changed?.();
+  }
+  async #ask(
+    sandbox: Sandbox,
+    tool: PlanTool,
+    login: string,
+    renew: boolean,
+  ): Promise<Asked> {
+    const seen = await logins[tool].look(sandbox, login, renew);
+    if (seen.state !== "signed_in") return { seen, limits: null };
+    const read = await readLimits(sandbox, tool, seen.login);
+    return { seen: { ...seen, login: read.login }, limits: read.limits };
   }
   #learn(e: Entry, seen: Seen, refused: string) {
     if (seen.state === "ended") return this.#end(e, refused);
@@ -352,6 +372,7 @@ export class SignIns {
       ended: true,
       doubt: false,
       login: "",
+      limits: null,
       problem: plain(problem, 300),
       checkedAt: new Date().toISOString(),
     });
@@ -508,7 +529,7 @@ export class SignIns {
       AbortSignal.timeout(SIGN_IN_MINUTES * 60_000),
     ]);
     const { label } = codingTools[tool];
-    const { signIn, look } = logins[tool];
+    const { signIn } = logins[tool];
     const work = this.#within(tool, async (sandbox): Promise<SignInResult> => {
       signal.throwIfAborted();
       await place(sandbox, tool, null);
@@ -524,7 +545,7 @@ export class SignIns {
               ? `This machine does not have ${label}.`
               : `${label} is not signed in. Start again.`,
         };
-      const seen = await look(sandbox, login, false);
+      const { seen, limits } = await this.#ask(sandbox, tool, login, false);
       signal.throwIfAborted();
       // One that worked before stays.
       if (seen.state === "ended")
@@ -543,6 +564,7 @@ export class SignIns {
         until: null,
         problem: null,
         checkedAt: null,
+        limits,
         lentTo: null,
         login,
       });

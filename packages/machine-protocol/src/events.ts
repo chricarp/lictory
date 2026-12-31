@@ -83,6 +83,15 @@ export const guest = z.object({
 export type ModelChoice = z.infer<typeof guest>;
 export type CrewChoice = string | ModelChoice;
 export const memberId = z.string().min(1).max(500);
+export const usage = z.object({
+  /** All input, with what was read from and written to a cache. */
+  inputTokens: z.number().int().nonnegative(),
+  cachedInputTokens: z.number().int().nonnegative().default(0),
+  cacheWriteTokens: z.number().int().nonnegative().default(0),
+  outputTokens: z.number().int().nonnegative(),
+});
+export type Usage = z.infer<typeof usage>;
+
 export const sessionAgent = z.object({
   id: memberId,
   parentId: memberId.nullable(),
@@ -99,13 +108,7 @@ export const sessionAgent = z.object({
   canStop: z.boolean(),
   canMessage: z.boolean(),
   participantId: z.string().max(100).optional(),
-  usage: z
-    .object({
-      inputTokens: z.number().int().nonnegative(),
-      outputTokens: z.number().int().nonnegative(),
-      cachedInputTokens: z.number().int().nonnegative(),
-    })
-    .optional(),
+  usage: usage.optional(),
 });
 export type SessionAgent = z.infer<typeof sessionAgent>;
 
@@ -218,13 +221,6 @@ export const nodeEvent = z.object({
   data: z.record(z.string(), z.unknown()),
 });
 export type NodeEvent = z.infer<typeof nodeEvent>;
-
-export const usage = z.object({
-  inputTokens: z.number().int().nonnegative(),
-  cachedInputTokens: z.number().int().nonnegative().default(0),
-  outputTokens: z.number().int().nonnegative(),
-});
-export type Usage = z.infer<typeof usage>;
 
 /** PostgreSQL refuses a NUL and half a character. Agents print both, and cutting makes the second. */
 export const storable = (text: string) =>

@@ -1246,40 +1246,63 @@ Models for Litto, Work & Spaces and agents. Includes the installation model when
 }
 ```
 
-### `listBudgets`
+### `getUsage`
 
-**List budgets.** Query (read tokens too)
+**Get usage.** Query (read tokens too)
 
-Daily or monthly model budgets across Lictory and machines, how much is spent, and which agents wait because their price is unknown. Administrators see every budget, others those of their own agents.
+Model usage by purpose, day, project, team, agent, person, coding tool, model, source, session or task, the last 30 days unless a range is given. Tokens and calls in Lictory and on machines, with their cost at API prices, also for work on a plan. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents and teams used.
 
-| Field            | Type   | Required | Description                                           |
-| ---------------- | ------ | -------- | ----------------------------------------------------- |
-| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+| Field            | Type                                                                                                                       | Required | Description                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------- |
+| `organizationId` | string                                                                                                                     | Yes      | Exact organization id or slug from listOrganizations.                             |
+| `projectId`      | string                                                                                                                     |          | Limit usage to this project.                                                      |
+| `teamId`         | string                                                                                                                     |          | Limit usage to the work items of this team.                                       |
+| `tool`           | `"claude"`, `"codex"`, `"copilot"`, `"opencode"`, `"pi"`, `"lictory"`                                                      |          | Limit usage to this coding tool. `lictory`: what Lictory asked models itself.     |
+| `group`          | `"purpose"`, `"day"`, `"project"`, `"team"`, `"agent"`, `"person"`, `"tool"`, `"model"`, `"source"`, `"session"`, `"task"` |          | `session` and `task`: the 200 that cost most.                                     |
+| `window`         | `"24h"`, `"7d"`, `"30d"`, `"90d"`                                                                                          |          | The hours or UTC days until now.                                                  |
+| `from`           | date                                                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
+| `to`             | date                                                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
+| `agentId`        | string                                                                                                                     |          | Limit usage to this agent.                                                        |
+| `sessionId`      | string                                                                                                                     |          | Limit usage to this session.                                                      |
+| `tasks`          | boolean                                                                                                                    |          | With `sessionId`: also the sessions that continue it and every task they started. |
 
-```json title="listBudgets arguments"
+```json title="getUsage arguments"
 {
   "organizationId": "acme"
 }
 ```
 
-### `getSpend`
+### `getUsageReport`
 
-**Get spend.** Query (read tokens too)
+**Get usage report.** Query (read tokens too)
 
-Model usage in Lictory and on machines. Tokens, dollars and calls by purpose, day, project, agent, person, model, session or task, the last 30 days unless a range is given. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents used.
+Model usage by coding tool and model, hour by hour for the last 24 hours and day by day for longer. Tokens and calls in Lictory and on machines, with their cost at API prices, also for work on a plan. Calls of unknown price are counted in `unpriced`, never as free. Administrators see everyone's, others what they started and what their own agents and teams used.
 
-| Field            | Type                                                                                       | Required | Description                                                                       |
-| ---------------- | ------------------------------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------- |
-| `organizationId` | string                                                                                     | Yes      | Exact organization id or slug from listOrganizations.                             |
-| `group`          | `"purpose"`, `"day"`, `"project"`, `"agent"`, `"person"`, `"model"`, `"session"`, `"task"` |          | `session` and `task`: the 200 that cost most.                                     |
-| `from`           | date                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
-| `to`             | date                                                                                       |          | UTC day, YYYY-MM-DD.                                                              |
-| `projectId`      | string                                                                                     |          | Project id (from getWorkspace).                                                   |
-| `agentId`        | string                                                                                     |          | Limit spend to this agent.                                                        |
-| `sessionId`      | string                                                                                     |          | Limit spend to this session.                                                      |
-| `tasks`          | boolean                                                                                    |          | With `sessionId`: also the sessions that continue it and every task they started. |
+| Field            | Type                                                                  | Required | Description                                                                   |
+| ---------------- | --------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------- |
+| `organizationId` | string                                                                | Yes      | Exact organization id or slug from listOrganizations.                         |
+| `projectId`      | string                                                                |          | Limit usage to this project.                                                  |
+| `teamId`         | string                                                                |          | Limit usage to the work items of this team.                                   |
+| `tool`           | `"claude"`, `"codex"`, `"copilot"`, `"opencode"`, `"pi"`, `"lictory"` |          | Limit usage to this coding tool. `lictory`: what Lictory asked models itself. |
+| `window`         | `"24h"`, `"7d"`, `"30d"`, `"90d"`                                     |          | The hours or UTC days until now.                                              |
 
-```json title="getSpend arguments"
+```json title="getUsageReport arguments"
+{
+  "organizationId": "acme"
+}
+```
+
+### `getPlanLimits`
+
+**Get plan limits.** Query (read tokens too)
+
+How much of each coding plan's own limits is used and when they reset, as its vendor last said it to a machine that is signed in: the organization's plans and one's own. `limits` is null where the coding tool has not said.
+
+| Field            | Type   | Required | Description                                           |
+| ---------------- | ------ | -------- | ----------------------------------------------------- |
+| `organizationId` | string | Yes      | Exact organization id or slug from listOrganizations. |
+
+```json title="getPlanLimits arguments"
 {
   "organizationId": "acme"
 }

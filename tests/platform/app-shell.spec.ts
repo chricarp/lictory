@@ -153,8 +153,8 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
   ).toHaveAttribute("aria-current", "page");
 
   // The sections keep their order: Home, Inbox and Litto, the project's
-  // work, who does it and where, Spaces, then the conversations, whose lists
-  // grow.
+  // work, who does it, where and at what cost, Spaces, then the
+  // conversations, whose lists grow.
   expect(
     await sidebar(page)
       .locator("[data-nav-section]")
@@ -168,6 +168,7 @@ test("Home, the rail, the sections and the palette form one shell @smoke", async
     "projects",
     "agents",
     "machines",
+    "usage",
     "spaces",
     "channels",
     "direct-messages",

@@ -51,8 +51,6 @@
   "No machine that can run this agent is online. It starts when one is.": "Nessuna macchina che possa eseguire questo agente è online. Inizierà appena ce ne sarà una.",
   "Agents stopped": "Agenti fermati",
   "Work will continue when an administrator lets agents work again.": "Il lavoro continuerà quando un amministratore permetterà di nuovo agli agenti di lavorare.",
-  "Waiting for budget": "In attesa di budget",
-  "View budget": "Visualizza il budget",
   "Waiting for sign-in": "In attesa di accesso",
   "Waiting for a model connection": "In attesa di una connessione a un modello",
   "Check models": "Controlla i modelli",

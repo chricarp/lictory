@@ -1,0 +1,1 @@
+ALTER TABLE "machine_sign_in" ADD COLUMN "limits" jsonb;

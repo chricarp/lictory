@@ -1,7 +1,6 @@
 import type { SessionUsage } from "@lictory/core/factory/protocol";
 import { sql } from "drizzle-orm";
 import {
-  bigint,
   boolean,
   check,
   customType,
@@ -13,7 +12,6 @@ import {
   primaryKey,
   text,
   timestamp,
-  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import type {
@@ -26,16 +24,17 @@ import type {
   ProjectSecretView,
 } from "@lictory/machine-protocol/environment";
 import type { CodingTool } from "@lictory/machine-protocol/profiles";
-import type { SignInState } from "@lictory/machine-protocol/sign-ins";
+import type {
+  PlanLimits,
+  SignInState,
+} from "@lictory/machine-protocol/sign-ins";
 import type { DiffFile, Publication } from "@lictory/machine-protocol/work";
 import { organization, user } from "@lictory/core/db/auth-schema";
 import {
   codeRepository,
   codeRepositoryProject,
 } from "@lictory/core/db/code-schema";
-import { project } from "@lictory/core/db/domain-schema";
 import {
-  agent,
   agentSession,
   runner,
   type SessionReason,
@@ -331,6 +330,8 @@ export const machineSignIn = pgTable(
     until: at("until"),
     problem: text("problem"),
     checkedAt: at("checked_at"),
+    // How much of the plan is used, by the vendor's own program.
+    limits: jsonb("limits").$type<PlanLimits>(),
     // Somebody signed out. The machine forgets it as soon as it hears of it.
     leaving: boolean("leaving").notNull().default(false),
     createdAt: at("created_at").defaultNow().notNull(),
@@ -413,44 +414,6 @@ export const projectSecret = pgTable(
       ],
     }).onDelete("cascade"),
     check("project_secret_scope", sql`${t.scope} in ('setup', 'agent')`),
-  ],
-);
-
-// A limit on what agents may spend, that holds before a call is made: for
-// the organization, one project or one agent.
-export const budget = pgTable(
-  "budget",
-  {
-    id: text("id").primaryKey(),
-    organizationId: org(),
-    projectId: text("project_id").references(() => project.id, {
-      onDelete: "cascade",
-    }),
-    agentId: text("agent_id").references(() => agent.id, {
-      onDelete: "cascade",
-    }),
-    period: text("period").$type<"day" | "month">().notNull(),
-    limitMicroUsd: bigint("limit_micro_usd", { mode: "number" }),
-    limitTokens: bigint("limit_tokens", { mode: "number" }),
-    createdById: text("created_by_id")
-      .notNull()
-      .references(() => user.id),
-    createdAt: at("created_at").defaultNow().notNull(),
-    updatedAt: at("updated_at").defaultNow().notNull(),
-  },
-  (t) => [
-    unique("budget_scope")
-      .on(t.organizationId, t.projectId, t.agentId, t.period)
-      .nullsNotDistinct(),
-    check("budget_period", sql`${t.period} in ('day', 'month')`),
-    check(
-      "budget_limited",
-      sql`coalesce(${t.limitMicroUsd}, ${t.limitTokens}) is not null and coalesce(${t.limitMicroUsd}, 1) > 0 and coalesce(${t.limitTokens}, 1) > 0`,
-    ),
-    check(
-      "budget_one_scope",
-      sql`${t.projectId} is null or ${t.agentId} is null`,
-    ),
   ],
 );
 

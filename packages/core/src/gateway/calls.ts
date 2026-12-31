@@ -9,11 +9,11 @@ import {
   projectSession,
   updateSession,
 } from "@lictory/core/factory/store";
-import { releaseHold, renewHolds } from "@lictory/core/gateway/budgets";
 import type { ConnectionRow } from "@lictory/core/gateway/choice";
 import { installation, installationId } from "@lictory/core/gateway/models";
 import { hashKey } from "@lictory/core/gateway/grant";
 import { costOf, type Metered } from "@lictory/core/gateway/meter";
+import { closeCall, renewCalls } from "@lictory/core/gateway/open-calls";
 import { recordUsage } from "@lictory/core/gateway/usage";
 import { tr } from "@lictory/core/i18n/text";
 
@@ -26,8 +26,6 @@ export const gatewayTimes = {
   // Without the database nobody knows whether a lease holds. After its
   // length it no longer counts.
   blindMs: 90_000,
-  // How long a call waits for room in a budget that others may still use up.
-  waitMs: 4 * 60_000,
 };
 
 export type Grant = {
@@ -158,7 +156,8 @@ export class Restarting extends AttemptEnded {
   }
 }
 
-type Open = { grant: Grant; holdId: string | null; end: AbortController };
+// `id`: its row in `model_call`, once there is one.
+type Open = { grant: Grant; id: string | null; end: AbortController };
 
 // While there are calls it looks every few seconds, and at once when the
 // Factory says that something changed, which of their keys still work, and
@@ -195,7 +194,7 @@ export class Calls {
   // `end.signal` aborts when the attempt may no longer call. Close it when
   // the call is over.
   begin(grant: Grant): Open & { close(): void } {
-    const call: Open = { grant, holdId: null, end: new AbortController() };
+    const call: Open = { grant, id: null, end: new AbortController() };
     this.#open.add(call);
     if (!this.#idle) {
       this.#idle = new AbortController();
@@ -238,9 +237,9 @@ export class Calls {
             if (!alive.has(call.grant.hash)) call.end.abort(new AttemptEnded());
           if (Date.now() - renewed > 30_000) {
             renewed = Date.now();
-            await renewHolds(
+            await renewCalls(
               this.#db,
-              [...this.#open].flatMap((c) => c.holdId ?? []),
+              [...this.#open].flatMap((c) => c.id ?? []),
             );
           }
         } catch (error) {
@@ -288,7 +287,7 @@ export class Calls {
   // Writes down what a call used. Repeated until the database takes it,
   // because the money is spent.
   settle(
-    call: { id: string; grant: Grant; model: string; atMost: number },
+    call: { id: string; grant: Grant; model: string },
     used: Metered,
   ): Promise<void> {
     const done = (async () => {
@@ -329,14 +328,14 @@ export class Calls {
 
 async function record(
   db: Database,
-  call: { id: string; grant: Grant; model: string; atMost: number },
+  call: { id: string; grant: Grant; model: string },
   used: Metered,
 ): Promise<void> {
-  const { id, grant, model, atMost } = call;
+  const { id, grant, model } = call;
   const total = (key: "input" | "cached" | "written" | "output") =>
     used.parts.reduce((sum, p) => sum + p[key], 0);
   await db.transaction(async (tx) => {
-    await releaseHold(tx, id);
+    await closeCall(tx, id);
     await recordUsage(tx, {
       id,
       organizationId: grant.organizationId,
@@ -353,8 +352,7 @@ async function record(
       cachedInputTokens: total("cached"),
       cacheWriteTokens: total("written"),
       outputTokens: total("output"),
-      costMicroUsd: costOf(used, model, grant.connection),
-      atMostMicroUsd: atMost,
+      cost: costOf(used, model, grant.connection),
       estimated: !used.complete,
     });
   });

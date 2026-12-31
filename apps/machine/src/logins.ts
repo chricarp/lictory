@@ -126,8 +126,9 @@ child.stdout.setEncoding("utf8").on("data", (more) => {
     let said;
     try { said = JSON.parse(line); } catch { continue; }
     if (said.method) continue;
-    if (said.id === 1) lines.slice(1).forEach(say);
-    if (said.id === 2) process.stdout.write(line, () => { child.kill("SIGKILL"); process.exit(0); });
+    const id = said.id ?? Number(said.response?.request_id);
+    if (id === 1) lines.slice(1).forEach(say);
+    if (id === 2) process.stdout.write(line, () => { child.kill("SIGKILL"); process.exit(0); });
   }
 });
 say(lines[0]);
@@ -136,7 +137,12 @@ const answer = z.looseObject({
   result: z.looseObject({ account: z.unknown().optional() }).optional(),
   error: z.looseObject({ code: z.number() }).optional(),
 });
-async function answered(sandbox: Sandbox, argv: string[], lines: object[]) {
+export async function answered(
+  sandbox: Sandbox,
+  argv: string[],
+  lines: object[],
+  timeoutMs = LOOK_MS,
+) {
   const { code, stdout } = await sandbox.run(
     [
       sandbox.engine[0]!,
@@ -145,7 +151,7 @@ async function answered(sandbox: Sandbox, argv: string[], lines: object[]) {
       JSON.stringify(argv),
       JSON.stringify(lines),
     ],
-    { cwd: sandbox.paths.root, timeoutMs: LOOK_MS, env: quiet },
+    { cwd: sandbox.paths.root, timeoutMs, env: quiet },
   );
   return code === 0 ? parse(answer, stdout) : null;
 }

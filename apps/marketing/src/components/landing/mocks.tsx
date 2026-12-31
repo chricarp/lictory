@@ -604,11 +604,6 @@ export function Workspace() {
               <Loader />
             </span>
           </div>
-          <div className="row budget">
-            <b>Budget</b>
-            <span className="right">$3.20 of $10</span>
-          </div>
-          <div className="meter" />
         </div>
       </div>
     </div>

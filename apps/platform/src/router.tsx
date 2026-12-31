@@ -518,6 +518,17 @@ const codePullRequestRoute = createRoute({
   pendingComponent: () => <DocumentSkeleton />,
 });
 
+// What models and coding plans were used. Also a static segment.
+const usageRoute = createRoute({
+  getParentRoute: () => orgRoute,
+  path: "/usage",
+  component: lazyRouteComponent(
+    () => import("@lictory/platform/routes/usage"),
+    "UsageRoute",
+  ),
+  pendingComponent: ListSkeleton,
+});
+
 const projectRoute = createRoute({
   getParentRoute: () => orgRoute,
   path: "/$project",
@@ -737,6 +748,7 @@ const routeTree = rootRoute.addChildren([
       channelRoute,
       codeRoute,
       codePullRequestRoute,
+      usageRoute,
       designGalleryRoute,
       projectRoute.addChildren([
         projectIndexRoute,

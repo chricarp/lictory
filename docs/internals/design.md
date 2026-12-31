@@ -59,6 +59,7 @@ drawing something new.
   | `accent`                                          | the tint under what is selected, with `accent-foreground` on it                              |
   | `info` `success` `warning` `destructive` `merged` | the status tones. On their own tint, their `-ink`: `bg-success/8 text-success-ink`           |
   | `hue-*`                                           | colors a team picked for its statuses, labels and types; words on the tint take their `-ink` |
+  | `series-*`                                        | the lines and marks of a chart. A color stays with what it stands for                        |
   | `input`                                           | the edge of a control, at full strength                                                      |
   | `ring`                                            | focus, never a state                                                                         |
   | `field`                                           | the plane behind sign-in, with white on it                                                   |

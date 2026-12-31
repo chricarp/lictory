@@ -627,20 +627,6 @@
   & .diff {
     margin-block: 20px;
   }
-  & .budget {
-    padding-top: 20px;
-    border-top: 1px solid var(--site-rule);
-  }
-  & .meter {
-    margin-top: 14px;
-    height: 5px;
-    border-radius: 5px;
-    background: linear-gradient(
-      to right,
-      var(--site-blue) 32%,
-      var(--site-rule) 32%
-    );
-  }
 }
 .console {
   margin-top: 12px;

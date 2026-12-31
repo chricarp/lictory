@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { consentStatePath } from "../consent-setup";
 import { clientAddress } from "../helpers/client-address";
+import { seedAgent } from "../helpers/factory";
+import { seedUsage } from "../helpers/model-settings";
 import { createPage, createSpace, paragraph, text } from "../helpers/knowledge";
 import { seedItem, seedWorkspace, signIn, type Seeded } from "../helpers/seed";
 
@@ -38,6 +40,21 @@ const recipes: Record<string, Recipe> = {
     },
     ready: (page) =>
       page.getByRole("main").getByText("Payments handbook").first(),
+  },
+  usage: {
+    seed: async (seeded) =>
+      seedUsage(seeded, [
+        {
+          id: (await seedAgent(seeded, "Forge")).id,
+          model: "claude-opus-5-6",
+          plan: true,
+        },
+        {
+          id: (await seedAgent(seeded, "Scout", { harness: "codex" })).id,
+          model: "gpt-6.3-astra",
+        },
+      ]),
+    ready: (page) => page.getByRole("heading", { name: "Totals" }),
   },
 };
 const fallback: Recipe = {

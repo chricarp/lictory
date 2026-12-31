@@ -27,7 +27,7 @@ import {
   CollapsibleTrigger,
 } from "@ui-sdk/react/collapsible";
 import { callCapability } from "@lictory/core/capabilities/client";
-import type { Spend } from "@lictory/core/gateway/usage";
+import type { Usage } from "@lictory/core/contracts/usage";
 import { agentSession } from "@lictory/core/contracts/state-machines";
 import {
   sessionTitle,
@@ -1004,7 +1004,7 @@ function SessionMeta({
           </span>
         )}
         {!state.active && (
-          <SessionSpend
+          <SessionUsed
             key={[session.id, session.status, session.openTaskCount].join()}
             sessions={sessions}
           />
@@ -1204,10 +1204,10 @@ const textsOf = (
 // read it: administrators, who asked for it and the agent's owner. An owner
 // may not read what other people's agents used on the tasks, so to them only
 // the conversation counts. Nothing until read or when unknown.
-function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
+function SessionUsed({ sessions }: { sessions: SessionEntity[] }) {
   const { userId, isAdmin } = useWorkspace();
   const first = sessions[0]!;
-  // Spend is read for a year at most.
+  // Usage is read for a year at most.
   const [from] = useState(() =>
     new Date(
       Math.max(Date.parse(first.createdAt), Date.now() - 365 * 86_400_000),
@@ -1215,7 +1215,7 @@ function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
       .toISOString()
       .slice(0, 10),
   );
-  const { data } = useSettingsQuery<Spend>("getSpend", {
+  const { data } = useSettingsQuery<Usage>("getUsage", {
     sessionId: first.id,
     tasks: true,
     group: "session",
@@ -1226,7 +1226,7 @@ function SessionSpend({ sessions }: { sessions: SessionEntity[] }) {
     (row) => whole || sessions.some((s) => s.id === row.key),
   );
   if (!rows?.length) return null;
-  const sum = (of: (row: Spend["rows"][number]) => number) =>
+  const sum = (of: (row: Usage["rows"][number]) => number) =>
     rows.reduce((n, row) => n + of(row), 0);
   const tasks = whole
     ? sessions.reduce((n, s) => n + (s.taskCount ?? 0), 0)

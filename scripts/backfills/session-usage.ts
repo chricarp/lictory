@@ -1,5 +1,5 @@
 // After activation, copies what earlier releases counted on each session
-// (`agent_session.usage`) to the records and sums that Spend reads, in short,
+// (`agent_session.usage`) to the records and sums that Usage reads, in short,
 // resumable transactions. A session is copied once, on the day it began: the
 // earlier reports have no date of their own.
 import "dotenv/config";
@@ -42,14 +42,14 @@ try {
             returning *
           ), sums as (
             insert into usage_total as t (organization_id, day, purpose,
-              project_id, agent_id, requested_by_id, model, input_tokens,
+              project_id, agent_id, requested_by_id, model, source, input_tokens,
               output_tokens, cost_micro_usd, calls, unpriced)
             select organization_id, (created_at at time zone 'utc')::date,
-              purpose, project_id, agent_id, requested_by_id, model,
+              purpose, project_id, agent_id, requested_by_id, model, source,
               sum(input_tokens), sum(output_tokens),
               coalesce(sum(cost_micro_usd), 0), count(*),
               count(*) filter (where cost_micro_usd is null)
-            from records group by 1, 2, 3, 4, 5, 6, 7
+            from records group by 1, 2, 3, 4, 5, 6, 7, 8
             on conflict on constraint usage_total_dimensions do update set
               input_tokens = t.input_tokens + excluded.input_tokens,
               output_tokens = t.output_tokens + excluded.output_tokens,

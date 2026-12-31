@@ -306,6 +306,7 @@ void test(
         agentId,
         model: n ? String(Math.ceil(n / 2)) : null,
         purpose: n % 2 ? ("litto" as const) : ("machine" as const),
+        source: "lictory" as const,
         calls: 1,
       })),
     );
@@ -630,6 +631,7 @@ void test(
       organizationId,
       day: "2026-01-01",
       projectId: f.projectId,
+      source: "gateway",
       calls: 1,
     });
     await db.insert(s.activity).values({

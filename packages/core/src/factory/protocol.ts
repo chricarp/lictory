@@ -189,11 +189,13 @@ export function boundEvent(
 // ------------------------------------------------------------------ usage
 
 // What one run of a session consumed, as its harness reported it: tokens
-// (input counts cached input too), turns as the harness counts them, the
-// model, and a cost only when the harness itself prices the run. Lictory
-// never estimates a price.
+// (input counts what was read from and written to a cache too), turns as the
+// harness counts them, the model, and a cost only when the harness itself
+// prices the run.
 export const sessionUsage = z.object({
   inputTokens: z.number().int().nonnegative().max(1e12),
+  cachedInputTokens: z.number().int().nonnegative().max(1e12).optional(),
+  cacheWriteTokens: z.number().int().nonnegative().max(1e12).optional(),
   outputTokens: z.number().int().nonnegative().max(1e12),
   turns: z.number().int().nonnegative().max(1_000_000),
   model: z.string().min(1).max(200).optional(),

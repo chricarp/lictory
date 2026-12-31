@@ -40,7 +40,6 @@ import {
   sessionEvents,
 } from "@lictory/core/factory/sessions";
 import { recordUsage } from "@lictory/core/gateway/usage";
-import { setBudget } from "@lictory/core/gateway/budgets";
 import { callFailed, callWorked } from "@lictory/core/gateway/breaker";
 import { closeGateway, grantOf } from "@lictory/core/gateway/calls";
 import {
@@ -160,7 +159,7 @@ void test("a missing member is named, compare waits without grants, a mixed crew
   );
 });
 
-void test("a member's own key, usage, budget and trouble end independently of the lead", async () => {
+void test("a member's own key, usage and trouble end independently of the lead", async () => {
   const w = await addWorld(db);
   const provider = await openProvider(json(200, bodies["anthropic-messages"]));
   try {
@@ -204,14 +203,7 @@ void test("a member's own key, usage, budget and trouble end independently of th
     );
     assert.equal(record!.agentId, member.id);
     assert.equal(record!.inputTokens, 1200);
-    await setBudget(db, w.owner, {
-      organizationId: w.organizationId,
-      agentId: member.id,
-      period: "day",
-      limitTokens: 1,
-    });
-    assert.equal((await call("small")).status, 402);
-    await callFailed(db, lead, { cause: "budget", text: "Lead exhausted." });
+    await callFailed(db, lead, { cause: "provider", text: "Lead exhausted." });
     await callWorked(db, grant);
     const attempt = await attemptOf(db, a.given.attemptId);
     assert.equal(attempt.trouble?.text, "Lead exhausted.");
@@ -368,7 +360,7 @@ void test("retry and continuation keep the chosen way and crew", async () => {
   assert.deepEqual(next.crew, crew);
 });
 
-void test("a guest uses the lead's budget and a saved candidate is kept across continuation", async () => {
+void test("a guest works for the lead's agent and a saved candidate is kept across continuation", async () => {
   const w = await addWorld(db);
   const { organizationId } = w;
   const actor = { userId: w.owner, agent: null };
@@ -489,7 +481,7 @@ void test("a refused member plan leaves the lead connected and records the membe
   await a.say("agent", {
     ...person("reviewer"),
     participantId: member.id,
-    usage: { inputTokens: 10, cachedInputTokens: 1, outputTokens: 20 },
+    usage: { inputTokens: 10, cachedInputTokens: 6, outputTokens: 20 },
   });
   await a.say("error", {
     agent,
@@ -502,7 +494,9 @@ void test("a refused member plan leaves the lead connected and records the membe
   await a.end("completed");
   const [usage] = await recordsOf(db, session.id);
   assert.equal(usage!.agentId, member.id);
-  assert.equal(usage!.inputTokens, 11);
+  // What was read from the cache is part of the input, not added to it.
+  assert.deepEqual([usage!.inputTokens, usage!.cachedInputTokens], [10, 6]);
+  assert.equal(usage!.tool, "claude");
   assert.equal(usage!.connectionId, plan);
 });
 
@@ -571,8 +565,7 @@ void test("a plan lead and a gateway member both count, and a second sign-in for
       connectionId: w.connectionId,
       model: "big",
       estimated: false,
-      atMostMicroUsd: 100,
-      costMicroUsd: 40,
+      cost: { costMicroUsd: 40 },
       inputTokens: 12,
       cachedInputTokens: 1,
       cacheWriteTokens: 0,
@@ -582,10 +575,10 @@ void test("a plan lead and a gateway member both count, and a second sign-in for
   await a.end("completed");
   const records = await recordsOf(db, session.id);
   assert.equal(records.length, 2);
-  assert.equal(records.find((r) => r.agentId === lead.id)?.inputTokens, 10);
+  assert.equal(records.find((r) => r.agentId === lead.id)?.inputTokens, 9);
   assert.equal(
     records.reduce((sum, r) => sum + r.inputTokens, 0),
-    22,
+    21,
   );
 });
 
@@ -931,6 +924,6 @@ void test("a readopted plan counts the lead without a snapshot and each member o
   const records = await recordsOf(db, session.id);
   assert.deepEqual(
     records.map((r) => r.inputTokens).sort((a, b) => a - b),
-    [21, 101],
+    [20, 100],
   );
 });

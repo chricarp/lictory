@@ -9,9 +9,10 @@ of third-party dependencies or a guarantee of copyright in generated artwork.
 
 ## Materials distributed as source
 
-| Material                             | Location          | Upstream and retained terms                                                        |
-| ------------------------------------ | ----------------- | ---------------------------------------------------------------------------------- |
-| UI primitives adapted through shadcn | `packages/ui/src` | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt) |
+| Material                                                | Location                                                                | Upstream and retained terms                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| UI primitives adapted through shadcn                    | `packages/ui/src`                                                       | [shadcn/ui](https://github.com/shadcn-ui/ui), [MIT notice](LICENSES/shadcn-ui.txt) |
+| Usage chart and plan limit readers adapted from T3 Code | `apps/platform/src/components/usage`, `apps/machine/src/plan-limits.ts` | [T3 Code](https://github.com/pingdotgg/t3code), [MIT notice](LICENSES/t3-code.txt) |
 
 The engine image that sessions run in, and the page of their live workspace, are
 built from [T3 Code](https://github.com/pingdotgg/t3code) (MIT) at the commit in

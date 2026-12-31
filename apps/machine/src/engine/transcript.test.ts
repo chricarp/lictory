@@ -353,6 +353,8 @@ void test("tokens of all turns add up, and an unknown count is not zero", () => 
         turnTokenUsage: {
           usageStatus: "complete",
           inputTokens,
+          cachedInputTokens: 3,
+          cacheCreationTokens: 1,
           outputTokens: 1,
         },
       }),
@@ -360,7 +362,8 @@ void test("tokens of all turns add up, and an unknown count is not zero", () => 
   assert.deepEqual(transcript.usage, {
     inputTokens: 110,
     outputTokens: 2,
-    cachedInputTokens: 0,
+    cachedInputTokens: 6,
+    cacheWriteTokens: 2,
   });
 });
 

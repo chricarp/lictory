@@ -72,7 +72,7 @@ test("Home follows Factory setup through the first task for members and administ
   await expect(setup).toHaveCount(0);
 });
 
-test("Work alone includes models and spend, and leaves environment settings out", async ({
+test("Work alone includes models and usage, and leaves environment settings out", async ({
   page,
 }) => {
   const w = await seedWorkspace({
@@ -87,8 +87,8 @@ test("Work alone includes models and spend, and leaves environment settings out"
   await expect(page.getByText("What are agents working on?")).toHaveCount(0);
   await page.goto("/" + w.slug + "/settings/models");
   await expect(page.getByText("Used by Litto and Work & Spaces")).toBeVisible();
-  await page.goto("/" + w.slug + "/settings/spend");
-  await expect(page.getByText("Spend this month")).toBeVisible();
+  await page.getByRole("link", { name: "Usage", exact: true }).click();
+  await expect(page.getByText("No usage in this period")).toBeVisible();
   await page.goto("/" + w.slug + "/ppr/settings/environment");
   await expect(page.getByText("Factory is off")).toBeVisible();
   await expect(

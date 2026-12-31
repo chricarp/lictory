@@ -5,30 +5,22 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { after, before, beforeEach, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as s from "@lictory/core/db/schema";
+import type { UsageGroup } from "@lictory/core/contracts/usage";
+import { seedTypes } from "@lictory/core/domain/delivery";
 import type { Database } from "@lictory/core/domain/service";
 import { stopFactoryListener } from "@lictory/core/factory/signals";
-import {
-  budgetWait,
-  listBudgets,
-  removeBudget,
-  renewHolds,
-  reserve,
-  setBudget,
-} from "@lictory/core/gateway/budgets";
-import { closeGateway, gatewayTimes } from "@lictory/core/gateway/calls";
+import { closeGateway } from "@lictory/core/gateway/calls";
 import {
   addAgent,
   addConnection,
-  addProject,
   addShop,
   claim,
   keyOf,
   openAttempt,
   openDatabase,
   recordsOf,
-  waitOf,
   type Shop,
 } from "@lictory/core/gateway/gateway.test-helper";
 import {
@@ -41,17 +33,18 @@ import {
 import { serveModels } from "@lictory/core/gateway/serve";
 import {
   attemptUsage,
-  getSpend,
+  getUsage,
+  getUsageReport,
   recordReportedUsage,
+  recordUsage,
 } from "@lictory/core/gateway/usage";
 
-// What agents may spend and what they spent, against real rows.
+// What agents used and who may see it, against real rows.
 
 let database: Awaited<ReturnType<typeof openDatabase>>;
 let provider: Awaited<ReturnType<typeof openProvider>>;
 let db: Database;
 let shop: Shop;
-const { waitMs } = gatewayTimes;
 before(async () => {
   database = await openDatabase(process.env.SCHEMA_TEST_DATABASE_URL);
   db = database.db;
@@ -66,7 +59,6 @@ after(async () => {
 beforeEach(async () => {
   shop = await addShop(db);
   provider.seen.length = 0;
-  gatewayTimes.waitMs = waitMs;
 });
 
 const ask = async (key: string, body: object = {}) => {
@@ -85,283 +77,9 @@ const ask = async (key: string, body: object = {}) => {
     text: await answer.text(),
   };
 };
-const set = (
-  over: Partial<Parameters<typeof setBudget>[2]> = {},
-  userId = shop.owner,
-) =>
-  setBudget(db, userId, {
-    organizationId: shop.organizationId,
-    period: "day",
-    limitTokens: 5000,
-    ...over,
-  });
-const spend = (
-  agentId: string,
-  tokens: number,
-  day = sql<string>`(now() at time zone 'utc')::date`,
-) =>
-  db.insert(s.usageTotal).values({
-    organizationId: shop.organizationId,
-    projectId: shop.projectId,
-    day,
-    agentId,
-    inputTokens: tokens,
-    calls: 1,
-  });
 const failsAs = (category: string) => (error: unknown) =>
   (error as { category?: string }).category === category;
-const starts = async (
-  agent: typeof s.agent.$inferSelect,
-  over: Parameters<typeof claim>[3] = {},
-  at = shop,
-) => {
-  const { access } = await claim(db, at, agent, over);
-  return "key" in access || "signIn" in access;
-};
-
-void test("a budget lets calls through until it is spent, and waiting work starts again when it is raised", async () => {
-  const at = await openAttempt(db, shop, provider.url);
-  await set({ limitTokens: 2000 });
-  // 1240 tokens each: the second passes the limit, the third finds it passed.
-  assert.equal((await ask(at.key)).status, 200);
-  assert.equal((await ask(at.key)).status, 200);
-  const refused = await ask(at.key);
-  assert.equal(refused.status, 402);
-  assert.equal(refused.headers.get("x-should-retry"), "false");
-  assert.match(refused.text, /billing_error/);
-  assert.match(refused.text, /The daily budget of 2,000 tokens/);
-  assert.equal(provider.seen.length, 2);
-
-  const next = await claim(db, shop, at.agent);
-  const wait = waitOf(next.access);
-  assert.equal(wait.on, "budget");
-  assert.match(wait.text, /Work goes on at 00:00 UTC/);
-  const midnight = new Date();
-  midnight.setUTCHours(24, 0, 0, 0);
-  assert.equal(wait.until, midnight.toISOString());
-  await db
-    .update(s.agentSession)
-    .set({
-      status: "queued",
-      notBefore: midnight,
-      waitingFor: {
-        ...wait,
-        until: wait.until ?? null,
-        runnerId: shop.runnerId,
-        at: new Date().toISOString(),
-      },
-    })
-    .where(eq(s.agentSession.id, next.sessionId));
-  await set({ limitTokens: 9000 });
-  const [session] = await db
-    .select({ notBefore: s.agentSession.notBefore })
-    .from(s.agentSession)
-    .where(eq(s.agentSession.id, next.sessionId));
-  assert.equal(session!.notBefore, null);
-  assert.equal((await ask(at.key)).status, 200);
-  assert.equal(
-    (await listBudgets(db, shop.owner, shop.organizationId)).length,
-    1,
-  );
-});
-
-void test("many calls at once pass a budget by no more than one", async () => {
-  const at = await openAttempt(db, shop, provider.url);
-  await set();
-  gatewayTimes.waitMs = 15_000;
-  const answers = await Promise.all(
-    Array.from({ length: 12 }, () => ask(at.key)),
-  );
-  // 5000 / 1240: four calls stay below, the fifth passes the limit.
-  assert.deepEqual(
-    answers.map((a) => a.status).toSorted((a, b) => a - b),
-    [...Array<number>(5).fill(200), ...Array<number>(7).fill(402)],
-  );
-  assert.equal((await recordsOf(db, at.sessionId)).length, 5);
-  assert.deepEqual(await db.select().from(s.modelCall), []);
-});
-
-void test("calls in flight count, on every server, until they end or their server dies", async () => {
-  const at = await openAttempt(db, shop, provider.url);
-  await set();
-  const call = (tokens = 6000) =>
-    reserve(
-      db,
-      {
-        id: crypto.randomUUID(),
-        organizationId: shop.organizationId,
-        projectId: shop.projectId,
-        agentId: at.agent.id,
-        sessionId: at.sessionId,
-        attemptId: at.attemptId,
-        connectionId: at.connectionId,
-        model: "big",
-        inputTokens: 0,
-      },
-      { tokens, microUsd: 0 },
-    );
-  const answers = await Promise.all([call(), call(), call()]);
-  assert.equal(answers.filter((a) => "held" in a).length, 1);
-  assert.equal(answers.filter((a) => "wait" in a).length, 2);
-  // A call that waited too long is told to come back.
-  gatewayTimes.waitMs = 100;
-  const late = await ask(at.key);
-  assert.deepEqual([late.status, late.headers.get("retry-after")], [429, "30"]);
-  const [held] = await db.select().from(s.modelCall);
-  await renewHolds(db, [held!.id]);
-  assert.deepEqual(await call(), { wait: true });
-  await db
-    .update(s.modelCall)
-    .set({ expiresAt: sql`now() - interval '1 second'` });
-  assert.deepEqual(await call(), { held: true });
-  await db.delete(s.modelCall);
-});
-
-void test("a budget holds for its project, its agent or the whole organization, and no other", async () => {
-  await addConnection(db, shop, provider.url);
-  const [one, two] = [await addAgent(db, shop), await addAgent(db, shop)];
-  const ledger = await addProject(
-    db,
-    shop.organizationId,
-    "Ledger",
-    shop.owner,
-  );
-  const elsewhere = { projectId: ledger };
-  await spend(one.id, 5000);
-  await set({ projectId: shop.projectId });
-  assert.equal(await starts(one), false);
-  assert.equal(await starts(one, elsewhere), true);
-  await set({ agentId: one.id });
-  assert.equal(await starts(one, elsewhere), false);
-  assert.equal(await starts(two, elsewhere), true);
-  await set();
-  assert.equal(await starts(two, elsewhere), false);
-  const neighbor = await addShop(db);
-  await addConnection(db, neighbor, provider.url);
-  assert.equal(await starts(await addAgent(db, neighbor), {}, neighbor), true);
-});
-
-void test("a budget starts again with its day or month", async () => {
-  await addConnection(db, shop, provider.url);
-  const agent = await addAgent(db, shop);
-  await spend(
-    agent.id,
-    9000,
-    sql`(date_trunc('month', now() at time zone 'utc') - interval '1 day')::date`,
-  );
-  await set();
-  await set({ period: "month" });
-  assert.equal(await starts(agent), true);
-});
-
-void test("under a cost budget work of unknown price waits, and is never counted as free", async () => {
-  const priced = await openAttempt(db, shop, provider.url);
-  const blind = await openAttempt(
-    db,
-    shop,
-    provider.url,
-    "anthropic-messages",
-    {
-      model: "other",
-    },
-  );
-  const budget = await set({ limitUsd: 1, limitTokens: null });
-  assert.deepEqual(
-    budget.unpricedAgents.map((a) => a.id),
-    [blind.agent.id],
-  );
-  const refused = await ask(blind.key, { model: "other" });
-  assert.equal(refused.status, 402);
-  assert.match(refused.text, /price of other is unknown/i);
-  assert.equal(
-    (await ask(priced.key, { service_tier: "priority" })).status,
-    402,
-  );
-  assert.deepEqual(provider.seen, []);
-  assert.equal((await ask(priced.key)).status, 200);
-  const wait = waitOf((await claim(db, shop, blind.agent)).access);
-  // No date helps: somebody has to set the price.
-  assert.deepEqual([wait.on, wait.until], ["setup", undefined]);
-  assert.match(wait.text, /The price of other is unknown\. Set it on /);
-  assert.equal(await starts(priced.agent), true);
-});
-
-void test("what a call of unknown cost may have cost still counts after its record is gone", async () => {
-  const at = await openAttempt(db, shop, provider.url);
-  await db.insert(s.usageTotal).values({
-    organizationId: shop.organizationId,
-    projectId: shop.projectId,
-    day: sql`(now() at time zone 'utc')::date`,
-    agentId: at.agent.id,
-    unpricedMicroUsd: 1_000_000,
-    calls: 1,
-    unpriced: 1,
-  });
-  const budget = await set({ limitUsd: 1, limitTokens: null });
-  assert.deepEqual([budget.reached, budget.spentUsd], [true, 1]);
-  assert.equal((await ask(at.key)).status, 402);
-  const { total } = await getSpend(db, shop.owner, {
-    organizationId: shop.organizationId,
-    group: "day",
-  });
-  assert.deepEqual([total.calls, total.unpriced, total.costUsd], [1, 1, null]);
-});
-
-void test("only administrators set budgets, within their organization", async () => {
-  const { organizationId, ada } = shop;
-  const agent = await addAgent(db, shop, { ownerId: ada });
-  const { id } = await set({ projectId: shop.projectId });
-  const own = await set({ agentId: agent.id });
-  await assert.rejects(set({}, ada), failsAs("forbidden"));
-  await assert.rejects(
-    removeBudget(db, ada, { organizationId, budgetId: id }),
-    failsAs("forbidden"),
-  );
-  assert.deepEqual(
-    (await listBudgets(db, ada, organizationId)).map((b) => b.id),
-    [own.id],
-  );
-  const stranger = await addShop(db);
-  await assert.rejects(listBudgets(db, stranger.owner, organizationId));
-  await assert.rejects(
-    removeBudget(db, stranger.owner, {
-      organizationId: stranger.organizationId,
-      budgetId: id,
-    }),
-    failsAs("not_found"),
-  );
-  await assert.rejects(
-    setBudget(db, stranger.owner, {
-      organizationId: stranger.organizationId,
-      projectId: shop.projectId,
-      period: "day",
-      limitTokens: 1,
-    }),
-    failsAs("not_found"),
-  );
-  for (const wrong of [
-    { limitTokens: null },
-    { limitTokens: 0 },
-    { projectId: shop.projectId, agentId: agent.id },
-  ])
-    await assert.rejects(set(wrong), failsAs("validation"));
-  await removeBudget(db, shop.owner, { organizationId, budgetId: id });
-  assert.deepEqual(
-    (await listBudgets(db, shop.owner, organizationId)).map((b) => b.id),
-    [own.id],
-  );
-  const audited = await db
-    .select({ action: s.auditEvent.action })
-    .from(s.auditEvent)
-    .where(eq(s.auditEvent.organizationId, organizationId));
-  assert.deepEqual(audited.map((a) => a.action).toSorted(), [
-    "budget.removed",
-    "budget.set",
-    "budget.set",
-  ]);
-});
-
-void test("spend is grouped for administrators, and is one's own for everyone else", async () => {
+void test("usage is grouped for administrators, and is one's own for everyone else", async () => {
   const at = await openAttempt(db, shop, provider.url);
   await ask(at.key);
   const small = await openAttempt(
@@ -374,12 +92,8 @@ void test("spend is grouped for administrators, and is one's own for everyone el
   await ask(small.key, { model: "small" });
   const adas = await claim(db, shop, at.agent, { requestedById: shop.ada });
   await ask(keyOf(adas.access));
-  const read = (
-    group: Parameters<typeof getSpend>[2]["group"],
-    userId = shop.owner,
-    over: object = {},
-  ) =>
-    getSpend(db, userId, {
+  const read = (group: UsageGroup, userId = shop.owner, over: object = {}) =>
+    getUsage(db, userId, {
       organizationId: shop.organizationId,
       group,
       ...over,
@@ -393,6 +107,10 @@ void test("spend is grouped for administrators, and is one's own for everyone el
     unpriced: 0,
     estimated: 0,
     costUsd: 0.0045,
+    cacheReadUsd: 0.0009,
+    cacheWriteUsd: 0,
+    outputUsd: 0.0018,
+    cacheSavedUsd: 0.0081,
   });
   const labels = async (...args: Parameters<typeof read>) =>
     (await read(...args)).rows.map((r) => [r.label, r.calls]);
@@ -434,7 +152,7 @@ void test("spend is grouped for administrators, and is one's own for everyone el
   const elsewhere = await addShop(db);
   assert.equal(
     (
-      await getSpend(db, elsewhere.owner, {
+      await getUsage(db, elsewhere.owner, {
         organizationId: elsewhere.organizationId,
         group: "task",
         ...whole,
@@ -454,6 +172,8 @@ void test("spend is grouped for administrators, and is one's own for everyone el
   );
   assert.deepEqual(await attemptUsage(db, shop.organizationId, at.attemptId), {
     inputTokens: 1200,
+    cachedInputTokens: 1000,
+    cacheWriteTokens: 0,
     outputTokens: 40,
     turns: 1,
     model: "big",
@@ -478,14 +198,28 @@ void test("a coding tool's own count is taken once, and only where no call passe
           connectionId,
           requestedById: shop.owner,
         },
-        { inputTokens: 500, outputTokens: 20, turns: 3 },
+        {
+          inputTokens: 500,
+          cachedInputTokens: 400,
+          outputTokens: 20,
+          turns: 3,
+          model: "claude-sonnet-4-6",
+        },
       ),
     );
   await Promise.all([report(other), report(other), report(at)]);
   const rows = await recordsOf(db, other.sessionId);
   assert.deepEqual(
-    rows.map((r) => [r.source, r.inputTokens, r.outputTokens, r.costMicroUsd]),
-    [["harness", 500, 20, null]],
+    rows.map((r) => [
+      r.source,
+      r.tool,
+      r.inputTokens,
+      r.cachedInputTokens,
+      r.outputTokens,
+      r.costMicroUsd,
+    ]),
+    // What the vendor's API charges: $3, $0.30 and $15 a million.
+    [["harness", "claude", 500, 400, 20, 720]],
   );
   assert.deepEqual(
     (await recordsOf(db, at.sessionId)).map((r) => r.source),
@@ -500,25 +234,10 @@ void test("a coding tool's own count is taken once, and only where no call passe
         eq(s.usageTotal.agentId, other.agent.id),
       ),
     );
-  assert.deepEqual([day!.inputTokens, day!.calls, day!.unpriced], [500, 1, 1]);
-  // Its cost is unknown, but nobody is billed for it by the token.
-  await set({ limitUsd: 1, limitTokens: null });
-  assert.equal(
-    await budgetWait(
-      db,
-      {
-        organizationId: shop.organizationId,
-        projectId: shop.projectId,
-        agentId: other.agent.id,
-      },
-      null,
-    ),
-    null,
-  );
+  assert.deepEqual([day!.inputTokens, day!.calls, day!.unpriced], [500, 1, 0]);
 });
 
-void test("Litto and a machine cannot both spend the last money", async () => {
-  const at = await openAttempt(db, shop, provider.url);
+void test("Litto's calls are counted under Litto, with what the cache saved", async () => {
   const { organizationId, owner } = shop;
   const connectionId = await addConnection(
     db,
@@ -537,44 +256,180 @@ void test("Litto and a machine cannot both spend the last money", async () => {
     requestedById: owner,
     purpose: "litto",
   });
-  const release = Promise.withResolvers<void>();
-  provider.answer = async (_, response) => {
-    const [first, ...rest] = events["openai-chat"]();
+  provider.answer = (_, response) => {
     response.writeHead(200, { "content-type": "text/event-stream" });
-    response.write(sent([first]));
-    await release.promise;
-    response.end(sent(rest));
+    response.end(sent(events["openai-chat"]()));
   };
   try {
-    await set({ limitUsd: 0.000001, limitTokens: null });
-    gatewayTimes.waitMs = 50;
     const reply = streamText({ model, prompt: "Hello", maxRetries: 0 });
-    // The first words reach Litto while the upstream is still waiting.
-    const reader = reply.textStream.getReader();
-    assert.equal((await reader.read()).value, "Hello");
-    const waiting = await ask(at.key);
-    assert.equal(waiting.status, 429);
-    release.resolve();
-    assert.equal((await reader.read()).done, true);
-    assert.equal((await ask(at.key)).status, 402);
-    await assert.rejects(
-      generateText({ model, prompt: "Again", maxRetries: 0 }),
-      /budget .* spent/,
-    );
-    assert.equal(provider.seen.length, 1);
-    const spend = await getSpend(db, owner, {
+    assert.equal(await reply.text, "Hello");
+    const { rows, total } = await getUsage(db, owner, {
       organizationId,
       group: "purpose",
     });
-    assert.equal(spend.rows[0]?.key, "litto");
-    assert.equal(spend.total.inputTokens, 1200);
-    assert.equal(spend.total.cachedInputTokens, 1000);
-    assert.equal(spend.total.outputTokens, 40);
-    assert.equal(spend.total.costUsd, 0.0015);
+    assert.equal(rows[0]?.key, "litto");
+    // 200 fresh at $3, 1000 cached at $0.30 and 40 out at $15 a million.
+    assert.partialDeepStrictEqual(total, {
+      inputTokens: 1200,
+      cachedInputTokens: 1000,
+      outputTokens: 40,
+      costUsd: 0.0015,
+      cacheReadUsd: 0.0003,
+      outputUsd: 0.0006,
+      cacheSavedUsd: 0.0027,
+    });
+    const { buckets, sessions } = await getUsageReport(db, owner, {
+      organizationId,
+      window: "24h",
+    });
+    assert.deepEqual(
+      buckets.map((b) => [b.tool, b.plan, b.model, b.costUsd]),
+      [[null, false, "big", 0.0015]],
+    );
+    assert.equal(sessions.total, 0);
   } finally {
-    release.resolve();
     provider.answer = json(200, bodies["anthropic-messages"]);
   }
+});
+
+void test("a team's members see what their team used, without who asked for it", async () => {
+  const { organizationId, projectId, owner, bo } = shop;
+  const at = await openAttempt(db, shop, provider.url);
+  const [teamId, itemId] = [crypto.randomUUID(), crypto.randomUUID()];
+  await db
+    .insert(s.team)
+    .values({ id: teamId, organizationId, projectId, name: "Checkout" });
+  await db.insert(s.teamMember).values({ organizationId, teamId, userId: bo });
+  const [status] = await db
+    .insert(s.workflowStatus)
+    .values({ organizationId, projectId, name: "Todo", category: "unstarted" })
+    .returning();
+  await seedTypes(db, organizationId);
+  const [type] = await db
+    .select()
+    .from(s.workItemType)
+    .where(eq(s.workItemType.organizationId, organizationId));
+  await db.insert(s.workItem).values({
+    id: itemId,
+    organizationId,
+    projectId,
+    teamId,
+    number: 1,
+    statusId: status!.id,
+    typeId: type!.id,
+    rank: "i",
+    title: "Refund",
+    createdById: owner,
+  });
+  await ask(at.key);
+  await db
+    .update(s.agentSession)
+    .set({ workItemId: itemId })
+    .where(eq(s.agentSession.id, at.sessionId));
+  await ask(at.key);
+  const read = (userId: string, group: "team" | "person", over: object = {}) =>
+    getUsage(db, userId, { organizationId, group, ...over });
+  assert.deepEqual(
+    (await read(owner, "team")).rows.map((r) => [r.key, r.label, r.calls]),
+    [
+      [null, null, 1],
+      [teamId, "Checkout", 1],
+    ].toSorted((a, b) => String(a[1]).localeCompare(String(b[1]))),
+  );
+  assert.equal((await read(owner, "team", { teamId })).total.calls, 1);
+  const team = await read(bo, "team");
+  assert.equal(team.everyone, false);
+  assert.deepEqual(
+    team.rows.map((r) => [r.key, r.label, r.calls]),
+    [[teamId, "Checkout", 1]],
+  );
+  assert.deepEqual(
+    (await read(bo, "person")).rows.map((r) => [r.key, r.label, r.calls]),
+    [[null, null, 1]],
+  );
+  // The team is counted as it was: moving the item changes nothing.
+  await db
+    .update(s.workItem)
+    .set({ teamId: null })
+    .where(eq(s.workItem.id, itemId));
+  assert.equal((await read(bo, "team")).total.calls, 1);
+  // A project closed to Bo closes its teams' numbers too.
+  await db
+    .update(s.project)
+    .set({ visibility: "members" })
+    .where(eq(s.project.id, projectId));
+  assert.equal((await read(bo, "team")).total.calls, 0);
+});
+
+void test("the report has every hour or day of its window, by tool and model", async () => {
+  const { organizationId, owner } = shop;
+  const at = await openAttempt(db, shop, provider.url);
+  const now = Date.now();
+  const used = (daysAgo: number, model: string, costUsd: number | null) =>
+    db.transaction((tx) =>
+      recordUsage(tx, {
+        id: crypto.randomUUID(),
+        organizationId,
+        projectId: shop.projectId,
+        agentId: at.agent.id,
+        sessionId: at.sessionId,
+        attemptId: at.attemptId,
+        connectionId: at.connectionId,
+        requestedById: owner,
+        model,
+        source: daysAgo ? "harness" : "gateway",
+        inputTokens: 100,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 0,
+        outputTokens: 10,
+        cost: costUsd === null ? null : { costMicroUsd: costUsd * 1e6 },
+        estimated: false,
+        createdAt: new Date(now - daysAgo * 86_400_000),
+      }),
+    );
+  await used(0, "big", 1);
+  await used(0, "big", 2);
+  await used(0, "odd", null);
+  await used(5, "big", 4);
+  await used(40, "big", 8);
+  const read = (window: "24h" | "7d" | "30d" | "90d") =>
+    getUsageReport(db, owner, { organizationId, window });
+  const day = await read("24h");
+  assert.equal(day.periods.length, 24);
+  assert.deepEqual(
+    day.buckets.map((b) => [b.at, b.tool, b.plan, b.model, b.costUsd, b.calls]),
+    [
+      [day.periods.at(-1), "claude", false, "big", 3, 2],
+      [day.periods.at(-1), "claude", false, "odd", null, 1],
+    ],
+  );
+  assert.deepEqual(day.sessions, {
+    total: 1,
+    byTool: [{ tool: "claude", count: 1 }],
+  });
+  const week = await read("7d");
+  assert.equal(week.periods.length, 7);
+  assert.equal(week.periods.at(-1), new Date(now).toISOString().slice(0, 10));
+  assert.deepEqual(
+    week.buckets.map((b) => [b.at, b.plan, b.costUsd]),
+    [
+      [week.periods[1], true, 4],
+      [week.periods[6], false, 3],
+      [week.periods[6], false, null],
+    ],
+  );
+  assert.equal((await read("30d")).buckets.length, 3);
+  assert.equal((await read("90d")).buckets.length, 4);
+  assert.equal(
+    (
+      await getUsage(db, owner, {
+        organizationId,
+        group: "tool",
+        window: "24h",
+      })
+    ).total.calls,
+    3,
+  );
 });
 
 void test("Work connections use the gateway's address policy at call time", async () => {
@@ -612,7 +467,7 @@ void test("Work connections use the gateway's address policy at call time", asyn
       [],
     );
     assert.equal(
-      (await getSpend(db, owner, { organizationId, group: "purpose" })).total
+      (await getUsage(db, owner, { organizationId, group: "purpose" })).total
         .calls,
       0,
     );
@@ -657,7 +512,7 @@ void test("a refused key pauses one connection across purposes and leaves anothe
     provider.answer = json(200, bodies["openai-chat"]);
     await askFor("summary");
     assert.equal(provider.seen.length, 2);
-    const spend = await getSpend(db, owner, {
+    const spend = await getUsage(db, owner, {
       organizationId,
       group: "purpose",
     });
@@ -775,19 +630,16 @@ void test("what sessions used before the ledger is copied to it once", async () 
   }
 });
 
-void test("higher cumulative reports after readoption charge the difference once, including money", async () => {
+void test("higher cumulative reports after readoption add the difference once, including money", async () => {
   const at = await openAttempt(db, shop, provider.url);
-  const scope = {
-    organizationId: shop.organizationId,
-    projectId: shop.projectId,
-    agentId: at.agent.id,
-  };
   const report = (n: number) =>
     db.transaction((tx) =>
       recordReportedUsage(
         tx,
         {
-          ...scope,
+          organizationId: shop.organizationId,
+          projectId: shop.projectId,
+          agentId: at.agent.id,
           requestedById: shop.owner,
           attemptId: at.attemptId,
           sessionId: at.sessionId,
@@ -800,7 +652,7 @@ void test("higher cumulative reports after readoption charge the difference once
   await Promise.all([report(1000), report(500), report(1000)]);
   await report(100);
   for (const group of ["session", "day"] as const) {
-    const { total } = await getSpend(db, shop.owner, {
+    const { total } = await getUsage(db, shop.owner, {
       organizationId: shop.organizationId,
       group,
     });
@@ -812,8 +664,4 @@ void test("higher cumulative reports after readoption charge the difference once
       unpriced: 0,
     });
   }
-  await set({ limitTokens: 1500 });
-  assert.ok(await budgetWait(db, scope, null));
-  await set({ limitUsd: 1, limitTokens: null });
-  assert.ok(await budgetWait(db, scope, null));
 });

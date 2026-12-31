@@ -3,7 +3,7 @@ import * as s from "@lictory/core/db/schema";
 import type { Database } from "@lictory/core/domain/service";
 import { factoryWrite } from "@lictory/core/factory/store";
 import { closeBreaker } from "@lictory/core/gateway/breaker";
-import { wakeWaiting } from "@lictory/core/gateway/budgets";
+import { wakeWaiting } from "@lictory/core/gateway/waiting";
 import { logError } from "@lictory/core/gateway/calls";
 import type { ConnectionRow } from "@lictory/core/gateway/choice";
 import {

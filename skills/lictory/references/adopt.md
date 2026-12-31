@@ -14,7 +14,7 @@ Use only context the person authorized. Leave secrets, private configuration and
 2. Do you want agents writing code, a place to agree on work, or both?
 3. Who can run Docker and own a Linux server, DNS, certificates, database and recovery?
 4. Which code host, sign-in provider, email service and network restrictions apply?
-5. Which models or coding plans may see this data, on whose machine and within what budget?
+5. Which models or coding plans may see this data, and on whose machine?
 
 ## Choose the smallest pilot
 
@@ -87,7 +87,7 @@ Check `healthy`, read warnings, test sign-in and deliver an invitation. Verify [
 ## Week one
 
 1. Invite one team. Map reviewers to Product, Engineering and QA in the [organization](https://docs.lictory.com/organization.md). Keep [readiness](https://docs.lictory.com/review/readiness.md) on Warn.
-2. With Factory, have a person sign in to the [code host](https://docs.lictory.com/integrations/code-hosts.md) and privately redeem the one-time [machine token](https://docs.lictory.com/factory/machines.md). Assign an owner and budget to each agent.
+2. With Factory, have a person sign in to the [code host](https://docs.lictory.com/integrations/code-hosts.md) and privately redeem the one-time [machine token](https://docs.lictory.com/factory/machines.md). Assign an owner to each agent.
 3. For an external client, have its owner create a scoped [MCP agent](https://docs.lictory.com/integrations/agents.md). Verify access with `listOrganizations`, then `getWorkItem` on an item key the person gives you, before requesting writes.
 4. Start one small task manually. With Work & Spaces, have people approve the current revision and accept scope. With Factory, review the pull request and CI on the code host.
 

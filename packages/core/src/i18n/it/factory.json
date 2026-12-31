@@ -197,7 +197,6 @@
   "Agents stop now. Machines save their work and return tasks to the queue. Questions stay open. No new sessions or automatic merges start until an administrator lets agents work again.": "Gli agenti si fermano ora. Le macchine salvano il lavoro e rimettono i task in coda. Le domande restano aperte. Nessuna nuova sessione e nessun merge automatico finché un amministratore non fa ripartire gli agenti.",
   "Let agents work again": "Fai ripartire gli agenti",
   "Let agents work again?": "Far ripartire gli agenti?",
-  "Queued tasks can continue from their last save. Agents can start new work and Autopilot can merge again. Budgets and approval rules still apply.": "I task in coda possono riprendere dall’ultimo salvataggio. Gli agenti possono iniziare nuovo lavoro e Autopilot può di nuovo eseguire il merge. Budget e regole di approvazione restano validi.",
   "{name} stopped all agents on {time}.": "{name} ha interrotto tutti gli agenti: {time}.",
   "An administrator": "Un amministratore",
   "Already claimed by an agent.": "Già preso in carico da un agente.",
@@ -284,7 +283,6 @@
   "Crew": "Squadra",
   "Edit crew": "Modifica squadra",
   "May start tasks for other agents": "Può avviare task per altri agenti",
-  "Each task gets its own branch and uses a machine slot and model budget.": "Ogni task ha un proprio branch e usa un posto su una macchina e il budget dei modelli.",
   "{agent}’s crew": "Squadra di {agent}",
   "Save crew": "Salva squadra",
   "A personal plan or connection requires one owner for the whole crew. Read-only agents can’t join work that writes.": "Con un piano o una connessione personale tutta la squadra deve avere lo stesso proprietario. Gli agenti in sola lettura non possono partecipare a lavori che scrivono.",
@@ -724,5 +722,7 @@
   "Message {name}": "Scrivi a {name}",
   "exit {code}": "uscita {code}",
   "agent": "agente",
-  "noun::work item": "elemento di lavoro"
+  "noun::work item": "elemento di lavoro",
+  "Queued tasks can continue from their last save. Agents can start new work and Autopilot can merge again. Approval rules still apply.": "I task in coda possono riprendere dall’ultimo salvataggio. Gli agenti possono iniziare nuovo lavoro e Autopilot può di nuovo eseguire il merge. Le regole di approvazione restano valide.",
+  "Each task gets its own branch and uses a machine slot.": "Ogni task ha un proprio branch e usa un posto su una macchina."
 }
