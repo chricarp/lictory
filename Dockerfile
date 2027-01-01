@@ -24,7 +24,7 @@ ARG PREVIOUS_PROXY_IMAGE=no-previous-assets
 # that machines run (apps/machine/src/release.ts; a test holds both together).
 ARG ENGINE_IMAGE=ghcr.io/chricarp/lictory-engine:0.1.17-5e5cc746798e@sha256:6fa7d49c770ffbeb2809431422d0f8a62adc4339b0797b5ed7e8b22f0da703f6
 
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS bun
 
 # ---------------------------------------------------------------- build stages
 # The workspace manifests and the lockfile, in /src: what installs depend on.
@@ -44,7 +44,7 @@ COPY bun.lock bunfig.toml /src/
 # Dependency patches the lockfile applies (patches/README.md).
 COPY patches /src/patches
 
-FROM --platform=$BUILDPLATFORM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS source
+FROM --platform=$BUILDPLATFORM node:24.24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS source
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 ENV NEXT_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 CI=1
 WORKDIR /src
@@ -119,7 +119,7 @@ RUN --mount=type=cache,target=/src/apps/marketing/.next/cache \
  && rm -rf /out/node_modules/sharp /out/node_modules/@img
 
 # ------------------------------------------- target-platform native packages
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS bun-target
+FROM oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d AS bun-target
 
 # The server bundles carry every npm package except the ones with native
 # binaries (deploy/docker/src/native-packages.mjs). This stage installs the
@@ -128,7 +128,7 @@ FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47
 # they load (the api stage checks again in the runtime image). It reads no
 # application code, so its layer is reused across releases until the
 # lockfile changes.
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS server-dependencies
+FROM node:24.24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS server-dependencies
 COPY --from=bun-target /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /src
 COPY --from=manifests /src/ ./
@@ -138,7 +138,7 @@ COPY deploy/docker/trace-runtime.mjs ./deploy/docker/trace-runtime.mjs
 COPY deploy/docker/src/native-packages.mjs deploy/docker/src/optional-dependencies.mjs ./deploy/docker/src/
 RUN node deploy/docker/trace-runtime.mjs /deps
 
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing-dependencies
+FROM node:24.24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS marketing-dependencies
 WORKDIR /deps
 COPY --from=marketing-build /out/.sharp-version /tmp/sharp-version
 # Next.js traces sharp (image optimization) with the build machine's binary;
@@ -165,8 +165,8 @@ RUN test -s /workspace/workspace.json && test -s /workspace/index.html \
 # The servers' runtime: Debian and the node binary of the node image, without
 # its npm, corepack, yarn and C headers (31 MB on disk that no server process
 # runs). The api and migrate images share these layers.
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS node-target
-FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
+FROM node:24.24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS node-target
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS runtime
 COPY --from=node-target /usr/local/bin/node /usr/local/bin/node
 RUN groupadd --gid 1000 node \
  && useradd --uid 1000 --gid node --shell /bin/bash --create-home node
@@ -215,7 +215,7 @@ HEALTHCHECK --start-interval=1s --interval=10s --timeout=5s --start-period=30s -
   CMD lictory-healthcheck /readyz "${PORT:-3002}"
 CMD ["node", "--enable-source-maps", "apps/api/dist/index.js"]
 
-FROM node:24.23-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS marketing
+FROM node:24.24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS marketing
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -259,7 +259,7 @@ RUN apk add --no-cache libcap-utils && setcap -r /usr/bin/caddy
 # with what the Caddy image adds and the proxy uses (CA certificates, MIME
 # types) and the binary above, which is static, so the Alpine release need not
 # match the Caddy image's.
-FROM alpine:3.25.0@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS proxy
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS proxy
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
@@ -282,7 +282,7 @@ CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile
 
 # Backup, restore and monitoring tooling (deploy/backup, deploy/monitor), plus
 # the release's deployment bundle that deploy.sh installs on the server.
-FROM postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73 AS ops
+FROM postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325 AS ops
 # Preserve the project and bundled-source notices in distributed images.
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/lictory/
 COPY LICENSES /usr/share/licenses/lictory/bundled/
